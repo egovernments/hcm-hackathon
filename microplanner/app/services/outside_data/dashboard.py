@@ -53,6 +53,12 @@ class Source:
     gap_percent: float | None
 
 
+@dataclass(frozen=True)
+class Gap:
+    source: str  # last campaign, WorldPop or buildings
+    percent: float  # of the plan's number
+
+
 @dataclass
 class AreaFigures:
     """One health area, or the whole plan (``location_id`` empty)."""
@@ -72,6 +78,7 @@ class AreaFigures:
     in_reach: float | None = None  # share of those buildings whose site is in reach; empty: not known
     buildings_by_status: dict[str, int] = field(default_factory=dict)
     open_issues: dict[str, int] = field(default_factory=dict)  # by severity
+    largest_gap: Gap | None = None  # to the source that differs most; empty: nothing to compare with
     attention: Attention = Attention.FINE
     reasons: list[str] = field(default_factory=list)
 
@@ -82,7 +89,7 @@ class Dashboard:
     sources: list[str]  # what was loaded: hcm_golden_set, worldpop, google_open_buildings
     gap_limit_percent: float  # MP_SOURCE_GAP_PERCENT: a larger difference needs a look
     total: AreaFigures
-    areas: list[AreaFigures]  # those that need someone first, then by name
+    areas: list[AreaFigures]  # the largest gap first; without one those that need someone first, then by name
 
 
 def dashboard_view(session: Session, plan: Microplan) -> Dashboard:
@@ -118,7 +125,10 @@ def dashboard_view(session: Session, plan: Microplan) -> Dashboard:
         sources=sources,
         gap_limit_percent=settings.source_gap_percent,
         total=total,
-        areas=sorted(areas.values(), key=lambda a: (order[a.attention], a.name)),
+        areas=sorted(
+            areas.values(),
+            key=lambda a: (-abs(a.largest_gap.percent) if a.largest_gap else 1, order[a.attention], a.name),
+        ),
     )
 
 
@@ -243,6 +253,15 @@ def _issues(session: Session, microplan_id: str, areas: dict[str, AreaFigures], 
             figures.open_issues[key] = figures.open_issues.get(key, 0) + n
 
 
+def _gaps(figures: AreaFigures) -> list[Gap]:
+    sources = {
+        "last campaign": figures.registered,
+        "WorldPop": figures.worldpop,
+        "buildings": figures.building_people,
+    }
+    return [Gap(name, s.gap_percent) for name, s in sources.items() if s and s.gap_percent is not None]
+
+
 def _attention(figures: AreaFigures, gap_limit: float, min_in_reach: float) -> None:
     """The same limits as the issues (MP_SOURCE_GAP_PERCENT, MP_MIN_SITE_COVERAGE), so both always agree."""
     act, check = [], []
@@ -251,13 +270,9 @@ def _attention(figures: AreaFigures, gap_limit: float, min_in_reach: float) -> N
         act.append(f"{blocking} to decide")
     if figures.villages_missing:
         act.append(f"{figures.villages_missing} village(s) of the last campaign missing")
-    for label, source in (
-        ("last campaign", figures.registered),
-        ("WorldPop", figures.worldpop),
-        ("buildings", figures.building_people),
-    ):
-        if source and source.gap_percent is not None and abs(source.gap_percent) > gap_limit:
-            check.append(f"{label} {source.gap_percent:+.1f}%")
+    gaps = _gaps(figures)
+    figures.largest_gap = max(gaps, key=lambda gap: abs(gap.percent), default=None)
+    check += [f"{gap.source} {gap.percent:+.1f}%" for gap in gaps if abs(gap.percent) > gap_limit]
     if figures.in_reach is not None and figures.in_reach < min_in_reach:
         check.append(f"{figures.in_reach:.0%} of the buildings in reach of their site")
     warnings = figures.open_issues.get(IssueSeverity.WARNING.value, 0)

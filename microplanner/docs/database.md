@@ -2162,7 +2162,10 @@ disagree:
 - *act*: an open blocking issue, or villages of the last campaign that the plan does not have;
 - *check*: a source that differs by more than `MP_SOURCE_GAP_PERCENT` (15%), less than `MP_MIN_SITE_COVERAGE` (80%)
   of the buildings in reach of their site, or open warnings;
-- *fine*: none of these. Each row says why, in words. Rows that need someone come first.
+- *fine*: none of these. Each row says why, in words.
+
+**The order.** The largest gap in % comes first, to whichever source differs most (`largest_gap`). Too few people
+counts as much as too many. Without any source: those that need someone first, then by name.
 
 **Worked example (synthetic):** the story with the golden set (10.7), WorldPop (10.8), the outlines and the
 buildings (10.9), after the user said where the two sites stand (Site Alpha 1 in Kalgoa 1, Site Beta 1 in
@@ -2174,7 +2177,7 @@ Mouroum).
 | HA Alpha | 2 331 | 2 475 (+6.2%) | | 2 610 (+12.0%) | 618 → 2 472 (+6.0%) | 70% | *check*: 70% in reach, 1 warning |
 | **Test District** | **4 281** | **4 615 (+7.8%)** | **1, 470** | **4 990 (+16.6%)** | **1 035 → 4 140 (−3.3%)** | **74%** | ***act*** |
 
-HA Beta comes first. Accepting Tikem Sud (10.7) takes it to *check*: the village is no longer missing, and
+HA Beta comes first: its largest gap is 22.1%, that of HA Alpha 12.0%. Accepting Tikem Sud (10.7) takes it to *check*: the village is no longer missing, and
 WorldPop's gap falls to −1.7% (10.8).
 
 ### 10.13 Not here (on purpose)
