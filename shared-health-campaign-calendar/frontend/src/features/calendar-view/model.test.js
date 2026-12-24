@@ -175,20 +175,19 @@ describe("what the cards say", () => {
     expect(titleOf(campaign({ intervention: "" }))).toBe("Polio round");
   });
 
-  it("tags a day of a round as done, planned, ongoing today or confirmed", () => {
+  it("tags a round as completed, planned, ongoing on all its days, or confirmed", () => {
     const c = campaign();
-    const [s, e] = [d("2027-03-01"), d("2027-03-04")];
-    expect(toneOf(c, s, e, d("2027-03-10"))).toBe("done");
-    expect(toneOf(campaign({ stage: "planned" }), s, e, d("2027-02-01"))).toBe("planned");
-    expect(toneOf(c, d("2027-03-02"), e, d("2027-03-02"))).toBe("live");
-    expect(toneOf(c, d("2027-03-03"), e, d("2027-03-02"))).toBe("confirmed");
+    expect(toneOf(c, c.rounds[0], d("2027-03-10"))).toBe("done");
+    expect(toneOf(campaign({ stage: "planned" }), c.rounds[0], d("2027-02-01"))).toBe("planned");
+    expect(toneOf(campaign({ stage: "planned" }), c.rounds[0], d("2027-03-02"))).toBe("live");
+    expect(toneOf(c, c.rounds[0], d("2027-02-01"))).toBe("confirmed");
   });
 
   it("says where a day falls in a round", () => {
     const t = (key, v) => (v ? `${key} ${v.n}/${v.total}` : key);
     expect(dayInRound(t, 5, 5, 5)).toBe("SHCC_ONE_DAY");
-    expect(dayInRound(t, 5, 5, 9)).toBe("SHCC_STARTS_TODAY");
-    expect(dayInRound(t, 9, 5, 9)).toBe("SHCC_ENDS_TODAY");
+    expect(dayInRound(t, 5, 5, 9)).toBe("SHCC_STARTS_THIS_DAY");
+    expect(dayInRound(t, 9, 5, 9)).toBe("SHCC_ENDS_THIS_DAY");
     expect(dayInRound(t, 7, 5, 9)).toBe("SHCC_DAY_N_OF 3/5");
   });
 });

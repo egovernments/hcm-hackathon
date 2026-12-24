@@ -7,16 +7,17 @@
  * `guest`: not signed in yet. The first three screens come first, then signing in; the answers are kept in this tab
  * (draftStore) and the last screen opens after sign-in.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Stepper, TextInput } from "@egovernments/digit-ui-components";
 import { ROUTES } from "../../config/routes";
 import { calendarApi } from "../../services/calendarApi";
 import { track, EVENTS } from "../../telemetry";
-import { fmtRange, toDay } from "../calendar-view/dates";
+import { fmtRange, isoOf, toDay } from "../calendar-view/dates";
 import { DiseaseIcon } from "../calendar-view/icons";
 import { diseaseForCode, diseaseOf } from "../calendar-view/model";
+import { useToday } from "../calendar-view/useToday";
 import {
   MAX_NAME,
   checkStep,
@@ -43,7 +44,6 @@ import {
   startLimits,
   STEPS,
   toDetails,
-  todayIso,
   typeOf,
   typesFor,
 } from "./addCampaign";
@@ -160,7 +160,7 @@ const ManualForm = ({ organisation = "", guest = false, onBack }) => {
   const { t, n } = useConsoleText();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const today = useMemo(() => todayIso(), []);
+  const today = isoOf(useToday());
   const { data: countries = [] } = useAreaCountries();
   const [kept] = useState(loadDraft);
   const [d, setD] = useState(() => kept?.d || emptyDraft());

@@ -127,8 +127,6 @@ const sw = {
   SHCC_STATUS_CONFIRMED: "Imethibitishwa",
   SHCC_STATUS_ONGOING: "Inaendelea",
   SHCC_STATUS_COMPLETED: "Imekamilika",
-  SHCC_TONE_DONE: "Imekamilika",
-  SHCC_FINISHED: "Imeisha",
 
   SHCC_LOADING: "Inapakia…",
   SHCC_LOADING_CAMPAIGNS: "Inapakia kampeni…",
@@ -152,8 +150,8 @@ const sw = {
   SHCC_N_CAMPAIGNS_ONE: "kampeni {{count}}",
   SHCC_N_CAMPAIGNS_MANY: "kampeni {{count}}",
   SHCC_ONE_DAY: "Siku moja",
-  SHCC_STARTS_TODAY: "Inaanza leo",
-  SHCC_ENDS_TODAY: "Inaisha leo",
+  SHCC_STARTS_THIS_DAY: "Inaanza siku hii",
+  SHCC_ENDS_THIS_DAY: "Inaisha siku hii",
   SHCC_DAY_N_OF: "Siku ya {{n}} kati ya {{total}}",
   SHCC_CYCLE_N: "Mzunguko wa {{n}}",
   SHCC_ROUND_N: "Awamu ya {{n}}",
@@ -315,7 +313,6 @@ const sw = {
 
   // Campaign cards and timing
   SHCC_CS_RUNNING_NOW: "Inaendelea sasa",
-  SHCC_CS_FINISHED: "Imeisha",
   SHCC_CS_STARTS_IN_DAYS_ONE: "Inaanza baada ya siku {{count}}",
   SHCC_CS_STARTS_IN_DAYS_MANY: "Inaanza baada ya siku {{count}}",
   SHCC_CS_STARTS_IN_WEEKS_ONE: "Inaanza baada ya wiki {{count}}",
@@ -346,7 +343,7 @@ const sw = {
   SHCC_CS_N_ONGOING_MANY: "{{count}} zinaendelea",
   SHCC_CS_N_PLANNED_ONE: "{{count}} imepangwa",
   SHCC_CS_N_PLANNED_MANY: "{{count}} zimepangwa",
-  SHCC_CS_METRIC_ALL_FINISHED: "Zote zimeisha",
+  SHCC_CS_METRIC_ALL_FINISHED: "Zote zimekamilika",
   SHCC_CS_METRIC_NONE_YET: "Bado hakuna iliyoongezwa",
   SHCC_CS_METRIC_UPDATES: "Taarifa mpya",
   SHCC_CS_METRIC_UPDATES_SUB: "Kuhusu kampeni zako, siku 7 zilizopita",

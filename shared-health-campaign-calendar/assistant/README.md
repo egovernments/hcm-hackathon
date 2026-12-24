@@ -7,6 +7,7 @@ It only reads. It cannot add, change or cancel a campaign, and it never says whi
 > "Any clashes in Kanam?" → "3 clashes in Kanam, Plateau, Nigeria", with the campaigns listed one under the other and the shared days said.
 
 ## See it now
+Needs Node 24 or later.
 ```
 npm install
 npm run demo
@@ -75,16 +76,18 @@ A copy is refreshed every 15 minutes (`SYNC_MINUTES`). With `CALENDAR_SERVICE_UR
 **One rule for overlaps.** With `CALENDAR_SERVICE_URL` the calendar decides what an overlap is and gives the score. The chat and the usage page repeat it and never score anything themselves. Without it, an overlap is the same district on the same days (`src/clash.js`), with no score.
 
 ## The usage page
-A second, separate page for the team that runs the calendar: `/usage/`. It is off unless `USAGE_PAGE=on`, has its own access code (`USAGE_KEY`), and a fault in it does not reach the chat.
+A second, separate page for the team that runs the calendar: `/assistant/usage/` (`/usage/` leads there). It is off unless `USAGE_PAGE=on`, has its own access code (`USAGE_KEY`), and a fault in it does not reach the chat. On the sandbox it is reached at `/kalenda/dashboard/` (`../DEPLOY.md`).
 
 **All numbers are made in one file**, `src/usage/overview.js`. The page only draws them, and the question box reads the same ones.
 
 | Call | Gives |
 |---|---|
-| `GET /usage/v1/overview?days=30` | Every number, each beside the same number of days before it |
-| `GET /usage/v1/records?days=30` | Every campaign, overlap, organisation and place behind them |
-| `POST /usage/v1/ask` `{question, days, filters}` | An answer from these numbers only. One with a number that is not in them is not shown. Shares `ASSISTANT_DAILY_CENTS` with the chat |
-| `POST /usage/v1/website` `{events}` | Takes the website's own events. Set the website's `TELEMETRY_BACKEND_URL` to this address. Only counts per day are kept |
+| `GET /assistant/usage/v1/overview?days=30` | Every number, each beside the same number of days before it |
+| `GET /assistant/usage/v1/records?days=30` | Every campaign, overlap, organisation and place behind them |
+| `POST /assistant/usage/v1/ask` `{question, days, filters}` | An answer from these numbers only. One with a number that is not in them is not shown. Shares `ASSISTANT_DAILY_CENTS` with the chat |
+| `POST /assistant/usage/v1/website` `{events}` | Takes the website's own events. Set the website's `TELEMETRY_BACKEND_URL` to this address. Only counts per day are kept |
+
+The same calls also answer under `/usage/v1/`.
 
 The code goes in the header `X-Api-Key`, except for `website`. `days` is 7, 30 or 90. Narrow with `country`, `region`, `type`, `source`, `organisation`, `stage`, `strength`, `state` and `q` (words). `filters.choices` lists what can be chosen, and `filters.ignoredBy` the parts a choice does not change.
 
@@ -108,7 +111,7 @@ Check: `/assistant/v1/health`. It listens on `PORT` (default 8080). It keeps its
 **On the team's calendar website** (`../frontend`):
 1. There, set `ASSISTANT_URL` in `globalConfigs.js` to this app's address, up to `/assistant`. `src/components/Assistant.js` does the rest: one chat for the whole visit, "here" is the country on screen, and a click on a campaign opens it.
 2. Here, set `ASSISTANT_ALLOWED_ORIGINS` to the website's address, `CALENDAR_SERVICE_URL`, `USAGE_PAGE=on`, `USAGE_KEY`, `ASSISTANT_PROXIES=1`, and `ANTHROPIC_API_KEY` as a secret. `../DEPLOY.md` has the whole list for the sandbox.
-3. For website counts on the usage page, set the website's `TELEMETRY_BACKEND_URL` to `https://<this app>/usage/v1/website`.
+3. For website counts on the usage page, set the website's `TELEMETRY_BACKEND_URL` to `https://<this app>/assistant/usage/v1/website` (on the sandbox, `/kalenda/dashboard/v1/website`).
 
 If this app is down, the website works as before and the chat button does not appear.
 
@@ -117,7 +120,7 @@ If this app is down, the website works as before and the chat button does not ap
 
 ## Tests
 ```
-npm test                 free, uses a stand-in for Claude
+npm test                 free, uses a stand-in for Claude (132 tests)
 npm run evals -- --dry   shows the real-Claude questions, free
 npm run evals            asks them, costs money, stops near $0.25
 ```

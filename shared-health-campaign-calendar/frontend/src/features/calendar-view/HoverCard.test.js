@@ -40,7 +40,7 @@ describe("HoverCard", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent("SHCC_STARTS_IN_N_DAYS_MANY");
     expect(screen.getByRole("tooltip")).toHaveTextContent("SHCC_N_ROUNDS_MANY");
     rerender(<HoverCard c={campaign()} x={10} y={100} today={day("2027-03-01")} countryName={countryName} />);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("SHCC_FINISHED");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("SHCC_STATUS_COMPLETED");
   });
 
   it("stays inside the window and opens upwards near the bottom", () => {

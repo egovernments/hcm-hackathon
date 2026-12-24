@@ -41,7 +41,7 @@ const DayView = ({ day, today, list, countryName, onOpen, onDay }) => {
               const meta = `${countryName(c.countryKey)} · ${dayInRound(t, day, r.s, r.e)}${step}`;
               return (
                 <li key={c.id}>
-                  <ItemCard c={c} title={titleOf(c)} meta={meta} tone={toneOf(c, day, r.e, today)} onOpen={onOpen} />
+                  <ItemCard c={c} title={titleOf(c)} meta={meta} tone={toneOf(c, r, today)} onOpen={onOpen} />
                 </li>
               );
             })}

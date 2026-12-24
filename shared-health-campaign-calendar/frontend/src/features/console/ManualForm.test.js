@@ -231,12 +231,12 @@ describe("ManualForm", () => {
     jest.useFakeTimers();
     open();
     fireEvent.keyDown(field("SHCC_AC_GO_LIVE"), { key: "Enter" });
-    act(() => jest.runAllTimers());
+    act(() => jest.runOnlyPendingTimers());
     expect(field("SHCC_AC_GO_LIVE")).toHaveFocus();
     fireEvent.pointerDown(field("SHCC_AC_GO_LIVE"));
     typeIn("SHCC_AC_GO_LIVE", "2099-03-01");
     click("SHCC_AC_CONTINUE");
-    act(() => jest.runAllTimers());
+    act(() => jest.runOnlyPendingTimers());
     expect(screen.getAllByRole("radio")[0]).toHaveFocus();
   });
 

@@ -78,7 +78,6 @@ const enConsole = {
 
   // Campaign cards and timing
   SHCC_CS_RUNNING_NOW: "Running now",
-  SHCC_CS_FINISHED: "Finished",
   SHCC_CS_STARTS_IN_DAYS_ONE: "Starts in {{count}} day",
   SHCC_CS_STARTS_IN_DAYS_MANY: "Starts in {{count}} days",
   SHCC_CS_STARTS_IN_WEEKS_ONE: "Starts in {{count}} week",
@@ -109,7 +108,7 @@ const enConsole = {
   SHCC_CS_N_ONGOING_MANY: "{{count}} ongoing",
   SHCC_CS_N_PLANNED_ONE: "{{count}} planned",
   SHCC_CS_N_PLANNED_MANY: "{{count}} planned",
-  SHCC_CS_METRIC_ALL_FINISHED: "All finished",
+  SHCC_CS_METRIC_ALL_FINISHED: "All completed",
   SHCC_CS_METRIC_NONE_YET: "None added yet",
   SHCC_CS_METRIC_UPDATES: "New updates",
   SHCC_CS_METRIC_UPDATES_SUB: "On your campaigns, last 7 days",

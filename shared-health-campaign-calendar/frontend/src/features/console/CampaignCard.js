@@ -11,7 +11,7 @@ export const titleOf = (c) => c.intervention || c.name;
 export const useTiming = () => {
   const { t, n } = useConsoleText();
   return (s, e, today) => {
-    if (e < today) return t("SHCC_CS_FINISHED");
+    if (e < today) return t("SHCC_STATUS_COMPLETED");
     if (s <= today) return t("SHCC_CS_RUNNING_NOW");
     const days = s - today;
     if (days <= 14) return n(days, "SHCC_CS_STARTS_IN_DAYS");

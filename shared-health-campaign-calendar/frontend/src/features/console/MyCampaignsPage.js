@@ -13,10 +13,11 @@ import { AlertCard, Button, Loader, Toast, Toggle } from "@egovernments/digit-ui
 import { getConfig } from "../../config/appConfig";
 import { campaignPath, changesPath, countryPath, ROUTES } from "../../config/routes";
 import { calendarApi } from "../../services/calendarApi";
-import { fmtRange, todayDay, toLocale } from "../calendar-view/dates";
+import { fmtRange, toLocale } from "../calendar-view/dates";
 import { diseaseOf, sourceOf, span, statusOf, STATUS_LABEL } from "../calendar-view/model";
 import { masterData } from "../../config/masterData";
 import { useCampaigns, useCountries } from "../calendar-view/useCalendarData";
+import { useToday } from "../calendar-view/useToday";
 import { clearDraft } from "./draftStore";
 import EditDialog from "./EditDialog";
 import { logoOf } from "./addIcons";
@@ -125,7 +126,7 @@ const MyCampaignsPage = () => {
   const queryClient = useQueryClient();
   const h1 = useRef(null);
   const opener = useRef(null);
-  const today = todayDay();
+  const today = useToday();
   const { mine, isLoading, isError, refetch } = useMyCampaigns();
   const { profile } = useOutletContext() || {};
   const { campaigns } = useCampaigns();

@@ -22,6 +22,8 @@ District health officers are the second reader. They never log in: the calendar 
 - **Both teams have to agree** before two campaigns are marked as combined.
 - **Medicine rounds move together.** When new dates fall on a medicine round, the assistant shows every later round of that series that would start later if that team waits, and by how many days.
 - **It offers a way out.** When new dates overlap, one click gives the nearest dates, before and after, on which the calendar finds no overlap, and puts them in the form.
+- **The two teams can talk at once.** From the overlap popup, a partner writes to the other campaign's owner. The owner's address stays hidden; the owner answers by replying, if they choose.
+- **Three questions before any sign-in.** Adding a campaign starts with its date, its disease and how long it runs. Google sign-in comes only for the last details.
 - **It never blocks anyone.** If the calendar is down, the campaign is still created in HCM.
 
 ## Where each judging criterion is answered
@@ -30,7 +32,7 @@ District health officers are the second reader. They never log in: the calendar 
 |---|---|---|
 | 1 | Innovation | What is different |
 | 2 | Working solution | run, journey, and the test run in "The ten baseline items" |
-| 3 | User-centric design | On a phone |
+| 3 | User-centric design | What is different (three questions before sign-in), On a phone |
 | 4 | Real-world applicability | Messy data |
 | 5 | Platform thinking | How it fits HCM, and Another state or country |
 | 6 | Future readiness | Sample and mocked parts, Known gaps, What comes next |
@@ -126,28 +128,28 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 
 ## The ten baseline items
 
-"Works" is used only for what was run between 22 and 24 December 2026. On 24 December, from a clean copy of this branch (commit 8a1fd647):
-- The service built, and its 375 unit tests passed.
+"Works" is used only for what was run between 22 and 24 December 2026. On 24 December, from a clean copy of this branch (commit eef23975):
+- The service built, and its 386 unit tests passed.
 - Journey steps 1 to 7 gave the answers written above.
 - The 128 Postman requests (282 checks) passed.
-- The website's 619 tests passed, and its production build finished.
-- The assistant's 127 tests passed on Node 24.
+- Send a Message was run with two made-up partners. The email reached the owner with the partner as the address to reply to, and each refusal (no sign-in, no agreement, too long, no overlap, sent twice) gave its own code.
+- No answer from the service contained any of the stored email addresses.
+- The website's 663 tests passed, and its production build finished.
+- The assistant's 132 tests passed on Node 24.
 
-That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker start itself was last run on 23 December.
-
-Later that day the changes of pull request 335 were joined in. On the joined code 388 unit tests of the service, 668 of the website and 135 of the assistant passed.
+That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker start itself was last run on 23 December. Later on 24 December, at commit d08bece2, the website's tests were run again: 74 suites, 668 tests passed.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
 | 1 | HCM campaigns appear by themselves | **Partly** | HCM Console asks whether to share a new campaign and sends it in HCM's own shape. Tested on our sandbox on 22 December 2026: a campaign created in HCM Console showed up in the live calendar. Older HCM campaigns are not read in |
-| 2 | Partners add campaigns easily | **Partly** | The website has a form and can read campaigns from DHIS2. The form asks the dates and the disease first and Google sign-in after that. On 23 December it was opened on the sandbox after a real Google sign-in and filled to its last step. A CSV or Excel file can be sent to the service (command A): it says row by row what is wrong. The website does not offer the file upload |
+| 2 | Partners add campaigns easily | **Partly** | The website's form asks the date, the disease and how long the campaign runs before Google sign-in, then the last details. A file of campaigns goes to the service (command A), which says row by row what is wrong; the website does not offer the upload for now. On 23 December the earlier form was opened on the sandbox after a real Google sign-in and filled to its last step. The new order passed the website's tests on 24 December; it came after that sandbox run |
 | 3 | Common record for every tool | **Works** | Campaigns from HCM, DHIS2, a file and the form are kept in one shape. Command B shows the ones from a file; the Postman collection adds the others |
 | 4 | One view, filters, district view | **Works** | The website shows day, week, month and year, by country, state, district, disease, organisation and platform. A district shows its own campaigns and those that run in its whole state |
-| 5 | Overlaps found and explained | **Works** | Commands C and D. On the website a mark shows them, and a campaign's details list the others with the days they share. When a partner adds a campaign that overlaps, the website says so before it is saved, finds the nearest free dates and can send the other team a message |
+| 5 | Overlaps found and explained | **Works** | Commands C and D. On the website a mark shows them, and a campaign's details list the others with the days they share. When a partner adds a campaign that overlaps, the website says so before it is saved, finds the nearest free dates, and lets the partner write to the other team |
 | 6 | Calendar file or feed | **Works** | Step 6 of the journey |
 | 7 | One notification | **Works** | With the test mailbox: when a flag starts, each owner gets one email about their campaign's best match. On the sandbox the service is set up with a real mail server |
-| 8 | Edit only your own campaigns | **Works** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). On the website, My Campaigns lists only your own, each with Edit, Delete and a change log |
-| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM. A usage page shows the same for the team |
+| 8 | Edit only your own campaigns | **Works** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). On the website, My Campaigns shows only your own, as cards or a list, each with Edit, Delete and a change log |
+| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM. A usage page shows the same for the team. The website also sends visits and its own events (campaign viewed, filter applied, sign-in, campaign added and others) to Google Analytics 4 through Google Tag Manager (`GTM-W8NM265Q`, tag `G-H62L9W4QK7`); they are reported on a [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG) |
 | 10 | Runnable and reusable | **Works** | README, a sample file and one start command. MIT licence in `shared-health-campaign-calendar/LICENSE`. Place names from OpenStreetMap stay under the ODbL |
 
 ## On a phone
@@ -157,7 +159,7 @@ Checked on 24 December on the sandbox, on a 360×740 screen:
 - The day and week views are one column of cards: what runs, where, and which day of it ("Day 5 of 12").
 - The month view is wider than a phone and scrolls sideways inside its card.
 - A district officer needs no login on a phone. The email (step 7) and the calendar file (step 6) put the district's campaigns in the phone's own calendar app.
-- The round "Ask Kalenda" button covers the last line of some screens.
+- On the sandbox, the round "Ask Kalenda" button covered the last line of some screens. This branch moves it above a page's own Back and Continue buttons at every window size; other text can still sit under it.
 - Adding a campaign on a phone was not timed.
 
 ## Messy data
@@ -165,6 +167,7 @@ Checked on 24 December on the sandbox, on a 360×740 screen:
 | What comes in | What the calendar does |
 |---|---|
 | The same campaign twice | Importing the same file again adds nothing: `"added":0,"alreadyInCalendar":16` (run on 24 December). The same name and dates from another source are added with a `POSSIBLE_DUPLICATE` warning. A partner's own campaign sent twice is refused |
+| One organisation's own campaigns | Compared like any others. Partners type their organisation's name themselves, so who added a campaign and its name never decide whether two are compared. Only rounds sent with one series id from one source, on different days, are left out |
 | Drafts, test and failed campaigns | Drafts and failed campaigns are never compared and raise no flag; a draft is only previewed. The website and calendar files leave them out. The sample campaigns say "(sample)", and the Postman tests cancel their own campaigns at the end |
 | Deleted or cancelled campaigns | A deleted campaign leaves search, calendar files and feeds, and its flags go with it. The audit log keeps a `DELETED` entry without any email address. A cancelled campaign shows as cancelled, and its open flags close |
 | Places missing from the area list | A place name that is not in the list is refused with `AREA_NOT_FOUND`. An HCM boundary code that is not in the list is kept and compared by its code, with a note. When a new area list moves a place, a re-check finds it again by its names; a place it cannot find keeps the campaign's saved places |
@@ -209,8 +212,9 @@ A new district or state needs nothing new once it is in the area list. A new cou
 - The usage figures are totals: counts per event, organisation and source (`POST /v1/telemetry/_summary`). Its log holds no names, emails or user ids.
 - No answer from the service contains an email address. An owner's email can be sent in but is never given back. The email list that admins can read shows addresses masked (`a***@example.org`). Checked on 24 December on the search, flag, change-history and usage answers.
 - The change history records only what kind of user made a change (HCM, partner or admin). For a signed-in partner it adds their id in this service, never a name or email.
-- The website's analytics send only the fields listed for each event, and drop any value that looks like an email. Google Analytics counts the visits, with advertising switched off, and sets its own cookies.
-- The automatic overlap email gives each owner the other team's organisation and contact address, so that they can talk.
+- A message to another team is sent only after the partner ticks two agreements: to share their campaign, and to share their name and email. The owner's address is never shown to the partner. One message per campaign a day, 10 a day per partner, and each message has a link that stops emails about that campaign.
+- A partner's logo is public: it shows with their campaigns. A campaign started before sign-in stays in the browser tab until it is published. Both are listed in the website's `PRIVACY.md`.
+- The website's analytics send only the fields listed for each event, and drop any value that looks like an email.
 - Chat questions are kept with personal details removed. A message to the team is passed on, not kept.
 - The sample campaigns are made up and say "(sample)" in their organisation's name. No sandbox data was copied.
 - Small counts are not hidden yet (see Known gaps).
@@ -237,18 +241,23 @@ A new district or state needs nothing new once it is in the area list. A new cou
 - The owner of an HCM campaign gets emails only when HCM Console sends `ownerEmail`.
 - Of the other platforms, only DHIS2 can be connected, and a DHIS2 campaign is not updated after it is published.
 - Small counts in the usage figures are not hidden: a country with one unsubscribe shows 1.
-- Marking two campaigns as combined is a call to the service (`POST /v1/clash/_decide`). The website has no button for it yet: there a team writes to the other one.
-- On a slow phone connection the first page takes long to load, mostly because of the size of the DIGIT UI library (about 2.4 MB). Lighthouse on 24 December, phone: accessibility 100, best practices 100, performance 34.
+- Future scope: accept campaign data from other organisations in the format they already use, and convert it into the calendar's format on our side. That is why the website does not offer a CSV or Excel upload today: a fixed template would make every organisation reshape its data to fit us first. For now, partners add campaigns through the form or from DHIS2. Files can still go to the service directly, as in command A.
+- Send a Message needs a signed-in partner, so the Postman collection has no request for it. It was run once on a laptop.
+- Found in a code review of the website on 24 December, not fixed yet:
+  - Changing the dates of a campaign that has activities is refused when the activities no longer fit the new dates.
+  - Follow fails for about 15 countries whose map name is short, such as DR Congo, Tanzania and the Central African Republic.
+  - A place name that starts with `=` can run as a formula when the places file is opened in Excel.
 
 ## What comes next
 
 | Order | Step | Done when |
 |---|---|---|
 | 1 | This version on the sandbox | A campaign made in HCM Console reaches an officer's inbox |
-| 2 | Close the baseline: older HCM campaigns, a file upload on the website | Every row above says "Works" |
+| 2 | Close the baseline: older HCM campaigns | Every row above says "Works" |
 | 3 | Rounds as one series from HCM itself | A campaign with four cycles in HCM shows as four linked rounds without anyone typing a series id |
 | 4 | Check HCM's sign-in on calls from HCM Console | A call without a valid HCM token is refused |
 | 5 | Master data from a live MDMS, and small counts hidden | The lists come from MDMS, and the usage figures show no count below a set minimum |
+| 6 | Take other organisations' campaign data as they keep it | A partner's own file or export, in its own columns, becomes calendar campaigns without the partner reshaping it first |
 
 ## Where to look
 
@@ -258,7 +267,9 @@ A new district or state needs nothing new once it is in the area list. A new cou
 | Every call, setting and error | `docs/API.md` in that folder |
 | How the service is built: tables, flows and diagrams | `docs/DESIGN.md` in that folder |
 | The website, its screens and start commands | `shared-health-campaign-calendar/frontend/README.md` |
+| What the website keeps and sends | `shared-health-campaign-calendar/frontend/PRIVACY.md` |
 | The chat assistant and the usage page | `shared-health-campaign-calendar/assistant/README.md` |
+| Website analytics (Google Analytics 4) | [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG) |
 | All calls ready to run | `postman/campaign-calendar.postman_collection.json` in that folder |
 | Scope, user journeys, research, and the high-level and low-level design (HLD and LLD) | `shared-health-campaign-calendar/design-docs` |
 | Licence | `shared-health-campaign-calendar/LICENSE` |

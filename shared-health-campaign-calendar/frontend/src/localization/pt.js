@@ -126,8 +126,6 @@ const pt = {
   SHCC_STATUS_CONFIRMED: "Confirmada",
   SHCC_STATUS_ONGOING: "Em curso",
   SHCC_STATUS_COMPLETED: "Concluída",
-  SHCC_TONE_DONE: "Concluída",
-  SHCC_FINISHED: "Terminada",
 
   SHCC_LOADING: "A carregar…",
   SHCC_LOADING_CAMPAIGNS: "A carregar as campanhas…",
@@ -151,8 +149,8 @@ const pt = {
   SHCC_N_CAMPAIGNS_ONE: "{{count}} campanha",
   SHCC_N_CAMPAIGNS_MANY: "{{count}} campanhas",
   SHCC_ONE_DAY: "Um dia",
-  SHCC_STARTS_TODAY: "Começa hoje",
-  SHCC_ENDS_TODAY: "Termina hoje",
+  SHCC_STARTS_THIS_DAY: "Começa neste dia",
+  SHCC_ENDS_THIS_DAY: "Termina neste dia",
   SHCC_DAY_N_OF: "Dia {{n}} de {{total}}",
   SHCC_CYCLE_N: "Ciclo {{n}}",
   SHCC_ROUND_N: "Ronda {{n}}",
@@ -315,7 +313,6 @@ const pt = {
 
   // Campaign cards and timing
   SHCC_CS_RUNNING_NOW: "A decorrer agora",
-  SHCC_CS_FINISHED: "Terminada",
   SHCC_CS_STARTS_IN_DAYS_ONE: "Começa daqui a {{count}} dia",
   SHCC_CS_STARTS_IN_DAYS_MANY: "Começa daqui a {{count}} dias",
   SHCC_CS_STARTS_IN_WEEKS_ONE: "Começa daqui a {{count}} semana",
@@ -346,7 +343,7 @@ const pt = {
   SHCC_CS_N_ONGOING_MANY: "{{count}} em curso",
   SHCC_CS_N_PLANNED_ONE: "{{count}} planeada",
   SHCC_CS_N_PLANNED_MANY: "{{count}} planeadas",
-  SHCC_CS_METRIC_ALL_FINISHED: "Todas terminadas",
+  SHCC_CS_METRIC_ALL_FINISHED: "Todas concluídas",
   SHCC_CS_METRIC_NONE_YET: "Ainda nenhuma adicionada",
   SHCC_CS_METRIC_UPDATES: "Novas actualizações",
   SHCC_CS_METRIC_UPDATES_SUB: "Sobre as suas campanhas, últimos 7 dias",
