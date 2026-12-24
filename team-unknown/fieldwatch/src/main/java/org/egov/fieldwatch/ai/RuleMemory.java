@@ -18,7 +18,8 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public class RuleMemory {
-    public record Learned(String learnedFrom, Rule rule, int limitValue, boolean accepted, Instant decidedAt) {}
+    /** @param condition which condition of the rule the limit is for, counted from 0 */
+    public record Learned(String learnedFrom, Rule rule, int condition, int limitValue, boolean accepted, Instant decidedAt) {}
 
     private final JdbcClient db;
     private final ObjectMapper mapper;
@@ -33,14 +34,15 @@ public class RuleMemory {
     /** What other campaigns of this state decided, newest first. Never this campaign's own, so its rules cannot change while it runs. */
     public List<Learned> fromOtherCampaigns() {
         return db.sql("SELECT * FROM rule_memory WHERE tenant = ? AND learned_from <> ? ORDER BY id DESC").params(properties.tenant(), properties.campaign())
-                .query((rs, n) -> new Learned(rs.getString("learned_from"), read(rs.getString("rule")), rs.getInt("limit_value"),
+                .query((rs, n) -> new Learned(rs.getString("learned_from"), read(rs.getString("rule")), rs.getInt("condition"), rs.getInt("limit_value"),
                         rs.getBoolean("accepted"), rs.getObject("decided_at", OffsetDateTime.class).toInstant())).list();
     }
 
     /** @param rule as accepted, with the version of the draft it was saved as */
-    void remember(Rule rule, int limit, boolean accepted, Instant now) {
-        db.sql("INSERT INTO rule_memory (tenant, learned_from, rule_id, rule, limit_value, accepted, decided_at) VALUES (?, ?, ?, ?::jsonb, ?, ?, ?)")
-                .params(properties.tenant(), properties.campaign(), rule.id(), JsonText.of(mapper, rule), limit, accepted, now.atOffset(ZoneOffset.UTC)).update();
+    void remember(Rule rule, int condition, int limit, boolean accepted, Instant now) {
+        db.sql("INSERT INTO rule_memory (tenant, learned_from, rule_id, rule, condition, limit_value, accepted, decided_at) VALUES (?, ?, ?, ?::jsonb, ?, ?, ?, ?)")
+                .params(properties.tenant(), properties.campaign(), rule.id(), JsonText.of(mapper, rule), condition, limit, accepted,
+                        now.atOffset(ZoneOffset.UTC)).update();
     }
 
     private Rule read(String json) {

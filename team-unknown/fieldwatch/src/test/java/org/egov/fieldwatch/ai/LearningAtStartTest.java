@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.egov.fieldwatch.api.RuleService;
 import org.egov.fieldwatch.checks.RuleBook;
@@ -25,9 +26,11 @@ import org.junit.jupiter.api.Test;
 class LearningAtStartTest {
     final RuleSuggestions store = mock(RuleSuggestions.class);
     final CampaignDay day = mock(CampaignDay.class);
+    static final java.util.function.Function<Boolean, LearningProperties> SETTINGS =
+            atStart -> new LearningProperties(30, 30, 5, 3, 80, atStart, 0, 30, 2, 1.5, 10, List.of(), List.of("OTHER"));
 
     RuleLearning learning(boolean runAtStart) {
-        return new RuleLearning(new LearningProperties(30, 30, 5, 3, 80, runAtStart), mock(FieldWatchProperties.class), mock(LearningModel.class),
+        return new RuleLearning(SETTINGS.apply(runAtStart), mock(FieldWatchProperties.class), mock(LearningModel.class),
                 store, mock(RuleMemory.class), mock(RuleBook.class), mock(WorkerPatterns.class), mock(RuleService.class), mock(RuleValidator.class),
                 day, mock(CampaignHistory.class), mock(UsualDays.class), new ObjectMapper());
     }

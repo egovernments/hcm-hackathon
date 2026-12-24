@@ -38,6 +38,7 @@ public class RuleValidator {
         }
         params(problems, rule, signal);
         conditions(problems, rule, signal);
+        areaLimits(problems, rule, signal);
         placeholders(problems, rule);
         return problems;
     }
@@ -87,6 +88,42 @@ public class RuleValidator {
                 problems.add("The limit of " + c.metric() + " must be from " + metric.min() + " to " + metric.max());
             }
         }
+    }
+
+    private static void areaLimits(List<String> problems, Rule rule, SignalInfo signal) {
+        Map<String, SignalInfo.Metric> known = signal.metrics().stream().collect(Collectors.toMap(SignalInfo.Metric::name, m -> m));
+        Set<String> seen = new HashSet<>();
+        for (AreaLimit a : rule.areaLimits()) {
+            if (a == null || a.area() == null || a.area().isBlank() || !a.area().endsWith("/")) {
+                problems.add("An area limit needs an area path that ends with /");
+                continue;
+            }
+            if (a.area().length() > Limits.current().checks().ruleMaxText() || !isAreaPath(a.area())) {
+                problems.add("The area path of an area limit has letters, digits, - and _ only, between /, and is at most "
+                        + Limits.current().checks().ruleMaxText() + " characters");
+                continue;
+            }
+            Condition c = a.condition() >= 0 && a.condition() < rule.when().size() ? rule.when().get(a.condition()) : null;
+            SignalInfo.Metric metric = c == null || c.metric() == null ? null : known.get(c.metric());
+            if (c == null) {
+                problems.add("The area limit for " + a.area() + " names condition " + a.condition() + ", but when has " + rule.when().size());
+            } else if (metric != null && (a.limit() == null || a.limit().compareTo(BigDecimal.valueOf(metric.min())) < 0
+                    || a.limit().compareTo(BigDecimal.valueOf(metric.max())) > 0)) {
+                problems.add("The area limit of " + c.metric() + " for " + a.area() + " must be from " + metric.min() + " to " + metric.max());
+            }
+            if (a.spotCheckEvery() < 0) problems.add("spotCheckEvery of the area limit for " + a.area() + " cannot be below 0");
+            if (!seen.add(a.area() + "|" + a.condition())) problems.add("Two area limits for " + a.area() + " and the same condition");
+        }
+    }
+
+    /** Area codes as HCM writes them, each followed by /. Checked character by character, so no input can make it slow. */
+    static boolean isAreaPath(String path) {
+        if (path.isEmpty() || path.charAt(0) == '/' || !path.endsWith("/") || path.contains("//")) return false;
+        for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-' || c == '/')) return false;
+        }
+        return true;
     }
 
     private static void placeholders(List<String> problems, Rule rule) {

@@ -2,3 +2,46 @@
 .fw-learned .fw-select { width: 100%; max-width: 380px; }
 .fw-learned + .fw-card { margin-top: 14px; }
 .fw-learned-brief { max-height: 320px; overflow: auto; padding: 12px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The evidence of a changed limit: before and after, the share of false alarms gone, the checks, and each area. */
+.fw-learned-change { font-size: 20px; margin: 4px 0; }
+.fw-learned-change s { color: var(--fw-ink-2); }
+.fw-learned-change b { font-size: 26px; color: var(--fw-ink); }
+.fw-learned-evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px 22px; align-items: center; margin: 10px 0; }
+.fw-learned-bars { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+.fw-learned-bars > .fw-small:last-child { grid-column: 1 / -1; }
+.fw-learned-bars .bar { display: flex; height: 26px; border-radius: 3px; overflow: hidden; background: var(--fw-line-2); }
+.fw-learned-bars .bar span { display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; overflow: hidden; }
+.fw-learned-bars .real, .fw-learned-areas .real { background: var(--fw-error); color: #fff; }
+.fw-learned-bars .false, .fw-learned-areas .false { background: #b1b4b6; color: var(--fw-ink); }
+.fw-learned-bars .gone { background: repeating-linear-gradient(135deg, var(--fw-success-bg) 0 6px, #fff 6px 12px); border: 1px dashed var(--fw-success); box-sizing: border-box; }
+.fw-learned-bars .key { display: inline-block; width: 10px; height: 10px; margin: 0 2px 0 8px; vertical-align: middle; }
+.fw-learned-bars .key.real { background: var(--fw-error); }
+.fw-learned-bars .key.false { background: #b1b4b6; }
+.fw-learned-bars .key.gone { border: 1px dashed var(--fw-success); background: var(--fw-success-bg); }
+.fw-learned-ring { display: flex; align-items: center; gap: 10px; }
+.fw-learned-ring .track { fill: none; stroke: var(--fw-line-2); stroke-width: 8; }
+.fw-learned-ring .good, .fw-learned-ring .some { fill: none; stroke-width: 8; stroke-linecap: round; }
+.fw-learned-ring .good { stroke: var(--fw-success); }
+.fw-learned-ring .some { stroke: var(--fw-warn-line); }
+.fw-learned-ring text { font-size: 16px; font-weight: 700; fill: var(--fw-ink); }
+.fw-learned-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.fw-learned-checks li { font-size: 13px; border-radius: 14px; padding: 5px 10px; }
+.fw-learned-checks .ok { background: var(--fw-success-bg); color: var(--fw-success); }
+.fw-learned-checks .warn { background: var(--fw-warn-bg); color: var(--fw-warn-ink); }
+.fw-learned-byarea { border-top: 1px solid var(--fw-line-2); padding-top: 10px; }
+.fw-learned-areas { display: flex; gap: 10px; align-items: flex-end; overflow-x: auto; padding: 4px 0; }
+.fw-learned-areas .col { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 44px; }
+.fw-learned-areas .stack { display: flex; flex-direction: column; width: 22px; }
+.fw-learned-areas .name { font-size: 12px; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-learned-where { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border: 0; border-top: 1px solid var(--fw-line-2); padding: 12px 0 0; margin: 10px 0 0; }
+.fw-learned-where legend { float: left; font-weight: 500; margin-right: 6px; padding: 10px 0 0; }
+.fw-learned-where .pill { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 2px solid #b1b4b6; cursor: pointer; }
+.fw-learned-where .pill.on { border-color: var(--fw-ink); background: var(--fw-info-bg); font-weight: 700; }
+.fw-learned-where .pill:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
+.fw-learned-where p { flex-basis: 100%; margin: 0; }
+.fw-learned-pick { border: 1px solid var(--fw-line); border-radius: var(--fw-radius); padding: 10px 14px; margin: 10px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.fw-learned-pick label { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; }
+.fw-learned-pick label.off { color: var(--fw-ink-2); }
+.fw-learned-pick .fw-ok, .fw-learned-where .fw-ok { color: var(--fw-success); font-weight: 500; font-size: 13px; }
+.fw-learned-pick .fw-warn, .fw-learned-where .fw-warn { color: var(--fw-warn-ink); font-weight: 500; font-size: 13px; }

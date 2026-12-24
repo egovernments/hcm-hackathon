@@ -3,12 +3,14 @@ package org.egov.fieldwatch.ai;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.egov.fieldwatch.api.RuleService;
 import org.egov.fieldwatch.checks.Rule;
@@ -24,9 +26,14 @@ import org.springframework.transaction.annotation.Transactional;
 /** One campaign's own memory: its analyses, suggestions and decisions. Every read and write is for the campaign the engine runs. */
 @Repository
 public class RuleSuggestions {
+    /**
+     * @param condition which condition of the rule changes, counted from 0
+     * @param evidence  counts of the decisions it was learned from, for the whole state and each area. Null for a new rule
+     * @param inAreas   the areas the manager chose. Empty: every area
+     */
     public record Suggestion(long id, String ruleId, String kind, Rule rule, Integer limitNow, int limitValue,
                              List<RuleOptions.Limit> options, String reason, String source, String status, String decidedBy,
-                             Instant decidedAt, String note) {}
+                             Instant decidedAt, String note, int condition, RuleOptions.Evidence evidence, List<String> inAreas) {}
 
     /** brief is the exact text the AI was given. problem says why there was no AI answer, or what could not be read. */
     public record Run(long id, String status, Instant startedAt, Instant finishedAt, int days, int workerDays, int suggested,
@@ -59,7 +66,8 @@ public class RuleSuggestions {
                 read(rs.getString("rule"), new TypeReference<Rule>() {}), (Integer) rs.getObject("limit_now"),
                 rs.getInt("limit_value"), read(rs.getString("options"), new TypeReference<List<RuleOptions.Limit>>() {}), rs.getString("reason"),
                 rs.getString("source"), rs.getString("status"), rs.getString("decided_by"), instant(rs.getObject("decided_at", OffsetDateTime.class)),
-                rs.getString("note"))).list();
+                rs.getString("note"), rs.getInt("condition"), evidence(rs.getString("evidence")),
+                read(rs.getString("in_areas"), new TypeReference<List<String>>() {}))).list();
     }
 
     public Optional<Run> lastRun() {
@@ -70,17 +78,22 @@ public class RuleSuggestions {
                         rs.getString("brief"), rs.getString("problem"))).optional();
     }
 
-    /** What supervisors decided about this campaign's flags. */
+    /** What supervisors decided about this campaign's flags, and who decided. The engine only counts who; it never leaves this class's caller. */
     List<RuleOptions.PastFlag> flags() {
-        return db.sql("SELECT f.rule_id, f.worker_ref, f.day, f.measured, f.status, " + FlagScope.DISMISSAL_REASON
-                + " AS reason FROM flag f WHERE f.campaign = ? AND f.tenant = ?").params(campaign, tenant)
+        return db.sql("SELECT f.rule_id, f.worker_ref, f.day, f.measured, f.status, " + FlagScope.DISMISSAL_REASON + " AS reason, f.area_path, "
+                + DECIDED_BY + " AS decided_by, f.condition_values FROM flag f WHERE f.campaign = ? AND f.tenant = ?").params(campaign, tenant)
                 .query((rs, n) -> new RuleOptions.PastFlag(rs.getString(1), rs.getString(2),
                 rs.getObject(3, LocalDate.class), rs.getBigDecimal(4), switch (rs.getString(5)) {
                     case "VALIDATED", "ACTION", "CLOSED" -> Boolean.TRUE;
                     case "DISMISSED" -> Boolean.FALSE;
                     default -> null;
-                }, rs.getString(6))).list();
+                }, rs.getString(6), rs.getString(7), rs.getString(8),
+                read(rs.getString(9), new TypeReference<Map<String, BigDecimal>>() {}))).list();
     }
+
+    /** The person who last confirmed or dismissed the flag. */
+    private static final String DECIDED_BY =
+            "(SELECT e.actor FROM flag_event e WHERE e.flag_id = f.id AND e.to_status IN ('VALIDATED', 'DISMISSED') ORDER BY e.id DESC LIMIT 1)";
 
     /** Empty when an analysis of this campaign is already running. */
     Optional<Long> start(String user, Instant now) {
@@ -105,12 +118,16 @@ public class RuleSuggestions {
         for (Draft d : outcome.drafts()) {
             // Decided while the analysis was running: the decision stands.
             saved += db.sql("""
-                    INSERT INTO rule_suggestion (tenant, campaign, rule_id, kind, rule, limit_now, limit_value, options, reason, source, created_at)
-                    SELECT :tenant, :campaign, :id, :kind, :rule::jsonb, :now, :limit, :options::jsonb, :reason, :source, :at
+                    INSERT INTO rule_suggestion (tenant, campaign, rule_id, kind, rule, limit_now, limit_value, options, reason, source, created_at,
+                                                 condition, evidence)
+                    SELECT :tenant, :campaign, :id, :kind, :rule::jsonb, :now, :limit, :options::jsonb, :reason, :source, :at, :condition,
+                           :evidence::jsonb
                     WHERE NOT EXISTS (SELECT 1 FROM rule_suggestion WHERE tenant = :tenant AND campaign = :campaign AND rule_id = :id)""")
                     .param("tenant", tenant).param("campaign", campaign).param("id", d.rule().id()).param("kind", d.option().kind().name())
                     .param("rule", JsonText.of(mapper, d.rule())).param("now", d.option().limitNow(), Types.INTEGER).param("limit", d.limit())
-                    .param("options", JsonText.of(mapper, d.option().limits())).param("reason", d.reason()).param("source", d.source()).param("at", at).update();
+                    .param("options", JsonText.of(mapper, d.option().limits())).param("reason", d.reason()).param("source", d.source()).param("at", at)
+                    .param("condition", d.option().condition())
+                    .param("evidence", d.option().evidence() == null ? "{}" : JsonText.of(mapper, d.option().evidence())).update();
         }
         db.sql("""
                 UPDATE rule_learning_run SET status = 'DONE', finished_at = :at, suggested = :n, duplicates = :dup::jsonb, source = :source,
@@ -135,16 +152,22 @@ public class RuleSuggestions {
      * to the memory that campaigns share. False when somebody decided first.
      */
     @Transactional
-    boolean decide(Suggestion s, boolean accept, Rule rule, int limit, String user, Instant now, String note) {
+    boolean decide(Suggestion s, boolean accept, Rule rule, int limit, List<String> areas, String user, Instant now, String note) {
         boolean first = db.sql("""
-                UPDATE rule_suggestion SET status = :status, rule = :rule::jsonb, limit_value = :limit, decided_by = :user, decided_at = :at, note = :note
+                UPDATE rule_suggestion SET status = :status, rule = :rule::jsonb, limit_value = :limit, in_areas = :areas::jsonb, decided_by = :user,
+                       decided_at = :at, note = :note
                 WHERE id = :id AND tenant = :tenant AND campaign = :campaign AND status = 'PENDING'""")
-                .param("status", accept ? "ACCEPTED" : "REJECTED").param("rule", JsonText.of(mapper, rule)).param("limit", limit).param("user", user)
+                .param("status", accept ? "ACCEPTED" : "REJECTED").param("rule", JsonText.of(mapper, rule)).param("limit", limit)
+                .param("areas", JsonText.of(mapper, areas)).param("user", user)
                 .param("at", now.atOffset(ZoneOffset.UTC)).param("note", note).param("id", s.id()).param("tenant", tenant).param("campaign", campaign).update() == 1;
         if (!first) return false;
         Integer basedOn = s.kind().equals(RuleOptions.Kind.CHANGE_LIMIT.name()) ? rule.version() : null;
-        memory.remember(accept ? rules.draft(rule, basedOn, s.reason(), user, ProposedBy.AI).rule() : rule, limit, accept, now);
+        memory.remember(accept ? rules.draft(rule, basedOn, s.reason(), user, ProposedBy.AI).rule() : rule, s.condition(), limit, accept, now);
         return true;
+    }
+
+    private RuleOptions.Evidence evidence(String json) {
+        return json == null || json.equals("{}") ? null : read(json, new TypeReference<RuleOptions.Evidence>() {});
     }
 
     private static Instant instant(OffsetDateTime time) {

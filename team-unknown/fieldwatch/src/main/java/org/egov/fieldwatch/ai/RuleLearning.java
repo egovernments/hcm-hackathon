@@ -214,7 +214,7 @@ public class RuleLearning {
         if (drafts == null) drafts = new ArrayList<>();
         // The AI may choose and explain, but not hide what the engine counted. The manager sees what it left out as well.
         Set<String> picked = drafts.stream().map(d -> d.rule().id()).collect(Collectors.toSet());
-        options.stream().filter(o -> !picked.contains(o.rule().id())).map(o -> draft(o, o.limits().get(o.limits().size() - 1), null, null))
+        options.stream().filter(o -> !picked.contains(o.rule().id())).map(o -> draft(o, o.suggested(), null, null))
                 .forEach(drafts::add);
         return new Outcome(drafts, found.duplicates(), source, brief, problems.isEmpty() ? null : String.join(" ", problems));
     }
@@ -249,12 +249,10 @@ public class RuleLearning {
         for (Option o : options) {
             if (decided.contains(o.rule().id())) continue;
             List<RuleOptions.Limit> limits = o.limits().stream()
-                    .filter(l -> rejected.stream().noneMatch(m -> m.rule().id().equals(o.rule().id()) && m.limitValue() == l.limit()))
-                    .filter(l -> validator.problems(RuleOptions.with(o.rule(), o.rule().severity(), l.limit())).isEmpty()).toList();
-            if (!limits.isEmpty()) {
-                left.add(new Option(o.kind(), o.rule(), o.meaning(), o.limitNow(), o.typical(), o.highest(), o.confirmed(), o.dismissed(),
-                        o.dismissalReasons(), limits));
-            }
+                    .filter(l -> rejected.stream().noneMatch(m -> m.rule().id().equals(o.rule().id()) && m.condition() == o.condition()
+                            && m.limitValue() == l.limit()))
+                    .filter(l -> validator.problems(RuleOptions.with(o.rule(), o.rule().severity(), o.condition(), l.limit())).isEmpty()).toList();
+            if (!limits.isEmpty()) left.add(o.withLimits(limits));
         }
         return left;
     }
@@ -282,7 +280,7 @@ public class RuleLearning {
         boolean isNew = o.kind() == Kind.NEW_RULE;
         // Only a new rule gets its severity here. Changing a limit changes nothing else.
         String level = isNew && severity != null && Set.of("high", "medium", "low").contains(severity) ? severity : o.rule().severity();
-        return new Draft(o, RuleOptions.with(o.rule(), level, limit.limit()), limit.limit(), reason != null ? reason : standardReason(o, limit),
+        return new Draft(o, RuleOptions.with(o.rule(), level, o.condition(), limit.limit()), limit.limit(), reason != null ? reason : standardReason(o, limit),
                 reason != null ? "AI" : "STANDARD");
     }
 
@@ -290,6 +288,9 @@ public class RuleLearning {
         return o.kind() == Kind.NEW_RULE
                 ? "The usual value was %d and the highest was %d. A limit of %d would have raised %d %s.".formatted(o.typical(), o.highest(),
                         limit.limit(), limit.wouldFlag(), limit.wouldFlag() == 1 ? "flag" : "flags")
+                : Boolean.FALSE.equals(limit.allAreas())
+                ? "%d of the flags were false alarms. A limit of %d keeps every confirmed flag only in some areas, so it can be used there only.".formatted(
+                        o.dismissed(), limit.limit())
                 : "%d of the flags were false alarms. A limit of %d would have avoided %d of them and kept all %d confirmed flags.".formatted(
                         o.dismissed(), limit.limit(), limit.falseAlarmsAvoided(), limit.confirmedKept());
     }
@@ -305,9 +306,31 @@ public class RuleLearning {
         return known.containsAll(InsightChecker.numbers(reason));
     }
 
-    /** False when it was decided before. The limit must be one of the options. */
-    public boolean decide(Suggestion s, boolean accept, int limit, Viewer viewer, String note) {
-        Rule rule = RuleOptions.with(s.rule(), s.rule().severity(), limit);
-        return store.decide(s, accept, rule, limit, viewer.userId(), Instant.now(), note);
+    /**
+     * False when it was decided before. The limit must be one of the options.
+     *
+     * @param areas where the limit is used. Empty: in every area, as the state's limit. Otherwise the rest of the state keeps its limit
+     */
+    public boolean decide(Suggestion s, boolean accept, int limit, List<String> areas, Viewer viewer, String note) {
+        Rule rule;
+        if (areas.isEmpty()) {
+            rule = RuleOptions.withoutNarrowAreaLimits(RuleOptions.with(s.rule(), s.rule().severity(), s.condition(), limit), s.condition());
+        } else {
+            Rule before = RuleOptions.with(s.rule(), s.rule().severity(), s.condition(), s.limitNow());
+            rule = RuleOptions.inAreas(before, s.condition(), limit, areas, settings.areaSpotCheckEvery(), properties.campaign());
+        }
+        return store.decide(s, accept, rule, limit, areas, viewer.userId(), Instant.now(), note);
+    }
+
+    /** What an area needs for a limit of its own, so the dashboard can say it. */
+    public record AreaRules(int minAnswers, int minSupervisors, double maxFactor, int spotCheckEvery) {}
+
+    public AreaRules areaRules() {
+        return new AreaRules(settings.areaMinAnswers(), settings.areaMinSupervisors(), settings.areaMaxFactor(), settings.areaSpotCheckEvery());
+    }
+
+    /** Whether the rule may have another limit in some areas. */
+    public boolean mayHaveAreaLimits(String ruleId) {
+        return !settings.areaExemptRules().contains(ruleId);
     }
 }

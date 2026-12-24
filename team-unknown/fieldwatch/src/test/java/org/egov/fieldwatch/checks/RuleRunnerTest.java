@@ -69,6 +69,36 @@ class RuleRunnerTest {
         assertThat(run(rule(condition("a", Op.GT, 9), condition("missing", Op.GT, 0)), ten)).isEmpty();
     }
 
+    private static Reading in(String area, String worker, Map<String, Measure> metrics) {
+        return Reading.builder().workerRef(worker).areaPath(area).day(DAY).at(NOON).metrics(metrics).build();
+    }
+
+    @Test
+    void anAreaWithItsOwnLimitUsesItAndTheRestOfTheStateKeepsTheRules() {
+        Rule rule = rule(condition("a", Op.GT, 10), condition("b", Op.GT, 5)).toBuilder()
+                .areaLimits(List.of(new AreaLimit("d2/", 1, BigDecimal.valueOf(8), 0, "c0"), new AreaLimit("d2/b9/", 1, BigDecimal.valueOf(6), 0, null))).build();
+        Map<String, Measure> sevenB = Map.of("a", Measure.of(12), "b", Measure.of(7));
+        List<Finding> found = run(rule, in("d1/b1/", "W-1", sevenB), in("d2/b1/", "W-2", sevenB), in("d2/b9/", "W-3", sevenB));
+        assertThat(found).extracting(Finding::workerRef).as("d2 has 8, but its block b9 has 6").containsExactlyInAnyOrder("W-1", "W-3");
+        Finding own = found.stream().filter(f -> f.workerRef().equals("W-3")).findFirst().orElseThrow();
+        assertThat(own.evidence()).containsEntry("area_limit", true);
+        assertThat(own.values()).as("every condition's number, for later learning").containsEntry("a", BigDecimal.valueOf(12)).containsEntry("b", BigDecimal.valueOf(7));
+        assertThat(found.stream().filter(f -> f.workerRef().equals("W-1")).findFirst().orElseThrow().evidence()).doesNotContainKey("area_limit");
+    }
+
+    @Test
+    void oneInSoManyCasesUnderAnAreasOwnLimitIsStillCheckedAndAlwaysTheSameOne() {
+        Rule rule = rule(condition("a", Op.GT, 10)).toBuilder().areaLimits(List.of(new AreaLimit("d2/", 0, BigDecimal.valueOf(20), 4, "c0"))).build();
+        Reading[] readings = new Reading[200];
+        for (int i = 0; i < readings.length; i++) readings[i] = in("d2/b1/", "W-" + i, Map.of("a", Measure.of(15)));
+        List<Finding> found = run(rule, readings);
+        assertThat(found).allSatisfy(f -> assertThat(f.evidence()).containsEntry("spot_check", true)).allSatisfy(f -> assertThat(f.threshold()).isEqualByComparingTo("10"));
+        assertThat(found.size()).isBetween(30, 70);
+        assertThat(run(rule, readings)).extracting(Finding::workerRef).isEqualTo(found.stream().map(Finding::workerRef).toList());
+        Rule never = rule.toBuilder().areaLimits(List.of(new AreaLimit("d2/", 0, BigDecimal.valueOf(20), 0, "c0"))).build();
+        assertThat(run(never, readings)).isEmpty();
+    }
+
     @Test
     void aFlagTellsWhatIsUsualForTheOthersNearbyWhenEveryWorkerIsRead() {
         Delivery one = new Delivery("W-1", "d1/b1/a1/", NOON, NOON);

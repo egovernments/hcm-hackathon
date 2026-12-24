@@ -18,14 +18,156 @@ const KIND = { NEW_RULE: "New rule", CHANGE_LIMIT: "Change a limit" };
 const effect = (o) =>
   o.wouldFlag != null
     ? `would have raised ${plural(o.wouldFlag, "flag")}`
-    : `would have avoided ${plural(o.falseAlarmsAvoided, "false alarm")} and kept all ${o.confirmedKept} confirmed`;
+    : o.allAreas === false
+      ? `would hide a real problem in some areas, so it can be used only where it does not`
+      : `would have avoided ${plural(o.falseAlarmsAvoided, "false alarm")} and kept all ${o.confirmedKept} confirmed`;
 
 /** The same in few words, to compare the limits in the list. */
 const inShort = (o) => (o.wouldFlag != null ? plural(o.wouldFlag, "flag") : `${plural(o.falseAlarmsAvoided, "false alarm")} avoided`);
 
-function Suggestion({ s, onDecide, busy, aiUsed }) {
+const areaName = (a) => a.name || a.area;
+const areaOption = (a, limit) => a.options.find((o) => o.limit === limit);
+
+/** Real problems in red, false alarms in grey, and after the change the false alarms that go away, striped. */
+function Bars({ real, falseBefore, removed }) {
+  const total = Math.max(real + falseBefore, 1);
+  const part = (n, cls, text) => n > 0 && <span className={cls} style={{ flexBasis: `${(100 * n) / total}%` }}>{text ?? n}</span>;
+  return (
+    <div className="fw-learned-bars" role="img"
+      aria-label={`Before: ${real} real problems and ${falseBefore} false alarms. After: ${real} real problems and ${falseBefore - removed} false alarms.`}>
+      <span className="fw-small">Before</span>
+      <div className="bar" aria-hidden="true">{part(real, "real")}{part(falseBefore, "false")}</div>
+      <span className="fw-small">After</span>
+      <div className="bar" aria-hidden="true">{part(real, "real")}{part(falseBefore - removed, "false")}{part(removed, "gone", "")}</div>
+      <span className="fw-small fw-muted"><i className="key real" /> real problem <i className="key false" /> false alarm <i className="key gone" /> goes away</span>
+    </div>
+  );
+}
+
+/** The share of false alarms the change removes, as a ring. */
+function Removed({ removed, of }) {
+  const pct = of ? Math.round((100 * removed) / of) : 0;
+  const c = 2 * Math.PI * 28;
+  return (
+    <div className="fw-learned-ring" role="img" aria-label={`Removes ${removed} of ${of} false alarms, ${pct}%`}>
+      <svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true">
+        <circle cx="36" cy="36" r="28" className="track" />
+        <circle cx="36" cy="36" r="28" className={pct >= 50 ? "good" : "some"} strokeDasharray={`${(c * pct) / 100} ${c}`} transform="rotate(-90 36 36)" />
+        <text x="36" y="41" textAnchor="middle">{pct}%</text>
+      </svg>
+      <span className="fw-small">of false alarms gone<br />({removed} of {of})</span>
+    </div>
+  );
+}
+
+/** Who decided about how many flags, as ticks and warnings. */
+function Checks({ e, missed }) {
+  const items = [
+    [true, `${e.confirmed + e.dismissed} alerts checked`],
+    [e.supervisors > 1, `${e.supervisors} ${e.supervisors === 1 ? "supervisor" : "supervisors"}`],
+    [missed === 0, missed === 0 ? "0 real problems missed" : `${missed} real ${missed === 1 ? "problem" : "problems"} missed`],
+    ...(e.unclear ? [[false, `${plural(e.unclear, "unclear answer")}`]] : []),
+  ];
+  return (
+    <ul className="fw-learned-checks">
+      {items.map(([ok, text]) => <li key={text} className={ok ? "ok" : "warn"}><b aria-hidden="true">{ok ? "✓" : "!"}</b> {text}</li>)}
+    </ul>
+  );
+}
+
+/** Real problems and false alarms in each area, so a manager sees whether one area is different. */
+function ByArea({ areas }) {
+  const most = Math.max(1, ...areas.map((a) => a.confirmed + a.dismissed));
+  return (
+    <div className="fw-learned-areas" role="img" aria-label={areas.map((a) => `${areaName(a)}: ${a.confirmed} real, ${a.dismissed} false`).join("; ")}>
+      {areas.map((a) => (
+        <div key={a.area} className="col" aria-hidden="true">
+          <span className="stack">
+            <span className="false" style={{ height: `${(56 * a.dismissed) / most}px` }} />
+            <span className="real" style={{ height: `${(56 * a.confirmed) / most}px` }} />
+          </span>
+          <span className="name" title={areaName(a)}>{areaName(a)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A changed limit with what the supervisors' answers show, and where to use it. */
+function Evidence({ s, limit, rules, scope, setScope, picked, setPicked }) {
+  const e = s.evidence;
+  const chosen = s.options.find((o) => o.limit === limit);
+  const some = scope === "some";
+  const inPicked = e.areas.filter((a) => picked.includes(a.area));
+  const removed = some ? inPicked.reduce((n, a) => n + (areaOption(a, limit)?.falseAlarmsAvoided ?? 0), 0) : chosen.falseAlarmsAvoided;
+  const missed = some ? inPicked.reduce((n, a) => n + a.confirmed - (areaOption(a, limit)?.confirmedKept ?? 0), 0) : e.confirmed - chosen.confirmedKept;
+  const enough = e.areas.filter((a) => a.enough).length;
+  const need = rules ? `${rules.minAnswers} answers from ${rules.minSupervisors} supervisors` : "enough answers";
+  const toggle = (area) => setPicked(picked.includes(area) ? picked.filter((p) => p !== area) : [...picked, area]);
+  return (
+    <>
+      <div className="fw-learned-evidence">
+        <Bars real={e.confirmed} falseBefore={e.dismissed} removed={removed} />
+        <Removed removed={removed} of={e.dismissed} />
+        <Checks e={e} missed={missed} />
+      </div>
+      {e.areas.length > 0 && (
+        <div className="fw-learned-byarea">
+          <span className="fw-small">By area</span>
+          <ByArea areas={e.areas} />
+          <p className="fw-small fw-muted">{enough === 0
+            ? `No area has ${need} yet, so one limit for all areas.`
+            : `${plural(enough, "area")} ${enough === 1 ? "has" : "have"} enough answers for a limit of its own.`}</p>
+        </div>
+      )}
+      <fieldset className="fw-learned-where">
+        <legend>Where</legend>
+        <label className={`pill ${!some ? "on" : ""}`}>
+          <input type="radio" name={`where-${s.id}`} checked={!some} disabled={chosen.allAreas === false} onChange={() => setScope("all")} />
+          All areas
+        </label>
+        <label className={`pill ${some ? "on" : ""}`}>
+          <input type="radio" name={`where-${s.id}`} checked={some} onChange={() => setScope("some")} />
+          Only some areas
+        </label>
+        {chosen.allAreas === false && <p className="fw-small fw-warn">This limit would hide a real problem somewhere, so it can only be used in some areas.</p>}
+      </fieldset>
+      {some && (
+        <fieldset className="fw-learned-pick">
+          <legend>Choose areas for {limit}</legend>
+          {e.areas.map((a) => {
+            const option = areaOption(a, limit);
+            const usable = !!option?.usable;
+            const n = a.confirmed + a.dismissed;
+            const note = !a.enough ? `needs ${need}, has ${n} from ${a.supervisors}` : usable ? "enough answers" : "would hide a real problem here";
+            return (
+              <label key={a.area} className={usable ? "" : "off"}>
+                <input type="checkbox" disabled={!usable} checked={picked.includes(a.area)} onChange={() => toggle(a.area)} />
+                <b>{areaName(a)}</b>
+                <span>{plural(n, "answer")}, {plural(a.supervisors, "supervisor")}, {n ? Math.round((100 * a.dismissed) / n) : 0}% false alarms</span>
+                <span className={usable ? "fw-ok" : "fw-warn"}>{note}</span>
+              </label>
+            );
+          })}
+          <p className="fw-small fw-muted">The other areas keep {s.limitNow}.{rules?.spotCheckEvery > 0 && ` In the chosen areas, 1 in ${rules.spotCheckEvery} of the alerts that ${s.limitNow} would raise is still raised, so they stay checked.`}</p>
+        </fieldset>
+      )}
+    </>
+  );
+}
+
+function Suggestion({ s, onDecide, busy, aiUsed, rules }) {
   const [limit, setLimit] = useState(s.limit);
   const chosen = s.options.find((o) => o.limit === limit);
+  const [scopeWanted, setScope] = useState("all");
+  const [pickedAll, setPicked] = useState([]);
+  const withAreas = s.kind === "CHANGE_LIMIT" && s.evidence;
+  const scope = chosen?.allAreas === false ? "some" : scopeWanted;
+  // An area that cannot use the chosen limit is never sent.
+  const picked = withAreas ? pickedAll.filter((p) => s.evidence.areas.some((a) => a.area === p && areaOption(a, limit)?.usable)) : [];
+  const some = withAreas && scope === "some";
+  const yes = !withAreas ? "Accept for the next campaign"
+    : some ? (picked.length ? `Yes, use ${limit} in ${plural(picked.length, "area")}` : "Pick an area first") : `Yes, use ${limit} in all areas`;
   return (
     <Card className="fw-learned" aria-labelledby={`fw-learned-${s.id}`}>
       <div className="fw-card-head">
@@ -35,18 +177,27 @@ function Suggestion({ s, onDecide, busy, aiUsed }) {
       <p>{s.reason}</p>
       <p className="fw-small fw-muted">{s.source === "AI" ? "Chosen and explained by AI, which can be wrong. The numbers below are counted by the engine."
         : aiUsed ? "Counted and worded by the engine. The AI did not pick it, or its reason was not usable." : "Counted by the engine, without AI."}</p>
-      <Field label={s.kind === "NEW_RULE" ? "Flag above" : `Flag above (now ${s.limitNow})`} required>
+      <Field label={s.kind === "NEW_RULE" || !s.op || ["GT", "GTE"].includes(s.op) ? (s.kind === "NEW_RULE" ? "Flag above" : `Flag above (now ${s.limitNow})`)
+        : `Flag below (now ${s.limitNow})`} required>
         {(props) => (
           <select {...props} className="fw-select" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
             {s.options.map((o) => <option key={o.limit} value={o.limit}>{o.limit} · {inShort(o)}{o.limit === s.limit ? " (suggested)" : ""}</option>)}
           </select>
         )}
       </Field>
+      {withAreas && (
+        <p className="fw-learned-change" aria-label={`${s.limitNow} becomes ${limit}`}>
+          <s>{s.limitNow}</s> <span aria-hidden="true">→</span> <b>{limit}</b>
+          {s.metric && <span className="fw-small fw-muted"> {s.metric.replaceAll("_", " ")}</span>}
+        </p>
+      )}
       <p className="fw-small" aria-live="polite">In this campaign, a limit of <b>{limit}</b> {effect(chosen)}.</p>
+      {withAreas && <Evidence s={s} limit={limit} rules={rules} scope={scope} setScope={setScope} picked={picked} setPicked={setPicked} />}
       <p className="fw-small fw-muted">Possible innocent reason: {s.innocentReason}</p>
       <div className="fw-btn-row">
-        <Button variation="primary" label="Accept for the next campaign" disabled={busy} onClick={() => onDecide(s, { action: "ACCEPT", limit })} />
-        <Button label="Reject" disabled={busy} onClick={() => onDecide(s, null)} />
+        <Button variation="primary" label={yes} disabled={busy || (some && picked.length === 0)}
+          onClick={() => onDecide(s, some ? { action: "ACCEPT", limit, inAreas: picked } : { action: "ACCEPT", limit })} />
+        <Button label={withAreas ? `No, keep ${s.limitNow}` : "Reject"} disabled={busy} onClick={() => onDecide(s, null)} />
       </div>
     </Card>
   );
@@ -171,10 +322,11 @@ export default function LearnedRules() {
         <p className="fw-small fw-muted">{data.aiOn ? AGENT : NO_AGENT}</p>
       </Card>
       {pending.length > 0 && <h2 className="fw-learned-head">To decide</h2>}
-      {pending.map((s) => <Suggestion key={s.id} s={s} onDecide={onDecide} busy={decide.isPending || running} aiUsed={last?.source === "AI"} />)}
+      {pending.map((s) => <Suggestion key={s.id} s={s} onDecide={onDecide} busy={decide.isPending || running} aiUsed={last?.source === "AI"} rules={data.areaRules} />)}
       <Decided title="Decided in this campaign" empty="Nothing has been decided yet." rows={data.Suggestions.filter((s) => s.status !== "PENDING").map((s) => ({
         key: s.id, title: s.title, note: s.comments,
-        limit: s.limitNow != null && s.status === "ACCEPTED" ? `${s.limitNow} → ${s.limit}` : s.limit,
+        limit: (s.limitNow != null && s.status === "ACCEPTED" ? `${s.limitNow} → ${s.limit}` : s.limit)
+          + (s.inAreas?.length ? ` in ${plural(s.inAreas.length, "area")}` : ""),
         state: s.status === "ACCEPTED" ? "Accepted, runs in the next campaign" : "Rejected",
       }))} />
       <Decided title="From earlier campaigns" empty="No earlier campaign has decided on a rule." rows={data.Memory.map((m, i) => ({

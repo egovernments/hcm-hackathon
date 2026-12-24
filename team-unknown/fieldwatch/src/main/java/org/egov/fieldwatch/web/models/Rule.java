@@ -12,6 +12,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.egov.common.contract.models.AuditDetails;
+import org.egov.fieldwatch.checks.AreaLimit;
 import org.egov.fieldwatch.checks.Condition;
 import org.egov.fieldwatch.checks.RuleVersion;
 
@@ -41,6 +42,9 @@ public class Rule {
     @Schema(description = "No flag when all conditions of any of these groups hold")
     @Size(max = 10)
     private List<List<Condition>> skipWhen;
+    @Schema(description = "Other limits for some areas. condition counts the conditions of when from 0. The rest of the state keeps the rule's own limit")
+    @Size(max = 500)
+    private List<AreaLimit> areaLimits;
     private String severity;
     private String title;
     @Schema(description = "Can use {measured}, {threshold}, a parameter or a metric of when")

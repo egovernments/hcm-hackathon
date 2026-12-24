@@ -9,6 +9,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.egov.common.contract.response.ResponseInfo;
+import org.egov.fieldwatch.ai.RuleLearning;
 
 @Data
 @Builder
@@ -34,6 +35,10 @@ public class SuggestionBulkResponse {
 
     @JsonProperty("lastRun")
     private Run lastRun;
+
+    /** What an area needs for a limit of its own: answers from supervisors, how far from the state's limit, and how often it is still checked. */
+    @JsonProperty("areaRules")
+    private RuleLearning.AreaRules areaRules;
 
     /** This campaign's own. */
     @JsonProperty("Suggestions")

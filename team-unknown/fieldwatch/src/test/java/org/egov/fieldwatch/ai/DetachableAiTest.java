@@ -53,6 +53,19 @@ class DetachableAiTest {
                 + "\"limits\":[{\"limit\":26,\"would_flag\":5,\"false_alarms_avoided\":\"under 5\",\"confirmed_kept\":0}]}]}");
     }
 
+    /** Areas, supervisors and the counts per area stay in the engine. The AI only hears whether a limit suits every area, and how many may use it. */
+    @Test
+    void theBriefNamesNoAreaAndNoSupervisor() throws IOException {
+        Rule rule = TestRules.real("R-RATE-01").toBuilder().title("Title").build();
+        RuleOptions.AreaFacts area = new RuleOptions.AreaFacts("d7/b3/v9/", 4, 31, 2, 3, true, List.of(new RuleOptions.AreaOption(26, 17, 4, true)));
+        RuleOptions.Option option = new RuleOptions.Option(RuleOptions.Kind.CHANGE_LIMIT, rule, 0, "meaning", 20, null, null, 4, 31,
+                Map.of("THRESHOLD_TOO_STRICT", 31L), List.of(new RuleOptions.Limit(26, null, 17, 3, false)), new RuleOptions.Evidence(4, 31, 2, 3, List.of(area)));
+        String json = new ObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+                .writeValueAsString(MaskedBrief.of(1234, Map.of("C1", option)));
+        assertThat(json).doesNotContain("d7", "b3/", "v9", "supervisor", "unclear", "evidence", "\"areas\"")
+                .contains("\"all_areas\":false", "\"areas_that_may_use_it\":\"under 5\"", "\"false_alarms_avoided\":17", "\"confirmed_kept\":\"under 5\"");
+    }
+
     /** Only the AI agent talks to a model. The engine holds no model client, key or address, so no data can leave it except to the agent. */
     @Test
     void theEngineNeverTalksToAModelItself() throws IOException {
