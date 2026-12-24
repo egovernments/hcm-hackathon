@@ -137,16 +137,16 @@ The app calls follow its contract (see API). The rule sets are still two differe
 | # | Item | Rating | Evidence |
 |---|---|---|---|
 | 1 | Data synced ~17:00-17:30 | partial | Sync is external; engine handles late data with as-of/partial logic (`run.py:20-22`, `facts.py:63`, `sql/team_sync.sql`). No 17:30 freeze or trigger |
-| 2 | DAG runs, updates dashboards | partial | No DAG for this engine; manual CLI (`run.py:63`). Results land in Postgres views. DAG `supervisor_next_best_action_daily` runs the other engine (`insights-engine`) |
+| 2 | Daily run, updates dashboards | exists | `engine/daily.py` starts every evening for each campaign that runs today (service `nbadaily`, without AI). DAG `supervisor_next_best_action_daily` runs the other engine (`insights-engine`); only one of them per campaign |
 | 3 | Dynamic ruleset per campaign type, predefined factors | partial | Per type/campaign records (`mdms.py:1-5`, `autofill.py:29-52`); fixed 13 rules and params (`ruleset.py:11-26,105`); default rules for AZT, SMC, bed nets and polio |
-| 4 | Superset KPI dashboard | missing | Only backing views (`postgres_tables.sql`); no dashboard or chart export |
-| 5 | ClickHouse under Superset | changed | Our results stay in Postgres and Superset reads them there (decided 23 Dec: one source of truth); needs `psycopg2-binary` in Superset. Campaign data charts still read ClickHouse |
+| 4 | Superset KPI dashboard | exists | Three tables on the AZT dashboards (`superset-dashboards/azt_supervisor_eod/nba_sql/`), set to one campaign |
+| 5 | ClickHouse under Superset | changed | Postgres is the only place where results are written (decided 23 Dec). DAG `nba_to_bronze` copies the tables to the team's ClickHouse, and Superset reads the copy |
 | 6 | jsonb factors + LLM generates and runs SQL | missing | SQL is fixed files (`ruleset.py:1`, `facts.py:58-77`); unknown keys rejected (`ruleset.py:76-77`); AI only rewrites a fact sheet (`ai.py:20-51`) |
 | 7 | Two personas | partial | Facility supervisor only (`ai.py:20`, `app_api.py`). Manager only edits MDMS; no manager view or list |
 | 8 | Top ~10 next-day actions per persona | partial | Ranked list per facility, no cap (`evaluate.py:249-252`); none for manager; AI only for listed facilities (`run.py:47`) |
-| 9 | Approve/discard, optional reasoning | partial | API exists (`app_api.py`) but a reason is mandatory on reject (`postgres_tables.sql`, decision CHECKs); the app page is not connected yet |
+| 9 | Approve/discard, optional reasoning | partial | API exists (`app_api.py`) but a reason is mandatory on reject (`postgres_tables.sql`, decision CHECKs); the page in the field app is connected (`claude/field-worker-app.md`) |
 | 10 | Feedback in Postgres with insight | exists | `nba.decision` references `nba.recommendation` (`postgres_tables.sql:7-32`) |
 | 11 | Summarised feedback as context | exists | Counts + examples in fact sheet (`feedback.py:50-61`, `evaluate.py:263`); deterministic, not an LLM summary; AI must be on |
-| 12 | Suggest ruleset changes to manager | exists | `learn.py`: suggestions for the default rules in `nba.rule_suggestion`; no dashboard chart yet |
+| 12 | Suggest ruleset changes to manager | exists | `learn.py`: suggestions for the default rules in `nba.rule_suggestion`; no chart for them in the repo yet |
 
-Main gaps, in order: 6 (LLM SQL over free-form factors; if built, needs a read-only ClickHouse user, table allow-list, forced tenant/campaign filter and query limits), manager persona (7/8), scheduling (2), dashboard (4) and app UI (9).
+Main gaps, in order: 6 (LLM SQL over free-form factors; if built, needs a read-only ClickHouse user, table allow-list, forced tenant/campaign filter and query limits), manager persona (7/8), AI and rule changes in the daily run (2, 11, 12: off on the server), dashboard for every campaign (4). Next steps: `SUBMISSION.md`.
