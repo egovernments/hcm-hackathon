@@ -349,15 +349,16 @@ Every model call (chat rounds, summary wording, retries and fallback) goes throu
 
 | Limit | Setting | Where | Demo default |
 |---|---|---|---|
-| Tokens per user per UTC day | `aiDailyTokens` | Role mapping | 2,000,000 |
+| Tokens per user per UTC day | `aiDailyTokens` | `limits.json`; a role entry may override it | 2,000,000 |
 | Turns per chat session | `aiSessionTurns` | `limits.json` | 200 |
 | Model cost per tenant per month | `aiTenantMonthlyCostUsd` | `limits.json` | 200 USD |
 
 - 0 means no limit.
-- Limits are checked before each call and charged after it, so one turn may overshoot slightly.
+- Limits are checked before each model call and charged after it, so a user may overshoot by one call.
+- Tokens counted: input + output + cache read + cache write.
 - A reached limit answers 429 `AI_QUOTA_EXCEEDED` with `limit` and `retryAfterSeconds`.
 - When the tenant cap is reached, chat is off. Reports still work and summaries keep the template text.
-- A session has one turn in flight at a time (Postgres advisory lock).
+- One chat turn in flight per user (in-service lock, per replica); a second turn waits and checks the budget again.
 - Request rate limits stay with the gateway. Token budgets are ours, because the gateway cannot see tokens.
 
 | Topic | Position |
