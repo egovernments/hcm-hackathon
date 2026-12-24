@@ -418,12 +418,13 @@ class RunRepositoryTests {
     }
 
     @Test
-    void findQueuedOlderThanReturnsOnlyOldQueuedRuns() {
+    void findQueuedLongerThanReturnsOnlyOldQueuedRuns() {
         Run old = runs.insertOrGetExisting(run(owner, scope, false, "key-old00001", T0.minus(2, ChronoUnit.DAYS))).run();
         Run claimed = runs.insertOrGetExisting(run(owner, scope, false, "key-old00002", T0.minus(2, ChronoUnit.DAYS))).run();
         runs.claim(claimed.id(), tenant, null, T0, LEASE);
-        runs.insertOrGetExisting(run(owner, scope, false, "key-new00001", T0.plus(2, ChronoUnit.DAYS)));
-        List<UUID> found = runs.findQueuedOlderThan(T0, 1000).stream().filter(r -> r.tenantId().equals(tenant)).map(Run::id).toList();
+        runs.insertOrGetExisting(run(owner, scope, false, "key-new00001", T0.minus(2, ChronoUnit.DAYS)));
+        jdbc.sql("UPDATE report_run SET updated_at = now() - interval '1 hour' WHERE id IN (:ids)").param("ids", List.of(old.id(), claimed.id())).update();
+        List<UUID> found = runs.findQueuedLongerThan(60, 1000).stream().filter(r -> r.tenantId().equals(tenant)).map(Run::id).toList();
         assertThat(found).containsExactly(old.id());
     }
 
