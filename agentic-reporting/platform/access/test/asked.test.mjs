@@ -1,14 +1,26 @@
 // The log of questions: what a line holds, what stays out, and that trouble with the file never reaches the answer.
 import assert from "node:assert/strict"; import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { test } from "node:test";
-import { areasOf, askedLog, closedNames, dayFiles, filledIn, leavesOut, namesOne, noStatement, questionLine, withId } from "../data-service/asked.mjs";
+import { areasOf, askedLog, askedNow, closedNames, dayFiles, filledIn, knownNames, leavesOut, lineOf, namesOne, noStatement, pathOf, questionLine, withId } from "../data-service/asked.mjs";
 const folder = async (f) => { const d = mkdtempSync(join(tmpdir(), "hack-asked-")); try { await f(d); } finally { rmSync(d, { recursive: true, force: true }); } };
 
-test("a line has the question and never a figure, a distributor's code or a typed search", () => {
-  const q = { kind: "breakdown", measure: "treated", dimension: "ward", by: "cycle", time: { last: "7d" }, filters: [{ dimension: "campaign", op: "eq", value: "SMC 2026" }, { dimension: "distributor", op: "eq", value: "D-0471" }, { dimension: "ward", op: "contains", value: "somebody's name" }] };
-  const l = questionLine(q, "answered", new Set(["distributor"])), text = JSON.stringify(l);
-  assert.deepEqual([l.kind, l.measures, l.splits, l.time, l.result], ["breakdown", ["treated"], ["ward", "cycle"], { last: "7d" }, "answered"]); assert.ok(text.includes("SMC 2026")); assert.ok(!text.includes("D-0471") && !text.includes("somebody"));
-  assert.equal(leavesOut(q, new Set(["distributor"])), true); assert.equal(leavesOut({ filters: [{ dimension: "ward", op: "eq", value: "x" }] }, new Set(["distributor"])), false); assert.equal(leavesOut(null, new Set()), false);
-  for (const x of [null, "text", 5, {}, { filters: "x" }, { filters: [null] }, { measure: "a b; DROP" }]) assert.equal(typeof questionLine(x, "answered").kind, "string"); assert.deepEqual(questionLine({ measure: "a b; DROP" }).measures, ["not a key"]);
+const PACK = { entities: { visits: {}, performance: {} }, measures: [{ key: "treated" }, { key: "records" }], dimensions: ["campaign", "cycle", "ward", "distributor", "reason"].map((key) => ({ key })) };
+const known = knownNames([PACK, null], [{ state: "Zemebodor", lga: "Belepim", ward: "Hill" }], ["state", "lga", "ward"], ["distributor"]), C = { dimension: "campaign", op: "eq", value: "SMC 2026" };
+test("a line has the question in the catalogue's words, with its values", () => {
+  const q = { kind: "breakdown", measure: "treated", dimension: "ward", by: "cycle", time: { last: "7d" }, filters: [C, { dimension: "ward", op: "in", value: ["Hill"] }] }, l = questionLine(q, "answered", known);
+  assert.deepEqual(l, { kind: "breakdown", measures: ["treated"], splits: ["ward", "cycle"], filters: [C, { dimension: "ward", op: "in", value: ["Hill"] }], time: { last: "7d" }, result: "answered" }); assert.equal(leavesOut(q, known), false);
+  assert.deepEqual(questionLine({ kind: "rows", entity: "visits", columns: ["ward"], time: { from: "2026-08-01T00:00:00Z", to: "2026-08-31" } }, "answered", known), { kind: "rows", entity: "visits", measures: ["ward"], splits: [], filters: [], time: { from: "2026-08-01T00:00:00Z", to: "2026-08-31" }, result: "answered" });
+});
+test("whatever isn't known stays out of the line, and the statement with it", () => {
+  const M = "mark-471", bad = { distributor: { filters: [{ dimension: "distributor", op: "eq", value: M }] }, typed: { filters: [{ dimension: "ward", op: "contains", value: M }] }, noColumn: { filters: [{ dimension: "beneficiary_name", op: "eq", value: M }] }, noPlace: { filters: [{ dimension: "ward", op: "eq", value: M }] }, placeInList: { filters: [{ dimension: "ward", op: "in", value: ["Hill", M] }] },
+    ...Object.fromEntries(["CONTAINS", "starts_with", "like", "matches", M].map((op) => [`op ${op}`, { filters: [{ dimension: "campaign", op, value: M }] }])), object: { filters: [{ dimension: "campaign", op: "eq", value: { a: M } }] }, filterName: { filters: [{ dimension: M, op: "eq", value: 1 }] }, notAList: { filters: { a: M } },
+    from: { time: { from: M, to: M } }, last: { time: { last: M } }, period: { time: { period: M } }, offset: { time: { period: "day", offset: M } }, timeText: { time: M }, otherTime: { time: { [M]: M } }, column: { kind: "rows", entity: "visits", columns: [M] }, entity: { kind: "rows", entity: M, columns: ["ward"] }, measure: { measure: M }, more: { measures: [M] }, split: { dimension: M }, by: { by: M }, grain: { kind: "series", grain: M }, kind: { kind: M } };
+  for (const [name, x] of Object.entries(bad)) { const q = { kind: "value", measure: "treated", ...x }; for (const r of ["answered", "UNKNOWN_FIELD"]) assert.ok(!JSON.stringify(questionLine(q, r, known)).includes("mark-471"), name); assert.equal(leavesOut(q, known), true, name); }
+  for (const x of [null, "mark-471", 5]) { assert.ok(!JSON.stringify(questionLine(x, "answered", known)).includes("mark")); assert.equal(leavesOut(x, known), true); }
+  assert.deepEqual(["query", undefined, M].map(pathOf), ["query", "catalogue", "not known"]);
+});
+test("a value is written only when the question was answered and the split is open to that person", () => {
+  const q = { kind: "value", measure: "treated", filters: [{ dimension: "reason", op: "eq", value: "Absent" }] }, value = (r, hidden) => questionLine(q, r, known, hidden).filters[0].value;
+  assert.equal(value("answered"), "Absent"); assert.equal(value("NOT_ALLOWED"), "left out"); assert.equal(value("answered", new Set(["reason"])), "left out"); assert.equal(leavesOut(q, known, new Set(["reason"])), true); assert.equal(leavesOut(q, known), false);
 });
 test("a file a day, for its owner only; old ones go, others stay", () => folder(async (d) => {
   writeFileSync(join(d, "asked-2026-11-01.jsonl"), "old"); writeFileSync(join(d, "keep.txt"), "x"); let t = Date.parse("2026-12-24T23:59:00Z"); const f = dayFiles(d, "asked", { now: () => t });
@@ -37,15 +49,20 @@ test("the chat's turn number stays on its statement; every other statement gets 
   assert.deepEqual(new URL(withId(u, "id-12345678")).searchParams.getAll("log_comment"), ["id-12345678"]);
 });
 test("statements are written for the analyst only, never for a partner, and never with a value that is left out", () => {
-  const q = { a: { measure: "treated" } }, typed = { a: { filters: [{ dimension: "ward", op: "contains", value: "x" }] } }, none = new Set(), who = (role, version = "full") => ({ ok: true, role, version });
-  assert.equal(noStatement(who("analyst"), q, none), false); assert.equal(noStatement(who("analyst"), typed, none), true);
-  for (const r of ["national", "state", "district", "supervisor", "partner", "admin", undefined]) assert.equal(noStatement(who(r), q, none), true, r);
-  assert.equal(noStatement(who("partner", "partner"), q, none, ["partner"]), true); assert.equal(noStatement(who("state"), q, none, ["analyst", "state"]), false);
-  for (const w of [undefined, null, { ok: false, role: "analyst" }]) assert.equal(noStatement(w, q, none), true);
+  const q = { a: { kind: "value", measure: "treated" } }, typed = { a: { kind: "value", measure: "treated", filters: [{ dimension: "ward", op: "contains", value: "x" }] } }, who = (role, version = "full") => ({ ok: true, role, version }), out = (w, x = q, roles) => noStatement(w, x, known, new Set(), roles);
+  assert.equal(out(who("analyst")), false); assert.equal(out(who("analyst"), typed), true);
+  for (const r of ["national", "state", "district", "supervisor", "partner", "admin", undefined]) assert.equal(out(who(r)), true, r);
+  assert.equal(out(who("partner", "partner"), q, ["partner"]), true); assert.equal(out(who("state"), q, ["analyst", "state"]), false);
+  for (const w of [undefined, null, { ok: false, role: "analyst" }]) assert.equal(out(w), true);
 });
 test("the line of a whole request: who, what and how it ended, without a figure; without a folder there is no log", () => folder(async (d) => {
-  assert.equal(askedLog(null), null); const log = askedLog(d), q = { measure: "treated", filters: [] };
-  log.answered({ t: Date.now(), id: "id-1", who: "HCMDEMO.district", how: "token", tool: "v1", path: "query", fresh: 1, w: { ok: true, tenant: "HCMDEMO", role: "district", places: [{ state: "Zemebodor", lga: "Belepim" }] }, asked: { queries: { a: q, b: q } }, results: { a: '{"ok":true,"value":4711}', b: { ok: false, code: "TOO_SMALL" } } }, { statusCode: 200 }); await log.idle();
+  assert.equal(askedLog(null), null); const log = askedLog(d), q = { kind: "value", measure: "treated", filters: [C] };
+  log.answered({ t: Date.now(), id: "id-1", who: "HCMDEMO.district", how: "token", tool: "v1", path: "query", account: "sub-1", known, fresh: 1, w: { ok: true, tenant: "HCMDEMO", role: "district", places: [{ state: "Zemebodor", lga: "Belepim" }] }, asked: { queries: { a: q, b: q } }, results: { a: '{"ok":true,"value":4711}', b: { ok: false, code: "TOO_SMALL" } } }, { statusCode: 200 }); await log.idle();
   const text = readFileSync(join(d, readdirSync(d)[0]), "utf8"), l = JSON.parse(text); assert.ok(!text.includes("4711"));
-  assert.deepEqual([l.person, l.role, l.areas, l.questions.map((x) => x.result), l.refused, l.status], ["HCMDEMO.district", "district", ["Zemebodor/Belepim"], ["answered", "TOO_SMALL"], null, 200]);
+  assert.deepEqual([l.person, l.role, l.areas, l.questions.map((x) => [x.result, x.filters[0].value]), l.account, l.refused, l.status], ["HCMDEMO.district", "district", ["Zemebodor/Belepim"], [["answered", "SMC 2026"], ["TOO_SMALL", "left out"]], "sub-1", null, 200]);
 }));
+test("what a request asks, in its address or its body, and whether its statement stays out", () => {
+  const hide = { HCMDEMO: { analyst: new Set(["reason"]) } }, line = lineOf({ url: "/api/campaign/explain?q=x", headers: { "x-app": "v1" } }), q = { kind: "value", measure: "treated" }, ask = (body, set = { known, hide }) => { askedNow(line, body, new URL(`http://x/?q=${encodeURIComponent(JSON.stringify(q))}`), set); return line.cut; };
+  line.w = { ok: true, tenant: "HCMDEMO", role: "analyst", version: "full" }; assert.deepEqual([line.path, line.tool], ["explain", "v1"]);
+  assert.equal(ask(null), false); assert.deepEqual(line.asked.queries, { q }); assert.equal(ask({ queries: { a: { ...q, filters: [{ dimension: "reason", op: "eq", value: "x" }] } } }), true); assert.equal(ask(null, { known: undefined, hide }), true, "a fault keeps it out and stops nothing");
+});

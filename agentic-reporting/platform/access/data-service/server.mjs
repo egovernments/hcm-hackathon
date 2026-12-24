@@ -21,7 +21,7 @@ import { LEVELS, limitsOf, outsideArea, sayLimits } from "./say.mjs";
 import { PACK_FILE, headersFor, serve, sweep, writeLenspack } from "../lib/tool-lenspack.mjs";
 import { withoutStatement } from "./statement.mjs";
 import { turnHeader } from "./turn.mjs";
-import { askedLog, inAddress, lineOf, named, noStatement, noting } from "./asked.mjs";
+import { askedLog, askedNow, knownNames, lineOf, named, noting } from "./asked.mjs";
 
 const ASKED = process.env.ASKED_DIR || null;
 const PEOPLE = process.env.PEOPLE_FILE ?? join(ROOT, "state/people.json");
@@ -52,7 +52,7 @@ async function build() {
     set.served = await serve(P, Date.now()); mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (const tenant of Object.keys(P.data.tenants)) {
       const d = join(dir, tenant.toLowerCase()), port = await freePort(); mkdirSync(d, { recursive: true, mode: 0o700 });
-      const made = await writeLenspack(P, tenant, { dir: d, port, served: set.served }); (set.hide ??= {})[tenant] = Object.fromEntries(made.config.packs[0].access.map((r) => [r.match.role, new Set(r.hide ?? [])])); set.pack = made.pack; set.visitMeasures = visitMeasures(made.pack, P.data.columns.visit_tables); set.changing = changingWords(made.pack, visitMeasures); set.noPins = new Set(Object.entries(parse(readFileSync(PACK, "utf8")).entities).filter(([k, e]) => e.geo && !made.pack.entities[k].geo).map(([k]) => k));
+      const made = await writeLenspack(P, tenant, { dir: d, port, served: set.served }); (set.hide ??= {})[tenant] = Object.fromEntries(made.config.packs[0].access.map((r) => [r.match.role, new Set(r.hide ?? [])])); set.pack = made.pack; (set.packs ??= []).push(made.pack, made.partnerPack); set.visitMeasures = visitMeasures(made.pack, P.data.columns.visit_tables); set.changing = changingWords(made.pack, visitMeasures); set.noPins = new Set(Object.entries(parse(readFileSync(PACK, "utf8")).entities).filter(([k, e]) => e.geo && !made.pack.entities[k].geo).map(([k]) => k));
       for (const f of readdirSync(join(PACK, "../boards"))) writeFileSync(join(d, "boards", f), JSON.stringify(withoutHomes(JSON.parse(readFileSync(join(PACK, "../boards", f), "utf8")), made.pack)));
       // Several servers read the same files: one runs its questions one after another, so a slow one would hold up everybody.
       const ports = [port]; for (let n = 1; n < (cfg.servers?.[tenant] ?? 1); n++) ports.push(await freePort());
@@ -71,6 +71,7 @@ async function build() {
       }));
       set.base[tenant] = new Servers(ports);
     }
+    set.known = knownNames(set.packs, set.places, LEVELS, P.data.splits.distributors.keys);
     if (await look() !== data || rulesAge() !== rules) throw new Error("the data or the policy changed meanwhile");
     return set;
   } catch (e) { stop(set); throw e; }
@@ -148,7 +149,7 @@ function acting(ticket, req, P) {
   if (!p) throw no(`${c.sub} is nobody, or was switched off`, "NOBODY", 403);
   if (!same(p.roles, [c.role]) || !same(p.areas, c.areas) || !same(p.campaigns, c.campaigns)) throw no(`${c.sub}: the rights in the ticket aren't the rights in Keycloak`, "RIGHTS_CHANGED", 403);
   log({ what: "acting", for: c.sub, by: c.iss, run: c.run, ticket: c.jti });
-  return { how: "ticket", c: claimsOf(p, p.tenant), run: c.run };
+  return { how: "ticket", c: claimsOf(p, p.tenant), run: c.run, account: p.account };
 }
 async function claims(req, P) {
   const h = req.headers, ticket = /^Acting +(\S+)$/.exec(h.authorization ?? "")?.[1]; if (ticket) return acting(ticket, req, P);
@@ -156,7 +157,7 @@ async function claims(req, P) {
   if (h.authorization !== undefined) {
     const t = /^Bearer +(\S+)$/i.exec(h.authorization)?.[1]; if (!t) throw new No(401, "NOT_A_TOKEN", "This is not a sign-in token.");
     let p; try { p = await verify(t); } catch (e) { throw new No(e.status ?? 401, e.code ?? "NOT_VALID", e.status ? e.message : "This sign-in could not be checked."); }
-    return { how: "token", c: { tenant: p.tenant, preferred_username: p.username, realm_access: { roles: p.roles }, areas: p.areas, campaigns: p.campaigns } };
+    return { how: "token", account: p.sub, c: { tenant: p.tenant, preferred_username: p.username, realm_access: { roles: p.roles }, areas: p.areas, campaigns: p.campaigns } };
   }
   const role = String(h["x-demo-role"] ?? "").trim(), name = String(h["x-demo-person"] ?? "").trim() || role;
   if (!role) throw new No(401, "WHO", "Say who is asking: send the person's sign-in token.");
@@ -198,8 +199,8 @@ createServer(async (req, res) => {
     if (url.pathname === "/healthz" || url.pathname === "/readyz") { let ok = true; try { current(); } catch { ok = false; } return send(res, ok || url.pathname === "/healthz" ? 200 : 503, { ok, demoHeaders: cfg.demoHeaders, ...(now ? { kept: { asked: now.kept.asked, fromMemory: now.kept.hits } } : {}), policy: now?.P.id ?? null, dataFrom: now ? new Date(Number(now.data)).toISOString() : null, ...(failed ? { why: "The last start failed. See the log." } : {}) }); }
     if (askedFiles) res.once("finish", () => { askedFiles.answered({ ...line, who, how }, res); });
     const set = current(), program = /^Service +(\S+)$/.exec(req.headers.authorization ?? "")?.[1];
-    line.P = set.P; if (program) { who = "service"; how = "service"; line.self = true; const a = await service(program, req, url, set, (name, tenant) => { who = `service:${name}`; line.tenant = tenant; }); return send(res, 200, a); }
-    const { how: h, c, run } = await claims(req, set.P); how = h; who = `${c.tenant}.${c.preferred_username}`;
+    if (program) { who = "service"; how = "service"; line.self = true; const a = await service(program, req, url, set, (name, tenant) => { who = `service:${name}`; line.tenant = tenant; }); return send(res, 200, a); }
+    const { how: h, c, run, account } = await claims(req, set.P); line.account = account ?? null; how = h; who = `${c.tenant}.${c.preferred_username}`;
     const seenAs = who, isFile = /\/export\/?$/.test(url.pathname); res.once("finish", () => { const n = res.statusCode, refused = [401, 403, 404, 405].includes(n); if (n < 300 || refused) note({ tenant: c.tenant, person: seenAs, what: isFile ? "export" : "open", things: [/campaign_partner/.test(url.pathname) ? "dataset:campaign_partner" : "dataset:campaign"], refused }); });
     const w = resolve(set.P, c); line.w = w; line.run = run ?? null; line.turn = turnHeader(req.headers)["x-turn"] ?? null; if (!w.ok) throw new No(403, w.code, w.text);
     const as = headersFor(set.P, c); if (!as || !set.base[w.tenant]) throw new No(403, "NO_NUMBERS", "This role sees no campaign numbers.");
@@ -213,7 +214,7 @@ createServer(async (req, res) => {
     const path = w.version === "partner" ? url.pathname.replace(/^\/api\/campaign(?=\/|$)/, "/api/campaign_partner") : url.pathname;
     const rights = rightsKey(w.tenant, w.version, as, how === "ticket" ? "ticket" : "person", set.P.id, set.data), lim = rights && set.limits.has(rights) ? set.limits.get(rights) : limitsOf(w, set.places), asked = req.method === "POST" ? withNewWords(set.askRules, await body(req)) : null;
     if (rights) set.limits.set(rights, lim);
-    line.area = lim?.label ?? null; line.asked = asked ? { queries: { ...asked.queries } } : inAddress(url); line.cut = askedFiles && noStatement(w, line.asked.queries, new Set(set.P.data.splits.distributors.keys));
+    line.area = lim?.label ?? null; askedNow(line, asked, url, set);
     count(req, who, Object.keys(asked?.queries ?? {}).length || 1);
     // Today's words before anything is asked or remembered. Then only the questions that split by a list-only key are refused, not their neighbours.
     newWordsInAddress(set.askRules, url); const shut = {}, open = asked?.queries;
