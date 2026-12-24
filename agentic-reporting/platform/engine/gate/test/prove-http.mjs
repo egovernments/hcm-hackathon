@@ -1,5 +1,6 @@
 // C2: the real process over HTTP on 127.0.0.1:18591, each time with a fresh folder, made-up data and the stand-in model.
 //   node gate/test/prove-http.mjs
+import "../../../../services/share/test/people-list.mjs"; // a made-up list of names, which the engine below gets too: without one it holds every text back
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,7 +14,7 @@ const health = async () => { try { return await (await fetch(`${BASE}/health`, {
 
 async function engine(state, env = {}) {
   assert.equal(await health(), null, "something else already answers on this port");
-  let out = ""; const child = spawn(process.execPath, ["index.mjs"], { cwd: HOME, stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, HOME: process.env.HOME, ENGINE_HOST: "127.0.0.1", ENGINE_PORT: String(PORT), ENGINE_STATE: state, ENGINE_THINK: "stand-in", ENGINE_FEED: join(HOME, "core/feed/sample.jsonl"), ...env } });
+  let out = ""; const child = spawn(process.execPath, ["index.mjs"], { cwd: HOME, stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, HOME: process.env.HOME, NAMES_LIST: process.env.NAMES_LIST, ENGINE_HOST: "127.0.0.1", ENGINE_PORT: String(PORT), ENGINE_STATE: state, ENGINE_THINK: "stand-in", ENGINE_FEED: join(HOME, "core/feed/sample.jsonl"), ...env } });
   for (const s of [child.stdout, child.stderr]) s.on("data", (b) => { out += b; });
   const gone = new Promise((r) => child.once("exit", r)), cookies = {};
   process.once("exit", () => child.kill("SIGKILL"));

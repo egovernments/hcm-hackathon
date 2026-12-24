@@ -1,3 +1,4 @@
+import "../../../../services/share/test/people-list.mjs"; // a made-up list of names
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { append, createCore, read, use } from "../../core/api.mjs";

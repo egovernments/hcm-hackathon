@@ -95,7 +95,7 @@ export function makeAgents({ core, agents, think, check, standBy = null, seconds
     return agents.get(handle) ?? [...agents.values()].find((a) => a.kind === handle && covers(a.place, event.place));
   }
   /** What may come from outside: everything in an event that isn't trusted, and whatever a person may have written in any other one, whoever delivered it (CONTRACT.md 12.58). */
-  const outsideOf = (event) => (event.trust === "untrusted" || event.based_on_untrusted === true || freeText(event) !== null ? outsideText(event.data, { captured: event.source === "capture" }) : "");
+  const outsideOf = (event) => (event.trust === "untrusted" || event.based_on_untrusted === true || freeText(event) !== null ? outsideText(event.data, { captured: event.source === "capture", places: [event.place, ...(core.places?.() ?? [])] }) : "");
 
   /** ctx (optional): { agent: id, cause: id of the rule.matched event, signal: an AbortSignal that gives the call up }. A call that is given up while it waits costs nothing; the result is "slow".
    *  A rule with `urgent: true` goes ahead of all waiting calls. Never throws because of the model.

@@ -1,4 +1,5 @@
 // What happens when the real model gives no answer: the prepared one for a sentence it surely knows, nothing for all others.
+import "../../../../services/share/test/people-list.mjs"; // a made-up list of names
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCore } from "../../core/api.mjs";

@@ -1,4 +1,5 @@
 // A small world for the tests: Core's real log in memory, the made-up people, agents with fixed answers, and an outbox that survives a "crash".
+import "../../../../services/share/test/people-list.mjs"; // a made-up list of names
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

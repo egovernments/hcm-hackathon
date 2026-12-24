@@ -1,4 +1,5 @@
 // Several people run these tests at the same time, also from copies of a release. Another copy of the engine answers just like ours, so every run takes ports of its own.
+import "../../../../services/share/test/people-list.mjs"; // a made-up list of names
 import { createServer } from "node:net";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

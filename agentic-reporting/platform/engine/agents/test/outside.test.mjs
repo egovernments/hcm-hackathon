@@ -1,4 +1,5 @@
 // What counts as text from outside, and that a connector's own channel doesn't turn an ordinary report into one about health.
+import "../../../../services/share/test/people-list.mjs"; // a made-up list of names
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCore } from "../../core/api.mjs";

@@ -58,7 +58,7 @@ test("whatever is written in a story about somebody's health stays away from the
 });
 test("the officer's answer closes a story about somebody's health; only a new clear sign in it goes on as a health message", async () => {
   const officer = { source: "capture", trust: "untrusted", actor: { kind: "person", id: "district", role: "district" } }, by = { role: "district", place: "Zemebodor/Belepim" };
-  for (const [type, text] of [["report.received", "A child vomited after the medicine"], ["side_effect.reported", "one report"]]) for (const [answer, sign] of [["Seen. Nothing to do", false], ["I am on my way", false], ["The road is blocked", false], ["He has fever now", true]]) {
+  for (const [type, text] of [["report.received", "A child vomited after the medicine"], ["side_effect.reported", "one report"]]) for (const [answer, sign] of [["Seen. Nothing to do", false], ["I am on my way", false], ["The road is blocked", false], ["He has fever now", true], ["Seen, and a second child is vomiting now", true]]) {
     const { w, asked } = set(), name = `${type}: ${answer}`; w.add(type, { channel: "sms", text }, person); await w.rest(); assert.equal(healthOpen(w.all()), true, name);
     const about = w.all("action.done").find((e) => e.data.health === true && e.data.to.role === "district"), before = w.sent.length;
     w.add("reply.received", { text: answer, asked: true, by, action_id: about.data.action_id }, { ...officer, cause: about.id }); await w.rest();

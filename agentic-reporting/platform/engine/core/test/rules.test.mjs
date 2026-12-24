@@ -66,11 +66,14 @@ test("a release with its own reader: new values count at once, a newer reader ne
   const own = (name) => { const f = realpathSync(join(live, name)); assert.ok(f.startsWith(`${box}/`), `${f} is outside the test's own folder`); return f; }, rules = "platform/access/policy.yaml", good = readFileSync(own(rules), "utf8");
   const publish = (name, text) => { const f = own(name); writeFileSync(`${f}.new`, text); renameSync(`${f}.new`, f); }; // a new file in its place, like the console
   t.after(async () => { if (!ended) { child.kill("SIGKILL"); await until("the end", () => ended); } rmSync(box, { recursive: true, force: true }); });
-  child = spawn(process.execPath, ["index.mjs"], { cwd: join(mine, "platform/engine"), env: { PATH: process.env.PATH, ENGINE_PORT: String(port), ENGINE_STATE: join(box, "state"), ENGINE_THINK: "stand-in", ENGINE_RESTART: "on" } });
+  child = spawn(process.execPath, ["index.mjs"], { cwd: join(mine, "platform/engine"), env: { PATH: process.env.PATH, NAMES_LIST: join(box, "names"), ENGINE_PORT: String(port), ENGINE_STATE: join(box, "state"), ENGINE_THINK: "stand-in", ENGINE_RESTART: "on" } });
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => { out += d; }); child.on("exit", () => { ended = true; });
   const health = () => fetch(`${B}/health`).then((r) => r.json(), () => null), signIn = (person) => fetch(`${B}/api/sign-in`, { method: "POST", headers: { origin: B, "content-type": "application/json" }, body: JSON.stringify({ person }) });
   const well = () => until("a healthy engine", async () => { if (ended) assert.fail(out); return (await health())?.ok; }), people = () => fetch(`${B}/api/people`).then((r) => r.text());
   await well(); assert.equal((await health()).behind, undefined); const before = await people();
+  // Without the list of names no words go to a model. That is said, the engine still counts as well, and it ends by itself once the list is there.
+  assert.match((await health()).without_model, /list of names can't be read/); assert.equal((await health()).ok, true);
+  mkdirSync(join(box, "names")); writeFileSync(join(box, "names/A.json"), '{"people": [{"name": "Aminata"}]}'); assert.equal((await health()).without_model, undefined);
 
   // A new value: it counts without a restart. Nobody has compiled anything for it.
   const label = /label: "?District data officer"?/; assert.match(good, label); publish(rules, good.replace(label, 'label: "Officer with a new name"')); await until("the new name", async () => /Officer with a new name/.test(await people())); publish(rules, good); await until("the old name", async () => await people() === before);
@@ -79,6 +82,8 @@ test("a release with its own reader: new values count at once, a newer reader ne
   // A newer reader lies beside the rules: named, but no restart, and people go on working.
   publish("platform/access/lib/policy.mjs", `${readFileSync(own("platform/access/lib/policy.mjs"), "utf8")}\n// a repair\n`); assert.deepEqual(await until("what is behind", async () => (await health()).behind), ["the reader of the access rules"]);
   publish("platform/identity/lib/node/index.mjs", `${readFileSync(own("platform/identity/lib/node/index.mjs"), "utf8")}\n// a repair\n`); await until("the sign-in too", async () => (await health()).behind.length === 2);
+  publish("services/share/health.mjs", `${readFileSync(own("services/share/health.mjs"), "utf8")}\n// a repair\n`); await until("the health check too", async () => (await health()).behind.includes("the health check"));
+  rmSync(join(mine, "services/share/health.mjs")); await until("a missing one is named", async () => (await health()).behind.some((x) => /health check is missing/.test(x))); assert.equal((await health()).behind.includes("the health check"), false);
   await wait(6000); assert.equal(ended, false, out); assert.equal((await health()).ok, true); assert.equal((await signIn("national")).status, 200);
   // Rules only that newer reader knows: nobody gets in, and it says why. Never read by half.
   const schema = JSON.parse(readFileSync(own("platform/access/policy.schema.json"), "utf8")); schema.properties.new_part = { type: "string" }; publish("platform/access/policy.schema.json", JSON.stringify(schema)); publish(rules, `${good}\nnew_part: here\n`);

@@ -1,4 +1,5 @@
 // The real SDK against a small server on this machine: right request, right error classes, no hidden repeats. Nothing leaves the machine.
+import "../../../../services/share/test/people-list.mjs"; // a made-up list of names
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import dns from "node:dns";

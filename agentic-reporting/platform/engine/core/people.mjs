@@ -3,11 +3,14 @@
 //   access is the policy's own answer (platform/access/lib/policy.mjs), for canDo() and covers().
 process.env.SHARE_SIGN_IN ??= "header"; // only the made-up people are used from there; without this it warns about its own sign-in
 const { everyone } = await import("../../../services/share/policy.mjs");
+const { learnName, namesReady } = await import("../../../services/share/names.mjs");
 const { PolicyDown, current, resolveClaims, useFiles } = await import("../../../services/share/rules.mjs");
 useFiles({ applied: "" }); // the rights come from policy.yaml alone. The file compiled from it could be older, newer or wider than the rules in force
 const { canDo, covers } = await import("../../access/lib/policy.mjs");
 
 export const TENANT = "HCMDEMO"; // the only organisation whose campaign the engine follows
+/** Without the list of names nothing that somebody wrote goes to a model (contract 67). The list is tried again at each question, so this ends by itself. */
+export const namesMissing = () => (namesReady() ? null : "The list of names can't be read, so nothing that somebody wrote goes to an AI model. The messages still arrive.");
 export class NoAccess extends Error { constructor(status, code, text) { super(text); this.name = "NoAccess"; Object.assign(this, { status, code }); } }
 
 function policy() {
@@ -24,6 +27,7 @@ function fromClaims(id, claims, role) {
 export function signedIn(p) {
   if (p.tenant !== TENANT) throw new NoAccess(403, "tenant", "This campaign belongs to another organisation.");
   if (/^engine\./i.test(p.username)) throw new NoAccess(403, "role", "This account belongs to a part of the engine. People sign in with their own."); // the gate lets those only propose
+  learnName(p.name); // so that it is taken out of what goes to an AI model; in memory only, until an hour after the last request
   const who = fromClaims(`${p.tenant}:${p.sub}`, { tenant: p.tenant, sub: p.sub, preferred_username: p.username, realm_access: { roles: p.roles }, areas: p.areas, campaigns: p.campaigns }, null); // tenant and sub: a user name can be given to somebody else later
   if (!who.access.ok) return { ...who, role_label: "somebody without a role here", name: p.name };
   if (who.access.places !== "all" && who.access.places.length > 1) throw new NoAccess(403, "two_areas", "Your sign-in names more than one place. The engine can only handle one.");

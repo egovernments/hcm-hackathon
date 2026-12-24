@@ -8,6 +8,7 @@ import { loadFeed } from "./feed/file.mjs";
 import { makeServer } from "./http/server.mjs";
 import { isPublic, makeSession } from "./http/session.mjs";
 import { lock } from "./lock.mjs";
+import { namesMissing } from "./people.mjs";
 import { watchRules } from "./rules.mjs";
 import { makeWaits } from "./waits.mjs";
 
@@ -81,7 +82,7 @@ export async function start({ host = "127.0.0.1", port = 8580, state = join(HOME
   const roleLabel = (role) => role ? current().data.roles[role]?.label ?? labels[role] ?? role : null;
   const { commit = null, shared = null } = release(); // read once: it is the code that runs, whatever happens to the folder later
   let closed = null; // why the second entrance isn't open
-  const health = () => { const log = core.trustworthy(), test = TEST_SETTINGS.filter((k) => process.env[k]); const reason = log.reason ?? rules.problem() ?? (core.policyProblem() ? "The access policy can't be used, so everything is refused." : null) ?? (core.stoppedByItself() ? `The engine stopped itself and does nothing until a person sets its mode again. ${core.stoppedByItself()}` : null) ?? closed; return { engine: "hack-engine", commit, ok: !reason, mode: core.modeOf().value ?? "stopped", ...(reason && { reason }), ...(rules.stale() && { restart_needed: true }), ...(shared && { shared }), ...(rules.behind().length && { behind: rules.behind() }), ...(test.length ? { test_settings: test } : {}) }; };
+  const health = () => { const log = core.trustworthy(), test = TEST_SETTINGS.filter((k) => process.env[k]); const reason = log.reason ?? rules.problem() ?? (core.policyProblem() ? "The access policy can't be used, so everything is refused." : null) ?? (core.stoppedByItself() ? `The engine stopped itself and does nothing until a person sets its mode again. ${core.stoppedByItself()}` : null) ?? closed; return { engine: "hack-engine", commit, ok: !reason, mode: core.modeOf().value ?? "stopped", ...(reason && { reason }), ...(rules.stale() && { restart_needed: true }), ...(shared && { shared }), ...(rules.behind().length && { behind: rules.behind() }), ...(namesMissing() && { without_model: namesMissing() }), ...(test.length ? { test_settings: test } : {}) }; };
   const web = makeServer(core, { session, hosts: new Set([`${host}:${port}`, `localhost:${port}`, `127.0.0.1:${port}`, ...publicHosts].map((h) => h.toLowerCase())), pages: join(HOME, "ui/public"), shared: join(HOME, "../../ui/shared"), health, places, roleLabel, mayStore: () => room });
   // A second entrance for the public address: the same engine, but only Keycloak's sign-in, whatever the first entrance takes.
   const webs = [[web, port]];

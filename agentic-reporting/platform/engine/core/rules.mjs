@@ -6,12 +6,14 @@
 // Nobody gets in by rules the engine can't read. It restarts only when a fresh process can read them, so a bad publication never makes it restart again and again.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { POLICY_FILE, ROOT, loadPolicy } from "../../access/lib/policy.mjs";
 
 const SHARE = join(ROOT, "../../services/share"), RULES = [POLICY_FILE];
 const readerIn = (access) => ["policy.schema.json", "lib/policy.mjs", "lib/tool-share.mjs", "../../services/share/rules.mjs", "../../services/share/policy.mjs"].map((f) => join(access, f)), READER = readerIn(ROOT);
+/** Whether somebody's words may go to a model (agents/keep.mjs). */
+const healthOf = (access) => [join(access, "../../services/share/health.mjs")];
 const signInOf = (access) => ["index.mjs", "page.mjs"].map((f) => join(access, "../identity/lib/node", f));
 /** Where the rules really lie: beside them is the reader the other services use today. */
 const LIVE = (() => { try { return dirname(realpathSync(POLICY_FILE)); } catch { return ROOT; } })();
@@ -19,8 +21,9 @@ const print = (files) => { const h = createHash("sha256"); for (const f of files
 /** Can a process that starts now read the rules? */
 const readable = () => new Promise((r) => execFile(process.execPath, ["-e", `import(${JSON.stringify(join(SHARE, "rules.mjs"))}).then((m) => { m.useFiles({ applied: "" }); m.current(); process.exit(0); }).catch(() => process.exit(1))`], { timeout: 20_000 }, (e) => r(!e)));
 const STARTED_WITH = print(READER); // when this file is loaded, beside the reader itself
-/** The shared parts of this release that are older than what lies beside the rules today, in words. */
-const behindNow = () => LIVE === ROOT ? [] : [["the reader of the access rules", readerIn], ["the sign-in", signInOf]].filter(([, files]) => print(files(LIVE)) !== print(files(ROOT))).map(([name]) => name);
+/** The shared parts of this release that are older than what lies beside the rules today, in words. A missing health check is always named: without it no report goes to a model, and nothing else would say why. */
+const NO_CHECK = "the health check is missing, so no report goes to an AI model", noCheck = () => !existsSync(healthOf(ROOT)[0]);
+const behindNow = () => [...(noCheck() ? [NO_CHECK] : []), ...(LIVE === ROOT ? [] : [["the reader of the access rules", readerIn], ["the sign-in", signInOf], ...(noCheck() ? [] : [["the health check", healthOf]])]).filter(([, files]) => print(files(LIVE)) !== print(files(ROOT))).map(([name]) => name)];
 
 /** look() again and again; restart() is called once, when a restart would help. Without restart the engine only says that it needs one. */
 export function watchRules({ restart = null, say = console.log, canRead = readable, reader = () => print(READER), rules = () => print(RULES), startedWith = STARTED_WITH, load = loadPolicy, older = behindNow } = {}) {
@@ -30,7 +33,7 @@ export function watchRules({ restart = null, say = console.log, canRead = readab
       const now = reader(), all = `${now} ${rules()}`; stale = now !== startedWith;
       const settled = all === before; before = all;
       if (!settled) try { load(); problem = null; } catch (e) { problem = e.message; }
-      if (settled) { behind = older(); if (told !== `${behind}`) { told = `${behind}`; if (told) say(`Older in this release than on live today: ${behind.join(", ")}. The newer version comes with the next release of the engine.`); } }
+      if (settled) { behind = older(); if (told !== `${behind}`) { told = `${behind}`; if (told) say(`Missing or older in this release than on live today: ${behind.join(", ")}. That is put right with the next release of the engine.`); } }
       if (!stale || !settled || called) return; // not in the middle of a publication
       if (asked !== all || (!answer && Date.now() > again)) { answer = await canRead(); asked = all; again = Date.now() + 30_000; // on a busy machine the fresh process may just have been too slow
         if (!answer) say("New access rules were published, but a fresh engine couldn't read them either. No restart."); }

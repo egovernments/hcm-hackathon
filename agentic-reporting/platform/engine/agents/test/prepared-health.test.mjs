@@ -1,4 +1,5 @@
 // The prepared answers to the question about health, for calls: a plain report isn't marked, and whatever may be about a sick child is.
+import "../../../../services/share/test/people-list.mjs"; // a made-up list of names
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { outsideText } from "../prompt.mjs";

@@ -30,6 +30,7 @@ async function call(who, path, body, headers = {}) {
   const r = await fetch(BASE + path, { method: body ? "POST" : "GET", headers: { ...(who && { cookie: cookies[who] }), ...(body && { origin: BASE, "content-type": "application/json" }), ...headers }, body: body && JSON.stringify(body) });
   const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch { /* a page */ } return { status: r.status, json, text, headers: r.headers };
 }
+const NUMBER = /0803[ -]?123|123[ -]?4567/; // not only "0803": an event's id holds these four digits by chance now and then
 const HOME = "Zemebodor/Belepim/Belozu", sms = (key, more) => ({ channel: "sms", place: HOME, text: "SPAQ is finished", key, ...more });
 
 test("without a sign-in, from elsewhere, or in a role that is shut out: nothing", async () => {
@@ -47,7 +48,7 @@ test("a message comes in once; its key can't be used for something else; numbers
   assert.equal((await call("supervisor", "/api/capture", { ...m, text: "other" })).status, 409); assert.equal((await call("supervisor", "/api/capture", { ...m, channel: "call" })).status, 409);
   assert.equal((await call("supervisor", "/api/capture", sms("k2"))).status, 404, "a neighbouring ward"); assert.equal((await call("district", "/api/capture", { ...m })).json.new, true, "another person's key");
   assert.equal((await call("district", "/api/capture", sms("k3", { text: "x".repeat(1001) }))).status, 413); assert.equal((await call("district", "/api/capture", sms("k4", { text: "x".repeat(20000) }))).status, 413);
-  assert.equal((await call("district", "/api/capture", sms("k5", { type: "action.done" }))).status, 400); assert.doesNotMatch(JSON.stringify((await call("national", "/api/stories")).json), /0803/);
+  assert.equal((await call("district", "/api/capture", sms("k5", { type: "action.done" }))).status, 400); assert.doesNotMatch(JSON.stringify((await call("national", "/api/stories")).json), NUMBER);
 });
 test("people read only their own area, and a foreign story looks like an unknown one", async () => {
   const e = (await call("district", "/api/capture", sms("r1"))).json.event, find = async (who) => (await call(who, "/api/stories")).json.stories.some((s) => s.chain === e.chain);
@@ -94,7 +95,7 @@ test("a proposal by hand: what the page can choose, what would happen, once per 
   assert.equal((await call("district", "/api/proposals", what("by-hand-4"), { origin: "http://evil.example" })).status, 403);
   const { chain } = one.json, story = (await call("state", `/api/chain/${chain}`)).json.events, made = story.find((e) => e.type === "proposal.made"); assert.equal(made.data.proposed_by.role, "district"); assert.match(made.data.text, /zqxhand/); assert.equal(made.actor.id, undefined);
   const reads = ["/api/events?limit=1000", "/api/stories", "/api/approvals", "/api/unseen", "/api/status", `/api/chain/${chain}`];
-  for (const who of ["district", "state", "national", "supervisor-3"]) { assert.equal((await call(who, `/api/chain/${chain}`)).status, 200, who); for (const p of reads) assert.doesNotMatch((await call(who, p)).text, /0803/, `${who} ${p}`); }
+  for (const who of ["district", "state", "national", "supervisor-3"]) { assert.equal((await call(who, `/api/chain/${chain}`)).status, 200, who); for (const p of reads) assert.doesNotMatch((await call(who, p)).text, NUMBER, `${who} ${p}`); }
   const unknown = await call("district-2", "/api/chain/ev_nothing");
   for (const who of ["district-2", "supervisor", "analyst-2", "partner", "partner-2", "admin"]) { // another district, another ward, another state, and roles that are shut out
     for (const p of reads) assert.doesNotMatch((await call(who, p)).text, /zqxhand/, `${who} ${p}`);

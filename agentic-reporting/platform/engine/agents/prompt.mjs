@@ -1,4 +1,5 @@
 // What the model reads, and the form of its answers. Text from outside stands only in the marked block, as one JSON string.
+import { withoutNames } from "../../../services/share/names.mjs";
 import { LENGTH, MAX_PROPOSALS } from "./check.mjs";
 import { shown } from "./numbers.mjs";
 import { finding, fitting, patterns, render, timeOf, timeText } from "./patterns.mjs";
@@ -61,15 +62,15 @@ const CORE_WROTE = {
   action_id: (v) => short(v) && /^[\w:.-]+$/.test(v),
   by: (v) => v !== null && typeof v === "object" && Object.entries(v).every(([k, x]) => ["role", "role_label", "place"].includes(k) && (x === null || short(x))),
 };
-/** Everything that came from outside, as one string: cut, without control characters. */
-export function outsideText(data, { captured = false } = {}) {
+/** Everything that came from outside, as one string: cut, without control characters and without the names of people we know. `places`: their names stay. */
+export function outsideText(data, { captured = false, places = [] } = {}) {
   const { text = "", ...more } = data ?? {}, rest = Object.fromEntries(Object.entries(more).filter(([k, v]) => !((captured || k === "channel") && Object.hasOwn(CORE_WROTE, k) && CORE_WROTE[k](v))));
-  const all = [typeof text === "string" ? text : JSON.stringify(text), Object.keys(rest).length ? JSON.stringify(rest) : ""].filter(Boolean).join(" ").replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim();
+  const all = withoutNames([typeof text === "string" ? text : JSON.stringify(text), Object.keys(rest).length ? JSON.stringify(rest) : ""].filter(Boolean).join(" ").replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim(), { places });
   return [...all].length > OUTSIDE_MAX ? `${[...all].slice(0, OUTSIDE_MAX).join("")} [cut]` : all;
 }
 /** Was something left out? Then nobody has read all of it, and a "no" would claim too much. */
 export const wasCut = (outside) => outside.endsWith(" [cut]");
-/** Phone numbers and mail addresses that somebody typed don't go to the model. Names can't be told from other words, so they do. */
+/** Phone numbers and mail addresses that somebody typed don't go to the model. Names in our own lists neither (outsideText); a name in no list can't be told from other words. */
 const DATE = /^\d{4}-\d\d-\d\d$/;
 export const withoutContacts = (text) => text.replace(/[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+/g, "[mail address]").replace(/\+?\p{Nd}(?:[\s()./-]{0,2}\p{Nd}){6,}/gu, (n) => (DATE.test(n) ? n : "[phone number]"));
 /** As a JSON string without angle brackets, so nothing in it can end the block. */

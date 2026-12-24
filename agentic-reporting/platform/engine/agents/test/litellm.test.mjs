@@ -1,4 +1,5 @@
 // The way through LiteLLM, which holds the budget: against a small server on this machine that imitates it. Nothing leaves the machine.
+import "../../../../services/share/test/people-list.mjs"; // a made-up list of names
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";

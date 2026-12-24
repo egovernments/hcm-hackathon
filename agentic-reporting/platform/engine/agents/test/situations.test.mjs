@@ -1,3 +1,4 @@
+import "../../../../services/share/test/people-list.mjs"; // a made-up list of names
 import { test } from "node:test";
 import { invented } from "../situations/chain.mjs";
 import { everyday } from "../situations/health.mjs";

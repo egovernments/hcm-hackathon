@@ -1,6 +1,7 @@
 // The barrier before the model (CONTRACT.md 12.66): what somebody wrote goes there only if the shared check calls every part of it ordinary.
 // "health": a clear sign, "doubtful": not known as ordinary. The gate has a sentence of its own for each.
-// The check is services/share/health.mjs, the same file the call page uses. Without it nothing that somebody wrote goes to a model.
+// The check is services/share/health.mjs, the same file the call page uses. Without it nothing that somebody wrote goes to a model, and neither without the list of names (67).
+import { namesReady } from "../../../services/share/names.mjs";
 import { freeText } from "../core/api.mjs";
 import { AgentProblem } from "./problem.mjs";
 
@@ -30,6 +31,7 @@ export function mayGo(event, input, places = [], check = healthOf, story = []) {
   let sign = "doubtful"; try { sign = calledHealth(event) ? "health" : check?.(words, { places: names }); } catch { /* a fault is a doubt */ }
   // An answer in a story about somebody's health isn't a new sign by itself, or every answer would send the next person a health message and the story could never be closed.
   if (sign !== "health" && healthStory(story)) sign = event.type === "reply.received" ? "doubtful" : "health";
-  if (sign === "ordinary") return letThrough(input);
+  if (sign === "ordinary" && namesReady()) return letThrough(input);
+  if (sign === "ordinary") throw Object.assign(new AgentProblem("kept_from_model", "The list of people's names can't be read, so no AI model gets what somebody wrote."), { sign: "doubtful" });
   throw Object.assign(new AgentProblem("kept_from_model", sign === "health" ? "Its words may be about somebody's health, so no AI model gets them." : "It isn't clear that its words are about everyday matters only, so no AI model gets them."), { sign: sign === "health" ? "health" : "doubtful" });
 }
