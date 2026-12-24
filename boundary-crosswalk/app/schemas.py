@@ -179,6 +179,8 @@ class MatchRequest(Signed):
     sides: list[MatchSide] | None = Field(default=None, max_length=50)
     # Adds to each pair a small picture of the two shapes laid over each other.
     includeMatrix: bool = False
+    # Adds where each place lies in one frame shared by all sides, for drawing them.
+    includeLayout: bool = False
 
 
 def _field_names() -> frozenset[str]:

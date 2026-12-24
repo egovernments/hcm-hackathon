@@ -256,6 +256,7 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `MATCH_SAME_FROM`, `MATCH_REVIEW_FROM` | Confidence from which a pair is labelled `same` (0.8) and `close` (0.5). Labels only: no pair is held back for its score. |
 | `MATCH_MAX_SIDES`, `MATCH_MAX_CODES` | The most sides one `/match` request may name (6), and the most boundaries a side may name in `codes` (50). |
 | `MATCH_CELLS`, `MATCH_PICTURE_WIDTH` | About how many cells a pair of shapes is laid on, and the width of a returned picture. |
+| `MATCH_LAYOUT_MAX_PLACES` | The most places `includeLayout` lays out for a page to draw (300). Over it the answer says so and holds no layout. |
 | `MATCH_MAX_PAIRS`, `MATCH_TIMEOUT_SECONDS` | Bounds on one `/match` request, over all its sides together: the most pairs of places compared (10000), and the seconds the comparing may take (30). Over either, the request is refused whole. |
 | `MATCH_CELLS_HELD` | The most cells kept in memory at once while matching (200000, about 20 MB). Lower costs time and never changes an answer. |
 | `PROJECT_SEARCH_PATH`, `PROJECT_SEARCH_LIMIT` | The project search, and the most ids sent in one call. |
@@ -505,6 +506,11 @@ curl -s localhost:8080/match -H 'content-type: application/json' -d '{
 | `A02`, `H02` | 0.8854 | slightly shifted |
 | `A05`, `H05` | 0.859 | one leaves out a hole |
 | `A03`, `H03` | 0.6833 | shifted further: `close`, and in `review` |
+
+`includeLayout` adds `layout`: where each place with a geometry lies, as shares of one square
+frame that all sides share (x to the east, y to the south, 0 to 1), with a thinned outline.
+They are never coordinates, and it is a diagram: holes are left out. The page draws its two
+or three maps from it.
 
 `includeMatrix` adds a small picture to each scored pair: 0 neither, 1 only the first, 2 only
 the second, 3 both. The grid is chosen per pair, about `MATCH_CELLS` cells, because the
