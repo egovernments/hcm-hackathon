@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### The sandbox runs images built by GitHub Actions
+- The workflow "UnifyHack images" builds Airflow, the report service and the dashboard on every push to `unifyhack` and pushes them to the GitHub registry, tagged with the commit. The server builds nothing.
+- Each `deploy.sh` takes the commit to run: `SANDBOX_SSH=<login> hackathon/reporting/report-service/deploy.sh <commit>`. Settings stay in the `.env` on the server.
+- The dashboard is a service of its own, `ui`: it passes `/report-service/v1/` to the report service and every other request to HCM.
+
 ### Period and areas in the report summary
 - The summary of a finished report now says the period it covers (its dates and number of days, or the whole campaign) and its areas by name, right after the row count.
 - At most 10 area names are listed and the rest are counted; `REPORT_SUMMARY_MAX_AREAS` changes the number. The French and Portuguese wording needs checking by a speaker.
