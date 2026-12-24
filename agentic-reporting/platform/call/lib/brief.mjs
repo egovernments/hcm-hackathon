@@ -35,7 +35,7 @@ export function makeBrief({ line, item, answer, sorter = null, log = () => {}, e
   let phase = "calling", at = -1, turn = 0, timer = null, asked = 0, partial = "", callerTalks = false, aside = null, own = "", ownUntil = 0, result = null, error = null, over = null, closing = null, waiting = null, dropped = false, sorry = false, told = false;
   const ear = yesEar(() => ({ key: "item", text: all.at(-1) ?? "" })); let counts = false;
   const speech = ownSpeech(), said = []; // the whole conversation, for reading along
-  const judge = sorter && makeJudge({ turn: sorter, log, now: () => ({ kind: "in", draft: null, turns: said.slice(-9, -1), brief: { sentences: all, question: item.question || null }, decides: Boolean(step), places: [item.place] }) });
+  const judge = sorter && makeJudge({ turn: sorter, log, now: () => ({ kind: "in", draft: null, turns: said.slice(-9, -1), brief: { sentences: all, question: item.question || null }, decides: Boolean(step), places: [item.place], heard: said.filter((s) => s.who === "caller").map((s) => s.text) }) });
   const live = () => !closing, still = () => timers.clear(timer), after = (ms, what) => { still(); timer = timers.set(what, ms); };
   async function speak(text, next = null, isQuestion = false) { const mine = turn; speech.says(text, Date.now() < ownUntil); const asks = ear.says(text, isQuestion), asking = () => { if (mine === turn) asks(); }; own = text; ownUntil = Infinity; said.push({ who: "desk", text }); tell(); const p = line.say(text, asking); if (next) line.prepare?.(next); try { await p; } catch { /* it stands on the screen */ } asking(); }
   /** One sentence after the other. A newer start ends an older one. */

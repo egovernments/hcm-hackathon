@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEPOT } from "../lib/order.mjs";
 import { makeTalk } from "../lib/talk.mjs";
-import { beyond } from "../lib/words.mjs";
+import { beyond, SAY } from "../lib/words.mjs";
 
 const soon = (n = 5) => new Promise((r) => setTimeout(r, n)), ASK = "Shall I ask the warehouse for more medicine for Belepim?", W = { ask: 1 }, ONE = ["Belepim"], TWO = ["Belepim", "Triavizu"];
 /** end: "Yes.", "No." or null: hangs up at once. last: words the line only hands over at the end. */
@@ -18,7 +18,7 @@ const NEWS = ["fire here", "child fainted", "Fire!", "a child fainted in Belepim
 test("whatever is said beside the question is kept; the desk says that it isn't passed on yet, and comes back to it", async () => {
   for (const own of [ONE, TWO]) for (const text of NEWS) for (const end of ["Yes.", "No.", null]) {
     const name = `${text} | ${own.length} | ${end ?? "hangs up"}`, r = await call(own, [W, text], { end }); assert.match(r.text, WORD, name); assert.match(r.owed, WORD, `${name}: survives a restart`);
-    assert.ok(r.said.some((s) => s.startsWith(DEPOT.kept)), `${name}: ${r.said.join(" / ")}`); assert.ok(r.passed.every((p) => !p.confirmed), name); if (end !== "Yes.") assert.equal(r.went.length, 0, name);
+    assert.ok(r.said.some((s) => s.startsWith(/fainted/.test(text) ? SAY.danger : DEPOT.kept)), `${name}: ${r.said.join(" / ")}`); if (/fainted/.test(text)) { assert.equal(r.went.length, 0, name); continue; } /* illness is read back at once: a yes then confirms the report, never the warehouse request */ assert.ok(r.passed.every((p) => !p.confirmed), name); if (end !== "Yes.") assert.equal(r.went.length, 0, name);
   }
 });
 test("hanging up in the middle loses nothing from before, from beside, or from the last moment", async () => {
@@ -30,7 +30,7 @@ test("hanging up in the middle loses nothing from before, from beside, or from t
   }
 });
 test("words of a report that isn't settled keep the warehouse question closed", async () => { const r = await call(ONE, ["The road is blocked in Belepim.", W]); assert.ok(!r.said.includes(ASK)); assert.match(r.text, /blocked/); });
-test("the engine refuses after a place with news in it: both are said", async () => { const r = await call(TWO, [W, "Belepim, a child fainted there."], { check: { ok: false, say: "Not possible." } }); assert.ok(r.said.includes(`${DEPOT.kept} Not possible.`)); assert.match(r.text, /fainted/); });
+test("the engine refuses after a place with news in it: both are said", async () => { const r = await call(TWO, [W, "Belepim, the bridge there is gone."], { check: { ok: false, say: "Not possible." } }); assert.ok(r.said.includes(`${DEPOT.kept} Not possible.`)); assert.match(r.text, /bridge/); });
 test("a mere answer is no report", async () => {
   for (const [own, text] of [[TWO, "For Belepim, please."], [TWO, "Belepim"], [ONE, "Yes, send sixty doses."], [ONE, "I'm not sure."], [ONE, "Yes, but only for Belepim."], [ONE, "Who are you?"], [ONE, "The warehouse?"]]) { const r = await call(own, [W, text]); assert.deepEqual([r.passed, r.said.filter((s) => s.startsWith(DEPOT.kept))], [[], []], text); }
   assert.equal(beyond("no medicine in Belepim", ONE), true); assert.equal(beyond("Yes, sixty children wait", ONE, true), true);

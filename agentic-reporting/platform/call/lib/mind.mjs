@@ -3,12 +3,13 @@
 import { claude } from "../../engine/agents/claude.mjs";
 import { numberProblems, numbersIn } from "../../engine/agents/numbers.mjs";
 import { openSpend, worstPrice } from "../../engine/agents/spend.mjs";
-import { ILL } from "./health.mjs";
+import { open } from "./gate.mjs";
 import { closest } from "./places.mjs";
 import { shortage, wishOf } from "./wish.mjs";
 import { AFTER, FORM_AFTER, formFor, rulesFor } from "./mind-prompt.mjs";
 
-export { ILL };
+/** The illness words of engine/agents/check.mjs, which this page's release doesn't carry; a test compares the two. Not the gate: only a second look at what the model answered. */
+export const ILL = /(?<!\p{L})(vomi\p{L}*|nause\p{L}*|rash\p{L}*|fever\p{L}*|diarrh\p{L}*|dizz\p{L}*|itch\p{L}*|swell\p{L}*|swollen|headache\p{L}*|pain\p{L}*|ache\p{L}*|cough\p{L}*|convuls\p{L}*|seizure\p{L}*|faint\p{L}*|unconscious\p{L}*|bleed\p{L}*|blood\p{L}*|weakness|drows\p{L}*|sleepy|sick\p{L}*|ill|illness|infection\p{L}*|hives|fi[eè]vre\p{L}*|douleur\p{L}*|toux|malade\p{L}*|bouton\p{L}*|ulti|bukhar|dast|dard|chakkar)(?!\p{L})/iu;
 export const MODEL = "claude-haiku-5-5", LIMIT_MS = 5000, LOOK_MS = 8000, MAX_TOKENS = 1500;
 /** Fixed sentences: where the model isn't asked, it can't get it wrong. */
 export const SAID = {
@@ -145,7 +146,7 @@ const CODE = { slow: "slow", budget: "spent", nonsense: "bad_answer" };
  * They belong to one person, so turn({ …, tools }) brings them for the caller; the ones given here are for calls without a person, as in the test set.
  * spendFile: the call desk's own record of costs, an existing file. client and sdk are for tests.
  */
-export function makeMind({ key, model = MODEL, spendFile, dayUsd = 3, tools: shared = {}, log = () => {}, limitMs = LIMIT_MS, lookMs = LOOK_MS, thinking = model === MODEL ? { type: "disabled" } : undefined, client, sdk } = {}) {
+export function makeMind({ key, model = MODEL, spendFile, dayUsd = 3, tools: shared = {}, log = () => {}, limitMs = LIMIT_MS, lookMs = LOOK_MS, thinking = model === MODEL ? { type: "disabled" } : undefined, client, sdk, check } = {}) {
   let spend = null, off = null, brain = null;
   if (!key && !client) off = "no key"; else try { spend = openSpend(spendFile, { limit: dayUsd }); } catch { off = "no record of costs"; }
   const load = () => brain ??= (async () => { sdk ??= (await import("@anthropic-ai/sdk")).default; return claude({ sdk, client: client ?? new sdk({ apiKey: key, authToken: null, maxRetries: 0 }), model }); })();
@@ -244,8 +245,9 @@ export function makeMind({ key, model = MODEL, spendFile, dayUsd = 3, tools: sha
 
   return {
     ready: () => { try { return !off && spend.spent() < dayUsd; } catch { return false; } },
-    /** -> { report, urgent, say, end, warehouse, ms, usd }, or throws { code: "slow" | "spent" | "failed" | "bad_answer" }. The log gets the kind, time and price, never words. */
-    async turn(input) {
+    /** -> { report, urgent, say, end, warehouse, ms, usd }, or throws { code: "slow" | "spent" | "failed" | "bad_answer" | "withheld" }. The log gets the kind, time and price, never words. */
+    async turn(all) {
+      const input = open(all, check); if (!input) { log({ what: "mind", call: all.kind, failed: "withheld" }); throw Object.assign(new MindProblem("withheld", "These words may be about somebody's health."), { ms: 0, usd: 0 }); }
       const from = performance.now(), bill = { usd: 0 }, stop = new AbortController(), { signal } = stop, over = () => stop.abort();
       clocks.set(signal, { over, left: limitMs }); clock.start(signal);
       input.signal?.addEventListener("abort", over, { once: true }); if (input.signal?.aborted) over();

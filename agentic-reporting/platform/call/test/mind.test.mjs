@@ -18,7 +18,7 @@ function desk(t, answers, more = {}) {
     sent.push(body); let a = answers[sent.length - 1]; if (typeof a === "function") a = await a(signal); if (a instanceof Error) throw a;
     return { stop_reason: "end_turn", usage: { input_tokens: 1000, output_tokens: 100 }, content: [{ type: "text", text: JSON.stringify(sent.length === 1 ? { ...EMPTY, ...a } : a) }] };
   } } };
-  const mind = makeMind({ client, sdk, spendFile, tools: toolsFor(), log: (x) => logs.push(x), ...more }); t.after(() => mind.close());
+  const mind = makeMind({ check: () => true, client, sdk, spendFile, tools: toolsFor(), log: (x) => logs.push(x), ...more }); t.after(() => mind.close());
   return { mind, sent, logs, out: (text, x = {}) => mind.turn({ kind: "out", text, places: ["Belozu", "Belepim"], ...x }), into: (text, x = {}) => mind.turn({ kind: "in", text, brief: ["The team supervisor in Belozu says: sixty children are waiting."], places: ["Belozu"], ...x }) };
 }
 const code = (c) => (e) => e.code === c;
@@ -142,8 +142,8 @@ test("too slow, not reachable, refused and cut short: the desk hears it and goes
 test("its own limit for the day, and no call without a record or a key", async (t) => {
   const d = desk(t, [{ say: "Hello." }], { dayUsd: 0.000001 }); await assert.rejects(d.out("Hello"), code("spent")); assert.equal(d.sent.length, 0);
   const once = desk(t, [{ say: "Hello." }]); assert.equal(once.mind.ready(), true); await once.out("Hello");
-  assert.equal(makeMind({ key: "x", spendFile: "/nowhere/spend.db" }).ready(), false); assert.equal(makeMind({ spendFile: "/nowhere/spend.db" }).ready(), false);
-  await assert.rejects(makeMind({}).turn({ kind: "out", text: "Hello" }), code("failed"));
+  assert.equal(makeMind({ check: () => true, key: "x", spendFile: "/nowhere/spend.db" }).ready(), false); assert.equal(makeMind({ spendFile: "/nowhere/spend.db" }).ready(), false);
+  await assert.rejects(makeMind({ check: () => true }).turn({ kind: "out", text: "Hello" }), code("failed"));
 });
 test("the illness words are the engine's", () => { const there = /export const SYMPTOM = (\/.+\/iu);/.exec(readFileSync(new URL("../../engine/agents/check.mjs", import.meta.url), "utf8"))[1]; assert.equal(String(ILL), there); });
 test("the set: at least 30 sentences, every kind, and the words it expects were said", () => {

@@ -27,7 +27,7 @@ for (const model of [null, "fails"]) {
   });
   test(`${when}: what may be news is read back and passed on in full, whatever it begins with`, async () => {
     for (const t of NEWS) {
-      assert.equal(toDesk(t), null, t); const a = await start(model); a.talk.final(t, true); await soon(); assert.ok(a.said.at(-1).endsWith(/Triavizu/.test(t) ? SAY.heard(t) : SAY.where), `${t} -> ${a.said.at(-1)}`); if (/\?$/.test(t)) assert.ok(a.said.at(-1).startsWith(SAY.noAnswers), t); await a.talk.hangUp("caller"); assert.ok(has(a.all(), t), t);
+      assert.equal(toDesk(t), null, t); const a = await start(model); a.talk.final(t, true); await soon(); assert.ok(a.said.at(-1).endsWith(/Triavizu/.test(t) ? SAY.heard(t) : SAY.where), `${t} -> ${a.said.at(-1)}`); if (/\?$/.test(t)) assert.ok(a.said.at(-1).replace(`${SAY.danger} `, "").startsWith(SAY.noAnswers), t); await a.talk.hangUp("caller"); assert.ok(has(a.all(), t), t);
       const b = await start(model); b.talk.final(REPORT, true); await soon(); b.talk.final(t, true); await soon(); await b.talk.hangUp("caller"); assert.ok(has(b.all(), REPORT) && has(b.all(), t), `added: ${t} -> ${b.all()}`);
     }
   });

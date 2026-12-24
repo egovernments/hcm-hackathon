@@ -1,6 +1,6 @@
 // The barrier before the model (CONTRACT.md 12.66): what somebody wrote goes there only if the shared check calls every part of it ordinary.
 // "health": a clear sign, "doubtful": not known as ordinary. The gate has a sentence of its own for each.
-// The check is services/share/health.mjs, meant for the call page too, which doesn't use it yet. Without it nothing that somebody wrote goes to a model.
+// The check is services/share/health.mjs, the same file the call page uses. Without it nothing that somebody wrote goes to a model.
 import { freeText } from "../core/api.mjs";
 import { AgentProblem } from "./problem.mjs";
 

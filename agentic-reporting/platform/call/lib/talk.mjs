@@ -1,6 +1,7 @@
 // One conversation: greeting, listening, reading back, yes or no, passing on. It decides nothing about the report itself.
 // The line brings what was heard and plays what is said; `pass` hands words to the engine. Time and both of these come from outside, so tests need neither.
 import { yesEar } from "./ear.mjs";
+import { isIll } from "./gate.mjs";
 import { makeJudge } from "./judge.mjs";
 import { DEPOT, makeOrder, placeFrom } from "./order.mjs";
 import { closest, named } from "./places.mjs";
@@ -16,17 +17,18 @@ export const WAIT = { silence: 12_000, answer: 15_000, moment: 1500 };
  * pass({ key, text, confirmed }) -> { ok, chain?, warning?, reason?, later? }   clean(text): takes out phone numbers and addresses
  */
 export function makeTalk({ id, line, pass, sorter = null, depot = () => null, about = null, log = () => {}, places = [], own = [], asked: note = () => {}, clean = (t) => t, wait = WAIT, changed = () => {}, timers = { set: setTimeout, clear: clearTimeout } }) {
-  let phase = "calling", partial = "", draft = "", before = [], misses = 0, asked = 0, typing = false, spoke = false, n = 0, ended = null, timer = null, turn = 0, ownVoice = "", ownUntil = 0, callerTalks = false, resume = null, late = "", wish = null, ask = null, placed = false, last = null, vague = false, dropped = false, sorry = false, cannot = "";
+  let phase = "calling", partial = "", draft = "", before = [], misses = 0, asked = 0, typing = false, spoke = false, n = 0, ended = null, timer = null, turn = 0, ownVoice = "", ownUntil = 0, callerTalks = false, resume = null, late = "", wish = null, ask = null, placed = false, last = null, vague = false, dropped = false, sorry = false, cannot = "", warned = false, danger = false;
   const ear = yesEar(() => { const o = order.open ? order.view() : null; return o ? (o.step === "yes" ? { key: `warehouse ${o.ref}`, text: o.question } : null) : phase === "confirming" && draft ? { key: draft, text: SAY.heard(draft) } : null; }); let counts = false;
   const speech = ownSpeech(), said = [], sent = [], queue = []; // sent: { text, confirmed, parts: [{ key, text, state, chain, warning, reason }] }
   let working = Promise.resolve(), closing = null, answered = false, moment = null;
-  const judge = sorter && makeJudge({ turn: sorter, log, state: () => JSON.stringify([before, draft]), now: () => ({ kind: "out", draft: draft || null, turns: said.slice(-9).filter((s, i, all) => !(i === all.length - 1 && s.who === "caller")), brief: null, places: own }) });
+  const judge = sorter && makeJudge({ turn: sorter, log, state: () => JSON.stringify([before, draft]), now: () => ({ kind: "out", draft: draft || null, turns: said.slice(-9).filter((s, i, all) => !(i === all.length - 1 && s.who === "caller")), brief: null, places: own, names: places, heard: said.filter((s) => s.who === "caller").map((s) => s.text) }) });
 
   const order = makeOrder({ id, depot: { check: (o) => depot().check(o), send: (o) => depot().send(o) }, places: () => depot()?.places ?? [], say: (text, then) => { quiet(); say(text, then); }, after: (ms, what) => after(ms, what), wait: wait.answer, changed: () => tell(), keep: (text) => keep(text), done: () => { if (!live()) return; phase = "passed"; asked = 0; misses = 0; answered = true; tell(); const words = late; late = ""; if (words) void sort(words, heard); else waitForNext(); } });
   const still = () => timers.clear(timer), tell = () => changed();
   const after = (ms, what) => { still(); timer = timers.set(what, ms); };
   const live = () => !closing;
   async function say(text, then, repeated = false) {
+    if (danger && text !== SAY.moment && text !== SAY.thanks) { danger = false; if (!text.startsWith(SAY.danger)) text = `${SAY.danger} ${text}`; }
     const mine = ++turn; still(); resume = null; if (text !== SAY.moment && text !== SAY.thanks) { if (text !== SAY.sorry) last = { text, then }; if (!repeated) said.push({ who: "desk", text }); } speech.says(text, Date.now() < ownUntil); ownVoice = text; ownUntil = Infinity; const asks = ear.says(text), asking = () => { if (mine === turn) asks(); }; tell();
     try { await line.say(text, asking); } catch { /* the words are on the screen, too */ }
     if (mine !== turn) return; asking();
@@ -156,9 +158,10 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
     const text = clean(raw).trim(), itself = !typed && ((Date.now() < ownUntil && ownWords(text, ownVoice)) || maybeItself(text)); partial = ""; callerTalks = false; speech.over(); counts = ear.ends();
     if (itself) { tell(); return notHeard(); }
     if (!text) return missed(); dropped = sorry = false;
-    said.push({ who: "caller", text });
+    said.push({ who: "caller", text }); if (!warned && isIll(text, [...own, ...places])) warned = danger = true; // whatever the desk says next, it begins with the advice to get help
     if (!draft || phase !== "listening") if (wantsAgain(text) || (onlyHello(text) && phase !== "passed")) return again();
     if (order.sending) { keep(text); return tell(); }
+    if (order.open && isIll(text, [...own, ...places])) { const words = [late, text].filter(Boolean).join(" "); late = ""; order.drop(); quiet(); phase = "listening"; return sort(words, heard); } // it doesn't wait for the warehouse question
     if (order.open) return order.answer(text, counts) ? undefined : sort(text, () => aside(text));
     if (phase === "confirming" && !takesBack(text) && repeats(text)) { tell(); return asked++ && !typed ? waitForYes() : say(SAY.answer, waitForYes); } // spoken: asked once more, or its own echo would keep it asking; typed: every time
     if ((phase === "placing" || phase === "confirming") && wavers(text)) { tell(); return judge && text.split(/\s+/).length > 2 ? sort(text, () => again()) : again(); }

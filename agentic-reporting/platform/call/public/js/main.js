@@ -16,7 +16,7 @@ const demo = () => h("p", { class: "demo" }, you && h("span", { class: "you" }, 
 const face = (more) => h("div", { class: `face ${more ?? ""}`, "aria-hidden": "true" }, h("span", { class: "ci", "data-i": "desk" }));
 const show = (name, ...kids) => { root.dataset.view = name; set(root, kids); root.querySelector("h1")?.focus(); };
 /** Said before anybody speaks or types, only while the engine works with a real model. "unknown": the engine didn't tell. */
-const readsLine = ({ reads, talks }, what = "what you say or type", please = "mention") => reads ? `An AI model ${reads === "model" ? "reads" : "may read"} ${talks ? what : "a report once it is passed on"}. Please don't ${please} names or phone numbers.` : null;
+const readsLine = ({ reads, talks }, what = "what you say or type", please = "mention") => reads ? `An AI model ${reads === "model" ? "reads" : "may read"} ${talks ? what : "a report once it is passed on"}, unless it may be about somebody's health. Please don't ${please} names or phone numbers.` : null;
 /** What this page has said: "all" (every word), true (a report once it is passed on) or false. */
 const told = (desk) => (desk.reads && desk.talks ? "all" : Boolean(desk.reads));
 const nowReads = () => alertBox("info", "Please read this first", h("p", null, "An AI model may read your words now. That wasn't so when you opened this page. Nothing was passed on yet."));

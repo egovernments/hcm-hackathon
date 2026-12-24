@@ -1,6 +1,6 @@
 // What is on record for the person on the line when a call begins, and again when they ask about their area. Only the engine's own answers, asked with their sign-in:
 // what they may not see there isn't known here either. Nothing is kept, except which reports they passed on over this page (lib/reports.mjs). Roles instead of names, no figures.
-import { quoted, readStory } from "./reports.mjs";
+import { placesIn, quoted, readStory } from "./reports.mjs";
 
 const REPORTS = 5, REQUESTS = 6, WAIT = 2500;
 const last = (place) => String(place ?? "").split("/").at(-1), low = (t) => t && t[0].toLowerCase() + t.slice(1), isStock = (x) => x.action?.id === "stock.request";
@@ -15,7 +15,7 @@ export function makeContext({ door, reports, clean = (t) => t, wait = WAIT }) {
     const zone = status?.time_zone ?? "Africa/Lagos", now = status?.clock?.at ?? null, form = (o) => (at) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, ...o }).format(new Date(at));
     const day = form({ day: "numeric", month: "long", year: "numeric" }), clock = form({ hour: "2-digit", minute: "2-digit" }), today = (at) => !now || day(at) === day(now);
     const mine = new Set(reports.ownOf(person)), about = new Set((item?.report?.reports ?? []).map((r) => r.id));
-    const told = (stories?.stories ?? []).map((s) => readStory(s, clean)).filter((s) => s && today(s.at)).map((s) => ({ ...s, own: mine.has(s.chain), here: about.has(s.chain) }));
+    const told = (stories?.stories ?? []).map((s) => readStory(s, clean, placesIn(stories.stories))).filter((s) => s && today(s.at)).map((s) => ({ ...s, own: mine.has(s.chain), here: about.has(s.chain) }));
     const requests = [...(asked?.items ?? []), ...(asked?.answered ?? [])].filter((r) => r.kind === "ask" && today(r.asked_at));
     return { told, requests, clock, ok: Boolean(stories && asked), campaign: now && status.campaign?.name ? `The campaign is ${status.campaign.name}. In the campaign it is now ${day(now)}, ${clock(now)}.` : null };
   }
@@ -30,7 +30,7 @@ export function makeContext({ door, reports, clean = (t) => t, wait = WAIT }) {
   function lines({ told, requests, clock }) {
     const yours = (r) => r.state === "waiting" && r.can_answer, left = new Set(requests), of = (s) => requests.filter((r) => r.chain === s.chain && state(r, told));
     const report = (s) => { const asked = of(s); for (const r of asked) left.delete(r);
-      return `${s.here ? `This call is about a report by a ${low(s.role)}${s.channel === "call" ? ", by phone," : ""}` : s.own ? "Your report by phone" : `A report by a ${low(s.role)}${s.channel === "call" ? ", by phone," : ""}`} from ${s.place} at ${clock(s.at)}${s.own ? `: "${s.words}"` : quoted(s)}. ${asked.length ? asked.map((r) => `The request from it is "${r.action.label}". ${state(r, told)}`).join(" ") : s.state}`; };
+      return `${s.here ? `This call is about a report by a ${low(s.role)}${s.channel === "call" ? ", by phone," : ""}` : s.own ? "Your report by phone" : `A report by a ${low(s.role)}${s.channel === "call" ? ", by phone," : ""}`} from ${s.place} at ${clock(s.at)}${quoted(s, s.own)}. ${asked.length ? asked.map((r) => `The request from it is "${r.action.label}". ${state(r, told)}`).join(" ") : s.state}`; };
     const request = (r) => { const s = state(r, told); return s && `A request for ${last(r.place)}, "${r.action.label}", made at ${clock(r.asked_at)}. ${s}`; };
     const rank = (s) => (of(s).some(yours) ? 4 : 0) + (s.here ? 2 : 0) + (s.own ? 1 : 0), reports = [...told].sort((a, b) => rank(b) - rank(a)).slice(0, REPORTS).map(report); // the sort keeps the latest first within each group
     const rest = [...left].sort((a, b) => yours(b) - yours(a)).slice(0, REQUESTS), mine = rest.filter(yours);

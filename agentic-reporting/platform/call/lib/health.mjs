@@ -1,19 +1,16 @@
 // Is a report about somebody's health? Then its words stay where they are: the desk says that there is such a report, not what it says, and the model doesn't get them.
-/** The illness words of engine/agents/check.mjs, which this page's release doesn't carry; a test compares the two. */
-export const ILL = /(?<!\p{L})(vomi\p{L}*|nause\p{L}*|rash\p{L}*|fever\p{L}*|diarrh\p{L}*|dizz\p{L}*|itch\p{L}*|swell\p{L}*|swollen|headache\p{L}*|pain\p{L}*|ache\p{L}*|cough\p{L}*|convuls\p{L}*|seizure\p{L}*|faint\p{L}*|unconscious\p{L}*|bleed\p{L}*|blood\p{L}*|weakness|drows\p{L}*|sleepy|sick\p{L}*|ill|illness|infection\p{L}*|hives|fi[eè]vre\p{L}*|douleur\p{L}*|toux|malade\p{L}*|bouton\p{L}*|ulti|bukhar|dast|dard|chakkar)(?!\p{L})/iu;
-const BADLY = /(?<!\p{L})(?:wak(?:e|es|ing)|breath\p{L}*|chok\p{L}*|collaps\p{L}*|shak(?:es|ing)|fits?|dying|dead|died|dies|death|injur\p{L}*|wound\p{L}*|allerg\p{L}*|poison\p{L}*|pregnan\p{L}*|hospital\p{L}*|side effects?)(?!\p{L})/iu;
-/** By the engine's own marks (a side effect, a message it sent or held because of somebody's health, or one it couldn't tell), or by a word. In doubt it counts as one. */
-export const aboutHealth = (events, text = "") => ILL.test(text) || BADLY.test(text) || events.some((e) => e.type === "side_effect.reported" || e.data?.health === true || Boolean(e.data?.urgent) || (e.type === "rule.skipped" && e.data?.why === "unclear"));
+// The words are judged by the check shared with the engine (lib/gate.mjs); here only the engine's own marks are added.
+import { forModel, isIll } from "./gate.mjs";
 
-const PERSON = /(?<!\p{L})(?:child\p{L}*|kids?|bab(?:y|ies)|infants?|newborns?|girls?|boys?|sons?|daughters?|twins?|mothers?|fathers?|parents?|wom[ae]n|m[ae]n|persons?|patients?|somebody|someone|s?he|her|him|his|little ones?)(?!\p{L})/iu;
-const PERSON_FINE = /\b(?:wait\w*|refus\w*|(?:do(?:es)?n['’]t|do not|does not|did(?:n['’]t| not)) want|not (?:yet )?(?:been )?(?:reached|treated|registered)|(?:were|was|been) (?:reached|treated|registered)|we (?:have )?(?:reached|treated|registered)|without (?:medicine|tablets|soap|water)|(?:has|have) no (?:medicine|tablets|soap|gloves|water))\b/i;
-const MATTER = /\b(?:medicines?|tablets?|spaq|doses|boxes|stock|store|warehouse|suppl(?:y|ies)|gloves|soap|water|fridge|cool ?box|vehicle|car|truck|motorbike|fuel|phones?|network|battery|power|electricity|road|bridge|river|flood\w*|rain\w*|blocked|teams?|forms?|lists?|numbers|refus\w*|nobody|no one|delay\w*|late)\b/i;
 /**
- * May somebody else's report be passed on in its words? Only if every part of it is about supplies, roads, teams, refusals or people waiting. Whatever isn't recognised as that stays out,
- * because no list of illnesses is ever complete: "A baby turned blue."
+ * Only what the engine did counts. "urgent" beside a question to one of its agents says that the question goes first, and it asks that about every report.
+ * What it proposed decides: the entries that follow from it repeat "health" without saying that it wasn't sure.
  */
-export function harmless(events, text) {
-  if (aboutHealth(events, text)) return false;
-  const parts = String(text).split(/[.;:!?,\n]+|\b(?:and|but|because|so|while|since|after)\b/i).map((p) => p.trim()).filter(Boolean);
-  return parts.length > 0 && parts.every((p) => (PERSON.test(p) ? PERSON_FINE.test(p) : MATTER.test(p) || /^(?:(?:in|at|from|near)\s+)?(?:\p{Lu}[\p{L}'’-]*\s*){1,3}$/u.test(p) || /^(?:please|hello|we need help|(?:\w+\s+){0,2}still waiting)$/i.test(p)));
-}
+const did = (events) => { const all = events.filter((e) => String(e.type).startsWith("action.") && (e.data?.health === true || e.data?.urgent)), first = all.filter((e) => e.type === "action.proposed"); return (first.length ? first : all).map((e) => e.data); };
+/** The engine recognised something: a side effect, or a message it sent or held because of somebody's health. */
+const marked = (events) => events.some((e) => e.type === "side_effect.reported") || did(events).some((d) => d.urgent !== "unclear");
+/** It couldn't tell. That keeps somebody else's words back, but it's no reason to say that the report is about health. */
+const unclear = (events) => did(events).some((d) => d.urgent === "unclear") || events.some((e) => e.type === "rule.skipped" && e.data?.why === "unclear");
+export const aboutHealth = (events, text = "", places = [], check) => marked(events) || isIll(text, places, check?.healthOf);
+/** May a report be passed on in its words? Only if the engine left no such mark and every part of it is clearly ordinary. own: to the person who made it; then the check alone decides where the engine couldn't tell. */
+export const harmless = (events, text, places = [], check, own = false) => !marked(events) && (own || !unclear(events)) && forModel(text, places, check?.forModel);

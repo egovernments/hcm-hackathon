@@ -1,4 +1,4 @@
-// May somebody's words go to an AI model? Only if every word of them is clearly ordinary. The event engine asks it; the call page doesn't yet.
+// May somebody's words go to an AI model? Only if every word of them is clearly ordinary. The one check of the call page and the event engine.
 // It doesn't look for illness, because no list of illnesses is ever complete ("A baby turned blue"). It knows how people talk about supplies, roads, teams, refusals,
 // waiting families and their own reports; whatever it doesn't know is doubtful, and a doubtful text goes to a person. So does everything that isn't English.
 // What it can't see: illness told only in ordinary words, and whether "since yesterday" belongs to a sick child. No imports, no files, no state.

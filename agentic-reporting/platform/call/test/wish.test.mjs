@@ -23,7 +23,7 @@ test("taken back, or only a question: no wish", () => {
 });
 function desk(t, reply) {
   const dir = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), "wish-"))), spendFile = join(dir, "spend.db"); assert.ok(spendFile.startsWith(realpathSync(tmpdir()))); writeFileSync(spendFile, "");
-  const mind = makeMind({ spendFile, sdk: class {}, client: { messages: { create: async () => ({ stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ kind: "other", report: "", urgent: false, look_up: "none", say: "I have sent it.", end: false, ...reply }) }] }) } } }); t.after(() => mind.close());
+  const mind = makeMind({ check: () => true, spendFile, sdk: class {}, client: { messages: { create: async () => ({ stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ kind: "other", report: "", urgent: false, look_up: "none", say: "I have sent it.", end: false, ...reply }) }] }) } } }); t.after(() => mind.close());
   return (text, role, more = {}) => mind.turn({ kind: "out", text, places, caller: { role }, tools: {}, ...more });
 }
 test("an officer gets the wish without a word from the model; a supervisor's wish goes as a report to the officer", async (t) => {

@@ -17,18 +17,20 @@ export function stateOf(events) {
   return "It has been written down. I can't see an answer yet.";
 }
 /** A story as the desk speaks of it, or null if there is no report in it. */
-export const readStory = (s, clean = (t) => t) => {
+export const placesIn = (stories) => [...new Set(stories.flatMap((s) => s.events.flatMap((e) => String(e.place ?? "").split("/"))).filter(Boolean))];
+/** places: names a report may mention without being doubtful for it. */
+export const readStory = (s, clean = (t) => t, places = placesIn([s])) => {
   const r = s.events.find((e) => e.type === "report.received"), stock = (e) => e.data?.action === "stock.request";
   const text = r && clean(r.data?.text ?? "");
-  return r && { chain: s.chain, at: r.at, place: r.place.split("/").at(-1), words: short(text).replace(/\.$/, ""), role: r.actor?.role_label ?? "Somebody", channel: r.data?.channel, state: stateOf(s.events), health: aboutHealth(s.events, r.data?.text ?? ""), plain: harmless(s.events, r.data?.text ?? ""), stock: s.events.some(stock), done: s.events.some((e) => e.type === "action.done" && stock(e)) };
+  return r && { chain: s.chain, at: r.at, place: r.place.split("/").at(-1), words: short(text).replace(/\.$/, ""), role: r.actor?.role_label ?? "Somebody", channel: r.data?.channel, state: stateOf(s.events), health: aboutHealth(s.events, r.data?.text ?? "", places), plain: harmless(s.events, r.data?.text ?? "", places), plainToOwn: harmless(s.events, r.data?.text ?? "", places, undefined, true), stock: s.events.some(stock), done: s.events.some((e) => e.type === "action.done" && stock(e)) };
 };
 /** What somebody else reported: in their words only if it is clearly about supplies, roads, teams and the like (lib/health.mjs). */
-export const quoted = (s) => (s.health ? ", about somebody's health" : s.plain ? `: "${s.words}"` : ". Its words are only in Campaign live");
+export const quoted = (s, own = false) => (s.health ? ", about somebody's health" : (own ? s.plainToOwn : s.plain) ? `: "${s.words}"` : ". Its words are only in Campaign live");
 /** door: lib/door.mjs. clean: takes out phone numbers and addresses. */
 export function makeReports({ door, clean = (t) => t }) {
   const own = new Map(); // person -> numbers of their stories, newest last
   const answer = (text) => ({ ok: true, text, numbers: text.match(/\d+(?:[:.,]\d+)*/g) ?? [] });
-  async function stories(cookie, signal) { const r = await door.stories(cookie, { signal }); return r.status === 200 && Array.isArray(r.json?.stories) ? r.json.stories.map((s) => readStory(s, clean)).filter(Boolean) : null; }
+  async function stories(cookie, signal) { const r = await door.stories(cookie, { signal }); return r.status === 200 && Array.isArray(r.json?.stories) ? r.json.stories.map((s) => readStory(s, clean, placesIn(r.json.stories))).filter(Boolean) : null; }
   const AWAY = { ok: false, say: "I can't look at the reports right now." };
   return {
     passed(person, chain) { if (chain) own.set(person, [...(own.get(person) ?? []).filter((c) => c !== chain), chain].slice(-KEEP)); },
@@ -37,7 +39,7 @@ export function makeReports({ door, clean = (t) => t }) {
     /** The caller asks about their reports. */
     async mine({ person, cookie }, { signal } = {}) {
       const all = await stories(cookie, signal); if (!all) return AWAY; const kept = new Set(own.get(person)), hits = all.filter((s) => kept.has(s.chain)).slice(0, TELL);
-      if (hits.length) return answer(hits.map((s) => `Your report from ${s.place} at ${clock(s.at)}: "${s.words}". ${s.state}`).join("\n"));
+      if (hits.length) return answer(hits.map((s) => `Your report from ${s.place} at ${clock(s.at)}${quoted(s, true)}. ${s.state}`).join("\n"));
       const last = all.filter((s) => s.channel === "call")[0]; return answer(`I can't find a report that you made by phone today.${last ? ` The last one in your area came from ${last.place} at ${clock(last.at)}${quoted(last)}. ${last.state}` : ""}`);
     },
     /** Somebody who is being called asks about the reports they are just hearing. */

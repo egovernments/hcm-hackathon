@@ -34,7 +34,7 @@ function ring(ui, c, done) {
   const key = newKey(), quiet = ringing(true), title = document.title; let on = true, over = false;
   const flash = setInterval(() => { on = !on; document.title = on ? "The desk is calling you" : "☎ Incoming call"; if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(400); }, 1000); document.title = "☎ Incoming call";
   const stop = () => { if (over) return; over = true; quiet(); clearInterval(flash); document.title = title; done(); };
-  const TOLD = "An AI model reads what you say in this call. Please don't mention names or phone numbers.", reads = h("p", { class: "reads", hidden: !ui.desk.talks }, TOLD);
+  const TOLD = "An AI model reads what you say in this call, unless it may be about somebody's health. Please don't mention names or phone numbers.", reads = h("p", { class: "reads", hidden: !ui.desk.talks }, TOLD);
   const trouble = h("div", { class: "said" }), up = h("button", { class: "round go", type: "button" }, h("span", { class: "ci", "data-i": "call", "aria-hidden": "true" }), h("span", null, "Pick up")), no = h("button", { class: "round stop", type: "button" }, h("span", { class: "ci", "data-i": "hangup", "aria-hidden": "true" }), h("span", null, "Not now"));
   const off = (v) => { up.disabled = no.disabled = v; };
   up.onclick = async () => {
