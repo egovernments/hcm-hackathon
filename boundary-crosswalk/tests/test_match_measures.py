@@ -113,9 +113,7 @@ def test_a_place_with_nothing_to_measure_says_why():
         "NONE": "it has no geometry",
         "W": "it has no geometry, and 1 of the 2 places below it have no area",
     }
-    assert not any(
-        char.isdigit() and "." in reason for reason in reasons.values() for char in reason
-    )
+    assert not any("." in reason for reason in reasons.values())  # no coordinate in any
 
 
 def test_a_place_is_drawn_from_the_places_below_it_when_all_have_an_area():

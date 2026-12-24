@@ -161,19 +161,22 @@ class TranslateRequest(Signed):
 
 
 class MatchSide(BaseModel):
-    """The places of one tree: its leaves, or the units of one level. Optionally only those
-    below one node."""
+    """The places of one tree: its leaves, or the units of one level, optionally only those
+    below one node. Or the boundaries named in `codes`."""
 
     hierarchyType: str = Name
     boundaryType: str | None = Field(default=None, min_length=1, max_length=128)
     within: str | None = Field(default=None, min_length=1, max_length=128)
+    codes: list[Annotated[str, Name]] | None = Field(default=None, min_length=1, max_length=1000)
 
 
 class MatchRequest(Signed):
-    """`first` is the tree a merged campaign would use; `second` is matched to it."""
+    """`sides` lists two or more sides, the first being the one every other is matched to.
+    `first` and `second` are the same thing for two sides, with the earlier answer kept."""
 
-    first: MatchSide
-    second: MatchSide
+    first: MatchSide | None = None
+    second: MatchSide | None = None
+    sides: list[MatchSide] | None = Field(default=None, max_length=50)
     # Adds to each pair a small picture of the two shapes laid over each other.
     includeMatrix: bool = False
 

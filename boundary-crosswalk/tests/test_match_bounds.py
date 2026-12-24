@@ -124,8 +124,8 @@ def test_the_time_allowed_also_covers_the_pictures(monkeypatch):
         now[0] = 99  # the first picture uses up the time
         return picture(*args)
 
-    monkeypatch.setattr("app.service.Budget", lambda settings: Budget(settings, lambda: now[0]))
-    monkeypatch.setattr("app.service.picture", slow_picture)
+    monkeypatch.setattr("app.matching.Budget", lambda settings: Budget(settings, lambda: now[0]))
+    monkeypatch.setattr("app.matching.picture", slow_picture)
     with pytest.raises(CrosswalkError) as error:
         match(includeMatrix=True)
     assert error.value.status == 422 and "seconds" in error.value.message and len(drawn) == 1
