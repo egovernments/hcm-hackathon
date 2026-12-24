@@ -18,7 +18,21 @@ The calendar's shared reference data, in one place for the website and the servi
 | PartnerUses.json | Backend `PartnerUse` | yes (first sign-in, My Profile) |
 | Languages.json | Languages a partner can choose; `name` is the language's own name. Only English is active: turn a language on once the website has its messages | yes (first sign-in, My Profile) |
 | ClashDefaults.json | Clash check defaults: boundary level, days | not yet |
+| ShownCountries.json | The countries the calendar shows (ISO alpha-2 codes); the service reads it from MDMS first | no (the service) |
 
 The website imports these files through the `@master-data` alias (webpack and Jest). `frontend/src/config/masterData.test.js` checks every file against its schema, checks that codes are unique and that links between lists point to real codes.
 
 To add a record: add it to the list with a new `code`, add its `labelKey` text to the website's messages when it has one, then run the website's tests.
+
+## Kept the DIGIT MDMS way
+
+The same lists are kept in the calendar's own database the way DIGIT MDMS keeps them: one schema per list
+(`calendar_mdms_schema`), one record per row (`calendar_mdms_data`), module `campaign-calendar`, tenant `kb`
+(migration `V20261224120000__campaign_calendar_mdms_lists.sql`). They are read from there first:
+
+- The website asks the calendar service once when it starts, `POST /campaign-calendar/v1/mdms/_search`, which answers
+  like MDMS's `/mdms-v2/v1/_search` (`frontend/src/config/masterDataLoader.js`). For any list it cannot give
+  (service down, slow, or without that list) the website uses the files here.
+- The service reads `ShownCountries` from there; with no records it uses its `CALENDAR_COUNTRIES` setting.
+
+Nothing is written by either. A change to a list goes into both this folder and a new migration.

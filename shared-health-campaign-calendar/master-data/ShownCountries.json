@@ -1,0 +1,20 @@
+{
+  "moduleName": "campaign-calendar",
+  "ShownCountries": [
+    {
+      "code": "IN",
+      "name": "India",
+      "active": true
+    },
+    {
+      "code": "NG",
+      "name": "Nigeria",
+      "active": true
+    },
+    {
+      "code": "SL",
+      "name": "Sierra Leone",
+      "active": true
+    }
+  ]
+}

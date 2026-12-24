@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "campaign-calendar.ShownCountries",
+  "title": "ShownCountries",
+  "description": "The countries the calendar shows (the service reads this first; when MDMS cannot answer it uses its CALENDAR_COUNTRIES setting). A country with no places yet is loaded from OpenStreetMap when the service starts.",
+  "x-unique": [
+    "code"
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "moduleName",
+    "ShownCountries"
+  ],
+  "properties": {
+    "moduleName": {
+      "const": "campaign-calendar"
+    },
+    "ShownCountries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "name",
+          "active"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "description": "Unique code: the country's ISO 3166-1 alpha-2 code (IN, NG, SL)."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The country's English name."
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

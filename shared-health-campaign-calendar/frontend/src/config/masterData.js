@@ -14,7 +14,9 @@ import PartnerUses from "@master-data/PartnerUses.json";
 import Platforms from "@master-data/Platforms.json";
 import Stages from "@master-data/Stages.json";
 
-export const masterData = Object.freeze({
+// One object for the whole site. config/masterDataLoader.js may replace a list with the same list from DIGIT MDMS
+// before the app starts, so the lists are read through this object, not kept elsewhere.
+export const masterData = {
   CampaignStatuses: CampaignStatuses.CampaignStatuses,
   CampaignTypes: CampaignTypes.CampaignTypes,
   Countries: Countries.Countries,
@@ -24,4 +26,4 @@ export const masterData = Object.freeze({
   PartnerUses: PartnerUses.PartnerUses,
   Platforms: Platforms.Platforms,
   Stages: Stages.Stages,
-});
+};

@@ -576,6 +576,21 @@ What the campaign's owner and the administrator see:
   (`CONFIRMED`) and remembers it: HCM's next sync of the campaign uses it. Decisions are in the audit log
   (`AREA_MATCH`). Checks (`_check`) match names too, so a name is remembered the first time it is seen.
 
+## Master lists (MDMS shape)
+
+`POST /v1/mdms/_search`, asked and answered like DIGIT MDMS's `/mdms-v2/v1/_search`, from the lists the calendar keeps
+the MDMS way in its own database (`calendar_mdms_data`, module `campaign-calendar`). Read only, no sign-in. Without
+`tenantId` the calendar's own tenant (`CALENDAR_MDMS_TENANT`, `kb`) is used; lists with no records are left out; at most
+20 lists at a time.
+
+```json
+{"MdmsCriteria": {"moduleDetails": [{"moduleName": "campaign-calendar",
+  "masterDetails": [{"name": "Languages"}, {"name": "ShownCountries"}]}]}}
+```
+
+Answers `{"ResponseInfo": {...}, "MdmsRes": {"campaign-calendar": {"Languages": [...], "ShownCountries": [...]}}}`.
+The website reads its lists from here when it starts, and uses its bundled files for any list missing.
+
 ## Country settings
 
 The rules a country administrator controls, per country (`country`: `Nigeria`, or `default` for every country

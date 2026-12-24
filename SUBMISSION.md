@@ -137,7 +137,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 - The website's 663 tests passed, and its production build finished.
 - The assistant's 132 tests passed on Node 24.
 
-That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker start itself was last run on 23 December.
+That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker start itself was last run on 23 December. After the master lists moved to the database, on 24 December: the service's 399 unit tests, the website's 675 tests and its production build, and the 128 Postman requests (283 checks) passed; with the lists in the database the service showed India, Nigeria and Sierra Leone from them, and fell back to `CALENDAR_COUNTRIES` when they were switched off.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
@@ -195,7 +195,7 @@ flowchart LR
 | Weights, limits and the 14-day window as country settings | A new country changes settings, not code |
 | Java 17, Spring Boot, PostgreSQL | The same line as the HCM services, so an HCM team can take it over |
 | HCM's boundary codes and boundary file | HCM sends boundary codes. `POST /v1/areas/_upload` reads the boundary file HCM exports (83,000 rows in about 15 seconds). Where that file is not loaded, places come from OpenStreetMap |
-| Master data in MDMS's shape | Campaign types, statuses, countries and the other lists are JSON files shaped as DIGIT MDMS, each with a schema, in `shared-health-campaign-calendar/master-data`. They are read from the repo, not yet from a live MDMS |
+| Master data the DIGIT MDMS way | The 11 lists (campaign types, statuses, countries, languages, the countries shown, and the others in `shared-health-campaign-calendar/master-data`) are kept as DIGIT MDMS keeps them: one schema per list, one record per row, module `campaign-calendar`, tenant `kb`, in the calendar's own database (migration `V20261224120000`). The website reads them from `POST /campaign-calendar/v1/mdms/_search`, which is asked and answered like MDMS's `/mdms-v2/v1/_search`, and the service reads the countries it shows from them. If they cannot be read, the website uses the JSON files and the service its `CALENDAR_COUNTRIES` setting |
 | Secrets only in environment variables | No key or password is in the repo. `.env` is ignored by git, and the sandbox reads its own secrets file. Checked on 24 December |
 | Parameterised SQL | Every value from a request goes into SQL as a `?` placeholder. Checked on 24 December |
 | Paged reads | Every search takes `limit` (1 to 200) and `offset`, and the website pages through the results |
@@ -204,7 +204,7 @@ flowchart LR
 
 A new district or state needs nothing new once it is in the area list. A new country needs three things:
 - its area list: HCM's boundary file, or `POST /v1/areas/_fetchOsm` for OpenStreetMap
-- its name in `CALENDAR_COUNTRIES`
+- a row in the `ShownCountries` master list (a new migration), or its name in `CALENDAR_COUNTRIES`
 - if it wants, its own weights, cut-offs and window (`POST /v1/settings/_update`)
 
 ## Data and privacy
@@ -225,7 +225,7 @@ A new district or state needs nothing new once it is in the area list. A new cou
 - On a laptop, emails go to a test mailbox (Mailpit). The sandbox uses a real mail server.
 - The website can show made-up campaigns with `CALENDAR_DATA_SOURCE=sample`, marked as samples on the page. By default it shows what the service holds.
 - Places come from OpenStreetMap wherever HCM's boundary file has not been loaded.
-- Master data is read from JSON files in the repo, not from a live MDMS.
+- Master data is kept the DIGIT MDMS way in the calendar's own database and served in MDMS's shape, not by HCM's own MDMS service: there our team's login can create a schema but not add records to it.
 - Country settings are changed with a shared admin key, not a login.
 - The website's French, Portuguese and Swahili text is a machine draft for a speaker to check.
 
@@ -255,7 +255,7 @@ A new district or state needs nothing new once it is in the area list. A new cou
 | 2 | Close the baseline: older HCM campaigns | Every row above says "Works" |
 | 3 | Rounds as one series from HCM itself | A campaign with four cycles in HCM shows as four linked rounds without anyone typing a series id |
 | 4 | Check HCM's sign-in on calls from HCM Console | A call without a valid HCM token is refused |
-| 5 | Master data from a live MDMS | The lists come from MDMS (small counts are already hidden) |
+| 5 | Master data from HCM's own MDMS | The same lists are read from HCM's `/mdms-v2` once teams may add records to their own schemas (small counts are already hidden) |
 
 ## Where to look
 

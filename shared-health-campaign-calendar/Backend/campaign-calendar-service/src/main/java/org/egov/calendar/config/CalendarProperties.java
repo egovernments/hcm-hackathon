@@ -16,6 +16,7 @@ public class CalendarProperties {
 
     private Clash clash = new Clash();
     private Ai ai = new Ai();
+    private Mdms mdms = new Mdms();
     private Cors cors = new Cors();
 
     /**
@@ -165,6 +166,13 @@ public class CalendarProperties {
         private int maxCandidates = 500;
         /** Shared boundary codes listed per result; the full count is always returned. */
         private int maxSharedBoundariesInResponse = 50;
+    }
+
+    /** The calendar's master lists, kept the DIGIT MDMS way in its own database (calendar_mdms_data). */
+    @Data
+    public static class Mdms {
+        private String tenantId = "kb";
+        private String moduleName = "campaign-calendar";
     }
 
     @Data

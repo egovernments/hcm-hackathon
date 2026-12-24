@@ -21,9 +21,50 @@ public class ShownCountries {
 
     private final List<Country> countries;
 
+    /** Where the list came from: the calendar database, or the calendar.countries setting. */
+    private final String source;
+
+    /**
+     * The ShownCountries master list first (calendar_mdms_data, module campaign-calendar); the calendar.countries
+     * setting when the list has no records or cannot be read.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public ShownCountries(CalendarProperties properties, org.egov.calendar.service.mdms.MasterLists lists) {
+        List<String> given = fromMasterList(lists);
+        String from = "the calendar database (campaign-calendar.ShownCountries)";
+        if (given.isEmpty()) {
+            given = properties.getCountries() == null ? List.of() : properties.getCountries();
+            from = "the calendar.countries setting";
+        }
+        this.countries = given.stream().filter(StringUtils::hasText).map(ShownCountries::resolve).distinct().toList();
+        this.source = from;
+        org.slf4j.LoggerFactory.getLogger(ShownCountries.class).info("Countries shown: {} (from {})",
+                countries.isEmpty() ? "all" : keys(), source);
+    }
+
     public ShownCountries(CalendarProperties properties) {
-        this.countries = properties.getCountries().stream().filter(StringUtils::hasText).map(ShownCountries::resolve)
-                .distinct().toList();
+        this(properties, null);
+    }
+
+    /** The active records' codes (ISO codes or names) from the ShownCountries list, or an empty list. */
+    static List<String> fromMasterList(org.egov.calendar.service.mdms.MasterLists lists) {
+        if (lists == null) {
+            return List.of();
+        }
+        return lists.list("ShownCountries").stream()
+                .filter(r -> !Boolean.FALSE.equals(r.get("active")))
+                .map(r -> r.get("code") == null ? null : r.get("code").toString())
+                .filter(StringUtils::hasText)
+                .toList();
+    }
+
+    /** The shown countries' area-list keys (india, nigeria); empty: every country is shown. */
+    public List<String> keys() {
+        return countries.stream().map(Country::key).distinct().toList();
+    }
+
+    public String source() {
+        return source;
     }
 
     public List<Country> list() {
