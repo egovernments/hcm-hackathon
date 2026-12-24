@@ -1,4 +1,5 @@
 /** What a report request is made of, and how the screen words the service's codes. */
+import { RA } from "../../configs/reportAssistant/keys";
 
 export const ACTIVE_STATUSES = ["QUEUED", "RUNNING"];
 
@@ -62,16 +63,28 @@ export const withColumns = (spec, template, columns) => ({
 });
 
 /**
- * The last run's request with another area, dates or file type; its sheets and other filters stay.
- * An area left undefined stays as it was, null is every area. No dates means the whole campaign.
+ * A report's request with another area, cycle, dates or file type; its sheets and other filters stay.
+ * An area or cycle left undefined stays as it was; null is every area, an empty cycle is all of them.
+ * No dates means the whole campaign.
  */
-export const rerunSpec = (spec, { format, areaCode, from, to }) => {
+export const rerunSpec = (spec, { format, areaCode, cycle, from, to }) => {
   const { boundaryCodes, filters, ...rest } = spec;
-  const { date_range: _, ...others } = filters || {};
+  const { date_range: _, cycle: cycles, ...others } = filters || {};
   const codes = areaCode === undefined ? boundaryCodes : areaCode && [areaCode];
-  const kept = { ...others, ...((from || to) && { date_range: { ...(from && { from }), ...(to && { to }) } }) };
+  const kept = {
+    ...others,
+    ...(cycle === undefined ? cycles && { cycle: cycles } : cycle && { cycle: { values: [Number(cycle)] } }),
+    ...((from || to) && { date_range: { ...(from && { from }), ...(to && { to }) } }),
+  };
   return { ...rest, format, ...(codes?.length && { boundaryCodes: codes }), ...(Object.keys(kept).length && { filters: kept }) };
 };
+
+/**
+ * What to change in a report the service rejects as invalid, from the field it names. Its own
+ * description is in English and written for developers, so it is not shown.
+ */
+export const invalidSpecText = ({ field = "" } = {}) =>
+  /(^|\.)(filters\.cycle|sheets\[\d+\]\.columns)$/.test(field) ? RA.ERR_NEEDS_CYCLE : RA.ERR_CHOICES;
 
 /** The most rows the service puts in one file of this type; undefined when it names no limit. */
 export const rowLimitOf = (context, format) => context.limits?.rowLimits?.find((item) => item.format === format)?.rows;

@@ -12,12 +12,12 @@ const DAY_MS = 86400000;
 
 /**
  * When the report should run: once, or repeatedly until a date. When the campaign has ended the user
- * chooses that date; `latestEnd` is the last one the service allows, once it has said so.
+ * chooses that date; `latestEnd` is the last one the service allows, once it has said so. `initial` are answers to start from.
  */
-const ScheduleForm = ({ ended, latestEnd, disabled, onSchedule }) => {
+const ScheduleForm = ({ initial, ended, latestEnd, disabled, onSchedule }) => {
   const { t } = useTranslation();
   const tomorrow = isoDay(new Date(now().getTime() + DAY_MS));
-  const [form, setForm] = useState({ repeat: "once", date: tomorrow, time: "08:00", until: ended ? "" : tomorrow });
+  const [form, setForm] = useState({ repeat: "once", date: tomorrow, time: "08:00", until: ended ? "" : tomorrow, ...initial });
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
   const repeating = form.repeat !== "once";
 
@@ -67,6 +67,7 @@ const ScheduleForm = ({ ended, latestEnd, disabled, onSchedule }) => {
 };
 
 ScheduleForm.propTypes = {
+  initial: PropTypes.object,
   ended: PropTypes.bool,
   latestEnd: PropTypes.string,
   disabled: PropTypes.bool,

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../../configs/reportAssistant/keys";
@@ -13,7 +13,9 @@ import { Question, Tags } from "../ConversationPane";
 import ChatThread from "./ChatThread";
 import ChatWorkspace from "./ChatWorkspace";
 import ErrorNote from "./ErrorNote";
+import PreviewPopup from "./PreviewPopup";
 import ReportPane from "./ReportPane";
+import RerunForm from "./RerunForm";
 
 /** The chat and the live preview of one template. Its area and period are set by the tags, or asked for in the chat. */
 const Workspace = ({ client, context, template, report, areas, choice, locale, thread, onCreate, onSchedule, onAlert }) => {
@@ -74,10 +76,11 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, t
 /** The assistant's window for a template of the service. */
 const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onClose, onCreate, onSchedule, onAlert, onSave, onOpenReport }) => {
   const { t } = useTranslation();
-  const panel = useRef(null);
   // The chat is shared with the chat window: only what is said from here on belongs to this report.
   const [start] = useState(chat.lines.length);
   const lines = chat.lines.slice(start);
+  // The report behind an answer, while the user checks its choices.
+  const [checking, setChecking] = useState(null);
   const previewed = lastPreview(lines);
   const name = (previewed && choices.find(({ code }) => code === previewed.preview.spec.templateCode)?.name) || choice.name;
   const thread = context.features.includes("CHAT") && {
@@ -88,7 +91,7 @@ const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onC
     context,
     locale,
     userId,
-    onGenerate: onCreate,
+    onCheck: setChecking,
     onSave,
     onOpenReport,
   };
@@ -109,29 +112,28 @@ const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onC
     if (previewId) setClosedPreview(previewId);
   }, [previewId, setClosedPreview]);
 
-  // Also when the first preview replaces the pane that had the focus.
+  // The first preview replaces the box the user was typing in with one of its own.
   const replaced = Boolean(previewed);
   useEffect(() => {
-    panel.current.focus();
+    if (replaced) document.getElementById("report-message")?.focus();
   }, [replaced]);
-  useEffect(() => {
-    const onKey = (event) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   return (
-    <div className="ra-overlay">
-      <div className="ra-popup" role="dialog" aria-modal="true" ref={panel} tabIndex={-1} aria-label={name}>
-        <header>
-          <div>
-            <h2>{name}</h2>
-            <p className="ra-note">{context.campaignName}</p>
-          </div>
-          <button type="button" className="ra-close" aria-label={t(RA.CLOSE)} onClick={onClose}>
-            ✕
-          </button>
-        </header>
+    <>
+      {/* Before the window it lies over: both close once the report is made, and the last to close gives the focus back. */}
+      {checking && (
+        <RerunForm
+          client={client}
+          context={context}
+          locale={locale}
+          spec={checking}
+          title={t(RA.CREATE_REPORT)}
+          onClose={() => setChecking(null)}
+          onCreate={onCreate}
+          onSchedule={onSchedule}
+        />
+      )}
+      <PreviewPopup title={name} subtitle={context.campaignName} onClose={onClose}>
         {previewed && (
           <ChatWorkspace
             id={previewed.id}
@@ -166,8 +168,8 @@ const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onC
             onAlert={onAlert}
           />
         )}
-      </div>
-    </div>
+      </PreviewPopup>
+    </>
   );
 };
 

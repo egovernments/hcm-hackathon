@@ -4,8 +4,64 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Chat: questions and next steps from the data
+- The starter questions follow the insights of the session: the findings after the first bring their question first, and the question the screen already asks about the first one is left out. At most three.
+- An answer offers one next step: look inside the area it named, or compare with the cycle before. Picking it needs no model call.
+- Fixed: the user performance and daily distribution reports listed a cycle filter that their data cannot serve, so choosing a cycle was refused. The filter is gone; dates still work.
+### Creating a report always asks first
+- Fixed: "Create report" under an answer still created the report at once in the window of a template, and beside an open report in the chat. Every chat now opens the window with the area, cycle, dates and file type first.
+- Escape closes only the window on top.
+
+### Summary in My reports
+- A finished report has a "Summary" button that opens the service's own summary under its row.
+
+### Pages in My reports
+- My reports is split into pages. The number of rows follows the height of the window, with at least five.
+- Every report can be reached, not only the newest 50. Older ones load as the pages are turned, and a search looks through all of them.
+- The numbers on the filters count every report. A new report, or one from a notification, opens on its own page.
+### Findings in the chat
+- A new chat opens with one thing the service noticed in the campaign, with "Look closer", which asks the chat about it, and "Create report", which opens the window to check the choices first. "Show me another" goes on to the next one, then to what others ask for.
+- A finding that was dismissed, or that the greeting already told, is not told again. Without a finding the chat opens as before.
+- After a report is created from the chat, the chat button asks once whether to schedule it every week, when the role may schedule and that report has no schedule yet. "Yes" opens the schedule form with every week chosen; nothing is scheduled before it is confirmed there.
+
+### Check a report before the chat creates it
+- "Create report" under an answer of the chat opens a window with the report's area, cycle, dates and file type, to run now or schedule. Nothing is created before the user confirms there.
+- Run again can change the cycle too. An empty cycle means all cycles.
+- Where the choices hold no rows, the window says so and does not create an empty report; it can still be scheduled.
+### Fewer failed checks
+- Each commit is checked once, not twice, and a newer commit on a pull request stops the older check.
+- Maven waits and tries again up to 10 times when its registry refuses a download, and the image build reuses what the tests downloaded.
+
+### Pinned headers
+- The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
+
+### More room for the reports
+- The title, campaign, dates, "Older reports" and notifications share one row, and "Needs attention" is one line that opens and closes. The browser remembers the choice.
+
+### Keyboard and greeting fixes
+- Fixed: Escape did not close the chat window. Over a report opened from the chat it still closes only the report.
+- Fixed: closing a report window or the chat lost the keyboard's place. It goes back to what opened the window, or to the chat when that is gone.
+- Fixed: the greeting covered report buttons until it was dismissed. It folds away into the chat button when the user scrolls, presses Escape or leaves it alone; the button then shows a "1", and the chat still has the greeting and its choices.
+- Fixed: Tab left an open report window for the page behind it.
+- Fixed: answering a question of the chat lost the keyboard's place. It goes to the message box.
+### Findings panel fixes
+- Fixed: a finding about a lower area could not be dismissed ("no longer available"). An area outside the user's own is still refused.
+- Fixed: the "Stock to watch" sentence stayed in English on a French or Portuguese screen.
+### Keyboard and contrast
+- Fixed: "Create a report" could not be reached with the keyboard. The arrow keys, Home and End move between the tabs, and "New report" takes the keyboard along.
+- Fixed: the file type and template choices did not show where the keyboard is.
+- "Older reports" looks like a link.
+- Tabs, counts, the "running" status, chat tags and placeholders are darker, for a contrast of at least 4.5 to 1.
 ### Listed values in words
 - Fixed: report files, sheet names and preview rows showed codes such as `BENEFICIARY_REFUSED`. Values listed in the template file now read as words in the user's language. A code that is not listed stays as it is.
+### Report names and columns in the user's language
+- Fixed: the screen showed report names, column headings and "How this was calculated" in English words made from the codes. It now carries the service's English, French and Portuguese wording, and a test fails when the two differ. Wording from HCM still comes first.
+
+### Browser pop-ups
+- Every dashboard page offers to turn on notifications until the user answers; "Not now" is remembered in the browser. A desktop message now has an icon and stays until it is clicked, closed or dealt with on the page.
+
+### The chosen campaign stays after a reload
+- Fixed: reloading the Report Assistant went back to another campaign. The choice is now kept in the page address.
 - Fixed: yes/no columns showed `1` or `0` in report files and `true` or `false` in some previews. They now read Yes or No in the user's language.
 - Fixed: the delivery status filter of the household reports found no rows, because the column holds a flag and not the listed code.
 
@@ -69,6 +125,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Where no alert or schedule can be set, the screen says why.
 - Fixed: the schedule form was emptied when the service rejected it.
 - Run again opens a form with the last run's area and dates and asks for a file type, then runs now or schedules. A large report is no longer accepted on the user's behalf.
+- Fixed: the share form of a report just created could not be closed, and a second one appeared.
+- Fixed: a report that needs the Cycle column was refused without a reason. The screen now says what to change, in the user's language.
+- Fixed: scheduled reports showed DAILY or ONCE; they now say how often in the user's language.
+- Fixed: an old error stayed on screen after the next action worked.
 ### Report wording in three languages
 - Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
 - A preview gives each column its heading in the language of the report (`label`), which the screen uses when HCM has no wording. Filter names and listed values have wording too.
@@ -116,6 +176,16 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
 - The Report Assistant's own tests now run in the pull request checks.
 
+### Chat: one step at a time
+- The chat no longer picks Excel by itself: until the user names a file type, its buttons carry the types to choose from (`formats`).
+- A chat opens with an insight about the areas below when there is none for the user's own area.
+- Fixed: "Which area has the lowest coverage?" named the user's whole area when only one area lies directly below the top. The next level with several areas is compared; the same holds for the highest.
+- A question about progress is answered with the overall coverage.
+- A report without rows, a very large report and a refusal each come with choices for what to do next. `REPORT_CHAT_LEVEL_TRIES` caps the search for an area type that has rows.
+- "Who has not synced their device?" is offered for the report of unsynced devices.
+- The chat's own sentences are in English, French and Portuguese.
+- A preview offers two actions at most: create it, and schedule it (or save it as a template when the role cannot schedule).
+
 ### Chat: past reports by asking
 - The chat finds and opens reports created before in the campaign (`REPORT_CHAT_PAST_REPORTS`, newest 20). A private report of somebody else is never among them.
 - Fixed: asked for a saved report when there was none, the chat said it could not check. It now says none is saved and offers to make one.
@@ -149,6 +219,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - CSV and PDF files show percentages with two decimals; coordinates are not rounded.
 - Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
 - Excel columns fit their content, and decimals such as coordinates show up to six decimals.
+
+### File names in words, time zone in files
+- File names held template and area codes. They now read report title, campaign, area names and date, in the report's language. An area with no name is left out.
+- Fixed: files showed times in UTC while the screen showed local time. The screen now sends the user's time zone with every preview and report, also when one runs again, and the PDF heading names the zone.
 
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.

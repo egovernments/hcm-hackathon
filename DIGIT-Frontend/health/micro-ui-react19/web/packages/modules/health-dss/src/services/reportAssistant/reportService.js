@@ -27,6 +27,12 @@ export const session = () => {
 const identity = (user) =>
   user && { uuid: user.uuid, tenantId: user.tenantId, roles: (user.roles || []).map(({ code, tenantId }) => ({ code, tenantId })) };
 
+/** The report in the user's time zone. Browsers that cannot tell theirs say "Etc/Unknown", which the service refuses. */
+const zoned = (spec) => {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  return { ...spec, timezone: timeZone === "Etc/Unknown" ? undefined : timeZone };
+};
+
 const failure = async (response) => {
   const body = await response.json().catch(() => ({}));
   const error = body.Errors?.[0];
@@ -66,16 +72,19 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
       return { ...found, templates: (found.templates || []).filter((item) => item.enabled !== false) };
     },
     template: (tenantId, code) => post("/templates/_get", { tenantId, code }),
-    preview: (spec) => post("/reports/_preview", { spec }),
-    create: (spec, idempotencyKey, acknowledgeLarge) => post("/reports/_create", { spec, idempotencyKey, acknowledgeLarge }),
-    runs: (tenantId, contextId) => post("/reports/_search", { criteria: { tenantId, contextId, mine: true }, limit: 50 }),
+    preview: (spec) => post("/reports/_preview", { spec: zoned(spec) }),
+    create: (spec, idempotencyKey, acknowledgeLarge) => post("/reports/_create", { spec: zoned(spec), idempotencyKey, acknowledgeLarge }),
+    /** Newest first. `criteria` narrows the user's own runs further. */
+    runs: (tenantId, contextId, offset = 0, criteria = {}) =>
+      post("/reports/_search", { criteria: { ...criteria, tenantId, contextId, mine: true }, limit: 50, offset }),
     /** One run the user may see: their own, or one shared with them. The service checks their areas. */
     run: (tenantId, id) => post("/reports/_get", { tenantId, id }),
     cancel: (tenantId, id) => post("/reports/_cancel", { tenantId, id }),
     download: (tenantId, id) => post("/reports/_download", { tenantId, id }),
     /** `visibility` is USER for the user alone, or TEAM. */
     saveTemplate: (name, spec, idempotencyKey, visibility = "USER") => post("/templates/_create", { idempotencyKey, template: { name, visibility, spec } }),
-    schedules: (tenantId, contextId) => post("/schedules/_search", { criteria: { tenantId, contextId, status: ["ACTIVE"] }, limit: 50 }),
+    schedules: (tenantId, contextId, offset = 0) =>
+      post("/schedules/_search", { criteria: { tenantId, contextId, status: ["ACTIVE"] }, limit: 50, offset }),
     schedule: (schedule, idempotencyKey) => post("/schedules/_create", { idempotencyKey, schedule }),
     cancelSchedule: (tenantId, id) => post("/schedules/_cancel", { tenantId, id }),
     share: (tenantId, id, recipients) => post("/reports/_share", { tenantId, id, recipients, channels: ["IN_APP"] }),

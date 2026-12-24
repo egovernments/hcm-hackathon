@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import en from "../../configs/reportAssistant/en.json";
-import { chooseGreeting, mayGreet } from "./greeting";
+import { chooseFollowUp, chooseGreeting, foldWhenIdle, mayGreet } from "./greeting";
 
 const t = (key) => en[key];
 const since = Date.parse("2026-12-20T10:00:00Z");
@@ -35,6 +35,13 @@ test("a schedule is offered only for reports made by hand, not scheduled yet, by
   expect(say({ canSchedule: false })).toBeNull();
 });
 
+test("after a report made in the chat a weekly schedule is offered, unless it has one or the role may not", () => {
+  const made = run("1");
+  expect(chooseFollowUp(made, facts, t)).toMatchObject({ text: "Stock is on its way. Schedule it every week?", run: made });
+  expect(chooseFollowUp(made, { ...facts, schedules: [{ templateCode: "STOCK" }] }, t)).toBeNull();
+  expect(chooseFollowUp(made, { ...facts, canSchedule: false }, t)).toBeNull();
+});
+
 test("with nothing useful to say it says nothing", () => {
   expect(chooseGreeting(facts, t)).toBeNull();
   expect(chooseGreeting({ ...facts, behind: { area: "A", values: { behindCount: 0, areaCount: 5 } } }, t)).toBeNull();
@@ -50,4 +57,22 @@ test("it waits while a window is open, the user types or the page is hidden", ()
   expect(mayGreet(page({ hidden: true }))).toBe(false);
   expect(mayGreet(page({ dialog: {} }))).toBe(false);
   expect(mayGreet(page({ typing: true }))).toBe(false);
+});
+
+test("the greeting folds after 12 quiet seconds, counted again after it was in use", () => {
+  vi.useFakeTimers();
+  let held = false;
+  const fold = vi.fn();
+  const stop = foldWhenIdle(() => held, fold);
+  vi.advanceTimersByTime(11000);
+  held = true;
+  vi.advanceTimersByTime(30000);
+  held = false;
+  vi.advanceTimersByTime(11000);
+  expect(fold).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1000);
+  expect(fold).toHaveBeenCalledTimes(1);
+  stop();
+  expect(vi.getTimerCount()).toBe(0);
+  vi.useRealTimers();
 });

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { applyPatch, buildSpec, labelOf, readable, rerunSpec, rowLimitOf, runnable, withColumns } from "./reportSpec";
+import { RA } from "../../configs/reportAssistant/keys";
+import { applyPatch, buildSpec, invalidSpecText, labelOf, readable, rerunSpec, rowLimitOf, runnable, withColumns } from "./reportSpec";
 
 const template = { code: "COVERAGE", sheets: [{ key: "a", columns: ["x", "y", "z"] }] };
 const base = { tenantId: "demo", contextId: "c", template, format: "XLSX", locale: "en_IN" };
@@ -79,9 +80,24 @@ test("run again for every area and the whole campaign sends neither", () => {
   expect(spec).toEqual({ templateCode: "COVERAGE", format: "CSV", sheets: lastRun.sheets });
 });
 
+test("a report's cycle stays, changes to the one typed, or is lifted for all cycles", () => {
+  const same = { format: "XLSX", from: "2026-12-01", to: "2026-12-05" };
+  const several = { ...lastRun, filters: { ...lastRun.filters, cycle: { values: [1, 2] } } };
+  expect(rerunSpec(several, same).filters.cycle).toEqual({ values: [1, 2] });
+  expect(rerunSpec(several, { ...same, cycle: "3" }).filters.cycle).toEqual({ values: [3] });
+  expect(rerunSpec(several, { ...same, cycle: "" }).filters).toEqual({ date_range: lastRun.filters.date_range });
+});
+
 test("a code reads as HCM's wording, else the service's, else its own words", () => {
   const code = "HCM_REPORT_COLUMN_GAP";
   expect(labelOf(() => "Gap", code, "Gap to target")).toBe("Gap");
   expect(labelOf((key) => key, code, "Gap to target")).toBe("Gap to target");
   expect(labelOf((key) => key, code)).toBe("Gap");
+});
+
+test("a rejected report says what to change", () => {
+  expect(invalidSpecText({ field: "filters.cycle" })).toBe(RA.ERR_NEEDS_CYCLE);
+  expect(invalidSpecText({ field: "sheets[0].columns" })).toBe(RA.ERR_NEEDS_CYCLE);
+  expect(invalidSpecText({ field: "sheets[0].columns[2]" })).toBe(RA.ERR_CHOICES);
+  expect(invalidSpecText()).toBe(RA.ERR_CHOICES);
 });

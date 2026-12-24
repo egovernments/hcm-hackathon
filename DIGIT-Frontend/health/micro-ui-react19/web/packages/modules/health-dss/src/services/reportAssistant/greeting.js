@@ -3,14 +3,15 @@ import { RA } from "../../configs/reportAssistant/keys";
 import { fill } from "./insights";
 
 const OFTEN = 3;
+const FOLD_SECONDS = 12;
 const COVERAGE = "COVERAGE_BY_BOUNDARY";
+
+const isScheduled = (code, schedules) => schedules.some((item) => item.templateCode === code);
 
 /** The report the user makes by hand again and again without having scheduled it. */
 const repeated = (runs, schedules, names) => {
   const byHand = runs.filter((run) => run.trigger !== "SCHEDULE").map((run) => run.templateCode);
-  return byHand.find(
-    (code) => names[code] && byHand.filter((other) => other === code).length >= OFTEN && !schedules.some((item) => item.templateCode === code),
-  );
+  return byHand.find((code) => names[code] && byHand.filter((other) => other === code).length >= OFTEN && !isScheduled(code, schedules));
 };
 
 /**
@@ -26,14 +27,35 @@ export const chooseGreeting = ({ notifications, runs, schedules, behind, names, 
     return { text, yes: RA.GREET_YES, runId: id, notificationId: ready.id };
   }
   if (behind?.values?.behindCount > 0 && behind.values.areaCount && names[COVERAGE]) {
-    return { text: fill(t(RA.GREET_BEHIND), { ...behind.values, area: behind.area }), yes: RA.GREET_YES, templateCode: COVERAGE };
+    return {
+      text: fill(t(RA.GREET_BEHIND), { ...behind.values, area: behind.area }),
+      yes: RA.GREET_YES,
+      templateCode: COVERAGE,
+      insightId: behind.id,
+    };
   }
   const often = canSchedule && repeated(runs, schedules, names);
   return often ? { text: fill(t(RA.GREET_REPEAT), { report: names[often] }), yes: RA.GREET_YES_SCHEDULE, templateCode: often } : null;
 };
+
+/** What to say once a report was made in the chat, or null. The `run` is what the schedule starts from. */
+export const chooseFollowUp = (run, { schedules, names, canSchedule }, t) =>
+  canSchedule && names[run.templateCode] && !isScheduled(run.templateCode, schedules)
+    ? { text: fill(t(RA.GREET_WEEKLY), { report: names[run.templateCode] }), yes: RA.GREET_YES_SCHEDULE, run }
+    : null;
 
 /** Never over a window, while the user types, or on a page nobody looks at. */
 export const mayGreet = (page) =>
   !page.hidden &&
   !page.querySelector('[role="dialog"], [aria-modal="true"]') &&
   !page.activeElement?.matches("input, textarea, select, [contenteditable='true']");
+
+/** Folds the greeting once it has been left alone for a while. Returns how to stop waiting. */
+export const foldWhenIdle = (isHeld, fold) => {
+  let idle = 0;
+  const timer = setInterval(() => {
+    idle = isHeld() ? 0 : idle + 1;
+    if (idle === FOLD_SECONDS) fold();
+  }, 1000);
+  return () => clearInterval(timer);
+};

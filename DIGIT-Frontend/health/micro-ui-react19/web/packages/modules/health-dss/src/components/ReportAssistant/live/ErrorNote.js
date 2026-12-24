@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
 import { fill } from "../../../services/reportAssistant/insights";
+import { invalidSpecText } from "../../../services/reportAssistant/reportSpec";
 
 /** What each code of the service means to the user; other codes get the general message. */
 const MESSAGES = {
@@ -24,15 +25,15 @@ const MESSAGES = {
   SCOPE_SOURCE_UNAVAILABLE: RA.ERR_TRY_AGAIN,
 };
 
-/** An error in words, with the service's own message and the reference to quote to support. */
+/** An error in words, with the reference to quote to support. */
 const ErrorNote = ({ error, onRetry }) => {
   const { t } = useTranslation();
   if (!error) return null;
   const latestEnd = error.params?.latestEndDate;
+  const text = error.code === "INVALID_SPEC" ? invalidSpecText(error.params) : MESSAGES[error.code] || RA.ERR_GENERAL;
   return (
     <div className="ra-notice ra-error" role="alert">
-      <p>{latestEnd ? fill(t(RA.SCHEDULE_ENDED_UNTIL), { date: latestEnd }) : t(MESSAGES[error.code] || RA.ERR_GENERAL)}</p>
-      {error.code === "INVALID_SPEC" && <p>{error.message}</p>}
+      <p>{latestEnd ? fill(t(RA.SCHEDULE_ENDED_UNTIL), { date: latestEnd }) : t(text)}</p>
       {error.correlationId && (
         <p className="ra-note">
           {t(RA.SUPPORT_REFERENCE)}: {error.correlationId}

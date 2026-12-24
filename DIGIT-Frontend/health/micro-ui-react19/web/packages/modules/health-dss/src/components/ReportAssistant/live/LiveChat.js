@@ -1,23 +1,57 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Add } from "@egovernments/digit-ui-svg-components";
 import { RA } from "../../../configs/reportAssistant/keys";
-import { chosenFormat, lastPreview } from "../../../services/reportAssistant/chat";
+import useReturnFocus from "../../../hooks/reportAssistant/useReturnFocus";
+import { chosenFormat, lastPreview, specOfButton } from "../../../services/reportAssistant/chat";
+import { openingLines } from "../../../services/reportAssistant/opening";
 import { clampSize, LARGE, loadSize, saveSize } from "../../../services/reportAssistant/windowSize";
 import Choices from "../Choices";
 import ChatThread from "./ChatThread";
 import ChatWorkspace from "./ChatWorkspace";
+import Opening from "./Opening";
 import PreviewPopup from "./PreviewPopup";
+import RerunForm from "./RerunForm";
 import ResizeHandle from "./ResizeHandle";
 
 /**
  * The chat window on the report service's conversation API. The report choices stay on offer,
  * so there is still a way to a report when the assistant is unavailable.
  */
-const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGenerate, onSchedule, onAlert, onSave, onOpenReport, onClose }) => {
+const LiveChat = ({
+  client,
+  greeting,
+  hiddenInsights,
+  chat,
+  choices,
+  context,
+  locale,
+  userId,
+  onPick,
+  onGenerate,
+  onSchedule,
+  onAlert,
+  onSave,
+  onOpenReport,
+  onClose,
+  onDone,
+}) => {
   const { t } = useTranslation();
-  const { lines, suggestions, busy, error, open, send } = chat;
+  const panel = useRef(null);
+  const { lines, suggestions, opening, passed, busy, error, open } = chat;
+  // Under an older thread, the greeting stands at the end until something new is said.
+  const [before] = useState(lines.length);
+  const greetingLast = before > 0 && lines.length === before;
+  // A new chat tells one finding at a time, after what the closed button had to say.
+  const names = Object.fromEntries(choices.map(({ code, name }) => [code, name]));
+  const waiting =
+    opening && !lines.length && !greeting ? openingLines(opening, names, hiddenInsights, t).filter(({ key }) => !passed.includes(key)) : [];
+  const [finding] = waiting;
+  const send = (message, shown) => chat.send(message, shown, finding?.text);
+  const toBox = () => document.getElementById("chat-message")?.focus();
+  // The report behind an answer, while the user checks its choices.
+  const [checking, setChecking] = useState(null);
   // None while the window has its normal size.
   const [size, setSize] = useState(loadSize);
   const resize = (wanted) => {
@@ -27,27 +61,39 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
   };
   const sizeLabel = t(size ? RA.RESTORE_SIZE : RA.EXPAND);
 
+  // The newest report stays on show while it is talked about, also after a reply without one.
+  const previewed = lastPreview(lines);
+  const showPreview = previewed && previewed.id !== chat.closedPreview;
+
+  useReturnFocus();
   useEffect(() => {
     open();
+    if (!showPreview) panel.current.focus();
     // Once for each time the window opens; the hook keeps one session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The newest report stays on show while it is talked about, also after a reply without one.
-  const previewed = lastPreview(lines);
-  const showPreview = previewed && previewed.id !== chat.closedPreview;
   const reportName = (preview) => choices.find(({ code }) => code === preview.spec?.templateCode)?.name || t(RA.PREVIEW);
   // Out of the way of the report just made; the thread is kept for the next opening.
   const thenClose =
     (action) =>
     async (...args) => {
-      await action(...args);
-      onClose();
+      onDone(await action(...args));
     };
-  const thread = { chat, previewed, context, locale, userId, onGenerate: thenClose(onGenerate), onSave, onOpenReport };
+  const pick = (wanted) => onPick(choices.find(({ code }) => code === wanted));
+  const thread = { chat: { ...chat, send }, previewed, context, locale, userId, onCheck: setChecking, onSave, onOpenReport };
 
   return (
-    <div className="ra-hello ra-chat-live" role="dialog" aria-label={t(RA.TITLE)} style={size || undefined}>
+    <div
+      className="ra-hello ra-chat-live"
+      role="dialog"
+      ref={panel}
+      tabIndex={-1}
+      aria-label={t(RA.TITLE)}
+      style={size || undefined}
+      // React passes on the keys of an open report window too, which closes by itself.
+      onKeyDown={(event) => event.key === "Escape" && !showPreview && !checking && onClose()}
+    >
       <ResizeHandle onSize={resize} />
       <header>
         <h2>{t(RA.TITLE)}</h2>
@@ -60,7 +106,7 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
           onClick={() => {
             chat.restart();
             // The button turns itself off, which would lose the keyboard's place.
-            document.getElementById("chat-message")?.focus();
+            toBox();
           }}
         >
           <Add width="1.25rem" height="1.25rem" fill="currentColor" />
@@ -98,28 +144,65 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
           intro={
             <>
               <p className="ra-bubble">{t(chat.restarted ? RA.NEW_CHAT_STARTED : RA.HI)}</p>
+              {!greetingLast && greeting}
+              {(finding || chat.told) && (
+                <Opening
+                  line={finding || { text: chat.told }}
+                  onAsk={(question) => {
+                    toBox();
+                    send({ text: question }, question);
+                  }}
+                  onReport={(action) => setChecking(specOfButton(action, {}, context, locale, context.formats[0]))}
+                  onOpen={pick}
+                  onNext={
+                    waiting.length > 1
+                      ? () => {
+                          // The button is gone with the last one, and would take the keyboard's place with it.
+                          if (waiting.length === 2) toBox();
+                          chat.pass(finding.key);
+                        }
+                      : undefined
+                  }
+                />
+              )}
               {!lines.length && suggestions.length > 0 && (
                 <Choices
                   label={t(RA.CHOOSE_QUESTION)}
                   options={suggestions.map(({ code, text }) => ({ value: code, label: text }))}
                   disabled={busy}
-                  onChoose={([{ label }]) => send({ text: label }, label)}
+                  onChoose={([{ label }]) => {
+                    toBox();
+                    send({ text: label }, label);
+                  }}
                 />
               )}
             </>
           }
         >
+          {greetingLast && greeting}
           {(!lines.length || error) && (
             <>
               <p className="ra-bubble">{t(RA.WHICH_REPORT)}</p>
               <Choices
                 label={t(RA.CHOOSE_REPORT)}
                 options={choices.map(({ code, name }) => ({ value: code, label: name }))}
-                onChoose={([{ value }]) => onPick(choices.find(({ code }) => code === value))}
+                onChoose={([{ value }]) => pick(value)}
               />
             </>
           )}
         </ChatThread>
+      )}
+      {checking && (
+        <RerunForm
+          client={client}
+          context={context}
+          locale={locale}
+          spec={checking}
+          title={t(RA.CREATE_REPORT)}
+          onClose={() => setChecking(null)}
+          onCreate={thenClose(onGenerate)}
+          onSchedule={thenClose(onSchedule)}
+        />
       )}
     </div>
   );
@@ -127,6 +210,9 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
 
 LiveChat.propTypes = {
   client: PropTypes.object.isRequired,
+  greeting: PropTypes.node,
+  /** The findings not to tell: dismissed on the page, or told by the greeting. */
+  hiddenInsights: PropTypes.arrayOf(PropTypes.string).isRequired,
   chat: PropTypes.object.isRequired,
   choices: PropTypes.arrayOf(PropTypes.shape({ code: PropTypes.string, name: PropTypes.string })).isRequired,
   context: PropTypes.object.isRequired,
@@ -139,6 +225,8 @@ LiveChat.propTypes = {
   onSave: PropTypes.func.isRequired,
   onOpenReport: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
+  /** Closes the chat after a report was made or scheduled, with what to say next, if anything. */
+  onDone: PropTypes.func.isRequired,
 };
 
 export default LiveChat;
