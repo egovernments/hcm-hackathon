@@ -23,7 +23,7 @@ No real partner has tested these stories yet.
 | 9 | Programme director | Decision follow-through: owner and due date | Proposed |
 | 10 | Administrator | Approve organisations, appoint coordinators | Proposed |
 | 11 | Coordinator | Coordinator limited to chosen districts | Proposed |
-| 12 | Donor, operations head | Date-change history with a reason | Proposed |
+| 12 | Donor, operations head | Date-change history with a reason | Built |
 | 13 | Operations head | Light readiness check | Proposed |
 | 14 | Programme director | Periods to avoid | Proposed |
 | 15 | Partner planner | Reserved campaigns: dates shown, details hidden | Proposed |
@@ -45,6 +45,7 @@ No real partner has tested these stories yet.
 | 32 | District officer | See when a district gets no time to recover | Built |
 | 33 | Anyone | Share an overlap on WhatsApp | Built |
 | 34 | Coordinator | Tell the right workers in the area | Partly built |
+| 37 | Coordinator | Warn everyone in a district in an emergency | Built |
 | 35 | Health worker, surveillance officer | Report something unusual in my area | Proposed |
 | 36 | Health worker | Told when a campaign is launched in my area | Proposed |
 
@@ -113,7 +114,7 @@ No real partner has tested these stories yet.
 ### 34. Tell the right workers in the area
 **Story:** As a coordinator, I want to tell the workers in the area who were assigned to the same or similar work before, so that a medicine campaign does not call first on people who only handed out bednets.
 **Based on:** The gap today: HCM assigns workers to a campaign, and only people who follow a district hear about it from the calendar. HCM keeps each past assignment as project staff. When a worker is created there, only their role is stored as a skill, so past work says more.
-**Feature:** For HCM campaigns only, **Who to tell** puts workers from the same type of campaign first, then the same kind of work, then everyone else in the area, with a reason for each. For a new campaign type, Claude works out the kind of work from the type alone, and the coordinator checks who is listed. Workers in other districts are listed with their distance, within a limit the person can change. A person checks the list. Partners never see it. Partly built: it uses sample workers and past campaigns, and sends the message only to a worker who has an email address. Still needed: reading employees and project staff from HCM, translating their boundary to a calendar district, attendance to show who took part, text or voice messages, and a way to opt out.
+**Feature:** For HCM campaigns only, **Find workers** puts workers from the same type of campaign first, then the same kind of work, then everyone else in the area, with a reason for each. For a new campaign type, Claude works out the kind of work from the type alone, and the coordinator checks who is listed. Workers in other districts are listed with their distance, within a limit the person can change. A person checks the list. Partners never see it. Partly built: it uses sample workers and past campaigns, and sends the message only to a worker who has an email address. Still needed: reading employees and project staff from HCM, translating their boundary to a calendar district, attendance to show who took part, text or voice messages, and a way to opt out.
 
 ## Proposed
 
@@ -135,7 +136,7 @@ No real partner has tested these stories yet.
 ### 12. Date-change history with a reason
 **Story:** As a donor or operations head, I want to see which campaigns slipped and why, so that I can help early.
 **Based on:** Source: funding delays pushed back Cameroon's measles campaign by eight months ([news report](https://www.malaysiakini.com/world/640891)).
-**Feature:** Original and current dates, with a short reason such as funding, supply, security, season or another campaign.
+**Feature:** The calendar keeps the earlier dates of a campaign and an optional reason. Its organisation and coordinators see them.
 
 ### 13. Light readiness check
 **Story:** As an operations head, I want to see which districts are not ready, so that I can fix gaps or delay in time.
