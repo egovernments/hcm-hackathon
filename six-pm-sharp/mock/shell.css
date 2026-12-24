@@ -200,3 +200,132 @@
 .sps-shell .arr{color:#B3401A;font-weight:600}
 #sps-tree .sps-node[hidden]{display:none!important}
 @media(max-width:600px){.topbar{flex-wrap:wrap;padding:10px 16px!important}.topbar .crumb{flex:1 0 100%}}
+
+/* Phone (360 wide): the supervisor's evening on one narrow column. Everything below is inside this one block; wider screens are untouched. */
+@media (max-width:600px){
+/* room: less padding around the sheet */
+html.app body{padding:8px 6px 40px!important}
+#sps-sheet{padding:16px 14px 24px}
+#sps-lead h1{font-size:22px}
+/* top bar: campaign on one line, then the area picker and Notices under it */
+.topbar{gap:8px 10px!important;padding:10px 14px!important}
+.topbar .crumb{flex:1 0 100%;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar .runchip{flex:1 1 0;min-width:0}
+.topbar #sps-picklabel{margin:0;flex:1 0 100%}
+.topbar #sps-pick{flex:1 1 150px;min-width:0;min-height:44px}
+.topbar .btn{min-height:44px}
+.topbar #refresh{flex:1 1 auto}
+#sps-inbox{right:8px;left:8px;width:auto}
+/* tap targets */
+.sps-shell .btn,.sps-shell .seg button,.sps-shell select,.sps-shell input:not([type="checkbox"]):not([type="radio"]),.sps-page .btn,.sps-page button{min-height:44px}
+.sps-shell .sps-x{width:44px;height:44px;top:0;right:0}
+.sps-shell .dwhy summary,.sps-shell details>summary{min-height:44px;display:flex;align-items:center}
+.sps-shell .dwhy summary::before,.sps-shell details>summary::before{content:"\25B8";margin-right:8px}
+.sps-shell details[open]>summary::before{content:"\25BE"}
+#sps-tree #views button[data-v="end"]{padding:12px 8px 12px 0}
+#sps-more a,#sps-rail #sps-nav a{padding:8px 0!important;display:block}
+#sps-clock #sps-nextday,#sps-clock #sps-backday{min-height:44px}
+/* data received: dots, then the sentence, then the button */
+#sps-sync{flex-wrap:wrap;gap:8px 12px}
+#sps-sync .grow{flex:1 0 100%;order:2}
+#sps-sync .btn{order:3;flex:1 1 auto}
+#sps-flag .sps-act .btn{flex:1 0 100%}
+#sps-flag table{display:block;overflow-x:auto;max-width:100%}
+#sps-stats>div{grid-template-columns:84px 1fr}
+/* the steps: two by two */
+.sps-shell .steps{display:grid;grid-template-columns:1fr 1fr;gap:0 4px;border-bottom:0}
+.sps-shell .step,.sps-shell .step[aria-pressed="true"]{min-height:48px;padding:8px 8px 10px;border-bottom:3px solid var(--line,#D3DAE6);margin:0 0 6px;min-width:0}
+.sps-shell .step[aria-pressed="true"]{border-bottom-color:var(--accent,#F47738)}
+.sps-shell .step .q{font-size:14px}
+/* one column: the work first, tomorrow's plan under it */
+.sps-shell .cols,.sps-shell .sumgrid,.sps-shell .gb,.sps-shell .five{grid-template-columns:minmax(0,1fr)!important}
+.sps-shell .cols>*{min-width:0}
+.sps-shell .kp,.sps-shell .kp.k4{grid-template-columns:1fr 1fr}
+.sps-shell .ph,.browser .sps-shell .ph{flex-wrap:wrap;padding:12px 14px}
+.sps-shell .ph h3{flex:1 0 100%}
+.sps-shell .ph .btn{flex:1 1 100%;white-space:normal}
+.sps-shell .pb,.browser .sps-shell .pb{padding:12px 12px}
+.sps-shell .foot,.browser .sps-shell .foot{flex-wrap:wrap;padding:12px 14px}
+.sps-shell .foot .grow{flex:1 0 100%}
+.sps-shell .foot .btn{flex:1 1 100%}
+.sps-shell .warn:has(.btn),.sps-shell .vi:has(.btn),.sps-shell .strip:has(.btn){flex-wrap:wrap}
+.sps-shell .warn>span,.sps-shell .vi>span{min-width:0}
+.sps-shell .warn .btn,.sps-shell .vi .btn{flex:1 0 100%;white-space:normal}
+.sps-shell .warn .grow,.sps-shell .vi .grow{flex:1 1 0;min-width:60%}
+/* risk cards: head, facts, why, then the actions as full-width buttons */
+.sps-shell .dcard{padding:12px 12px;min-width:0}
+.sps-shell .dhead{align-items:flex-start;flex-wrap:wrap}
+.sps-shell .dhead .grow{order:10;flex:1 0 100%;min-width:0}
+.sps-shell .dhead>.dico+*{margin-left:0}
+.sps-shell .dhead>.pill,.sps-shell .dhead>.tagnew{margin-left:auto}
+.sps-shell .dhead>.pill~.pill,.sps-shell .dhead>.pill~.tagnew,.sps-shell .dhead>.tagnew~.pill{margin-left:0}
+.sps-shell .dtitle{font-size:15px}
+.sps-shell .facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sps-shell .dcard .facts .chip,.sps-shell .dcard .facts .chip:last-child{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px}
+.sps-shell .dcard .opt.go{min-height:48px;position:relative;padding:34px 12px 12px}
+.sps-shell .opt.go .sgt{position:absolute;top:8px;left:12px}
+.sps-shell .opt.go .bt{min-width:0;flex:1 1 0}
+.sps-shell .alts{flex-direction:column;align-items:stretch;gap:8px}
+.sps-shell .alts>.small{align-self:flex-start}
+.sps-shell .dcard .opt.alt{display:flex;width:100%;min-height:44px;white-space:normal;text-align:left;justify-content:flex-start;border-radius:10px;padding:9px 12px;font-size:14px}
+.sps-shell .ddone{flex-wrap:wrap}
+.sps-shell .ddone .grow{flex:1 1 0;min-width:60%}
+.sps-shell .ddone .btn,.sps-shell .ddone .rm{flex:1 1 100%;width:auto}
+.sps-shell .own{padding:12px}
+.sps-shell .own .row{flex-wrap:wrap}
+.sps-shell .own select,.sps-shell .own input:not([type="number"]){flex:1 1 100%;min-width:0;width:100%}
+.sps-shell .own .btn{flex:1 1 100%}
+/* tomorrow's plan beside the decisions: bigger steppers */
+.sps-shell .tm .row.between{flex-wrap:wrap;gap:6px 10px}
+.sps-shell .tm .stp .btn.sq,.browser .sps-shell .btn.sq{width:44px;height:44px;padding:0}
+.sps-shell .tm .stp{gap:8px}
+.sps-shell .ti{min-height:44px;width:84px}
+/* tables in the steps and during the day: each row becomes a block with its own labels */
+#stage table,#stage tbody,#live table.lt,#live table.lt tbody,.sps-page table#teams,.sps-page table#teams tbody{display:block;width:100%}
+#stage table thead,#live table.lt thead,.sps-page table#teams thead{display:none}
+#stage table tr,#live table.lt tr,.sps-page table#teams tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:12px 14px;border-top:1px solid var(--line,#D3DAE6);align-items:start}
+#stage table td,#live table.lt td,.sps-page table#teams td{display:block;border:0!important;padding:0!important;text-align:left!important;min-width:0;white-space:normal!important;background:none!important}
+#stage table td:first-child,#live table.lt td:first-child,.sps-page table#teams td:first-child{font-weight:700;font-size:15px}
+#stage table td:empty,.sps-page table#teams td:empty{display:none}
+#stage table td::before,#live table.lt td::before,.sps-page table#teams td::before{display:block;font-size:12px;font-weight:700;color:var(--muted,#4A5578);text-transform:uppercase;letter-spacing:.04em}
+#stage table td .btn{width:100%}
+/* step: teams and data (5 columns) */
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(1){grid-column:1}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(2){grid-column:2;grid-row:1;justify-self:end;text-align:right!important}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(3){grid-column:1;grid-row:2}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(4){grid-column:2;grid-row:2}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(3)::before{content:"Last received"}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(4)::before{content:"Records today"}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(5){grid-column:1/-1}
+/* step: tomorrow's targets (8 columns) */
+#stage table:has(th:nth-child(8)) td:nth-child(1),#stage table:has(th:nth-child(8)) td:nth-child(6),#stage table:has(th:nth-child(8)) td:nth-child(7),#stage table:has(th:nth-child(8)) td:nth-child(8){grid-column:1/-1}
+#stage table:has(th:nth-child(8)) td:nth-child(2)::before{content:"Planned today"}
+#stage table:has(th:nth-child(8)) td:nth-child(3)::before{content:"Arrears"}
+#stage table:has(th:nth-child(8)) td:nth-child(4)::before{content:"Target today"}
+#stage table:has(th:nth-child(8)) td:nth-child(5)::before{content:"Done today"}
+#stage table:has(th:nth-child(8)) td:nth-child(6)::before{content:"Not reached and changes"}
+#stage table:has(th:nth-child(8)) td:nth-child(7)::before{content:"Tomorrow";margin-bottom:4px}
+#stage table .stp .btn.sq{width:44px!important;height:44px;padding:0}
+#stage table .stp{gap:8px}
+/* during the day (5 columns): team and status on one line, the bar under it, then the two figures */
+#live table.lt tr{grid-template-columns:1fr 1fr;cursor:pointer}
+#live table.lt tr.usr{padding-left:28px;background:color-mix(in srgb,var(--sunk,#E8ECF2) 45%,#fff)}
+#live table.lt td:nth-child(1){grid-column:1;grid-row:1}
+#live table.lt td:nth-child(5){grid-column:2;grid-row:1;justify-self:end}
+#live table.lt td:nth-child(2){grid-column:1/-1;grid-row:2}
+#live table.lt td:nth-child(3)::before{content:"Per hour"}
+#live table.lt td:nth-child(4)::before{content:"End of day at this pace"}
+#live table.lt .cell2{min-width:0}
+#live table.lt td[colspan]{grid-column:1/-1}
+/* plan.html: the teams of the starting plan (8 columns) */
+.sps-page table#teams td:nth-child(1){grid-column:1/-1}
+.sps-page table#teams td:nth-child(2)::before{content:"People"}
+.sps-page table#teams td:nth-child(3)::before{content:"Campaign target"}
+.sps-page table#teams td:nth-child(4)::before{content:"Planned a day"}
+.sps-page table#teams td:nth-child(5)::before{content:"For each person"}
+.sps-page table#teams td:nth-child(6)::before{content:"Stock before Day 1"}
+.sps-page table#teams td:nth-child(7)::before{content:"Ready?"}
+.sps-page table#teams td:nth-child(8)::before{content:"Suggested a day"}
+/* any other table keeps its shape and scrolls inside its own box, with a visible edge */
+#sumv table,#lside table{display:block;overflow-x:auto;max-width:100%;border:1px solid var(--line,#D3DAE6);border-radius:8px}
+}
