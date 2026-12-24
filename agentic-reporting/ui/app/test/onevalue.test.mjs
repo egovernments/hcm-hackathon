@@ -1,6 +1,6 @@
 // Beside a target stands the count the share is made of, on the page as in the files. Every ready-made report goes through both rules.   node --test test/onevalue.test.mjs
 import assert from "node:assert/strict"; import test from "node:test"; import { spawnSync } from "node:child_process"; import { existsSync, readFileSync } from "node:fs"; import { fileURLToPath } from "node:url";
-import { oneValue, pairs } from "../server/onevalue.mjs";
+import { oneValue, pairs } from "../server/onevalue.mjs"; import { MEASURES, split } from "../server/ask-many.mjs";
 const at = (p) => fileURLToPath(new URL(p, import.meta.url)), cat = JSON.parse(readFileSync(at("../../../app/catalogue/catalogue.json"), "utf8")), ALL = cat.measures.map((m) => m.key);
 const PARTNERS = ALL.filter((k) => !/_(in_coverage|without_target)/.test(k)), label = (k) => "label of " + k, go = (sections, { measures = ALL, partner = false, some = 5 } = {}) => oneValue(sections, { has: new Set(measures), label, partner, ask: async () => some });
 const cases = cat.reports.flatMap((r) => ["SMC", "ITN"].map((t) => ({ name: `${r.key}, ${t}`, sections: r.sections.filter((s) => (s.campaignTypes ?? [t]).includes(t)).map((s, i) => ({ ...s, id: "s" + i })) }))).filter((x) => x.sections.length);
@@ -9,6 +9,16 @@ const beside = { treated: ["target", "target_achievement"], nets_distributed: ["
 test("no part of any ready-made report shows everybody beside a target", async () => {
   let was = 0; for (const c of cases) { const bad = (l) => l.filter((s) => s.query?.kind && !s.query.compute && s.query.kind !== "rows" && Object.entries(beside).some(([k, b]) => of(s.query).includes(k) && b.some((x) => of(s.query).includes(x)))); was += bad(c.sections).length; assert.deepEqual(bad(await go(c.sections)).map((s) => s.title), [], c.name); }
   assert.ok(was > 15, `the ready-made reports still have such parts to repair (${was})`);
+});
+test("no ready-made report asks for more than the data service takes, and every measure is still asked for", async () => {
+  let long = 0; for (const c of cases) for (const s of await go(c.sections)) { if (!s.query?.kind) continue; const l = Object.values(split({ q: s.query }).sent); long += l.length > 1; assert.ok(l.every((q) => (q.measures ?? []).length <= MEASURES), `${c.name}: ${s.title}`); assert.deepEqual(l.flatMap((q) => q.measures ?? []), s.query.measures ?? []); }
+  assert.ok(long > 0, "the daily report has a table that needs two questions");
+});
+test("several answers become one by their rows, in the order of the first; with a row or an answer missing there is none", () => {
+  const q = { kind: "breakdown", measure: "m", measures: Array.from({ length: 13 }, (_, i) => "m" + i) }, { sent, whole } = split({ a: q, b: { kind: "value", measure: "x" } }), ok = (...rows) => ({ ok: true, data: { rows, format: "number" } }); assert.deepEqual(Object.keys(sent), ["a", "a part 2", "b"]);
+  const got = whole({ a: ok({ group: "P", value: 1, values: { m0: 1 } }, { group: "Q", value: 2, values: { m0: 2 } }), "a part 2": ok({ group: "Q", value: 2, values: { m12: 5 } }, { group: "P", value: 1, values: { m12: 4 } }), b: ok() });
+  assert.deepEqual(got, { a: ok({ group: "P", value: 1, values: { m0: 1, m12: 4 } }, { group: "Q", value: 2, values: { m0: 2, m12: 5 } }), b: ok() });
+  const refused = { ok: false, kind: "refused" }; assert.equal(whole({ a: ok(), "a part 2": refused }).a, refused); assert.equal(whole({ a: ok({ group: "P" }), "a part 2": ok({ group: "Q" }) }).a.ok, false); assert.equal(whole({ a: ok() }).a, undefined);
 });
 test("the pairs come from the formulas", () => { assert.deepEqual([...pairs(new Set(ALL))].map(([k, v]) => [k, v.half, v.rest]).sort(), [["nets_distributed", "nets_in_coverage", "nets_without_target"], ["treated", "treated_in_coverage", "treated_without_target"]]); assert.equal(pairs(new Set(PARTNERS)).size, 0); });
 test("the page and the files choose the same measures, titles and notes for every ready-made report", (t) => {

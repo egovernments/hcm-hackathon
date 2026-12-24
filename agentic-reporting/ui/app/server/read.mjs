@@ -18,6 +18,7 @@ import { NoOne, callData, whoAsks } from "./lens.mjs";
 import { askJson, asksOf } from "./ask-report.mjs";
 import { NotThis, closerMark, lookCloser } from "./drill.mjs";
 import { oneValue } from "./onevalue.mjs";
+import { split } from "./ask-many.mjs";
 import { aboutCycle, untimed } from "../src/untimed.mjs";
 import { lowActivityOf, withRecords, withoutZeros } from "./missing.mjs";
 import { whereStarted } from "../src/read/started.mjs";
@@ -48,8 +49,8 @@ const DOWN = () => new Say(503, "We can't reach the data right now", "Your repor
 // ---- the data service: several questions in one request, since too many small ones get refused
 // Every question goes through callData() as the person reading, so the data service itself limits the answer. Nothing is read when nobody asks,
 // and everything kept is kept under `key`, which stands for one person with one set of rights.
-async function questions(queries, now, key, again = true) {
-  const keys = Object.keys(queries), out = {};
+async function questions(given, now, key, again = true) {
+  const { sent: queries, whole } = split(given), keys = Object.keys(queries), out = {};
   await Promise.all(chunks(keys, 3).map(async (l) => { // side by side: inside one request they are answered in turn
     const some = Object.fromEntries(l.map((k) => [k, queries[k]]));
     const r = await callData(key, "/api/campaign/query", { method: "POST", headers: { "content-type": "application/json", "x-app": "reading" }, body: JSON.stringify({ now, queries: some }), signal: AbortSignal.timeout(20000) });
@@ -59,7 +60,7 @@ async function questions(queries, now, key, again = true) {
   // A busy service drops a question now and then. Ask those once more; a refusal is an answer, so it stays.
   const lost = again ? keys.filter((k) => !out[k]?.ok && out[k]?.kind !== "refused") : [];
   if (lost.length) { await new Promise((ok) => setTimeout(ok, 400)); Object.assign(out, await questions(Object.fromEntries(lost.map((k) => [k, queries[k]])), now, key, false)); }
-  return out;
+  return whole(out);
 }
 const must = (r, what) => { if (!r?.ok) throw Object.assign(new Error(`${what}: ${r?.error ?? "no answer"}`), r?.kind === "refused" ? { refused: "The data can't be split that way." } : {}); if (r.data.truncated) throw new Error(`${what}: the answer was cut short`); return r.data; };
 const LATER = "2100-01-01T00:00:00Z", chunks = (l, k) => Array.from({ length: Math.ceil(l.length / k) }, (_, i) => l.slice(i * k, i * k + k));

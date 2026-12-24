@@ -1,6 +1,7 @@
 // The reading pages, end to end, on a port of their own. Changes nothing in the services it asks.
 //   SHARE_AT=http://127.0.0.1:<port> node src/read/test.mjs     (LENS=<another data service>, FILES=no: makes no file)
 import { place } from "../../test/where.mjs";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import { makeFacts, n, pct } from "./facts.mjs";
 import { anomalyCard, part, partList, reportPage } from "./html.mjs";
@@ -8,6 +9,7 @@ import { whereStarted } from "./started.mjs";
 import { placeState } from "../../../../app/catalogue/place-state.mjs";
 import { makeReading } from "../../../../services/share/reading.mjs";
 import { DEMO } from "../../../../services/share/rules.mjs";
+const CAT = JSON.parse(readFileSync(new URL("../../../../app/catalogue/catalogue.json", import.meta.url), "utf8"));
 let bad = 0, good = 0; const ok = (what, t, more = "") => { t ? good++ : bad++; if (!t) console.log("FAILED", what, more); };
 const LENS = process.env.LENS ?? process.env.DATA_URL ?? "http://127.0.0.1:8535", SHARE = place("SHARE_AT");
 
@@ -203,6 +205,11 @@ try {
           ok(measure + ": who is left out is named", m.includes("No records in one of the cycles from 1 more: Fliezu Primary Health Centre. Low activity: Kraarazu Clinic "), m.match(/.{80}Low activity:.{60}/)?.[0]); ok(measure + ": the filter is nowhere, and the page keeps its result", !/compared|in a cycle/i.test(m) && /<h1>The campaign reached/.test(page.main) && !/It is limited by/.test(m), m.slice(0, 300)); }
       }
     }
+    for (const [type, campaign] of Object.entries(Object.fromEntries(CAT.periods.map((x) => [x.campaignType, x.campaign])))) for (const t of CAT.reports) { // the country's is the longest: every column that can be added is there. Lists of single records follow other rights, so they aren't asked here
+      const own = [{ dimension: "campaign", op: "eq", value: campaign }], sections = t.sections.filter((s) => (s.campaignTypes ?? [type]).includes(type) && !["rows", "points"].includes(s.query?.kind)).map((s, i) => ({ ...s, id: "s" + i, ...(s.query ? { query: { ...s.query, filters: [...own, ...(s.query.filters ?? [])] } } : {}) })); if (!sections.length) continue;
+      const d = await get("draft", "national", { method: "POST", body: new URLSearchParams({ spec: JSON.stringify({ title: t.title, campaign, audience: "internal", filters: own, sections }) }) }), m = flat((await get(d.to.slice(3), "national")).main); ok(`${t.key}, ${campaign}: every part has its answer`, m.length > 200 && !/can't answer this part|could not be read just now/.test(m), m.match(/.{160}(can't answer this part|could not be read just now)/)?.[0] ?? m.slice(0, 200));
+    }
+    const HALF = "Treated, facilities with a target"; // beside a share of the target a count goes by this name, whatever its card was called, as in the files (server/onevalue.mjs)
     for (const [name, as, time, limit, place, level, says] of [
       ["three days", "district", T, [], "Zemebodor/Belepim", "lga", "Belepim, 3 to 5 July 2026"],
       ["one ward", "district", null, [{ dimension: "ward", op: "in", value: ["Belozu"] }], "Zemebodor/Belepim/Belozu", "ward", "Belozu, 2 July to 31 August 2026"],
@@ -210,9 +217,9 @@ try {
       ["three days in one ward, for the country", "national", T, [eq("ward", "Belozu")], "Zemebodor/Belepim/Belozu", "ward", "Belozu, 3 to 5 July 2026"],
       ["two districts", "state", T, [{ dimension: "lga", op: "in", value: ["Dovavimi", "Kelodor"] }], "Zemebodor", "state", "Dovavimi and Kelodor, 3 to 5 July 2026"]]) {
       const on = { filters: [camp, ...limit], ...(time ? { time } : {}) }, kid = KIDS[level], q = (kind, measure, measures, more) => ({ kind, measure, ...(measures ? { measures } : {}), ...on, ...more }), id = await draft(as, [["Share", q("value", "target_achievement")], ["Reached", q("value", "treated")], ["No dates", { ...q("value", "records"), time: undefined }], ["Last cycle", { ...q("value", "treated"), time: C3 }]]), page = await get(id, as), m = page.main, t = flat(m);
-      const a = await ask(as, { v: q("value", "target", ["treated", "target_achievement", "records"]), k: q("breakdown", "target", ["treated", "target_achievement"], { dimension: kid, limit: 100 }), l: { ...q("value", "treated"), time: C3 }, r1: q("value", "refused", ["absent", "house_closed", "no_stock", "ineligible"]), r2: q("value", "referred", ["migrated", "failed", "died"]) }), v = a.v.data.rows[0], x = v.values;
+      const a = await ask(as, { v: q("value", "target", ["treated", "treated_in_coverage", "target_achievement", "records"]), k: q("breakdown", "target", ["treated", "target_achievement"], { dimension: kid, limit: 100 }), l: { ...q("value", "treated_in_coverage"), time: C3 }, r1: q("value", "refused", ["absent", "house_closed", "no_stock", "ineligible"]), r2: q("value", "referred", ["migrated", "failed", "died"]) }), v = a.v.data.rows[0], x = v.values;
       ok(name + ": place and dates beside the headline", m.includes(`class="rd-dates">${says}<`), m.match(/rd-dates">[^<]*/)?.[0]); ok(name + ": headline", new RegExp(`<h1>[^<]* reached ${pct(x.target_achievement).replace(".", "\\.")} of (its|their) target`).test(m) && t.includes(`${n(x.treated)} treatments of ${n(v.value)} planned`), t.slice(0, 300));
-      ok(name + ": single figures", t.includes(`Share ${pct(x.target_achievement)}`) && t.includes(`Reached ${n(x.treated)}`) && t.includes(`No dates ${n(x.records)}`), t.match(/In figures.{0,200}/)?.[0]); ok(name + ": another period is named", t.includes(`Last cycle (27 to 31 August 2026) ${n(a.l.data.rows[0].value)}`), t.match(/Last cycle.{0,80}/)?.[0]);
+      ok(name + ": single figures", t.includes(`Share ${pct(x.target_achievement)}`) && t.includes(`${HALF} ${n(x.treated_in_coverage)}`) && t.includes(`No dates ${n(x.records)}`), t.match(/In figures.{0,200}/)?.[0]); ok(name + ": another period is named", t.includes(`${HALF} (27 to 31 August 2026) ${n(a.l.data.rows[0].value)}`), t.match(/27 to 31 August.{0,80}/)?.[0]);
       const list = m.slice(m.indexOf('id="places"')); for (const k of a.k.data.rows) { const li = flat(list).split(k.group + " "); ok(`${name}: ${k.group}`, li.some((y) => y.startsWith(pct(k.values.target_achievement)) && y.includes(n(Math.abs(k.value - k.values.treated)))) || li.some((y) => y.slice(0, 160).includes(`${n(k.value - k.values.treated)} still to treat`)), li[1]?.slice(0, 120)); }
       ok(name + ": nothing about all of the area or campaign", as !== "district" || (!m.includes(n(whole.value)) && !m.includes(n(whole.values.treated)))); if (time) ok(name + ": no cycles, and nothing from the whole campaign's checks", !/in cycle \d|three cycles|To check:|Anomalies|ran out/.test(m));
       if (level === "ward" || level === "lga") { const kidPath = level === "ward" ? place + "/Galeridor Primary Health Centre" : place + "/Belozu", deep = await get(`${id}?place=${encodeURIComponent(kidPath).replaceAll("%2F", "/")}`, as), kf = kidPath.split("/").at(-1), one = a.k.data.rows.find((y) => y.group === kf); ok(name + ": a place page has the same dates", deep.main.includes(`${n(one.values.treated)} treatments of ${n(one.value)} planned`) && deep.main.includes(says.replace(/^[^,]*/, kf)), flat(deep.main).slice(0, 200));
