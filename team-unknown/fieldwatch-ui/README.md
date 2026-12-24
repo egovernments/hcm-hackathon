@@ -150,7 +150,7 @@ with some flags already handled. Use **Play** in the replay bar to run the
 clock (up to 15 campaign minutes per second); escalations and new flags arrive
 as it runs. **Reset day** goes back to 05:00. The engine-calls mock starts with
 the whole day processed. Both mocks have the rules of the engine's
-`rules.yaml`. R-DUP-01 is on, but the sample day has no repeats.
+`rules.yaml`. R-DUP-01 and R-STRENGTH-01 are on, but the sample day has no repeats.
 
 Both mocks use the engine's rule ids, signals, explanations, error codes and
 their order, times in milliseconds and worker pseudonyms (`W-` and 10 hex digits) with a demo account name (`distributor_12`). All the

@@ -543,6 +543,8 @@ function evidence(f) {
       return { packs_in_the_records: 240, packs_counted: 240 - m, fewer_than_recorded: true, records_below_zero: false, counts_that_day: 1 };
     case "duplicate_beneficiary":
       return { same_dose_again: m, repeats_of_own_record: m, repeats_of_another_worker: 0, possible_double_registrations: 0, beneficiaries_affected: m };
+    case "two_strengths":
+      return { two_strengths_same_cycle: m, repeats_of_own_record: m, repeats_of_another_worker: 0, possible_double_registrations: 0, beneficiaries_affected: m };
     default:
       return {};
   }

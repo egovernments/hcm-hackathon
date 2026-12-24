@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { EVIDENCE_LABELS } from "../src/utils/constants.js";
 import { formatEvidence, safeEvidence } from "../src/utils/format.js";
 
-// What the engine's ChildResults signal can put in a flag of R-DUP-01.
+// What the engine's ChildResults signal can put in a flag of R-DUP-01 or R-STRENGTH-01.
 const KEYS = [
   "same_dose_again", "two_strengths_same_cycle", "given_after_referral", "other_dose_same_cycle", "other_medicine_same_cycle",
   "given_after_not_given", "redose_not_allowed", "not_given_after_given", "same_result_twice", "different_result",

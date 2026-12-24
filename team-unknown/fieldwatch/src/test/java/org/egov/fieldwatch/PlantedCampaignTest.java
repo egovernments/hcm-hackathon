@@ -34,7 +34,7 @@ class PlantedCampaignTest {
     private static final String SALT = "made-up-salt-for-tests";
     private static final long SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
     private static final long START = LocalDate.of(2026, 1, 15).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli();
-    private static final String GIVEN = "ADMINISTRATION_SUCCESS";
+    private static final String GIVEN = "ADMINISTRATION_SUCCESS", OTHER_STRENGTH = "gave the other strength to a child who had one";
 
     private static EmbeddedPostgres postgres;
     private static final List<Object[]> PLACES = new ArrayList<>();
@@ -181,6 +181,8 @@ class PlantedCampaignTest {
         String absent = worker("absent, then given", "R-DUP-01");
         task(absent, "f1", "absent-first", "BENEFICIARY_ABSENT", at, at + HOUR, "1", 0);
         task(absent, "f1", "absent-first", GIVEN, at + HOUR, at + 2 * HOUR, "1", 1);
+        task(first, "f1", "both-strengths", GIVEN, at, at + HOUR, "1", 1);
+        task(yesterday(OTHER_STRENGTH, "f1", "R-STRENGTH-01"), "f1", "both-strengths", GIVEN, at + HOUR, at + 2 * HOUR, "1", 1);
         String redose = worker("one redose after a dose");
         task(redose, "f1", "redose", GIVEN, at, at + HOUR, "1", 1);
         task(redose, "f1", "redose", "VISITED", at + HOUR, at + 2 * HOUR, "1", 1);
@@ -191,7 +193,8 @@ class PlantedCampaignTest {
         JdbcClient.create(postgres.getTemplateDatabase()).sql("""
                 ALTER TABLE aa.individual ADD COLUMN givenname text, ADD COLUMN familyname text, ADD COLUMN gender text, ADD COLUMN isdeleted boolean;
                 ALTER TABLE aa.household_member ADD COLUMN isheadofhousehold boolean;
-                CREATE TABLE aa.product_variant (id text, sku text, variation text)""").update();
+                CREATE TABLE aa.product_variant (id text, sku text, variation text);
+                INSERT INTO aa.product_variant VALUES ('P1', 'SPAQ-1', '3 to 11 months'), ('P2', 'SPAQ-2', '12 to 59 months')""").update();
     }
 
     private static String named(String name, String... rules) {
@@ -386,5 +389,7 @@ class PlantedCampaignTest {
                 INSERT INTO aa.stock (tenantid, productvariantid, referenceidtype, transactiontype, referenceid, sendertype, receivertype,
                     receiverid, senderid, quantity, createdtime, additionaldetails)
                 VALUES ('aa', 'P1', 'PROJECT', 'DISPATCHED', ?, ?, ?, ?, ?, ?, ?, ?::jsonb)""", STOCK);
+        db.update("UPDATE aa.task_resource SET productvariantid = 'P2' WHERE createdby = ?", OTHER_STRENGTH);
+        db.update("UPDATE aa.stock SET productvariantid = 'P2' WHERE receiverid = ?", OTHER_STRENGTH);
     }
 }
