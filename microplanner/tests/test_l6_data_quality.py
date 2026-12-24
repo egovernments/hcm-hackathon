@@ -97,6 +97,21 @@ def test_a_reading_that_is_a_bit_off_stays(plan: Plan) -> None:
     assert open_one(plan, FAR) is None and at(plan, "Kalgoa 1")[2] == "file"
 
 
+@pytest.mark.parametrize("half", [(10.12, None), (None, 15.215)])
+def test_half_a_position_is_no_position(plan: Plan, half: tuple[float | None, float | None]) -> None:
+    """A latitude without a longitude: the village is planned, nothing is guessed, and the user is told."""
+    rows: Rows = [[A, "Site A", "Kalgoa 1", 10, *K1], [A, "Site A", "Kalgoa 2", 20, *half]]
+    plan.villages(rows, more=GPS)
+    plan.build()
+    issue = open_one(plan, "point_unusable")
+    assert (
+        issue is not None
+        and "1 village(s) have coordinates that can't be right: Kalgoa 2" in issue["message"]
+    )
+    assert at(plan, "Kalgoa 2") == (None, None, None)
+    assert plan.finals("Kalgoa 2", "population") == [20]
+
+
 # ---------------------------------------------------------------- vehicles
 def test_an_assumed_vehicle_is_said(plan: Plan) -> None:
     rows: Rows = [
