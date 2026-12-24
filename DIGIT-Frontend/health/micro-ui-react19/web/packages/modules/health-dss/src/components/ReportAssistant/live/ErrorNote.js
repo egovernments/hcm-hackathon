@@ -25,12 +25,23 @@ const MESSAGES = {
   SCOPE_SOURCE_UNAVAILABLE: RA.ERR_TRY_AGAIN,
 };
 
+const AI_LIMITS = {
+  USER_DAILY_TOKENS: RA.ERR_AI_DAILY,
+  SESSION_TURNS: RA.ERR_AI_SESSION,
+  TENANT_MONTHLY_COST: RA.ERR_AI_MONTH,
+};
+
 /** An error in words, with the reference to quote to support. */
 const ErrorNote = ({ error, onRetry }) => {
   const { t } = useTranslation();
   if (!error) return null;
   const latestEnd = error.params?.latestEndDate;
-  const text = error.code === "INVALID_SPEC" ? invalidSpecText(error.params) : MESSAGES[error.code] || RA.ERR_GENERAL;
+  const text =
+    error.code === "INVALID_SPEC"
+      ? invalidSpecText(error.params)
+      : error.code === "AI_QUOTA_EXCEEDED"
+      ? AI_LIMITS[error.params?.limit] || RA.ERR_AI_LIMIT
+      : MESSAGES[error.code] || RA.ERR_GENERAL;
   return (
     <div className="ra-notice ra-error" role="alert">
       <p>{latestEnd ? fill(t(RA.SCHEDULE_ENDED_UNTIL), { date: latestEnd }) : t(text)}</p>

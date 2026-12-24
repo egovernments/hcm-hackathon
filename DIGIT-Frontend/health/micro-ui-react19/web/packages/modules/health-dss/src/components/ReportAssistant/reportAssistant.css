@@ -498,6 +498,9 @@
     padding: 0.5rem 0.75rem;
     border: 0;
   }
+  .ra .ra-usage td::before {
+    content: attr(data-label) ": ";
+  }
 }
 .ra-notice {
   border-left: 4px solid #00703c;

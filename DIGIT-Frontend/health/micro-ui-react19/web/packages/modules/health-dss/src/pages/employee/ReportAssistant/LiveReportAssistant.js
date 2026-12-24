@@ -15,6 +15,7 @@ import { newKey } from "../../../components/ReportAssistant/live/ReportPane";
 import RerunForm from "../../../components/ReportAssistant/live/RerunForm";
 import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
 import TemplateList from "../../../components/ReportAssistant/live/TemplateList";
+import UsagePanel from "../../../components/ReportAssistant/live/UsagePanel";
 import NotificationBell from "../../../components/ReportAssistant/NotificationBell";
 import ReportsTable from "../../../components/ReportAssistant/ReportsTable";
 import Select from "../../../components/ReportAssistant/Select";
@@ -277,7 +278,7 @@ const Campaign = ({ client: service, context, contexts, heading, onCampaign, ope
         onOpen={choose}
         onDismissed={(id) => setDismissed((all) => [...all, id])}
       />
-      <AssistantTabs active={tab} onOpen={open} />
+      <AssistantTabs active={tab} onOpen={open} usage={context.features.includes("AUDIT")} />
       {tab === "reports" && (
         <>
           <ErrorNote error={reports.error} onRetry={reports.reload} />
@@ -308,6 +309,7 @@ const Campaign = ({ client: service, context, contexts, heading, onCampaign, ope
         </>
       )}
       {tab === "create" && <TemplateList templates={templates} canShare={context.features.includes("SHARE")} onChoose={choose} />}
+      {tab === "usage" && <UsagePanel client={client} context={context} />}
       <ChatLauncher
         choices={chatChoices}
         ready={chatChoices.length > 0}

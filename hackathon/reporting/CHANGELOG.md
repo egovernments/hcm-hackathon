@@ -255,6 +255,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Only the in-app channel is offered until e-mail and SMS can really be sent.
 - A share answer names the failure code of each channel that failed.
 ### AI usage and limits
+- Dashboard: an "AI usage" tab for roles with `AUDIT`, and a clear chat message when an AI limit is reached.
 - Contract: `AI_QUOTA_EXCEEDED` (429) on chat messages, `meta/usage/_search` for roles with `AUDIT`, and the caller's `budget` on a chat answer.
 - Usage log: every model call writes one `llm_call` row with tokens, cost estimate, latency and status, and no prompt or chat text.
 - Limits: daily tokens per user, turns per chat session and monthly model cost per tenant, all configuration.
