@@ -39,6 +39,7 @@ class FigureReader {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "campaign-figures"));
     private Instant next = Instant.MIN;
     private volatile Instant readUntil;
+    private volatile LocalDate reading;
     private volatile boolean hasAll;
     private Map<String, String> lastAreas;
 
@@ -65,13 +66,20 @@ class FigureReader {
     @Scheduled(fixedDelayString = "${fieldwatch.run-every-ms}")
     void read() {
         Instant now = day.dataTime(); // stands still once the day is over, so a finished day is not read again and again
+        LocalDate today = day.day();
         boolean isRead = now.equals(readUntil);
         if (!day.isLoaded() || !properties.hasSource() || isRead && hasAll || Instant.now().isBefore(next)) return;
         next = Instant.now().plus(settings.every());
         worker.execute(() -> {
-            if (!isRead && !read(properties.campaign(), properties.day(), now.toEpochMilli())) return;
+            LocalDate before = reading;
+            if (before != null && !before.equals(today)) { // the replay went on, so the day before gets its last records
+                if (!read(properties.campaign(), before, (Long) hcm.timesOf(before).get("replay_end"))) return;
+                hasAll = false;
+            }
+            reading = today;
+            if (!isRead && !read(properties.campaign(), today, now.toEpochMilli())) return;
             readUntil = now;
-            hasAll = earlier(properties.campaign(), properties.day().minusDays(1), settings.days() - 1)
+            hasAll = earlier(properties.campaign(), today.minusDays(1), settings.days() - 1)
                     && (!settings.hasLast() || earlier(settings.lastCampaign(), settings.lastDay(), settings.days()));
         });
     }

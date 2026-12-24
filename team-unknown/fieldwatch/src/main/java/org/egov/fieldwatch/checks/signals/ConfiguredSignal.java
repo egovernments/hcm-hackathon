@@ -80,10 +80,11 @@ public class ConfiguredSignal implements Signal {
         return file.overLimitAs() == null ? Map.of() : Map.of(file.overLimitAs(), hit.readings());
     }
 
-    /** The rows of every read, by name. Empty when a required read found nothing. Read once for the same settings. */
+    /** The rows of every read, by name. Empty when a required read found nothing. Read once for the same settings and campaign day. */
     synchronized Map<String, String> rows(Map<String, Object> settings, Instant from) {
         Map<String, Object> used = settings.entrySet().stream().filter(s -> file.read().stream().anyMatch(r -> SignalFile.used(r.sql()).contains(s.getKey())))
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, HashMap::new));
+        used.put("campaign_day", hcm.day());
         Map<String, String> rows = kept.get(used);
         if (rows == null) {
             rows = load(used, from);

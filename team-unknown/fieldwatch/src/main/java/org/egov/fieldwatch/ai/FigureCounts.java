@@ -135,7 +135,7 @@ class FigureCounts {
 
     /** The day whose workers are known, or null. */
     LocalDate loadedDay() {
-        return day.isLoaded() ? properties.day() : null;
+        return day.isLoaded() ? day.day() : null;
     }
 
     private static GroupRow row(String name, long amount) {

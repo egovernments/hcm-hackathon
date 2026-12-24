@@ -16,7 +16,7 @@ public class MadeUpHistory {
     @Primary
     CampaignHistory madeUpDays(FieldWatchProperties properties) {
         LocalDate day = properties.day();
-        return new CampaignHistory(properties, null) {
+        return new CampaignHistory(properties, null, null) {
             @Override
             public List<LocalDate> before(int days) {
                 return List.of(day.minusDays(1), day.minusDays(2), day.minusDays(3), day.minusDays(4));

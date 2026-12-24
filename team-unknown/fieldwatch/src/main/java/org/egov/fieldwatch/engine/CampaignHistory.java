@@ -11,17 +11,20 @@ import org.springframework.stereotype.Component;
 @Component
 public class CampaignHistory {
     private final FieldWatchProperties properties;
+    private final CampaignDay day;
     private final DeliverySource source;
 
-    CampaignHistory(FieldWatchProperties properties, DeliverySource source) {
+    CampaignHistory(FieldWatchProperties properties, CampaignDay day, DeliverySource source) {
         this.properties = properties;
+        this.day = day;
         this.source = source;
     }
 
     /** Up to this many days before the loaded one, newest first. None when HCM's database is not set. */
     public List<LocalDate> before(int days) {
         if (!properties.hasSource()) return List.of();
-        return properties.day().minusDays(days).datesUntil(properties.day()).sorted(Comparator.reverseOrder()).toList();
+        LocalDate today = day.day();
+        return today.minusDays(days).datesUntil(today).sorted(Comparator.reverseOrder()).toList();
     }
 
     public List<Delivery> load(LocalDate date) {

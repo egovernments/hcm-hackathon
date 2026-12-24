@@ -41,18 +41,18 @@ public class SyncSource {
     private final HcmDatabase hcm;
     private final String sql;
     private final int accountsPerQuery;
-    private Map<String, Worker> workers;
+    private final PerDay<Map<String, Worker>> workers;
 
     SyncSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
+        this.workers = new PerDay<>(hcm::day);
         this.sql = SQL.replace("{days_before}", String.valueOf(tuning.sync().daysBefore()));
         this.accountsPerQuery = tuning.sync().accountsPerQuery();
     }
 
     /** Every worker of this campaign who had a record arrive from sync.days-before days before the day to the end of the replay. */
-    public synchronized Map<String, Worker> workers() {
-        if (workers == null) workers = Map.copyOf(load());
-        return workers;
+    public Map<String, Worker> workers() {
+        return workers.get(() -> Map.copyOf(load()));
     }
 
     private Map<String, Worker> load() {

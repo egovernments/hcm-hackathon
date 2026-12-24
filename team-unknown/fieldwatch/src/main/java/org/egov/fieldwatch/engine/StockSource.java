@@ -143,13 +143,17 @@ public class StockSource {
     private final String scanReceiptsSql;
     private final String givenSql;
     private Set<String> notInPacks;
-    private Set<String> scanReceived;
-    private List<Movement> movements;
-    private List<Given> given;
-    private List<Shipment> openShipments;
+    private final PerDay<Set<String>> scanReceived;
+    private final PerDay<List<Movement>> movements;
+    private final PerDay<List<Given>> given;
+    private final PerDay<List<Shipment>> openShipments;
 
     StockSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
+        this.scanReceived = new PerDay<>(hcm::day);
+        this.movements = new PerDay<>(hcm::day);
+        this.given = new PerDay<>(hcm::day);
+        this.openShipments = new PerDay<>(hcm::day);
         this.accountsPerQuery = tuning.stock().accountsPerQuery();
         String days = String.valueOf(tuning.stock().lookbackDays());
         this.openShipmentsSql = OPEN_SHIPMENTS.replace("{lookback_days}", days);
@@ -160,20 +164,17 @@ public class StockSource {
 
     /** Issues and returns of this campaign's workers, oldest first. */
     public synchronized List<Movement> movements() {
-        if (movements == null) movements = List.copyOf(loadMovements(hcm.areas()));
-        return movements;
+        return movements.get(() -> List.copyOf(loadMovements(hcm.areas())));
     }
 
     /** What this campaign's workers gave out, by worker, product and round. */
     public synchronized List<Given> given() {
-        if (given == null) given = List.copyOf(loadGiven(hcm.areas()));
-        return given;
+        return given.get(() -> List.copyOf(loadGiven(hcm.areas())));
     }
 
     /** Shipments of this campaign that the receiver had not confirmed by the end of the day, oldest first. */
     public synchronized List<Shipment> openShipments() {
-        if (openShipments == null) openShipments = List.copyOf(loadOpenShipments(hcm.areas()));
-        return openShipments;
+        return openShipments.get(() -> List.copyOf(loadOpenShipments(hcm.areas())));
     }
 
     private List<Shipment> loadOpenShipments(Map<String, String> areas) {
@@ -193,14 +194,13 @@ public class StockSource {
 
     /** Dispatches received by scanning the store's QR code (v2.1), whose own status was never updated. */
     private Set<String> scanReceived() {
-        if (scanReceived == null) {
+        return scanReceived.get(() -> {
             // A HashSet, because older dispatches have no client reference and an immutable set refuses to look up null.
             Set<String> refs = new HashSet<>(hcm.query(scanReceiptsSql, (rs, n) -> rs.getString("dispatch")));
             refs.remove(null);
-            scanReceived = Collections.unmodifiableSet(refs);
-            if (!scanReceived.isEmpty()) log.info("{} dispatch(es) were received by scanning a QR code", scanReceived.size());
-        }
-        return scanReceived;
+            if (!refs.isEmpty()) log.info("{} dispatch(es) were received by scanning a QR code", refs.size());
+            return Collections.unmodifiableSet(refs);
+        });
     }
 
     private Set<String> notInPacks() {

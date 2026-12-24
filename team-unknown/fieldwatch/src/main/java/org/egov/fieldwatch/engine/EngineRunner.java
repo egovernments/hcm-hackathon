@@ -2,6 +2,7 @@ package org.egov.fieldwatch.engine;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -22,7 +23,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Loads the day once, then runs the rules each time there may be new records or a rule has changed. */
+/** Loads the day once, then runs the rules each time there may be new records or a rule has changed. Then the next day of the replay, if there is one. */
 @Slf4j
 @Component
 public class EngineRunner {
@@ -68,22 +69,28 @@ public class EngineRunner {
         try {
             if (!day.isLoaded()) {
                 state = "loading";
-                List<Delivery> rows = source.loadDay();
-                if (rows.isEmpty()) throw new IllegalStateException("No deliveries found for FIELDWATCH_DAY");
-                log.info("Loaded {} deliveries", rows.size());
-                // Before the first flag, so it has a supervisor. An area without a single delivery needs one too.
-                demo.seed(rows.stream().map(Delivery::areaPath).toList(), hcm.areas().values());
-                day.load(rows, store.lastEvent());
+                day.load(prepared(source.loadDay(), "FIELDWATCH_DAY"), store.lastEvent());
             }
             Instant data = day.dataTime();
             List<Rule> active = rules.enabled();
             if (!data.equals(lastRun) || !active.equals(lastRules)) {
-                runChecks(data, active);
+                runChecks(day.context(data), active);
                 lastRun = data;
                 lastRules = active;
             }
+            RunContext late = day.late(data);
+            if (late != null) { // such as a phone that sent the visits of yesterday only today
+                hcm.about(late.day(), () -> runChecks(late, active));
+                day.lateIsDone();
+            }
             store.checkAvailable();
             state = "ready";
+            // Every rule has seen the whole day by now. Until the next one is loaded, everybody still sees this one.
+            if (day.hasNext() && data.equals(day.end()) && !Instant.now().isBefore(nextLoad)) {
+                LocalDate next = day.next();
+                day.loadNext(prepared(source.loadDay(next), next + ", one of FIELDWATCH_TUNING_ENGINE_NEXT_DAYS"));
+                log.info("The replay goes on with {}", next);
+            }
         } catch (Exception e) {
             state = "failed";
             nextLoad = Instant.now().plus(pause);
@@ -91,9 +98,16 @@ public class EngineRunner {
         }
     }
 
+    private List<Delivery> prepared(List<Delivery> rows, String day) {
+        if (rows.isEmpty()) throw new IllegalStateException("No deliveries found for " + day);
+        log.info("Loaded {} deliveries", rows.size());
+        // Before the first flag, so it has a supervisor. An area without a single delivery needs one too.
+        demo.seed(rows.stream().map(Delivery::areaPath).toList(), hcm.areas().values());
+        return rows;
+    }
+
     /** A check that cannot read its own data does not hold back the others. The run still counts as failed, so it is repeated. */
-    private void runChecks(Instant data, List<Rule> active) {
-        RunContext context = day.context(data);
+    private void runChecks(RunContext context, List<Rule> active) {
         Instant now = day.now(); // a flag's deadlines start when it is raised, also when a rule changes long after the campaign day
         RuntimeException failure = null;
         List<Rule> order = active.stream().sorted(Comparator.comparing(r -> failedAt.getOrDefault(r.id(), Instant.MIN))).toList();
@@ -102,7 +116,7 @@ public class EngineRunner {
                 List<Finding> findings = team.only(rules.run(rule, context));
                 long created = findings.stream().filter(f -> store.save(f, now)).count();
                 failedAt.remove(rule.id());
-                log.info("{} at {}: {} findings, {} new flags", rule.id(), data, findings.size(), created);
+                log.info("{} at {}: {} findings, {} new flags", rule.id(), context.now(), findings.size(), created);
             } catch (HcmDatabase.RestingException e) {
                 failure = failure == null ? e : failure; // not this check's fault, so it keeps its place
             } catch (RuntimeException e) {

@@ -167,34 +167,36 @@ public class VisitSource {
 
     private final HcmDatabase hcm;
     private final String before;
-    private List<Visit> visits;
+    private final PerDay<List<Visit>> visits;
 
     VisitSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
+        this.visits = new PerDay<>(hcm::day);
         this.before = String.valueOf(tuning.visit().daysBefore() * 86_400_000L);
     }
 
     /** Oldest phone time first. Read once and kept in memory. */
-    public synchronized List<Visit> visits() {
-        if (visits == null) {
-            Map<String, String> children = new HashMap<>();
-            Map<String, Row> all = new HashMap<>();
-            Map<String, String> sameAs = new HashMap<>(); // a child registered twice in one household and again in another is one child
-            for (String sql : List.of(REGISTERED_IN_TWO_HOUSEHOLDS, REGISTERED_TWICE)) {
-                read((sql + RECORDS).replace("{before}", before)).forEach(r -> {
-                    String known = children.putIfAbsent(r.visit().registrationRef(), r.child());
-                    if (known != null && !known.equals(r.child())) sameAs.put(r.child(), known);
-                    all.put(r.record(), r);
-                });
-            }
-            children.replaceAll((registration, child) -> sameAs.getOrDefault(child, child));
-            read((REPEATED + RECORDS).replace("{before}", before)).forEach(r -> all.put(r.record(), r)); // a record found by more than one query counts once
-            visits = all.values().stream()
-                    .sorted(Comparator.comparing((Row r) -> r.visit().occurredAt()).thenComparing(r -> r.visit().arrivedAt())
-                            .thenComparing(Row::record))
-                    .map(r -> sameChild(r.visit(), children.get(r.visit().registrationRef()))).toList();
+    public List<Visit> visits() {
+        return visits.get(this::load);
+    }
+
+    private List<Visit> load() {
+        Map<String, String> children = new HashMap<>();
+        Map<String, Row> all = new HashMap<>();
+        Map<String, String> sameAs = new HashMap<>(); // a child registered twice in one household and again in another is one child
+        for (String sql : List.of(REGISTERED_IN_TWO_HOUSEHOLDS, REGISTERED_TWICE)) {
+            read((sql + RECORDS).replace("{before}", before)).forEach(r -> {
+                String known = children.putIfAbsent(r.visit().registrationRef(), r.child());
+                if (known != null && !known.equals(r.child())) sameAs.put(r.child(), known);
+                all.put(r.record(), r);
+            });
         }
-        return visits;
+        children.replaceAll((registration, child) -> sameAs.getOrDefault(child, child));
+        read((REPEATED + RECORDS).replace("{before}", before)).forEach(r -> all.put(r.record(), r)); // a record found by more than one query counts once
+        return all.values().stream()
+                .sorted(Comparator.comparing((Row r) -> r.visit().occurredAt()).thenComparing(r -> r.visit().arrivedAt())
+                        .thenComparing(Row::record))
+                .map(r -> sameChild(r.visit(), children.get(r.visit().registrationRef()))).toList();
     }
 
     private static Visit sameChild(Visit v, String child) {

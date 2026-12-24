@@ -11,6 +11,7 @@ import java.time.ZoneId;
 import java.util.List;
 import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.checks.Delivery;
+import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.TuningProperties;
 import org.junit.jupiter.api.Test;
@@ -26,8 +27,12 @@ class CampaignDayTest {
     }
 
     private static CampaignDay at(double speed, boolean clockGoesOn) {
+        return at(speed, clockGoesOn, List.of());
+    }
+
+    private static CampaignDay at(double speed, boolean clockGoesOn, List<LocalDate> nextDays) {
         TuningProperties tuning = mock(TuningProperties.class);
-        when(tuning.engine()).thenReturn(new TuningProperties.Engine(Duration.ZERO, Duration.between(START, END), clockGoesOn));
+        when(tuning.engine()).thenReturn(new TuningProperties.Engine(Duration.ZERO, Duration.between(START, END), clockGoesOn, nextDays));
         return new CampaignDay(new FieldWatchProperties("", ZoneId.of("Asia/Kolkata"), "aa", "CMP-1", LocalDate.of(2026, 1, 15),
                 List.of(), List.of(), speed, 0, ""), tuning);
     }
@@ -62,6 +67,56 @@ class CampaignDayTest {
         assertThat(day.now()).isEqualTo(END);
         assertThat(day.standsStill()).isTrue();
         assertThat(at(1).standsStill()).isFalse();
+    }
+
+    /** A day that another day follows ends at its midnight and waits there, so the clock never runs backwards. Only the last day goes on. */
+    @ParameterizedTest
+    @ValueSource(doubles = {0, 1e10})
+    void aReplayOfSeveralDaysGoesFromOneToTheNext(double speed) throws InterruptedException {
+        LocalDate first = LocalDate.of(2026, 1, 15), later = LocalDate.of(2026, 2, 20);
+        Instant laterStart = Instant.parse("2026-02-19T18:30:00Z");
+        CampaignDay day = at(speed, true, List.of(later));
+        assertThat(day.day()).isEqualTo(first);
+        day.load(List.of(), null);
+        Thread.sleep(20);
+        assertThat(day.now()).isEqualTo(START.plus(Duration.ofDays(1))).isEqualTo(day.dataTime()).isEqualTo(day.end());
+        assertThat(day.hasNext()).isTrue();
+        assertThat(day.next()).isEqualTo(later);
+
+        Delivery visit = new Delivery("W-1", "d1/", laterStart.plusSeconds(60), laterStart.plusSeconds(90));
+        day.loadNext(List.of(visit));
+        Thread.sleep(20);
+        assertThat(day.day()).isEqualTo(later);
+        assertThat(day.hasNext()).isFalse();
+        assertThat(day.end()).isEqualTo(laterStart.plus(Duration.ofDays(2)));
+        assertThat(day.now()).isAfter(day.end());
+        assertThat(day.context(day.dataTime()).day()).isEqualTo(later);
+        assertThat(day.arrivedBy(day.dataTime())).containsExactly(visit);
+    }
+
+    /** A phone may send the visits of the first day until its 48 hours are over. Then the rules look at that day once more, and only once. */
+    @Test
+    void theLateRecordsOfTheDayBeforeAreLookedAtOnce() {
+        LocalDate first = LocalDate.of(2026, 1, 15);
+        CampaignDay day = at(0, true, List.of(first.plusDays(1)));
+        Delivery inTime = new Delivery("W-1", "d1/", START.plusSeconds(60), START.plusSeconds(90));
+        Delivery late = new Delivery("W-1", "d1/", START.plusSeconds(70), END.minusSeconds(1));
+        Delivery tooLate = new Delivery("W-1", "d1/", START.plusSeconds(80), END.plusSeconds(1));
+        day.load(List.of(inTime, late, tooLate), null);
+        assertThat(day.late(day.dataTime())).isNull();
+        day.loadNext(List.of());
+        assertThat(day.late(END.minusSeconds(1))).isNull();
+        assertThat(day.late(END)).isEqualTo(new RunContext(List.of(inTime, late), "CMP-1", END, first, ZoneId.of("Asia/Kolkata")));
+        day.lateIsDone();
+        assertThat(day.late(END)).isNull();
+    }
+
+    @Test
+    void theNextDayStartsAtItsMidnight() {
+        CampaignDay day = at(1, true, List.of(LocalDate.of(2026, 1, 16)));
+        day.load(List.of(), null);
+        day.loadNext(List.of());
+        assertThat(day.now()).isBetween(START.plus(Duration.ofDays(1)), START.plus(Duration.ofDays(1)).plusSeconds(5));
     }
 
     @Test
