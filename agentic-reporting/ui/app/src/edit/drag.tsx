@@ -1,18 +1,19 @@
 /* Dragging, the same for a part on the page and a new one from the list, with a mouse, a pen or a finger.
    What is dragged goes along as a picture of itself, and a line with words says where it lands. A finger presses for a moment first, so that swiping still scrolls. */
 import { useEffect, useMemo, useRef, type RefObject } from "react";
+import "./drag.css";
 
 export type Dragged = { /** The part itself while it moves; a new one has none yet. */ self?: string; /** Starts at once under a finger too: for handles. */ now?: boolean; drop: (before: string | null) => void };
 const PRESS = 320, FAR = 6, EDGE = 64;
 /** Fields and links keep their own way of being pressed. */
-const own = (e: React.PointerEvent) => !!(e.target as Element).closest("input, textarea, select, a[href], [contenteditable=true], .sec-note button");
+const own = (e: React.PointerEvent<Element>) => !!(e.target as Element).closest("input, textarea, select, a[href], [contenteditable=true], .sec-note button");
 const titleOf = (s?: HTMLElement | null) => s && (s.querySelector(".sec-title")?.textContent?.trim() || s.getAttribute("aria-label"));
 
 export function useDrag(desk: RefObject<HTMLElement | null>) {
   const line = useRef<HTMLDivElement>(null), says = useRef<HTMLSpanElement>(null), busy = useRef(false), stop = useRef<() => void>(() => {});
   // Once a part is in hand, the finger moves it and not the page. The browser takes that only from a listener that was there before the touch.
   useEffect(() => { const hold = (e: TouchEvent) => { if (busy.current && e.cancelable) e.preventDefault(); }, menu = (e: Event) => { if (busy.current) e.preventDefault(); }; document.addEventListener("touchmove", hold, { passive: false }); document.addEventListener("contextmenu", menu); return () => { document.removeEventListener("touchmove", hold); document.removeEventListener("contextmenu", menu); stop.current(); }; }, []);
-  const start = useMemo(() => (e: React.PointerEvent, d: Dragged) => {
+  const start = useMemo(() => (e: React.PointerEvent<Element>, d: Dragged) => {
     if (e.button || !e.isPrimary || busy.current || (!d.now && own(e))) return;
     stop.current();
     const from = e.currentTarget as HTMLElement, thing = (d.self ? from.closest<HTMLElement>("[data-sec]") : null) ?? from, x0 = e.clientX, y0 = e.clientY, finger = e.pointerType === "touch", touch = finger && !d.now, r0 = thing.getBoundingClientRect();

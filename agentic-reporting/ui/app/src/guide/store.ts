@@ -28,8 +28,6 @@ export const campaign = kept<string>("campaign", "");
 export const can = signal<Record<string, boolean> | null>(null);
 
 export const turns = mine<Turn[]>("turns", []);
-/** The report nobody has saved yet. */
-export const draft = mine<Spec | null>("draft", null);
 /** What the editor offers to Home and Ask. The app fills it in when it starts. */
 export const bridge = { add: (_: Section[], _title: string, _campaign: string, _area: Place | null) => {}, template: (_key: string, _area: Place | null, _campaign: string) => {}, open: (_id: string) => {}, start: (_: Spec) => {}, fresh: () => {} };
 /** The report an answer would go into, if one is open. */

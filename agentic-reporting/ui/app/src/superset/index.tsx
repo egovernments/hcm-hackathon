@@ -1,5 +1,6 @@
 /* The screens for reports that start in a Superset dashboard. Loaded by ../supersetParts.tsx, and only when such a report is open.
    The logic without a screen is in draft.ts. */
+import { at } from "../base.ts";
 import { freshMine, mine, saveMine } from "../mine.ts";
 import "./superset.css";
 import { useContext, useEffect, useMemo, useState } from "react";
@@ -7,7 +8,7 @@ import { credentials, people, person, switchTo } from "../access.ts";
 import { Bars, Kpi, Line, Table, type Focus } from "../Blocks";
 import { signal } from "@preact/signals";
 import { bridge, toast } from "../guide/store.ts";
-import { fmt, PackCtx, uid } from "../lib";
+import { fmt, PackCtx, uid, stamp } from "../lib";
 import { openReport, type OpenReport } from "../openReport";
 import { Dialog } from "../Popover";
 import type { Col, Data, Measure, Dimension, Query, Section, Spec } from "../types";
@@ -49,7 +50,7 @@ async function taken(id: string): Promise<Waiting | null> { const { [id]: w, ...
 /* ---------- the line above the page ---------- */
 const HIDDEN = "ss.hidden";
 const hiddenLines = (): string[] => { try { return JSON.parse(localStorage.getItem(HIDDEN) ?? "[]"); } catch { return []; } };
-const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? "" : d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+export const when = stamp;
 const names = (l: string[]) => l.map((x) => `“${x}”`).join(", ");
 
 export function DraftLine({ spec }: { spec: Spec }) {
@@ -73,7 +74,7 @@ export function DraftLine({ spec }: { spec: Spec }) {
       if (!webLink(goTo)) throw new Error("Superset's answer could not be read, so nothing was changed.");
       // The report as it stands, unsaved words and all, waits here until the browser is back.
       try { await saveMine(kept, { ...await waiting(), [id]: { savedId: r.savedId, spec: openReport.value!.spec, who: person.value.id, at: Date.now() } }, true); } catch { throw new Error("We could not keep your report meanwhile, so nothing was changed. Save it, then try again."); }
-      location.assign(goTo);
+      location.assign(at(goTo));
     } catch (e: any) { setErr(e.message); setNews("yes"); }
   };
   const shut = gone.includes(d.key) && news !== "gone", ask = news === "yes" || news === "busy";

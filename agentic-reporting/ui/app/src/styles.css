@@ -74,7 +74,7 @@ textarea { resize: vertical; line-height: 1.45; } ::placeholder { color: var(--t
 .thumb { overflow: hidden; background: var(--surface); position: relative; } .thumb::after { content: ""; position: absolute; inset: auto 0 0; height: 32px; background: linear-gradient(transparent, var(--surface)); }
 .card-say { flex: 1; padding: var(--space-4) var(--card) 0; } .card h3 { font: var(--head-weight) var(--text-base)/1.35 var(--font-head); text-wrap: pretty; } .card p { font-size: var(--text-sm); color: var(--text-2); margin-top: var(--space-1); } .card small { display: block; color: var(--text-muted); text-wrap: pretty; }
 .card-act { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-4) var(--card) var(--card); } .card-act .icon-btn { margin-left: auto; }
-.carry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-5); margin-top: var(--space-4); padding: var(--space-2) var(--space-4); background: var(--canary); color: var(--canary-text); border-radius: var(--radius-control); }
+.carry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-5); margin-top: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--canary); color: var(--canary-text); border-radius: var(--radius-control); }
 .waiting { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 0 var(--gutter); margin-top: var(--space-3); } .waiting li { display: grid; gap: var(--space-1); align-content: start; padding: var(--space-3) 0; border-top: 1px solid var(--border-control); font-size: var(--text-sm); } .waiting small { color: var(--text-2); }
 
 /* dialogs */
@@ -154,7 +154,6 @@ textarea { resize: vertical; line-height: 1.45; } ::placeholder { color: var(--t
 /* switching to the partner copy: what goes is struck out first, then leaves */
 .dropping .q, .dropping .going { background: repeating-linear-gradient(135deg, var(--canary) 0 6px, transparent 6px 12px) !important; text-decoration: line-through; animation: leave 1.1s forwards; } @keyframes leave { 0%, 60% { opacity: 1; } 100% { opacity: .15; } }
 
-.drop-line { position: fixed; z-index: 50; pointer-events: none; } .dragging, .dragging * { cursor: grabbing !important; user-select: none; }
 .scrim { display: none; }
 
 /* smaller screens: the page keeps its shape, the side panels become drawers */

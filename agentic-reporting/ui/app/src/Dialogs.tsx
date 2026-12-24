@@ -1,3 +1,4 @@
+import { useCounted } from "./counted";
 import { where } from "./mine.ts";
 import { ask } from "./net";
 import { useEffect, useMemo, useState } from "react";
@@ -27,8 +28,8 @@ export function Borrow({ spec, onClose, onTake }: { spec: Spec; onClose: () => v
       <div className="borrow-list" key={q || at}>{shown.map(({ s, r }) => <BorrowItem key={r.key + s.id} s={s} view={scoped ? scoped.spec.sections.find((x) => x.id === s.id) ?? null : s} filters={scoped ? [] : spec.filters} from={r.title} spec={spec} took={took.includes(r.key + s.id)} onTake={() => { onTake({ ...clone(s), id: uid(), from: r.title, availability: undefined }); setTook([...took, r.key + s.id]); }} />)}{!shown.length && <p className="hint">Nothing matches "{t}".</p>}</div></div>
   </Dialog>;
 }
-function BorrowItem({ s, view, filters, from, spec, took, onTake }: { s: Section; view: Section | null; filters: Spec["filters"]; from: string; spec: Spec; took: boolean; onTake: () => void }) {
-  const pack = usePack(), open = !!view && !view.hidden, data = useSection(open ? view!.query : {}, filters, open, true, open ? extrasFor(pack, view!) : []);
+function BorrowItem({ s, view: given, filters, from, spec, took, onTake }: { s: Section; view: Section | null; filters: Spec["filters"]; from: string; spec: Spec; took: boolean; onTake: () => void }) {
+  const pack = usePack(), view = useCounted(given ? [given] : [], filters, pack, spec.audience === "partner")[0] ?? given, open = !!view && !view.hidden, data = useSection(open ? view!.query : {}, filters, open, true, open ? extrasFor(pack, view!) : []);
   return <article className="borrow-item"><header><div><h3>{s.title}</h3><small>From "{from}"</small></div><button className={"btn small" + (took ? " quiet" : "")} onClick={onTake}>{took ? <><Icon n="check" s={16} /> Added. Add again</> : "Borrow this"}</button></header><div className="borrow-prev" inert>{view?.hidden && view.hidden !== "wait" ? <p className="hint">This detail is not open to your role. {view.hidden}</p> : <Body section={view ?? s} spec={{ ...spec, orientation: "portrait" }} data={data} live={false} />}</div></article>;
 }
 

@@ -94,7 +94,7 @@ A proposal never changes the report by itself, and accepting saves nothing:
 
 Report setup also sends `context.setup`: what is chosen now (`when`, `last`, `formats`, `to`) and, under `choices`, what this person may choose. Of people chosen by name it holds only their number (`others`), and partners are never among the choices.
 
-If a suggestion touches these fields, accepting it returns `setup` beside `spec`, with any of `when`, `last`, `to` and `formats`. The page puts them into its form like clicks. People chosen by name stay, and nothing is saved or sent. The shapes are in `ui/console/src/fill.ts`.
+If a suggestion touches these fields, accepting it returns `setup` beside `spec`, with any of `when`, `last`, `to` and `formats`. The page puts them into its form like clicks. People chosen by name stay, and nothing is saved or sent. The shapes are in `ui/app/src/setup/fill.ts`.
 
 ## Actions
 

@@ -5,7 +5,7 @@ const kit = (p) => {
   const box = (l) => l.boundingBox(), ids = () => p.locator(".editor [data-sec]").evaluateAll((x) => x.map((e) => e.dataset.sec)), titles = () => p.locator(".editor [data-sec] .sec-title").allInnerTexts();
   const quiet = () => p.waitForFunction(() => !document.querySelector(".editor .skeleton, .editor .stale"), null, { timeout: 25000 });
   const more = async (f) => { const n = (await ids()).length; await f(); await p.waitForFunction((k) => document.querySelectorAll(".editor [data-sec]").length > k, n); await quiet(); await p.waitForTimeout(700); };
-  const empty = async () => { await p.goto(APP + "#/reports"); await p.getByRole("button", { name: "Start from an empty page" }).click(); await p.locator(".starts").waitFor(); };
+  const empty = async () => { await p.goto(APP + "#/templates"); await p.getByRole("button", { name: "from an empty page" }).click(); await p.locator(".starts").waitFor(); };
   const shot = (n) => p.screenshot({ path: `${OUT}/drag-${n}.png` }), marked = () => p.evaluate(() => String(getSelection()).trim().length);
   const label = () => p.locator(".drop-line span").innerText(), sec = (i) => p.locator(".editor [data-sec]").nth(i);
   return { box, ids, titles, quiet, more, empty, shot, marked, label, sec };

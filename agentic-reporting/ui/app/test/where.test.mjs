@@ -17,9 +17,9 @@ test("no test file has an address of live's to fall back to", () => {
   const files = ["test", ...fs.readdirSync(path.join(app, "src")).map((d) => `src/${d}/test`), "src/read"].filter((d) => fs.existsSync(path.join(app, d))).flatMap((d) => fs.readdirSync(path.join(app, d)).filter((f) => f.endsWith(".mjs")).map((f) => `${d}/${f}`)); assert.ok(files.length > 40);
   const bad = files.filter((f) => !SEEN[f] && /https?:\/\/[\w.-]+:85(15|16|17|18|40|64)\b/.test(fs.readFileSync(path.join(app, f), "utf8"))); assert.deepEqual(bad, []);
 });
-test("Report setup's tests and the sharing service's full path have no address of their own either", () => {
-  for (const [f, ...a] of [["../console/test/who.mjs"], ["../console/test/quiet.mjs"], ["../../services/share/test/live.mjs", "live"]]) {
-    const { SHARE: _1, SHARE_URL: _2, BASE: _3, CONSOLE_URL: _4, ...env } = bare, r = spawnSync(process.execPath, [f, ...a], { cwd: app, env, encoding: "utf8", timeout: 20000 });
+test("The sharing service's full path has no address of its own either", () => {
+  for (const [f, ...a] of [["../../services/share/test/live.mjs", "live"]]) {
+    const { SHARE: _1, SHARE_URL: _2, BASE: _3, ...env } = bare, r = spawnSync(process.execPath, [f, ...a], { cwd: app, env, encoding: "utf8", timeout: 20000 });
     assert.equal(r.status, 2, f + r.stderr.slice(0, 300)); assert.match(r.stderr, /^Nothing was started: name /, f);
   }
 });

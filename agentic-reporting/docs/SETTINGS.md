@@ -25,7 +25,7 @@ Every address is a setting with a default on this machine. Set it in the environ
 | `FILES_URL` | Files service | `http://127.0.0.1:8528` |
 | `TRIAL_SUPERSET_URL` | A second Superset, for tests only | `http://127.0.0.1:8533` |
 | `DATA_URL` | Campaign data with the policy | `http://127.0.0.1:8535` |
-| `CONSOLE_URL` | Console | `http://127.0.0.1:8540` |
+| `CONSOLE_URL` | Address of report setup while it was a page of its own. Only the sign-in still knows it | `http://127.0.0.1:8540` |
 | `TASKS_URL` | Background tasks | `http://127.0.0.1:8542` |
 
 Some programs also have an older name of their own, such as `WRITER_LENS`, `SHARE_DATA_URL` or `REPORT_BRIDGE_URL`. It wins over the name above.
@@ -34,7 +34,7 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 
 | Setting | For |
 |---|---|
-| `HOST`, `PORT` | App, console, front door, share, files service, SQL page, bridge, data service |
+| `HOST`, `PORT` | App, front door, share, files service, SQL page, bridge, data service |
 | `WRITER_HOST`, `WRITER_PORT`; `EXPORT_HOST`, `EXPORT_PORT`; `ACCESS_HOST`, `ACCESS_PORT` | Report writer; export; access console |
 | `FIELD_HOST`, `FIELD_PORT` | Field simulation, 18595 unless set |
 | `ENGINE_HOST`, `ENGINE_PORT` | Event log and replay, 8580 unless set |
@@ -56,6 +56,8 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 
 ## Special cases
 
+- **A path of its own** for the app on a shared name: `BASE_PATH`, such as `/reports`, when building and when starting it, with `PUBLIC` and `SIGN_IN=token`.
+- **Open in Superset** in report setup shows only with `BRIDGE` and `SUPERSET` set. The bridge isn't in this copy.
 - **Set at build time:** `VITE_HOME_URL` and `VITE_SUPERSET_URL`, the two links inside the web app. `VITE_SUPERSET_REPORTS=1` shows the hint about starting a report in Superset; leave it off until that link follows.
 - **Keycloak** must know each address people come back to. Set the names above when you run `./identity up`; for a running Keycloak, use `./identity sync-clients`.
 - **ClickHouse** reads files from `S3_URL` and `S3_HOST`, as its container reaches them. The data service finds ClickHouse through `CLICKHOUSE_URL`, or `HCM_CLICKHOUSE` for it alone, and its two passwords in the file `HCM_CLICKHOUSE_KEYS`, which the loader makes. `HCM_DATABASE` (`reporting`) holds the figures; `HCM_SERVING` (`serving`) is the service's own and is emptied at each start, so two services must never share it.

@@ -354,3 +354,5 @@ export const AREA = ["state", "lga", "ward", "facility"];
 export type Place = { code: string; label: string; name: string; level: string };
 export const areaFilters = (code: string): Filter[] => code.split("|").map((value, i) => ({ dimension: AREA[i], op: "eq", value })).filter((f) => f.dimension);
 export const areaOf = (fs: Filter[]) => fs.filter((f) => AREA.includes(f.dimension)).sort((a, b) => AREA.indexOf(a.dimension) - AREA.indexOf(b.dimension)).map((f) => String(f.value));
+/** A moment, in short: "3 Aug, 14:05". */
+export const stamp = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? "" : d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };

@@ -38,7 +38,7 @@ With this copy you can start the app on the made-up data and see its figures. Th
 | Part | From this copy |
 |---|---|
 | Tests listed below, access policy, sentence checker, report writer's rules | Needs no service |
-| Building the web app and the console | Needs only npm packages |
+| Building the web app | Needs only npm packages |
 | Keycloak with the demo people | Needs Docker |
 | Figures in the app, on made-up campaign data in ClickHouse | Needs ClickHouse, and lenspack with our changes: `./start.sh` |
 | Reports to read and share, and files | The same |
@@ -61,13 +61,7 @@ We tried the start on 24 December 2026 in a container without network, with Clic
 
 You choose a made-up person at the top right; there is no password. Keep it on your own machine: this is a simulation of roles, for made-up data only.
 
-The report setup screen shows the real PDF as its preview, so it needs Poppler (`pdfinfo`, `pdftotext` and `pdftoppm`; the package is `poppler-utils`, or `poppler` in Homebrew). While `./start.sh` runs, in a second terminal:
-
-```bash
-cd ui/console && node build.mjs && node server.mjs            # then open http://127.0.0.1:8540
-```
-
-With `SETUP=http://127.0.0.1:8540 ./start.sh`, the editor's "More" menu also opens a report made from a template there.
+Report setup is part of the app, under "Templates". It shows the real PDF as its preview, so it needs Poppler (`pdfinfo`, `pdftotext` and `pdftoppm`; the package is `poppler-utils`, or `poppler` in Homebrew).
 
 To check that every report in the catalogue has its data:
 
@@ -126,7 +120,7 @@ Other tests ask the running services the same questions as each made-up person, 
 
 Every person, place and figure here is made up, so today these limits expose nothing real. Each must be closed before real data comes in.
 
-- **Demo people:** by default the app, the report setup console, the report writer, the data service and the engine also accept made-up people without a password, so that you can try each role. The share service does so only with `SHARE_SIGN_IN=both`, which `start.sh` sets. That is a simulation, not security. `SIGN_IN=token` (app, console and engine), `WRITER_SIGN_IN=token`, `SHARE_SIGN_IN=token` and `DEMO_HEADERS=no` (data service) end it.
+- **Demo people:** by default the app, the report writer, the data service and the engine also accept made-up people without a password, so that you can try each role. The share service does so only with `SHARE_SIGN_IN=both`, which `start.sh` sets. That is a simulation, not security. `SIGN_IN=token` (app and engine), `WRITER_SIGN_IN=token`, `SHARE_SIGN_IN=token` and `DEMO_HEADERS=no` (data service) end it.
 - **Partners and Superset:** partners get no dashboards when Superset reads DuckDB files, because Superset shows a dataset's SQL text to everyone who may open the dataset. Partners use the app and its partner versions instead.
 - **Lists of staff:** the app and the share service give names only of people someone may send to. The share service can still list others by role and place. While the made-up people are switched on, the menu to pick one is open to everybody.
 - **Superset's scheduled reports stay off:** they would run with the rights of the report's owner, for everyone on the mailing list.

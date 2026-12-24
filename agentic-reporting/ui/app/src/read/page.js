@@ -10,7 +10,7 @@
   addEventListener("beforeprint", () => document.querySelectorAll("main details:not(.rd-get)").forEach((d) => (d.open = true)));
   // A draft still in this browser: hand it to the server, which answers with its own reading page.
   const f = document.querySelector("[data-draft]");
-  if (f) { let d; try { d = localStorage.getItem("cr.draft"); } catch {} if (d && d !== "null") { f.spec.value = d; f.submit(); } else document.querySelector("[data-none]").hidden = false; }
+  if (f) { let d; try { const all = JSON.parse(localStorage.getItem("cr.drafts")) || {}, id = new URLSearchParams(location.search).get("id") || Object.keys(all).sort((a, b) => all[b].at.localeCompare(all[a].at))[0]; d = all[id]; f.id_.value = id; } catch {} if (d) { f.spec.value = JSON.stringify(d.spec); f.submit(); } else document.querySelector("[data-none]").hidden = false; }
   // Ask about this report. Nothing of the chat is loaded before a tap.
   const ask = document.querySelector("[data-ask]");
   if (ask) { ask.hidden = false; const word = ask.querySelector("[role=status]"); let tries = 0, going = false;

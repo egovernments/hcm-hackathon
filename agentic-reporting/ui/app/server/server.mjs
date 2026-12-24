@@ -15,6 +15,7 @@ import { lowActivityOf, lowNames, withRecords, withoutZeros } from "./missing.mj
 import { rightly, some } from "./none.mjs";
 import { door, passOn } from "./access.mjs";
 import { onward, ours } from "./ours.mjs";
+import { atBase } from "./base.mjs";
 import { dataLabel } from "./label.mjs";
 import { DATA, NoOne, asked, callData, describe, forPerson, outside, partOf, placeList, refused, whoAsks } from "./lens.mjs";
 import { WHERE_A_HOME_IS, currentModel, findings, ownPlaces, ownValues, query as ask1, serviceStatus, startModel, things } from "./guide-model.ts";
@@ -292,13 +293,14 @@ async function part(res, name, fn, ...a) {
   let m; try { m = await import(`./${name}.mjs`); if (typeof m[fn] !== "function") throw new Error(`no ${fn}() in ${name}.mjs`); } catch (e) { console.error(name, e.message); return send(res, 503, { error: "This part isn't available at the moment." }); }
   return m[fn](...a);
 }
-http.createServer(async (req, res) => {
+http.createServer(atBase(async (req, res) => {
   const u = new URL(req.url, "http://x"), p = u.pathname;
   try {
     if (await door(req, res)) return;
     if (p === "/lens/api/campaign" && req.method === "GET") { const { print, keys, ...m } = await getMeta(await whoAsks(req)); return send(res, 200, m); } // what the data has, never the data itself
     if (p.startsWith("/chat/")) return await part(res, "chat", "chat", req, res, p.slice(6), u);
     if (p.startsWith("/dashboards/")) return await part(res, "dashboards", "dashboards", req, res, p.slice(12));
+    if (p.startsWith("/setup/")) return await part(res, "setup/index", "setupApi", req, res, p.slice(6), u);
     if (p.startsWith("/mine/")) return await part(res, "mine", "mine", req, res, p.slice(6));
     if (p === "/from-superset/moved" && req.method === "GET") return file(req, res, dist, "moved.html", false);
     if (p.startsWith("/from-superset/")) return await part(res, "superset", "superset", req, res, p.slice(15), u);
@@ -333,4 +335,4 @@ http.createServer(async (req, res) => {
     if (p.startsWith("/shared/")) return file(req, res, path.join(root, "ui/shared"), p.slice(8), false, /\.woff2$/.test(p) ? "public, max-age=2592000" : undefined);
     return file(req, res, dist, p === "/" ? "index.html" : p.slice(1), !path.extname(p));
   } catch (e) { if (res.headersSent) return res.end(); if (e instanceof NoOne) return send(res, e.status, { ok: false, code: e.code, error: e.message }); console.error("app:", req.url.split("?")[0], e.message); send(res, 200, { ok: false, code: "DOWN", error: "The data service could not be reached." }); }
-}).listen(PORT, HOST, () => console.log(`Campaign reports on http://${HOST}:${PORT}`));
+})).listen(PORT, HOST, () => console.log(`Campaign reports on http://${HOST}:${PORT}`));

@@ -33,8 +33,9 @@
     },
     {
      "name": "Report setup",
-     "port": 8540,
-     "status": "building",
+     "port": 8518,
+     "page": "/#/templates",
+     "status": "live",
      "what": "Choose what goes into each report, who gets it, and when",
      "needs": "build",
      "enter": "/auth/login",

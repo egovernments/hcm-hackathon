@@ -1,33 +1,29 @@
-// A report made in Report setup, opened here, one word changed and saved: everything else must be as Report setup wrote it, or it couldn't open it again.
-// SPECS=file.json holds such reports as { name: { spec } }. They are saved as new reports of the made-up state person and removed again. Nothing is sent.
-import fs from "node:fs";
-import { APP, TITLE, api, settled, start, wipe } from "./kit.mjs";
-const NEW = new Set(["id", "createdBy", "createdAt", "updatedAt"]); // given by the sharing service for each report
-/** Every place where two specs differ, as "sections.3.note: before → after". */
-export function differences(a, b, at = "") {
-  if (a === b || JSON.stringify(a) === JSON.stringify(b)) return [];
-  if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => at || !NEW.has(k)).flatMap((k) => differences(a[k], b[k], at ? `${at}.${k}` : k));
-  return [`${at}: ${JSON.stringify(a)?.slice(0, 160)} → ${JSON.stringify(b)?.slice(0, 160)}`];
+// Every report type goes from Report setup into the reports app and back, by both apps' own code, and has to come back unchanged.
+//   SETUP=http://…/setup  APP=http://…  [WHO=state,national,district]  node test/round-trip.mjs       only on a copy with made-up people: it saves drafts, and deletes them again
+import assert from "node:assert/strict"; import { createRequire } from "node:module"; import { join } from "node:path";
+const { SETUP, APP, WHO = "state" } = process.env; assert.ok(SETUP && APP, "Name both addresses: SETUP and APP."); assert.ok(![SETUP, APP].some((a) => /:(8540|8518|8515|8560|8563)\b/.test(a)), "Only on a copy.");
+const { build } = createRequire(import.meta.url)("esbuild"), out = await build({ entryPoints: [join(import.meta.dirname, "round-trip.entry.ts")], bundle: true, write: false, format: "esm", platform: "neutral", mainFields: ["module", "main"], conditions: ["import"], jsx: "automatic", jsxImportSource: "preact", alias: { react: "preact/compat", "react-dom": "preact/compat" }, loader: { ".css": "empty" }, resolveExtensions: [".ts", ".tsx", ".js", ".mjs"], logLevel: "error" });
+const keep = new Map(), page = { location: { hash: "", origin: APP, href: APP, search: "" }, localStorage: { getItem: (k) => keep.get(k) ?? null, setItem: (k, v) => keep.set(k, v), removeItem: (k) => keep.delete(k) }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
+for (const [k, v] of Object.entries(page)) if (!(k in globalThis) || k === "localStorage" || k === "sessionStorage") Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+globalThis.document ??= { hidden: false, addEventListener() {}, removeEventListener() {}, documentElement: { dataset: {}, setAttribute() {} }, querySelector: () => null, body: {} }; globalThis.window ??= globalThis;
+let who = "state"; const real = fetch; globalThis.fetch = (u, o = {}) => real(String(u).startsWith("/") ? APP + u : u, { ...o, headers: { ...o.headers, "x-demo-role": who, "x-demo-person": who } });
+const M = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+const setup = async (path, body) => { const r = await real(`${SETUP}/api/${path}`, { method: body ? "POST" : "GET", headers: { "x-demo-role": who, "x-demo-person": who, "content-type": "application/json" }, ...(body && { body: JSON.stringify(body) }) }), j = await r.json(); if (!r.ok) throw new Error(`${path}: ${r.status} ${j.error?.message ?? ""}`); return j; };
+const flat = (v, p = "", o = {}) => { if (v && typeof v === "object" && Object.keys(v).length) for (const [k, x] of Object.entries(v)) flat(x, Array.isArray(v) && x?.id ? `${p}[${x.id}]` : `${p}.${k}`, o); else if (v !== undefined) o[p] = JSON.stringify(v); return o; };
+const NOT = /^\.(id|createdAt|createdBy)$/, diff = (a, b) => { const x = flat(a), y = flat(b); return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((k) => x[k] !== y[k] && !NOT.test(k)).map((k) => `${k}: ${x[k] ?? "none"} -> ${y[k] ?? "none"}`); };
+let bad = 0, n = 0; const kinds = new Map(), line = (name, l) => { if (l.length) { bad++; for (const x of l) { const k = x.replace(/\[[^\]]*\]/g, "[part]").replace(/\.\d+/g, ".n").replace(/: .*/, ""); kinds.set(k, (kinds.get(k) ?? 0) + 1); } } console.log(`${l.length ? "DIFF " : "ok   "} ${name}${l.length ? `\n        ${l.slice(0, 4).join("\n        ")}${l.length > 4 ? `\n        and ${l.length - 4} more` : ""}` : ""}`); };
+for (who of WHO.split(",")) {
+  const pack = await M.loadPack(), app = { share: true, role: who, checked: true }, { types } = await setup("types");
+  for (const t of types) {
+    let id = null; const s = await setup(`setup?type=${encodeURIComponent(t.id)}`).catch((e) => (console.log("skip ", who, t.title, e.message), null)); if (!s?.can?.may || s.quiet || s.saved) { if (s) console.log("skip ", who, t.title, s.saved ? "somebody's draft is there" : "may only look"); continue; }
+    n++; const body = (x) => ({ type: s.type.real, campaign: s.campaign, title: s.title, version: s.type.version, last: s.type.usual, titlesForPartners: [], to: [], partner: false, when: { type: "once", time: "07:00" }, format: "pdf", formats: ["pdf"], changed: true, ...x });
+    try {
+      const a = await setup("draft", body({ spec: s.spec, saved: null })); id = a.saved.id; const one = (await setup(`setup?report=${id}`)).spec;
+      const there = await M.openSaved(app, id); line(`${who}, ${t.title}: opened in the app`, diff(one, there.spec)); line(`${who}, ${t.title}: with the app's own dates`, diff(one, M.modern(pack, there.spec)));
+      const first = there.spec.sections.find((x) => x.show !== "text"), touched = first ? M.inDates(pack, M.run(there.spec, { op: "set", part: first })) : there.spec; line(`${who}, ${t.title}: one part touched there, nothing changed`, diff(one, touched));
+      const back = await M.save(app, there.spec, "", { id, version: there.version, was: there.spec.audience }), two = (await setup(`setup?report=${id}`)).spec; line(`${who}, ${t.title}: saved there, opened in Report setup`, diff(one, two)); assert.equal(back.id, id);
+      const name = M.reword(there.spec, `${first?.id}.title`, "Test title"), r = name.spec && (await M.save(app, name.spec, "", { id, version: back.version, was: there.spec.audience }).catch((e) => e)); if (r instanceof Error) line(`${who}, ${t.title}: a typed title`, [`.sections.title: ${r.message}`]); else if (r) { const three = (await setup(`setup?report=${id}`)).spec, p = three.sections.find((x) => x.id === first.id); line(`${who}, ${t.title}: a typed title`, p?.title === "Test title" && p.auto === false ? [] : [`.sections.auto: ${p?.title}, ${p?.auto}`]); }
+    } catch (e) { bad++; console.log("FAIL ", who, t.title, e.message.slice(0, 200)); } finally { if (id) await setup("draft/remove", { id }).catch((e) => { bad++; console.log("LEFT ", id, e.message); }); }
+  }
 }
-const { page, step, end } = await start("round-trip"), T = TITLE("round trip"), all = JSON.parse(fs.readFileSync(process.env.SPECS, "utf8"));
-try {
-  const p = await page("state", 1366, 768);
-  for (const [name, { spec }] of Object.entries(all)) {
-    const made = await api("state", "/reports", "POST", { spec: { ...spec, title: `${T} ${name}` } }), id = made.report?.id; if (!id) throw new Error(`${name} can't be saved: ${JSON.stringify(made).slice(0, 300)}`);
-    const was = (await api("state", `/reports/${id}`)).report;
-    await step(`${name}: opens in the editor, without anything to save`, async () => { await p.goto(`${APP}#/report/${id}`); await p.locator(".editor h1, .editor .rep-title", { hasText: `${T} ${name}` }).first().waitFor(); /* not the one before it, which may still stand there */ await settled(p); await p.waitForTimeout(500); return /Version 1 saved/.test(await p.locator(".edbar").innerText()); }, p);
-    await step(`${name}: one word is changed by hand and saved`, async () => {
-      await p.locator(".editor .sec-title").first().click(); await p.locator(".tools").getByRole("button", { name: "Note", exact: true }).click(); await p.keyboard.press("Control+a"); await p.keyboard.type("Agreed"); await p.keyboard.press("Control+Enter"); await p.waitForTimeout(300);
-      await p.locator(".edbar").getByRole("button", { name: "Save", exact: true }).click(); const d = p.locator("dialog"); await d.getByRole("button", { name: /^Save/ }).last().click(); await d.waitFor({ state: "detached" });
-    }, p);
-    await step(`${name}: nothing but that word is different`, async () => { const now = (await api("state", `/reports/${id}`)).report, d = differences(was.spec, now.spec); d.forEach((x) => console.log("      ", x)); if (now.version !== was.version + 1) console.log(`       version ${was.version} → ${now.version}`); return d.length > 0 && d.every((x) => /^sections\.\d+\.note: .* → "Agreed"$/.test(x) || /^wording\b/.test(x)); }, p);
-  }
-  await step("whoever came by the report's address is out again with one Back", async () => { const own = await api("state", "/reports", "POST", { spec: { ...Object.values(all)[0].spec, title: `${T} one back` } }); await p.goto("about:blank"); await p.goto(`${APP}#/report/${own.report.id}`); await p.locator(".editor h1", { hasText: "one back" }).waitFor(); await settled(p); await p.goBack(); return p.url() === "about:blank"; }, p);
-  // The way back. SETUP is what the app's own server was started with; without it there is no link to test.
-  if (process.env.SETUP) {
-    const [t] = (await api("state", "/templates")).templates.filter((x) => /End-of-campaign/i.test(x.title)), made = await api("state", `/templates/${t.id}/use`, "POST", { title: `${T} from a template`, save: true, values: { campaign: "SMC 2026", area: "Zemebodor", period: "all" } }), id = made.report?.id, item = p.locator(".pop .menu button", { hasText: "Open in Report setup" }), more = () => p.locator(".edbar").getByRole("button", { name: "More", exact: true }).click();
-    await step("a report made from a template has the way back to Report setup, by its number", async () => { if (!id) throw new Error(JSON.stringify(made).slice(0, 300)); await p.goto(`${APP}#/report/${id}`); await p.locator(".editor h1", { hasText: "from a template" }).waitFor(); await settled(p); await more(); await p.context().route(`${process.env.SETUP}/**`, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "Report setup" })); const [q] = await Promise.all([p.context().waitForEvent("page"), item.click()]); await q.waitForLoadState(); const u = q.url(); await q.close(); return u === `${process.env.SETUP}/#/reports/${id}`; }, p);
-    await step("with unsaved changes it waits, and says why", async () => { await p.locator(".bar-title input").fill(`${T} from a template, changed`); await p.keyboard.press("Tab"); await more(); return await item.isDisabled() && /Save your changes first/.test(await item.innerText()); }, p);
-    await step("a report that wasn't made from a template has no such link", async () => { await p.reload(); await p.goto(`${APP}#/reports`); const own = await api("state", "/reports", "POST", { spec: { ...Object.values(all)[0].spec, title: `${T} on its own` } }); await p.goto(`${APP}#/report/${own.report.id}`); await p.locator(".editor h1", { hasText: "on its own" }).waitFor(); await settled(p); await more(); await p.locator(".pop .menu button", { hasText: "History" }).waitFor(); return !await item.count(); }, p);
-  }
-} finally { await wipe("state", T); await end(); }
+console.log(`\n${n} report types, ${bad} differences`); for (const [k, v] of [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 20)) console.log(`${String(v).padStart(5)}  ${k}`); process.exit(bad ? 1 : 0);

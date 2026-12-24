@@ -1,5 +1,6 @@
 /* "Ask about this report" on a reading page: v1's own chat panel, loaded only after a tap (page.js). It lives in a shadow root, so
    the app's styles can't touch the page and the page's can't touch the panel. page.js sends a "cr-ask" event with the report. */
+import "../base.ts";
 import { effect } from "@preact/signals";
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";

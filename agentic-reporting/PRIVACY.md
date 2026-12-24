@@ -24,7 +24,7 @@ Status: 23 December 2026. Everything here runs on made-up data. "Known limits of
 - Exact places of homes are closed to every role.
 - National, state, district, supervisor and analyst can see single visits in their area, without names and with a grouped result; rare results are shown without the hour. All of these except national can also see figures for one distributor, by code. State and analyst can download whole datasets for their area too, without the exact time or result of a visit.
 - **Rare results can still be counted:** state, district, supervisor and analyst can count a rare result, such as a death, by community and day in their area; national by health facility and day. Such a count can be about one child. This must be closed before real data comes in.
-- Started with `start.sh`, the app, the report writer, the share service and the data service let the made-up people in without a password; so does the report setup console (`ui/console`) unless it is set otherwise. That is a simulation, not protection.
+- Started with `start.sh`, the app, the report writer, the share service and the data service let the made-up people in without a password. That is a simulation, not protection.
 
 ## What goes to an AI model
 
@@ -75,6 +75,6 @@ Email reaches a test inbox on the same machine and nobody outside. The app loads
 ## Before real data
 
 - Decide how long everything marked "no end yet" and the logs this page doesn't cover are kept, and who may delete them.
-- End the made-up people everywhere: `SIGN_IN=token` for the app and the report setup console, `WRITER_SIGN_IN=token`, `SHARE_SIGN_IN=token` instead of the `both` in `start.sh`, and `DEMO_HEADERS=no` for the data service.
+- End the made-up people everywhere: `SIGN_IN=token` for the app, `WRITER_SIGN_IN=token`, `SHARE_SIGN_IN=token` instead of the `both` in `start.sh`, and `DEMO_HEADERS=no` for the data service.
 - Use https, one account for each service, backups, and an address of its own for Superset.
 - Agree with the ministry whether figures may go to an outside model at all. Everything but Ask AI and "Improve the wording" works without one.

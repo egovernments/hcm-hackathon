@@ -20,8 +20,8 @@
     try { const [r] = await Promise.all([fetch(plus(e.detail.at, "ask"), { headers: { accept: "application/json" } }), import(box.dataset.script)]); if (!r.ok) throw 0; const d = await r.json(); el.close(); dispatchEvent(new CustomEvent("cr-ask", { detail: { ...d, from, ask: e.detail.question } })); }
     catch { const s = box.querySelector("[role=status]"); if (s) s.textContent = "The chat could not be opened. The report is complete without it."; el.close(); }
   }
-  const b = document.createElement("button"); b.type = "button"; b.className = "rd-button rd-closer"; b.textContent = "Look closer at this figure"; b.onclick = () => open(start, b);
-  document.querySelector(".rd-verdict")?.after(b);
+  const b = document.createElement("button"); b.type = "button"; b.className = "rd-button rd-closer"; b.onclick = () => open(start, b);
+  const figure = document.querySelector(".rb-answer .rd-lead, .rd-verdict"); b.textContent = figure ? "Look closer at this figure" : "Look closer"; (figure ?? document.querySelector("[data-closer]"))?.after(b);
   document.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target.closest(".rd-bars a[href], .rd-area a"); if (!a) return; const u = new URL(a.getAttribute("href") ?? a.href?.baseVal ?? "", location.href); if (u.pathname !== base || !u.searchParams.get("place")) return;

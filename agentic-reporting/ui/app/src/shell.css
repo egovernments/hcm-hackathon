@@ -34,3 +34,12 @@ html:not([data-theme="digit"]) .turn > .door + * { padding-top: var(--space-4); 
 .pop-roles > p { padding: var(--space-3) var(--space-3) var(--space-1); font-size: var(--text-sm); color: var(--text-2); } .pop-roles .pop-list { overflow: visible; }
 .pop-roles > .pop-list .opt { min-height: 44px; align-items: center; padding-block: var(--space-1); } .pop-roles > .pop-list .opt > span:last-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); } .pop-roles .opt small { font-size: var(--text-sm); }
 .pop-link { display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-3); font-size: var(--text-sm); color: var(--link); text-decoration: underline; text-underline-offset: 3px; border-top: 1px solid var(--border); }
+/* The way to a real sign-in, always in sight while the menu of made-up people is there. */
+.top .sign-in { flex: none; min-height: 44px; font-weight: 600; }
+.h-boards > a { display: inline-flex; align-items: center; min-height: 44px; }
+/* The sign-in is over and something is not saved: the figures go out of sight, what was typed stays on the page. */
+.covered body { visibility: hidden; } .ended-cover { visibility: visible; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: var(--space-5); border: 0; background: var(--bg, #eee); color: var(--text); } .ended-cover[open] { display: grid; place-items: center; } .ended-cover > div { width: min(28rem, 100%); padding: var(--space-6); background: var(--surface); border-radius: var(--radius-panel); } .ended-cover p { margin: 0 0 var(--space-4); }
+/* The pages about reports, beside each other. */
+.about.frame { display: flex; gap: var(--space-5); overflow-x: auto; max-width: none; padding-block: var(--space-3) 0; border-bottom: 1px solid var(--border); } .about a { padding: var(--space-2) 0; color: var(--text-2); text-decoration: none; white-space: nowrap; border-bottom: 3px solid transparent; } .about a:hover { color: var(--text); } .about a[aria-current] { color: var(--text); font-weight: 700; border-color: var(--primary); }
+.being-checked { margin: 0; padding: var(--space-1) var(--space-4); background: var(--surface-sunk); color: var(--text-2); font-size: var(--text-sm); text-align: center; } .being-checked a { margin-left: var(--space-3); color: inherit; text-decoration: underline; }
+a.btn { text-decoration: none; }

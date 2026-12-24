@@ -4,11 +4,6 @@
 .dragging .edit .sec::after { border-color: transparent !important; }
 .sec[data-lifted] { opacity: .3; } .sec[data-landed]::after { animation: landed 1.1s; } @keyframes landed { 0%, 60% { border: 2px solid var(--selected-border); } }
 
-.drop-line { border-radius: 3px; background: var(--primary); } .drop-line[data-same] { background: var(--border-control); }
-.dragging .row { transition: transform var(--motion-fast); } .drop-line span { position: absolute; left: 0; top: calc(100% + 3px); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); background: var(--primary); color: var(--primary-text); font: 600 var(--text-sm)/1.3 var(--font-sans); white-space: nowrap; }
-.drop-line[data-right] span { left: auto; right: 0; } .drop-line[data-same] span { background: var(--text-2); color: var(--surface); }
-.drag-ghost { position: fixed; z-index: 49; left: 0; top: 0; overflow: hidden; pointer-events: none; padding: var(--space-3) !important; background: var(--surface); border: 2px solid var(--selected-border); border-radius: var(--radius-control); box-shadow: var(--shadow-pop); }
-.drag-ghost > * { transform-origin: 0 0; margin: 0 !important; } .drag-ghost.palette > button { background: none !important; color: var(--text) !important; }
 
 .pic { width: 56px; height: 38px; flex: none; } .pic .pic-l { stroke: var(--border-control); stroke-width: 2; stroke-linecap: round; opacity: .7; } .pic .pic-a { fill: var(--primary); } .pic .pic-b { fill: var(--primary); opacity: .35; } .pic .pic-s { stroke: var(--primary); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -17,7 +12,6 @@
 .starts li button:hover { border-color: var(--selected-border); background: var(--selected); } .starts li b, .starts li small { display: block; } .starts li small { font-size: var(--text-sm); color: var(--text-2); } .starts .link { margin-top: var(--space-4); }
 .phone .starts { padding: var(--space-4) 0; } .phone .starts ul { grid-template-columns: 1fr; }
 @media (max-width: 1000px) { .dragging .panel.panel, .dragging .rail.rail { visibility: hidden; transform: none; opacity: 0; } .dragging .scrim.scrim { display: none; } }
-@media print { .drag-ghost { display: none; } }
 /* On a phone the handle lies on the title's line: it has to be on top, or the finger gets the title. */
 .phone .grip { z-index: 2; } .phone .sec-title { padding-inline-end: 48px; }
 

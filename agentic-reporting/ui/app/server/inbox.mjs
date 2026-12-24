@@ -5,22 +5,15 @@
 //   POST /r/inbox/<id>?unread      back to unread
 import { ours } from "./ours.mjs";
 import { esc } from "../src/read/html.mjs";
+import { bytes, here, KIND, mailHeight, mailPage, SANDBOX, TEST, when } from "../src/sending/mail.mjs";
+export { when };
 
-const SHARE = process.env.SHARE ?? process.env.SHARE_URL ?? "http://127.0.0.1:8515", ZONE = "Africa/Lagos", ID = /^g_[a-z0-9]{4,20}$/;
-const KIND = { "application/pdf": "PDF", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel" };
-const TEST = "This is our test inbox. Nobody outside gets these emails.";
-const fmt = (o) => { const f = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, ...o }); return (d) => f.format(d); }, dayOf = fmt({ day: "numeric", month: "long", year: "numeric" }), clock = fmt({ hour: "2-digit", minute: "2-digit" });
-export function when(iso, now = new Date()) { const d = new Date(iso), day = dayOf(d); return `${day === dayOf(now) ? "Today" : day === dayOf(new Date(+now - 864e5)) ? "Yesterday" : day.replace(` ${dayOf(now).split(" ")[2]}`, "")}, ${clock(d)}`; }
-const bytes = (b) => b < 1e6 ? `${Math.max(1, Math.round(b / 1000))} KB` : `${(b / 1e6).toFixed(1)} MB`;
+const SHARE = process.env.SHARE ?? process.env.SHARE_URL ?? "http://127.0.0.1:8515", ID = /^g_[a-z0-9]{4,20}$/;
 const sender = (e) => esc(e.by ?? (e.from.name || e.from.address)), clip = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11l-8.500 8.500a5 5 0 0 1-7-7L13 4a3.500 3.500 0 0 1 5 5l-8.500 8.500a1.800 1.800 0 0 1-2.500-2.500L15 7"/></svg>';
-/** The report on this same site, whatever address the email itself carries. */
-const here = (link) => { try { const u = new URL(link); return /^\/r\/[\w@.-]+$/.test(u.pathname) ? u.pathname + u.search : null; } catch { return null; } };
 
 const rows = (list) => `<ol class="ib">${list.map((e) => `<li${e.unread ? ' class="new"' : ""}><a href="/r/inbox/${esc(e.id)}"><span class="ib-who">${sender(e)}</span><time datetime="${esc(e.at)}">${esc(when(e.at))}</time><b>${esc(e.subject)}</b>${e.unread ? '<i>Unread</i>' : ""}${e.files ? `<span class="ib-n">${clip}${e.files} ${e.files === 1 ? "file" : "files"}</span>` : ""}</a></li>`).join("")}</ol>`;
 export const listBody = ({ emails, unread }) => `<style>${CSS}</style><div class="rd-top"><h1>Inbox</h1><p>${emails.length ? `${unread ? `${unread} unread` : "Everything is read"}. Times are Lagos time. ` : ""}${TEST}</p></div>${emails.length ? `<section aria-label="Your emails">${rows(emails)}</section>` : `<section><h2>No emails yet</h2><p>When someone sends you a report by email, it appears here.</p></section>`}`;
-/** The email's own page runs nothing and fetches nothing: the frame allows no scripts and no forms, its first line forbids every address, and links open in a new tab. Its height can't be asked for from outside, so it is guessed from the text. */
-const RULE = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">`;
-export const mailFrame = (html, text = "") => `<iframe class="ib-mail" title="The email as it was sent" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" style="height:${Math.min(42, 15 + text.split("\n").reduce((n, l) => n + (l.trim() ? 1.5 * Math.ceil(l.length / 60) : 0), 0))}rem" srcdoc="${esc(`<!doctype html>${RULE}<base target="_blank">${html}`)}"></iframe>`;
+export const mailFrame = (html, text = "") => `<iframe class="ib-mail" title="The email as it was sent" sandbox="${SANDBOX}" referrerpolicy="no-referrer" style="height:${mailHeight(text)}" srcdoc="${esc(mailPage(html))}"></iframe>`;
 export function mailBody(e) {
   const to = e.report?.link ? here(e.report.link) : null;
   return `<style>${CSS}</style><p class="ib-back"><a href="/r/inbox">Back to the inbox</a></p><div class="rd-top"><h1>${esc(e.subject)}</h1>

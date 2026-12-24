@@ -4,7 +4,7 @@ Three parts belong to other owners: `src/chat/` + `server/chat.mjs`, `src/supers
 
 | You own | The app calls | Server route |
 |---|---|---|
-| `src/chat/` | `<Chat />`, on every page (`Shell.tsx`) | `/chat/*` goes to `chat(req, res, rest, url)` |
+| `src/chat/` | `<Chat />`, on every page (`Shell.tsx`). `View.tsx` and `look.css` are how a conversation looks, here and in Report setup | `/chat/*` goes to `chat(req, res, rest, url)` |
 | `src/superset/` | `openDraft(id)`, `<DraftLine>`, `<Supplied>`, `<SuppliedCounted>`, `<ShareExtra>` | `/superset/*` goes to `superset(req, res, rest, url)` |
 | `src/read/` | nothing: the page is made on the server and doesn't load the app | `/r/*` goes to `read(req, res, rest, url)` |
 

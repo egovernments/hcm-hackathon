@@ -1,12 +1,13 @@
 /* The pieces of an answer. Words are plain text and never read as HTML; figures are drawn by v1's own charts from the data that came. */
 import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Card, Icon, Words as Text, type Said } from "./View.tsx";
 import { signal } from "@preact/signals";
 import { Body, Paper } from "../Blocks";
 import * as g from "../guide/store.ts";
 import { clock, explain, fmt, mLabel, PackCtx } from "../lib";
 import { newSpec } from "../store";
 import type { Data, Pack, Query, Section } from "../types";
-import type { Change, Check, Confirm, Event, How, Proposal } from "./api.ts";
+import type { Check, Confirm, Event, How, Proposal } from "./api.ts";
 import { pack } from "./pack.ts";
 import { accept, addAnswer, ask, aside, busy, cancel, canUndo, confirm, dismiss, fates, covers, isUndone, status, makeDraft, makeReport, onPage, together, reading, t, takeCopy, toEditor, width, isPhone } from "./talk.ts";
 import { openReport } from "../openReport";
@@ -45,29 +46,14 @@ const NAME = (k: string) => ({ corrected: t().corrected, withheld: t().withheld,
 /** Figures below the first one stay folded until somebody wants them. */
 export const unfolded = signal<Record<string, boolean>>({});
 const jump = (from: HTMLElement, key: string, id?: string) => { if (id) unfolded.value = { ...unfolded.value, [`${key}-${id}`]: true }; const el = id && (from.getRootNode() as Document | ShadowRoot).getElementById(`ch-${key}-${id}`); if (!el) return; el.scrollIntoView({ block: "nearest", behavior: "smooth" }); el.classList.remove("ch-lit"); void el.offsetWidth; el.classList.add("ch-lit"); };
-export function Mark({ c, onOpen, open }: { c?: Check; open: boolean; onOpen: () => void }) {
-  const k = markOf(c); if (k === "plain") return null;
-  return k === "agrees" || k === "figures" ? <button className="ch-tick" aria-label={t()[k]} title={t()[k]} aria-expanded={open} onClick={onOpen}><span className="dg-i" data-i="check" /></button>
-    : <button className="ch-mark" data-r={k} aria-expanded={open} onClick={onOpen}>{NAME(k)}</button>;
+/** Why a sentence has its mark, and for a corrected one the figures it now agrees with. */
+function Reason({ c, turn }: { c?: Check; turn: string }) {
+  const k = markOf(c), s = t();
+  return <>{c?.why ? c.why + " " : ""}{c?.was && <>{s.was} “{c.was.trim()}” </>}{k === "unchecked" && !/yourself|vous-même/.test(c?.why ?? "") && s.uncheckedWhy}{!!c?.figures?.length && <> {s.from}: {c.figures.map((f, i) => <button key={i} className="ch-link ch-from" onClick={(e) => jump(e.currentTarget, turn, f.answer)}>{[f.label, f.place].filter(Boolean).join(", ")} <b>{f.shown}</b></button>)}</>}</>;
 }
-export function Reason({ c, turn }: { c?: Check; turn: string }) {
-  const k = markOf(c), s = t(); return <span className="ch-why" role="note">{k === "agrees" || (k === "figures" && c!.figures?.length) ? <>{s.from}: {(c!.figures ?? []).map((f, i) => <button key={i} className="ch-from" onClick={(e) => jump(e.currentTarget, turn, f.answer)}>{[f.label, f.place].filter(Boolean).join(", ")} <b>{f.shown}</b></button>)}</>
-    : <>{c?.why ? c.why + " " : ""}{c?.was && <>{s.was} “{c.was.trim()}” </>}{k === "figures" && !c?.why && s.figuresRight}{k === "unchecked" && s.uncheckedWhy}</>}</span>;
-}
-/** The sentences the check agreed with need no mark each: one line under the answer says so and opens their figures. */
-export function Words({ pieces, turn, top, filing }: { pieces: TextE[]; turn: string; filing: boolean; /** The words that open an answer: their first sentence stands out. */ top?: boolean }) {
-  const [open, setOpen] = useState<number | null>(null), lines: ReactNode[][] = [[]];
-  pieces.forEach((p, i) => {
-    const quiet = markOf(p.check) === "unchecked" && onlyPoints(p.text, filing), k = quiet ? "plain" : markOf(p.check), parts = p.text.split("\n"), end = parts.reduce((n, x, j) => x.trim() ? j : n, 0);
-    parts.forEach((x, j) => { if (j) lines.push([]); const l = lines.at(-1)!; if (!x && j !== end) return;
-      const lead = !l.length ? /^\s*-\s+/.exec(x)?.[0] ?? "" : ""; if (lead) l.push("-");
-      const w = x.slice(lead.length); l.push(top && !i && j === end && !lead && k !== "withheld" && pieces.length > 1 ? <strong key={i + "." + j} className={k === "unchecked" || k === "corrected" ? "ch-said" : undefined} data-r={k}>{w.trimEnd()}</strong> : k === "plain" || k === "agrees" || k === "figures" ? <Fragment key={i + "." + j}>{w}</Fragment> : <span key={i + "." + j} className="ch-said" data-r={k}>{w.trimEnd()}</span>);
-      if (j === end) { if (!quiet && k !== "agrees" && k !== "figures") l.push(<Mark key={"m" + i} c={p.check} open={open === i} onOpen={() => setOpen(open === i ? null : i)} />); if (open === i) l.push(<Reason key={"r" + i} c={p.check} turn={turn} />); if (k !== "plain") l.push(" "); } });
-  });
-  const out: ReactNode[] = []; let list: ReactNode[] = []; const flush = () => { if (list.length) out.push(<ul key={"u" + out.length}>{list}</ul>); list = []; };
-  lines.forEach((l, i) => { if (l[0] === "-") list.push(<li key={i}>{l.slice(1)}</li>); else { flush(); if (l.length) out.push(<p key={i}>{l}</p>); } }); flush();
-  return <div className="ch-words">{out}</div>;
-}
+const said = (text: string, c: Check | undefined, turn: string): Said => { const k = markOf(c); return { text, kind: k, mark: NAME(k), why: NAME(k) && <Reason c={c} turn={turn} /> }; };
+/** Sentences the check agreed with need no mark: one line under the answer says so. */
+export const Words = ({ pieces, turn, filing }: { pieces: TextE[]; turn: string; filing: boolean }) => <Text l={pieces.map((p) => markOf(p.check) === "unchecked" && onlyPoints(p.text, filing) ? { text: p.text } : said(p.text, p.check, turn))} />;
 
 /* ---------- a figure ---------- */
 /** The query itself, for whoever wants to check: the SQL where the server gives it, else the question as the data service took it. Partners get neither, for a query can name what is held back. */
@@ -125,52 +111,56 @@ export function AnswerCard({ e, turn, main, question }: { e: AnswerE; turn: stri
     {fig.less && <button className="ch-link ch-cols" aria-expanded={all} onClick={() => { wideFig.value = all ? "" : key; }}>{all ? s.fewerCols : s.allCols}</button>}
     {d && ((d as Data & { truncated?: boolean }).truncated || !all && !!cut?.less && !!sec.query.by && d.rows.length >= (sec.query.limit ?? 12)) && <p className="ch-scope">{s.truncated}</p>}
     <div className="ch-foot">{d && d.rows.length > 0 && !reading.value && openReport.value && (added ? <button className="dg-btn dg-btn-text dg-btn-small" disabled={added === "new"} onClick={() => { openReport.value?.undo(); setAdded(""); }}>{added === "in" ? s.added : s.addedNew}</button> : <button className="dg-btn dg-btn-text dg-btn-small" onClick={() => setAdded(addAnswer(handed(sec, question)))}>{s.add}</button>)}
-      <button className="dg-btn dg-btn-text dg-btn-small" aria-expanded={how} onClick={() => setHow(!how)}>{g.s.value.how.button}</button></div>
+      <button className="ch-link" aria-expanded={how} onClick={() => setHow(!how)}>{g.s.value.how.button}</button></div>
     {how && <HowBox how={e.how} d={d} q={sec.query} />}</>}</article>;
 }
 
+/** The words of an answer for an email or a document, each mark on a line of its own. */
+function Copy({ l }: { l: TextE[] }) {
+  const [done, setDone] = useState(false), s = t(), text = () => { let out = "", odd: string[] = []; const end = () => { if (odd.length) out += "\n" + [...new Set(odd)].map((k) => `(${k})`).join(" "); odd = []; };
+    for (const e of l) { const k = NAME(markOf(e.check)), at = e.text.split("\n"); at.forEach((x, i) => { if (i) { end(); out += "\n"; } out += x; if (k && i === at.length - 1) odd.push(k); }); } end(); return out.trim(); };
+  return <button className="ch-icon" aria-label={done ? s.copied : s.copyText} title={done ? s.copied : s.copyText} onClick={() => navigator.clipboard?.writeText(text()).then(() => { setDone(true); setTimeout(() => setDone(false), 2000); }, () => {})}>{done ? <span className="dg-i" data-i="check" /> : <Icon i="copy" />}</button>;
+}
+
 /* ---------- under the answer: the one thing to do with it, and where it comes from ---------- */
-export function Next({ events, turn, last, asks, question }: { events: Event[]; turn: string; last: boolean; asks: boolean; question: string }) {
+export function Next({ events, turn, asks, question }: { events: Event[]; turn: string; asks: boolean; question: string }) {
   const s = t(), [open, setOpen] = useState(false), [made, setMade] = useState<"" | "in" | "new" | "busy" | "failed">(""), figs = events.filter((e): e is AnswerE => e.type === "answer" && !!usable(e)), first = shownOf(figs)[0];
   const l = asks ? [] : together([...figs].sort((a, b) => +(b.id === first) - +(a.id === first)).map((e) => handed(e.section, question))), texts = events.filter((e): e is TextE => e.type === "text"), steps = [...new Set(events.flatMap((e) => e.type === "working" ? [e.text] : []))];
   const from = new Map(texts.flatMap((e) => ["agrees", "figures"].includes(markOf(e.check)) ? e.check!.figures ?? [] : []).map((f) => [[f.label, f.place, f.shown].join("|"), f])), marks = texts.map((e) => markOf(e.check)), sure = marks.includes("agrees") && marks.every((k) => k === "agrees" || k === "plain");
   useEffect(() => { if (made === "in" && !openReport.value) setMade(""); }, [openReport.value]);
-  if (!l.length && !from.size && !steps.length) return null;
+  if (!l.length && !from.size && !steps.length && !texts.length) return null;
   return <div className="ch-next"><div className="ch-foot">
-      {l.length > 0 && (made === "in" || made === "new" ? <><p className="ch-fate" role="status">{made === "in" ? s.addedAll : s.newOpened}</p>{made === "in" && <button className="dg-btn dg-btn-small" onClick={() => { openReport.value?.undo(); setMade(""); }}>{s.undo}</button>}</> : <button className={"dg-btn ch-make" + (last ? " dg-btn-primary" : "")} disabled={made === "busy"} onClick={() => { if (!reading.value) return setMade(makeReport(l)); setMade("busy"); makeDraft(l).then((ok) => setMade(ok ? "busy" : ""), () => setMade("failed")); }}>{!reading.value && openReport.value && openReport.value.spec.campaign === l[0].query.filters?.find((f) => f.dimension === "campaign")?.value ? s.addAll : s.make}</button>)}
-      {sure && <span className="ch-ok"><span className="dg-i" data-i="check" />{s.agrees}</span>}{(from.size > 0 || steps.length > 0) && <button className="dg-btn dg-btn-text dg-btn-small ch-src" aria-expanded={open} onClick={() => setOpen(!open)}>{s.sources}</button>}</div>
+      {l.length > 0 && (made === "in" || made === "new" ? <><p className="ch-fate" role="status">{made === "in" ? s.addedAll : s.newOpened}</p>{made === "in" && <button className="dg-btn dg-btn-small" onClick={() => { openReport.value?.undo(); setMade(""); }}>{s.undo}</button>}</> : <button className="dg-btn dg-btn-small" disabled={made === "busy"} onClick={() => { if (!reading.value) return setMade(makeReport(l)); setMade("busy"); makeDraft(l).then((ok) => setMade(ok ? "busy" : ""), () => setMade("failed")); }}>{!reading.value && openReport.value && openReport.value.spec.campaign === l[0].query.filters?.find((f) => f.dimension === "campaign")?.value ? s.addAll : s.make}</button>)}
+      {sure && <span className="ch-ok"><span className="dg-i" data-i="check" />{s.agrees}</span>}{(from.size > 0 || steps.length > 0) && <button className="ch-link ch-src" aria-expanded={open} onClick={() => setOpen(!open)}>{s.sources}</button>}{texts.length > 0 && <Copy l={texts} />}</div>
     {made === "failed" && <p className="ch-fate" data-bad role="alert">{s.failed}</p>}
     {open && <div className="ch-how">{from.size > 0 && <><b>{s.from}</b><ul>{[...from.values()].map((f, i) => <li key={i}><button className="ch-from" onClick={(e) => jump(e.currentTarget, turn, f.answer)}>{[f.label, f.place].filter(Boolean).join(", ")}</button> <b>{f.shown}</b></li>)}</ul></>}
       {steps.length > 0 && <><b>{s.steps}</b><ol>{steps.map((x) => <li key={x}>{x}</li>)}</ol></>}</div>}</div>;
 }
 
 /* ---------- a change to the report, waiting for a yes or no ---------- */
-export function Changes({ l, turn }: { l: Change[]; turn: string }) {
-  const [open, setOpen] = useState<number | null>(null);
-  return <ul className="ch-changes">{l.map((c, i) => <li key={i} data-op={c.op}><span>{c.text}</span>{c.check && <Mark c={c.check} open={open === i} onOpen={() => setOpen(open === i ? null : i)} />}{open === i && <Reason c={c.check} turn={turn} />}</li>)}</ul>;
-}
 export function ProposalCard({ p, turn, message, old }: { p: Proposal; turn: string; message: string; old?: boolean }) {
   const s = t(), f = fates.value[p.id], isNew = p.kind === "new", undone = isUndone(f), wait = !f || f.state === "busy" || undone;
-  return <article className="ch-card ch-ask" data-state={f?.state ?? "open"}><p className="ch-kicker">{isNew ? s.proposesNew : s.proposes}</p><h3>{p.title}</h3>
-    <Changes l={p.changes} turn={turn} />
+  return <Card kicker={isNew ? s.proposesNew : s.proposes} title={p.title} state={f?.state} lines={p.changes.length === 1 && p.changes[0].text === p.title && !p.changes[0].check ? [] : p.changes.map((c) => ({ text: c.text, op: c.op, said: c.check && said(c.text, c.check, turn) }))}>
     {!!p.left?.length && <div className="ch-left"><b>{s.left}</b><ul>{p.left.map((x) => <li key={x}>{x}</li>)}</ul></div>}
     {f && !wait && <p className="ch-fate" data-bad={f.state === "failed" || undefined} role="status">{f.state === "accepted" ? s.accepted : f.state === "opened" ? s.newOpened : f.state === "dismissed" ? s.dismissed : f.text}</p>}
     {undone && <p className="ch-fate" role="status">{s.undone}</p>}
     <div className="ch-foot">
       {(wait || f?.same) && !undone && !old && <><button className="dg-btn dg-btn-primary dg-btn-small" disabled={f?.state === "busy"} onClick={() => !reading.value ? accept(p) : p.apply === "editor" && !isNew && reading.value.canEdit ? toEditor() : takeCopy(p)}>{isNew ? s.openNew : !reading.value && p.apply !== "copy" ? s.accept : reading.value && p.apply === "editor" && reading.value.canEdit ? s.inEditor : s.copy}</button><button className="dg-btn dg-btn-small" disabled={f?.state === "busy"} onClick={() => dismiss(p)}>{s.dismiss}</button>
-        {!isNew && openReport.value && !reading.value && <button className="dg-btn dg-btn-text dg-btn-small" onClick={() => { onPage.value = p.id; if (covers()) aside.value = true; }}>{s.see}</button>}</>}
+        {!isNew && openReport.value && !openReport.value.setup && !reading.value && <button className="ch-link" onClick={() => { onPage.value = p.id; if (covers()) aside.value = true; }}>{s.see}</button>}</>}
       {canUndo(f) && !undone && <button className="dg-btn dg-btn-small" onClick={() => openReport.value?.undo()}>{s.undo}</button>}
-      {(old && !f || f?.state === "failed" && !f.same || undone) && <button className="dg-btn dg-btn-small" disabled={busy()} onClick={() => ask(message)}>{s.askAgain}</button>}</div></article>;
+      {(old && !f || f?.state === "failed" && !f.same || undone) && <button className="dg-btn dg-btn-small" disabled={busy()} onClick={() => ask(message)}>{s.askAgain}</button>}</div></Card>;
 }
 
 /* ---------- something only the person's click can do ---------- */
 export function ConfirmCard({ x, message, old }: { x: Confirm; message: string; old?: boolean }) {
   const s = t(), f = fates.value[x.id], wait = !f || f.state === "busy";
-  return <article className="ch-card ch-ask" data-state={f?.state ?? "open"}><h3>{x.title}</h3><ul className="ch-lines">{x.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+  // Where the page itself saves and sends, there is one way to do it, and it isn't here.
+  if (openReport.value?.setup && x.action !== "export") return <Card title={x.title} lines={x.lines.map((text) => ({ text }))}><p className="ch-scope">{s.byHand}</p></Card>;
+  return <Card title={x.title} state={f?.state} lines={x.lines.map((text) => ({ text }))}>
     {wait && x.sends && <p className="ch-sends"><span className="dg-i" data-i="info" />{s.sends}</p>}
     {wait && !old && <p className="ch-scope">{s.notYet}</p>}
     {f && !wait && <p className="ch-fate" data-bad={f.state === "failed" || undefined} role="status">{f.test && <span className="dg-tag ch-small">{s.testOnly}</span>} {f.state === "cancelled" ? s.cancelled : f.text}</p>}
     <div className="ch-foot">{wait && !old && <><button className="dg-btn dg-btn-primary dg-btn-small" disabled={!!f} onClick={() => confirm(x)}>{f ? s.working : x.button}</button><button className="dg-btn dg-btn-small" disabled={!!f} onClick={() => cancel(x)}>{s.cancel}</button></>}
       {f?.report && <button className="dg-btn dg-btn-small" onClick={() => g.bridge.open(f.report!)}>{s.openSaved}</button>}
-      {(old && !f || f?.state === "failed" && f.retry) && <button className="dg-btn dg-btn-small" disabled={busy()} onClick={() => ask(message)}>{s.askAgain}</button>}</div></article>;
+      {(old && !f || f?.state === "failed" && f.retry) && <button className="dg-btn dg-btn-small" disabled={busy()} onClick={() => ask(message)}>{s.askAgain}</button>}</div></Card>;
 }

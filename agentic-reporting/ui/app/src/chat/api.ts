@@ -1,5 +1,6 @@
 /* What the assistant sends and takes: docs/CHAT-API.md, contract 1. The only file that knows its addresses. */
 import { credentials } from "../access.ts";
+import type { Filled } from "../openReport";
 import type { Data, Refusal, Section, Spec } from "../types";
 
 export type Check = { result: "agrees" | "corrected" | "unchecked" | "withheld" | "plain" | string; figures?: { answer?: string; label?: string; shown?: string; place?: string }[]; why?: string; was?: string; /** Unchecked, but only for its wording. */ figuresRight?: boolean };
@@ -12,7 +13,7 @@ export type Event = E<"start", { conversation: string; turn: string; /** The ass
   | E<"answer", { id: string; section: Section; data: Data | Refusal; how?: How }> | E<"proposal", Proposal> | E<"confirm", Confirm>
   | E<"choices", { text: string; options: string[] }> | E<"error", { code: string; message: string; retry?: boolean }> | E<"done", { why?: string; left?: { questions?: number } }>;
 export type Status = { on: boolean; /** Always on the panel while it is there: "Anonymised data. Totals only, not for sharing". */ notice?: string; code?: string; message?: string; standIn?: boolean; simulated?: boolean; me?: { role: string; label: string; area?: string; campaigns?: string[] }; left?: { questions?: number }; starters?: string[] };
-export type Context = { screen: "home" | "catalogue" | "report" | "reports"; report?: { id?: string; version?: number; spec: Spec }; part?: string; campaign?: string; language: string; surface?: "editor" | "reader"; can_edit?: boolean };
+export type Context = { screen: "home" | "catalogue" | "report" | "reports"; report?: { id?: string; version?: number; spec: Spec }; part?: string; campaign?: string; language: string; surface?: "editor" | "reader"; can_edit?: boolean; /** Who gets it, when and as what, where that is set too. */ setup?: unknown };
 export type Turn = { turn: string; message: string; events: Event[] };
 
 export class ChatError extends Error { constructor(message: string, public code: string, public retry: boolean) { super(message); } }
@@ -31,7 +32,7 @@ export const getStatus = () => call<Status>("status", "GET");
 export const getTalk = (id: string) => call<{ conversation: string; turns: Turn[] }>(`conversations/${id}`, "GET");
 export const stopTalk = (id: string) => call(`conversations/${id}/stop`).catch(() => {});
 export const forget = (id: string) => call(`conversations/${id}`, "DELETE").catch(() => {});
-export const accept = (id: string, spec?: Spec, copy?: boolean) => call<{ spec: Spec }>(`proposals/${id}/accept`, "POST", { ...(spec ? { spec } : {}), ...(copy ? { as: "copy" } : {}) });
+export const accept = (id: string, spec?: Spec, copy?: boolean) => call<{ spec: Spec; setup?: Filled }>(`proposals/${id}/accept`, "POST", { ...(spec ? { spec } : {}), ...(copy ? { as: "copy" } : {}) });
 export const dismiss = (id: string) => call(`proposals/${id}/dismiss`).catch(() => {});
 export const cancel = (id: string) => call(`actions/${id}/cancel`).catch(() => {});
 

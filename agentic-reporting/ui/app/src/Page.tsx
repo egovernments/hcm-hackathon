@@ -3,6 +3,7 @@ import { saying } from "./dates";
 import { Component, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Body, MAP_H, MAP_MIN, MapRoom, Paper, scopeLine, type Focus } from "./Blocks";
 import { areaOf, closedWords, day, extrasFor, filterWords, forAudience, limitsOf, low, periodWords, unwritten, usePack, useSection } from "./lib";
+import { useCounted } from "./counted";
 import { type Covers, useApp } from "./store";
 import { Grip } from "./icons";
 import { Tools, type Hand } from "./edit/Tools";
@@ -32,6 +33,7 @@ export function Page({ spec, scoped, covers, mode, scale = 1, selected, sheetGap
   const pack = usePack(), geo = phone ? { w: phone, h: 1e6 } : GEO[spec.orientation ?? "portrait"];
   const run = scoped ?? spec;
   const aud = useMemo(() => forAudience({ ...run, sections: spec.audience === "partner" && !dropping ? run.sections.filter((s) => !s.hidden || s.hidden === "wait") : run.sections, audience: dropping ? "internal" : spec.audience }), [run, spec.audience, dropping]);
+  const drawn = useCounted(aud.sections, run.filters, pack, spec.audience === "partner" || app.me?.role === "partner");
   const going = useMemo(() => new Set(dropping ? forAudience({ ...run, audience: "partner" }).droppedSections.map((s) => s.id) : []), [run, dropping]);
   const plain = useMemo(() => new Map(spec.sections.map((s) => [s.id, s])), [spec]);
   const flow = useRef<HTMLDivElement>(null), [plan, setPlan] = useState<Plan>(EMPTY);
@@ -100,7 +102,7 @@ export function Page({ spec, scoped, covers, mode, scale = 1, selected, sheetGap
 
   // Key numbers that follow each other share a row, as they do in real reports.
   const rows: { id: string; kpi: boolean; items: Section[] }[] = [];
-  for (const s of mode === "edit" && !final ? aud.sections : aud.sections.filter((x) => !unwritten(x))) {
+  for (const s of mode === "edit" && !final ? drawn : drawn.filter((x) => !unwritten(x))) {
     const last = rows.at(-1), k = s.show === "kpi" && !(s.query.measures?.length);
     if (k && last?.kpi) last.items.push(s); else rows.push({ id: s.id, kpi: k, items: [s] });
   }

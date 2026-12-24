@@ -7,12 +7,16 @@ import { ours } from "./ours.mjs";
 import { passOn } from "./access.mjs";
 import { SHARED } from "./mine.mjs";
 
-const BRIDGE = process.env.BRIDGE ?? process.env.BRIDGE_URL ?? "http://127.0.0.1:8521", SUPERSET = SHARED ? "/superset" : (process.env.SUPERSET ?? process.env.SUPERSET_URL ?? "http://127.0.0.1:8517").replace(/\/$/, "");
+/** SUPERSET=off: this address has no way to Superset, so none is named, not even a private one. */
+const OFF = ["off", ""].includes(process.env.SUPERSET), WHERE = OFF ? undefined : process.env.SUPERSET ?? process.env.SUPERSET_URL;
+const BRIDGE = process.env.BRIDGE ?? process.env.BRIDGE_URL ?? "http://127.0.0.1:8521", SUPERSET = OFF ? "" : SHARED ? "/superset" : (WHERE ?? "http://127.0.0.1:8517").replace(/\/$/, "");
 /** Off unless someone turns it on, and never across two addresses: a stock Superset refuses that. */
 const FRAME = SHARED && process.env.DASHBOARD_FRAME === "1";
-const ORIGINS = new Set([process.env.SUPERSET ?? process.env.SUPERSET_URL ?? "http://127.0.0.1:8517", ...(SHARED && process.env.PUBLIC ? [process.env.PUBLIC] : [])].map((u) => new URL(u).origin));
+const ORIGINS = new Set([...(OFF ? [] : [WHERE ?? "http://127.0.0.1:8517"]), ...(SHARED && process.env.PUBLIC ? [process.env.PUBLIC] : [])].map((u) => new URL(u).origin));
 /** Is this an address in the Superset of our settings? People are sent nowhere else. */
 export const inSuperset = (u) => { try { const x = new URL(u); return ORIGINS.has(x.origin) && !x.username; } catch { return false; } };
+/** A dashboard's address for a visitor of this address: only the path inside Superset is taken over. "" where there is no way there. */
+export const boardHref = (u) => { try { const p = new URL(u).pathname, i = p.indexOf("/superset/dashboard/"); return SUPERSET && i >= 0 ? SUPERSET + p.slice(i) : ""; } catch { return ""; } };
 const send = (res, status, body) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 
 export async function dashboards(req, res, what) {

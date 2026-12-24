@@ -1,4 +1,5 @@
 /* A suggested change, laid over the report where it would go. Nothing in the report moves until the person accepts. */
+import { useCounted } from "../counted";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Body, Paper } from "../Blocks";
@@ -25,8 +26,8 @@ function spots(p: Proposal, now: Spec): { spots: Spot[]; top: string[] } {
   }
   return { spots: [...by.values()], top };
 }
-function Preview({ s, spec }: { s: Section; spec: Spec }) {
-  usePack(); const data = useSection(s.hidden ? {} : s.query, spec.filters, !s.hidden && !!s.query.kind);
+function Preview({ s: given, spec }: { s: Section; spec: Spec }) {
+  const s = useCounted([given], spec.filters, usePack(), spec.audience === "partner")[0], data = useSection(s.hidden ? {} : s.query, spec.filters, !s.hidden && !!s.query.kind);
   return <div className={"ch-prev" + (isPhone() ? " phone" : "")}><h3>{s.title}</h3>{s.hidden ? s.hidden === "wait" ? <div className="skeleton" /> : <p>{s.hidden}</p> : <Paper.Provider value={isPhone() ? 300 : 0}><Body section={s} spec={spec} data={data} live={false} /></Paper.Provider>}</div>;
 }
 function Layer({ p: given, desk }: { p: Proposal; desk: HTMLElement }) {
@@ -41,8 +42,8 @@ function Layer({ p: given, desk }: { p: Proposal; desk: HTMLElement }) {
   return <div className="ch-layer">
     {plan.spots.map((x) => { const b = at[x.at + x.id]; if (!b) return null; const style = { left: b.left, width: b.width, top: x.at === "after" ? b.top + b.height + 38 : b.top, ...(x.at === "gone" ? { height: b.height } : {}) };
       return <section key={x.at + x.id} className="ch-ghost" data-at={x.at} style={style} aria-label={x.words.join(". ")}><p className="ch-flag">{x.at === "after" ? s.wouldAdd : x.at === "gone" ? s.wouldRemove : s.wouldChange}</p>{x.parts.map((q) => <Preview key={q.id} s={shown.sections.find((y) => y.id === q.id) ?? { ...q, hidden: "wait" }} spec={shown} />)}</section>; })}
-    {createPortal(<div className="ch-decide" role="group" aria-label={p.title}><div><b>{p.title}</b><small>{plan.top.length ? plan.top.join(". ") : s.nothingYet}</small></div>
-      <button className="dg-btn dg-btn-primary dg-btn-small" disabled={wait} onClick={() => accept(p)}>{s.accept}</button><button className="dg-btn dg-btn-small" disabled={wait} onClick={() => dismiss(p)}>{s.dismiss}</button>{covers() && <button className="dg-btn dg-btn-text dg-btn-small" onClick={back}>{s.backToChat}</button>}</div>, desk.parentElement!)}
+    {/* Only where the chat steps aside: beside it, its own card has the buttons. */ covers() && createPortal(<div className="ch-decide" role="group" aria-label={p.title}><div><b>{p.title}</b><small>{plan.top.length ? plan.top.join(". ") : s.nothingYet}</small></div>
+      <button className="dg-btn dg-btn-primary dg-btn-small" disabled={wait} onClick={() => accept(p)}>{s.accept}</button><button className="dg-btn dg-btn-small" disabled={wait} onClick={() => dismiss(p)}>{s.dismiss}</button><button className="dg-btn dg-btn-text dg-btn-small" onClick={back}>{s.backToChat}</button></div>, desk.parentElement!)}
   </div>;
 }
 export default function OnPage() {

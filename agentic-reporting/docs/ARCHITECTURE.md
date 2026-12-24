@@ -8,7 +8,7 @@ Three ideas hold it together.
 
 ```mermaid
 flowchart LR
-  P[Person] --> APP[App and console<br/>ui/app, ui/console]
+  P[Person] --> APP[App, with report setup<br/>ui/app]
   APP --> CHAT[Chat, see AGENTIC-LAYER.md<br/>engine not in this copy]
   APP --> SHARE[Share, schedule, audit<br/>services/share]
   APP --> EXP[PDF, Word, Excel, PowerPoint<br/>services/export]
@@ -60,8 +60,7 @@ How to change an address: [SETTINGS.md](SETTINGS.md).
 |---|---|---|
 | Campaign data through lenspack | `app/` | 8510 |
 | The same data with the policy on | `platform/access/data-service/` | 8535 |
-| App: Home, Ask, Reports, Data, reading pages | `ui/app/` | 8518 |
-| Console: report setup | `ui/console/` | 8540 |
+| App: Home, Ask, Reports, Data, report setup, reading pages | `ui/app/` | 8518 |
 | Export: PDF, Word, Excel, PowerPoint, CSV and more | `services/export/` | 8514 |
 | Share: saving, templates, schedules, alerts, audit | `services/share/` | 8515; test inbox 8516 |
 | Superset | `services/export/superset/` | 8517 |

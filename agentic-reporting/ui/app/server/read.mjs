@@ -7,13 +7,16 @@
 //   GET  /read/campaigns.json and the two files again, for anyone who looks there
 // Who is asking comes from access.mjs' headers when they are there, else from the page's own cookie. The sharing service (8515) says
 // what that person may open and which area is theirs; the figures come from the data service (8510) and are cut to that area here.
-import { rightly, some } from "./none.mjs";
+import { inPage } from "./base.mjs";
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { NO_DEMO, passOn } from "./access.mjs";
+import { boardHref } from "./dashboards.mjs";
+import { rightly, some } from "./none.mjs";
+import { laidOut } from "./from-template.mjs"; import { paperPage } from "../src/read/paper.mjs"; import { mapFigure } from "../src/read/map.mjs";
 import { NoOne, callData, whoAsks } from "./lens.mjs";
 import { askJson, asksOf } from "./ask-report.mjs";
 import { NotThis, closerMark, lookCloser } from "./drill.mjs";
@@ -25,7 +28,7 @@ import { whereStarted } from "../src/read/started.mjs";
 import { STATES, placeState } from "../../../app/catalogue/place-state.mjs";
 import { anomalySentence } from "../../../app/catalogue/anomalies.mjs";
 import { applyRange, isRange, rangeOf, withRange } from "../../../services/share/ranges.mjs"; // the same dates as the messages about a report
-import { mineOf } from "./mine.mjs";
+import { ID } from "./drafts.mjs"; import { draftOf } from "./mine.mjs";
 import { inbox, unreadCount } from "./inbox.mjs";
 import { ours } from "./ours.mjs";
 import { fromModel, mayRead } from "../src/superset/draft.ts";
@@ -358,7 +361,9 @@ async function find(id, r) {
   }
   else throw new Say(404, "There is no such report for you", "It may not exist, or your area had no part in it. Check the address, or open one of the completed campaigns.");
   const camp = campOf(spec); await labels(r); const about = aboutOf(spec, scoped.spec.sections, camp.name), figures = scoped.spec.sections.filter((s) => ["value", "breakdown", "series"].includes(s.query?.kind) && !s.data && s.show !== "text");
-  return { title: (id.startsWith("d_") ? "Draft: " : "") + titleOf(spec, camp.name), campaign: camp, area: areaOf(spec), spec, ...about, places: most(figures.map(placesOf)) ?? [], sections: scoped.spec.sections.filter((s) => !onlyThere(s)).map(plain), notes: scoped.notes ?? [], edit, ...more };
+  // The way back to the dashboard is for whoever made the report there: Superset may well be closed to the others who read it.
+  const d = spec.draft, made = d?.title && (id.startsWith("d_") || more.right === "own") && r.me.role !== "partner" ? { title: d.title, href: boardHref(d.url) } : null;
+  return { title: (id.startsWith("d_") ? "Draft: " : "") + titleOf(spec, camp.name), campaign: camp, area: areaOf(spec), spec, ...about, places: most(figures.map(placesOf)) ?? [], sections: scoped.spec.sections.filter((s) => !onlyThere(s)).map(plain), notes: scoped.notes ?? [], scoped, edit, made, ...more };
 }
 /** The version that was the latest at that moment. */
 async function versionAt(id, at, r) { const { versions = [] } = await ask(r.who, `/reports/${id}/versions`).catch(() => ({})); return versions.filter((v) => v.at <= at).map((v) => v.version).sort((a, b) => b - a)[0] ?? null; }
@@ -397,6 +402,7 @@ async function readPage(id, rest, r, u) {
   // Before the data left places with no target out of its own share, a file could say another number than this page. Then the button says so.
   report.files = await may; const all = root.outside === undefined && root.target && report.sections.some((s) => [s.query?.measure, ...(s.query?.measures ?? [])].includes(F.K.share)) ? root.treated / root.target : null;
   if (report.spec && all !== null && pct(all) !== pct(F.counted(root).share)) report.fileNote = `It also counts places with no target, so its share is ${pct(all)}.`;
+  const paper = await laidOut(report, r); if (paper) return { title: paper.title, stale, link, ask: askBox(report), body: closerMark(F, p, base) + paperPage({ paper, report, F, p, base, here: link, order, notes: report.notes.slice(0, 3), sent, was, source, cover: await coverOf(F, p, report.campaign, r), maps: await mapsOf(report, r, root, source.data.upTo) }) };
   const { seen, res, w } = await partsOf(report, r, root, source.data.upTo);
   const notes = report.notes.slice(0, 3).concat(seen.filter((s) => !s.added).length < report.sections.length ? ["Some parts hold figures from outside your area, so they are left out."] : []);
   return { title: [F.answer(p), report.title].join(" "), stale, link, ask: askBox(report), body: closerMark(F, p, base) + reportPage({ F, p, base, here: link, order, report, lead: leadOf(seen, res, F, p), parts: partList(seen, res, { ...w, partner: F.partner }), also: (await also)?.card, cover: await coverOf(F, p, report.campaign, r), notes, source, sent, was }) };
@@ -462,13 +468,21 @@ async function partsOf(report, r, p, upTo) {
   const open = (o, name) => `/r/t_${encodeURIComponent(o.report)}?${new URLSearchParams({ campaign: report.campaign.id, [o.filter]: name, ...(o.range && report.dates ? report.dates : {}) })}`;
   return { seen, res, w: { ...w, open, change: !report.saved || ["own", "edit"].includes(report.right) } };
 }
+/** The maps of a report, by the id of their part: the page draws them itself, from its own question. Partners have none. */
+const mapsFrom = (seen, res) => new Map(seen.flatMap((s, i) => s.query?.kind === "points" && canDraw(s) && res[i]?.ok ? [[s.id, mapFigure(s, res[i].data.records ?? [])]] : []));
+async function mapsOf(report, r, p, upTo) {
+  const sections = r.me.role === "partner" ? [] : report.sections.filter((s) => s.query?.kind === "points"); if (!sections.length) return new Map();
+  const { seen, res } = await partsOf({ ...report, sections }, r, p, upTo); return mapsFrom(seen, res);
+}
 /** A report whose main result can't be worked out for its own dates or filters: it says so, and shows its parts. Never another period's result. */
 async function bare(report, why, rest, r, base, files, u) {
   if (rest.length) throw new Say(404, "There is no page for this place", why + " Go back to the report.");
-  report.files = files; const { seen, res, w } = await partsOf(report, r, { path: r.area }), partner = r.me.role === "partner";
+  report.files = files; const paper = u.searchParams.has("ask") ? null : await laidOut(report, r);
+  const { seen, res, w } = await partsOf(report, r, { path: r.area }), partner = r.me.role === "partner";
   const asking = { name: r.me.area.label, dates: report.dates ? span(report.dates.from, report.dates.to) : "", questions: ["What does this report show?", ...seen.filter((s) => s.query?.kind && s.title).slice(0, 2).map((s) => `Explain “${s.title}”`)] };
   if (u.searchParams.has("ask")) return { json: askJson(report, r, null, null, asking, report.spec) };
   report.asks = asksOf(report, r, base, asking);
+  if (paper) return { title: paper.title, stale: "", link: base, ask: askBox(report), body: paperPage({ paper, report, base, here: base, notes: report.notes.slice(0, 3), maps: mapsFrom(seen, res) }) };
   return { title: report.title, stale: "", link: base, ask: askBox(report), body: unread({ report, why, area: r.me.area.label, parts: partList(seen, res, { ...w, partner }), first: firstFigure(seen, res, { ...w, partner }), partner, here: base }) };
 }
 
@@ -525,6 +539,8 @@ const json = (req, res, status, v) => send(req, res, status, JSON.stringify(v), 
 const size = (b) => b < 1e6 ? Math.max(1, Math.round(b / 1000)) + " KB" : (b / 1e6).toFixed(1) + " MB";
 
 // ---- sending pages
+/** Behind a public name the pages can have a path of their own, such as /totals (BASE_PATH). Inside, every address stays as it is; only what leaves gets the path. */
+const BASE = process.env.BASE_PATH ?? "", under = (html) => inPage(html, BASE);
 let style = { at: 0, text: "" };
 /** Only the tokens the DIGIT look needs, put in the page itself. The three fonts come later and the page doesn't wait for them. */
 function css() {
@@ -539,7 +555,7 @@ function css() {
   return style;
 }
 function send(req, res, status, body, type = "text/html; charset=utf-8", more = {}) {
-  const b = Buffer.from(body), br = b.length > 600 && /\bbr\b/.test(req.headers["accept-encoding"] ?? ""), gz = !br && b.length > 600 && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
+  const b = Buffer.from(/^text\/html/.test(type) ? under(body) : body), br = b.length > 600 && /\bbr\b/.test(req.headers["accept-encoding"] ?? ""), gz = !br && b.length > 600 && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
   const out = br ? brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } }) : gz ? gzipSync(b) : b;
   res.writeHead(status, { "content-type": type, "cache-control": "no-store", vary: "accept-encoding, cookie", "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "content-length": out.length, ...(br ? { "content-encoding": "br" } : gz ? { "content-encoding": "gzip" } : {}), ...more });
   res.end(req.method === "HEAD" ? undefined : out);
@@ -550,7 +566,7 @@ function page(req, res, status, u, r, { title, body, stale, link, ask }) {
     "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' 'self'; font-src 'self'; img-src data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'`,
     ...(r?.cookie ? { "set-cookie": `cr_as=${r.cookie}; Path=/; Max-Age=31536000; SameSite=Lax` } : {}) });
 }
-const go = (res, to) => { res.writeHead(303, { location: to, "cache-control": "no-store" }); res.end(); };
+const go = (res, to) => { res.writeHead(303, { location: BASE && to.startsWith("/") ? BASE + to : to, "cache-control": "no-store" }); res.end(); };
 async function form(req) { let b = ""; for await (const c of req) { b += c; if (b.length > 3e6) throw new Say(413, "This draft is too big to read here", "Open it in the editor."); } return new URLSearchParams(b); }
 function keep(r, spec, edit) { const id = "d_" + randomBytes(9).toString("hex"); drafts.set(id, { spec, edit, person: r.me.id, at: Date.now() }); while (drafts.size > 200) drafts.delete(drafts.keys().next().value); return "/r/" + id; }
 
@@ -564,17 +580,17 @@ async function draft(req, res, u, r, id) {
   }
   if (req.method === "POST") {
     if (!["same-origin", undefined].includes(req.headers["sec-fetch-site"])) throw new Say(403, "This draft can't be opened from here", "Open it in the editor.");
-    let spec, from = ""; try { const f = await form(req); from = f.get("from") ?? ""; spec = JSON.parse(f.get("spec")); } catch (e) { if (e instanceof Say) throw e; } if (!spec || !Array.isArray(spec.sections)) throw new Say(422, "This draft could not be read", "Open it in the editor.");
+    let spec, from = "", mine = ""; try { const f = await form(req); from = f.get("from") ?? ""; mine = f.get("id_") ?? ""; spec = JSON.parse(f.get("spec")); } catch (e) { if (e instanceof Say) throw e; } if (!spec || !Array.isArray(spec.sections)) throw new Say(422, "This draft could not be read", "Open it in the editor.");
     // `from`: a ready-made report nobody has changed yet. "Edit" opens that report, not whatever draft this browser has.
-    return go(res, keep(r, spec, /^t_[\w-]{1,80}$/.test(from) ? "/?" + new URLSearchParams({ template: from, campaign: slug(String(spec.campaign ?? "")) }) : "/#/edit"));
+    return go(res, keep(r, spec, /^t_[\w-]{1,80}$/.test(from) ? "/?" + new URLSearchParams({ template: from, campaign: slug(String(spec.campaign ?? "")) }) : "/#/edit" + (ID.test(mine) ? "/" + mine : "")));
   }
   // Signed in, the draft is on our server. Reading it changes nothing there.
   if (req.person) {
-    let spec; try { spec = await mineOf(req.person, "draft"); } catch { throw new Say(503, "We can't open your draft right now", "It is safe. Try again in a minute."); }
-    if (Array.isArray(spec?.sections)) return go(res, keep(r, spec, "/#/edit"));
-    return page(req, res, 200, u, r, { title: "Your draft", body: `<div class="rd-top"><h1>Your draft</h1><p>There is no draft of yours. <a href="/#/reports">Start one from a ready-made report</a>.</p></div>` });
+    const id = u.searchParams.get("id") ?? ""; let d; try { d = await draftOf(req.person, id); } catch { throw new Say(503, "We can't open your draft right now", "It is safe. Try again in a minute."); }
+    if (Array.isArray(d?.spec?.sections)) return go(res, keep(r, d.spec, "/#/edit/" + d.id));
+    return page(req, res, 200, u, r, { title: "Your draft", body: `<div class="rd-top"><h1>Your draft</h1><p>${id ? "This unfinished report isn't in your account. It was saved or thrown away, or it belongs to someone else." : "You have no unfinished report."} <a href="/#/reports">Go to your reports</a>.</p></div>` });
   }
-  return page(req, res, 200, u, r, { title: "Your draft", body: `<div class="rd-top"><h1>Your draft</h1><form method="post" action="/r/draft" data-draft><input type="hidden" name="spec"><p>Opening the draft in this browser…</p></form><p data-none hidden>There is no draft in this browser. <a href="/#/reports">Start one from a ready-made report</a>.</p></div>` });
+  return page(req, res, 200, u, r, { title: "Your draft", body: `<div class="rd-top"><h1>Your draft</h1><form method="post" action="/r/draft" data-draft><input type="hidden" name="spec"><input type="hidden" name="id_"><p>Opening the draft in this browser…</p></form><p data-none hidden>There is no draft in this browser. <a href="/#/reports">Start one from a ready-made report</a>.</p></div>` });
 }
 
 /** The one thing the app's server calls: `rest` is the path after /r/. */

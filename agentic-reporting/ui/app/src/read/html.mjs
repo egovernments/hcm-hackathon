@@ -60,7 +60,7 @@ export function part(s, res, { labels, formats, partner, open, change }) {
     if (s.show === "text") return s.text?.trim() && !/^\s*Written by the team(\.| from the tables above)/.test(s.text) ? s.text.trim().split(/\n{2,}/).map(words).join("") : "";
     if (s.data) return supplied(s.data);
     if (!s.query?.kind) return "";
-    if (s.query.kind === "points" && (partner || !canDraw(s))) return `<p class="rd-quiet">${partner ? "This map is not open to partners." : `This page can't draw this map.${change ? " It opens with “Change”." : ""}`}</p>`;
+    if (s.query.kind === "points" && (partner || !canDraw(s))) return `<p class="rd-quiet">${partner ? "This map is not open to partners." : `This page can't draw this map.${change ? " It opens with “Edit this report”." : ""}`}</p>`;
     if (!res?.ok) return `<p class="rd-quiet">${res?.refused ? "Our data can't answer this part." : "This part could not be read just now. Reload to try again."}</p>`;
     const d = res.data, q = s.query, rows = [...named(s, keepOf(s, d.rows ?? []))], f = (k) => formats.get(k) ?? d.measures?.find((m) => m.key === k)?.format ?? d.format, every = (q.measures ?? []).filter((k) => k !== q.measure), more = every.slice(0, 6), of = (k) => /achievement|net_coverage/.test(k) ? "target" : undefined, left = every.length - more.length;
     const got = (r, k, v) => partner && (v === null || v === undefined || r.had?.includes(k)) ? HELD : r.had?.includes(k) ? "no target" : show(v, f(k), of(k)), note = (r) => more.map((k) => `<span>${esc(label(k))}: <b>${got(r, k, r.values?.[k])}</b></span>`).join("");
@@ -166,8 +166,8 @@ function lookFirst(F, from, { base, was }) {
   return `<section class="rd-look"><h2>Look here first</h2><ol class="rd-three" data-k="${first.length}">${first.map(card).join("")}</ol>${rest.length ? `<p class="rd-quiet rd-also">Also in the problem log: ${rest.map((x) => `<a href="${esc(placeHref(base, x.place))}">${esc(x.place.name)}</a>`).join(", ")}</p>` : ""}</section>`;
 }
 /** Every place, one line each: its bar, its share and what is missing. The order is the rule of look(): places that sent no records, then the most still to reach. It is the same order as in files and messages. */
-function placeList(F, from, { base, order, here, was }) {
-  const { p, kids, level } = inside(F, from); if (!kids.length) return "";
+export function placeList(F, from, { base, order, here, was }) {
+  const at = inside(F, from), one = F.K.rounded && !at.kids.length ? F.kids(from) : [], { p, kids, level } = one.length ? { p: from, kids: one, level: NEXT[from.level] } /* its only place: the files name it, so it is named here too */ : at; if (!kids.length) return "";
   const l = F.look(p), c = (k) => F.counted(k), none = (k) => !k.records && !["later", "postponed"].includes(F.silent(k)?.state), own = F.status(p);
   const list = kids.slice().sort(order === "low" ? (a, b) => none(b) - none(a) || (c(a).share ?? 9) - (c(b).share ?? 9) : (a, b) => none(b) - none(a) || (c(b).share < .95) - (c(a).share < .95) || !!b.records - !!a.records || (c(b).short ?? 0) - (c(a).short ?? 0) || a.name.localeCompare(b.name));
   const w = WORD[level], rows = (ks) => `<ul class="rd-bars rd-tight">${ks.map((k) => `<li><a href="${esc(placeHref(base, k))}"><span class="rd-name"><span>${esc(k.name)}</span> ${mark(F, k, own)}</span>${k.records && c(k).share !== null ? track(c(k).share, true) : `<span class="rd-notrack"></span>`}<b class="num">${k.records ? pct(c(k).share) : "No records"}</b><span class="rd-note"><span>${placeNote(F, k)}</span>${changed(was, k, c(k).share)}</span></a></li>`).join("")}</ul>`;
@@ -195,7 +195,7 @@ function areaPicture(F, from, base) {
 /** The same picture for a card in the list of campaigns: the map, or the cycles for those who have no map. */
 export const campaignPicture = (F, p, base) => areaPicture(F, p, base).replace(/<ul class="rd-mapkey">[\s\S]*?<\/ul>/, "") || (cyclesShown(F, p) ? `<div class="rd-picture">${cycleColumns(F, p)}</div>` : "");
 /** The first card: the finding, its cycles and what to do with the report on the left; the area on the right. */
-const hero = (F, p, base, top, foot = "") => { const map = areaPicture(F, p, base), side = map || (cyclesShown(F, p) ? `<div class="rd-picture">${cycleColumns(F, p)}</div>` : ""); return `<div class="rd-hero${side ? "" : " rd-alone"}${/ width="480"/.test(map) ? " rd-slim" : ""}"><div class="rd-top">${top}${map ? cycleBars(F, p) : ""}${foot}</div>${side}</div>`; };
+export const hero = (F, p, base, top, foot = "") => { const map = areaPicture(F, p, base), side = map || (cyclesShown(F, p) ? `<div class="rd-picture">${cycleColumns(F, p)}</div>` : ""); return `<div class="rd-hero${side ? "" : " rd-alone"}${/ width="480"/.test(map) ? " rd-slim" : ""}"><div class="rd-top">${top}${map ? cycleBars(F, p) : ""}${foot}</div>${side}</div>`; };
 /** Two columns whose cards end at the same height; one column when the other has nothing. */
 const two = (left, right) => { const a = left.filter(Boolean), b = right.filter(Boolean); return !a.length || !b.length ? [...a, ...b].join("") : `<div class="rd-two"><div>${a.join("")}</div><div>${b.join("")}</div></div>`; };
 /** The states of a whole campaign, under a heading that says which is furthest. */
@@ -221,7 +221,7 @@ const foundPart = (F, p, own = false) => { if (F.partner || F.data.unchecked) re
 const ownPart = (F, p) => p.level === "all" || F.kids(p).length < 1 ? "" : F.found(p, true).length || !worth(F, p).length ? foundPart(F, p, true) : "";
 
 /** Why there are no records here, or the coverage where the campaign has started beside the one above, when they differ. */
-const started = (F, p, cover) => { const none = F.silent(p); return none ? `<p>${esc(none.sentence)}</p>` : cover?.short ? `<p>${esc(cover.short)}</p>` : ""; };
+export const started = (F, p, cover) => { const none = F.silent(p); return none ? `<p>${esc(none.sentence)}</p>` : cover?.short ? `<p>${esc(cover.short)}</p>` : ""; };
 /** Communities that sent nothing in the last cycle, by clinic. Never which community, nor who signed in: most have one person. */
 function quietPart(F, p) {
   if (!F.quiet(p).length) return ""; const q = F.quietList(p), said = (name, text) => `<li><div><span class="rd-name">${esc(name)}</span><span class="rd-note"><span>${esc(text)}</span></span></div></li>`;
@@ -250,28 +250,34 @@ export const askBox = ({ asks: a }) => !a ? "" : a.signIn ? `<a class="rd-asklin
 /** The same way into the editor, with the Send window open. Nothing is sent there without the usual steps. */
 const sendHref = (edit) => { const [path, hash] = edit.split("#"); return path + (path.includes("?") ? "&" : "?") + "do=send" + (hash === undefined ? "" : "#" + hash); };
 /** Everything there is to do with a report, in one row: one solid button, the rest quieter. */
-const acts = (report, here) => `<div class="rd-do">${report.maySend ? "" : download(report, here, true)}${report.maySend ? `<a class="rd-button rd-main" data-edit href="${esc(sendHref(report.edit))}">Send</a>` : ""}<a class="rd-plain" data-edit href="${esc(report.edit)}">Change</a>${report.maySend ? download(report, here) : ""}</div>${suggest(report.asks)}`;
+export const acts = (report, here) => !report.edit ? (report.all ? `<div class="rd-do"><a class="rd-plain" href="${esc(report.all)}">Other states and cycles</a></div>` : "") : `<div class="rd-do">${report.maySend ? "" : download(report, here, true)}${report.maySend ? `<a class="rd-button rd-main" data-edit href="${esc(sendHref(report.edit))}">Send</a>` : ""}<a class="rd-button" data-edit href="${esc(report.edit)}">Edit this report</a>${report.maySend ? download(report, here) : ""}</div>${suggest(report.asks)}`;
 /** Two questions this page leaves open, for the chat. Only for people who may use it, and only with a script; a press asks it. */
 const suggest = (a) => !a?.questions || a.signIn ? "" : `<div class="rd-chips" data-chips hidden><span>Ask AI:</span>${a.questions.filter((q) => /fall in cycle|most/.test(q)).concat(a.questions).filter((q, i, l) => l.indexOf(q) === i).slice(0, 2).map((q) => `<button type="button" class="rd-chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>`;
 /** Which report, which place, which days: one line. A campaign's own page needs no title beside the campaign's name. */
 const what = (report, campaign, partner, when) => `<div class="rd-what"><p>${report.spec ? esc(report.title) + ". " : ""}${esc(campaign)}${!report.spec && report.title ? ", " + esc(report.title[0].toLowerCase() + report.title.slice(1)) : ""}${partner ? ". Partner version" : ""}</p>${when}</div>`;
+/** Made from a Superset dashboard: the way back to it. */
+export const madeFrom = ({ made: m }) => m?.href ? `<p class="rd-quiet">Made from the Superset dashboard <a href="${esc(m.href)}">${esc(m.title)}</a>.</p>` : "";
 /** A part whose heading already says the result: the heading shows, the detail opens. */
 const fold = (html) => { const lead = /<p class="rd-lead">([\s\S]*?)<\/p>/.exec(html); let title = ""; const body = html.replace(/^<section[^>]*><h2>([\s\S]*?)<\/h2>|<\/section>$/g, (_m, t) => { if (t) title = t; return ""; });
   return lead && title === "Rounds to look at" ? `<details class="rd-fold"><summary><h3>${lead[1]}</h3></summary><div>${body.replace(lead[0], "")}</div></details>` : `<details class="rd-fold"><summary><h3>${title}</h3></summary><div>${body}</div></details>`; };
 const more = (parts) => { const l = parts.filter(Boolean); return l.length ? `<section class="rd-more"><h2 class="visually-hidden">More detail</h2><div>${l.map(fold).join("")}</div></section>` : ""; };
 /** The report is not the one that was sent, or was changed since: say so first, with the way to the other one. */
-const turned = ({ turned: t }, at = "") => t ? `<div class="rd-sent rd-changed" role="note"><p><b>${esc(t.text)}</b>${t.href ? ` <a href="${esc(t.href + at)}">${esc(t.link)}</a>` : ""}</p></div>` : "";
+export const turned = ({ turned: t }, at = "") => t ? `<div class="rd-sent rd-changed" role="note"><p><b>${esc(t.text)}</b>${t.href ? ` <a href="${esc(t.href + at)}">${esc(t.link)}</a>` : ""}</p></div>` : "";
 /** A report whose main result can't be worked out for its own dates: no result, and no other period's in its place. */
 export const unread = ({ report, why, area, parts, first, partner, here }) => `<div class="rd-top">${turned(report)}${what({}, report.campaign.name, partner, report.dates ? dates(report.dates, area) : "")}<h1>${esc(report.title)}</h1>${first}
 <p>There is no share of the target for this report. ${esc(why)}</p>${report.notes.slice(0, 3).map((t) => `<p class="rd-quiet">${esc(t)}</p>`).join("")}${acts(report, here)}</div>${parts.join("")}`;
 /** The finished report: answer, status, where to look first, then the detail. */
+/** Under the parts of a report, whichever way those are drawn: what to look at first, the places to go down to, and how it was counted. */
+export function beneath({ F, p, base, here, order, was, parts, also, source, cover, sent }) {
+  const silent = F.found(p).some((x) => /sync|report/i.test(x.theme)), kids = F.kids(p), states = p.level === "all" ? statesPart(F, base, was) : "";
+  return `${ownPart(F, p)}${lookFirst(F, p, { base, was })}${kids.length ? columns(placeList(F, p, { base, order, here, was }), parts.length ? "" : whyOnce(F, p, base), more([states, quietPart(F, p), ...(parts.length ? [] : also ?? [])])) : two([foundPart(F, p)], parts.length ? [] : [reasonsPart(F, p)]) + (parts.length ? "" : more([quietPart(F, p), ...(also ?? [])]))}${care(F, p, { source, silent, cover, sent })}`;
+}
 export function reportPage({ F, p, base, here, order, report, lead, parts, also, cover, notes, source, sent, was }) {
-  const silent = F.found(p).some((x) => /sync|report/i.test(x.theme)), kids = F.kids(p);
   // A saved report shows its own parts in full: they are the report. The campaign's own page folds the rest under headings that say the result.
-  const states = p.level === "all" ? statesPart(F, base, was) : "", said = [F.answer(p), F.trend(p)].filter(Boolean).join(" ");
-  const top = `${turned(report)}${what(report, F.data.campaign, F.partner, dates(F.data, p.name))}<h1>${esc(lead ?? said)}</h1>${lead ? `<p class="rd-lead">${esc(said)}</p>` : ""}${verdict(F, p, cover, base)}${started(F, p, cover)}${sentLine(sent)}${notes.map((t) => `<p class="rd-quiet">${esc(t)}</p>`).join("")}`;
+  const said = [F.answer(p), F.trend(p)].filter(Boolean).join(" ");
+  const top = `${turned(report)}${what(report, F.data.campaign, F.partner, dates(F.data, p.name))}<h1>${esc(lead ?? said)}</h1>${lead ? `<p class="rd-lead">${esc(said)}</p>` : ""}${verdict(F, p, cover, base)}${started(F, p, cover)}${madeFrom(report)}${sentLine(sent)}${notes.map((t) => `<p class="rd-quiet">${esc(t)}</p>`).join("")}`;
   return `${hero(F, p, base, top, acts(report, here))}
-${parts.length ? `<div class="rd-parts${parts.some(isTab) ? " rd-tabs" : ""}">${filled(parts)}</div>` : ""}${ownPart(F, p)}${lookFirst(F, p, { base, was })}${kids.length ? columns(placeList(F, p, { base, order, here, was }), parts.length ? "" : whyOnce(F, p, base), more([states, quietPart(F, p), ...(parts.length ? [] : also ?? [])])) : two([foundPart(F, p)], parts.length ? [] : [reasonsPart(F, p)]) + (parts.length ? "" : more([quietPart(F, p), ...(also ?? [])]))}${care(F, p, { source, silent, cover, sent })}`;
+${parts.length ? `<div class="rd-parts${parts.some(isTab) ? " rd-tabs" : ""}">${filled(parts)}</div>` : ""}${beneath({ F, p, base, here, order, was, parts, also, source, cover, sent })}`;
 }
 
 /** Where a campaign has no cycles, the reasons stand in the first card, beside the map. */

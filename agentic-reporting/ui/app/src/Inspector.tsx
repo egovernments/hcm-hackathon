@@ -21,13 +21,15 @@ function MeasureSlot({ s, onPick }: { s: Section; onPick: (k: string) => void })
   const pack = usePack(), k = s.show === "map" ? s.mapMeasure : s.query.measure;
   return <Slot label={k ? low(mLabel(pack, k)) : "choose a number"} aria="Number" empty={!k} wide>{(close) => <MeasureList q={s.show === "map" ? { kind: "breakdown", dimension: s.query.color, measure: "" } : s.query} value={k} flexible onPick={(x) => { close(); onPick(x); }} />}</Slot>;
 }
+/** A count of everybody has a second name beside a target (onevalue.mjs), so the list says which of the two it is. Not for somebody who isn't given the other one, as partners aren't. */
+const whole = (pack: ReturnType<typeof usePack>, k: string) => { const half = { treated: "treated_in_coverage", nets_distributed: "nets_in_coverage" }[k], other = half && pack.measures.get(half)?.label; return other ? `${k === "treated" ? "Everyone treated" : "All nets given"}, also where there is no target. Beside a target or its percentage, the report shows “${other}” instead.` : undefined; };
 function MeasureList({ q, value, onPick, flexible, slot = "measure", multi }: { q: Query; value?: string | string[]; onPick: (k: string) => void; flexible?: boolean; slot?: "measure" | "measures"; multi?: boolean }) {
   const pack = usePack(), v = useValid(slot === "measure" ? { ...q, measures: undefined } : q, slot);
   const opts: Opt[] | null = v && [...pack.measures.values()].filter((m) => slot === "measure" || m.key !== q.measure).map((m) => {
     const r = v[m.key], e = pack.entities.get(m.entity);
     // Number swaps can bring their own split along, so a misfit is still a valid choice there.
     const off = r?.ok ? undefined : flexible && q.kind !== "series" ? undefined : why(pack, { ...q, measure: m.key }, r) ?? "Doesn't work here";
-    return { key: m.key, label: m.label, plain: (m.plain ?? m.formula ?? "") + (!r?.ok && !off ? " (this changes the split)" : "") + (isQuality(m.key) ? " Internal only." : ""), group: r?.ok || off ? e?.label : "With a different split", off };
+    return { key: m.key, label: m.label, plain: (whole(pack, m.key) ?? m.plain ?? m.formula ?? "") + (!r?.ok && !off ? " (this changes the split)" : "") + (isQuality(m.key) ? " Internal only." : ""), group: r?.ok || off ? e?.label : "With a different split", off };
   }).sort((a, b) => Number(a.group === "With a different split") - Number(b.group === "With a different split"));
   return <Choices options={opts} value={value} onPick={onPick} search multi={multi} />;
 }

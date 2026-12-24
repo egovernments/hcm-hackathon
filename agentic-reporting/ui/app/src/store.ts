@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { clone, forAudience, tidy, uid, written } from "./lib";
 import { inDates, opening, setDates } from "./dates";
 import { mine, saveMine } from "./mine.ts";
+import { freeTitle } from "./report/keep.ts";
 import { credentials, may, person } from "./access.ts";
 import type { Pack, Report, Section, Spec } from "./types";
 
@@ -34,7 +35,9 @@ export async function share<T = any>(role: string, path: string, method = "GET",
 
 /* ---------- saved reports: the sharing service when it runs, else this browser ---------- */
 export type Version = { n: number; at: string; note: string; spec: Spec };
-export type Saved = { id: string; title: string; template: boolean; version: number; updatedAt: string; spec: Spec; versions: Version[]; where: "browser" | "service"; owner?: string; /** Who shared it, by name. Only for the page: never kept. */ by?: string; right?: string; status?: string; catalogueKey?: string; /** The template it was made from, if any. */ fromTemplate?: string };
+export type Saved = { id: string; title: string; template: boolean; version: number; updatedAt: string; spec: Spec; versions: Version[]; where: "browser" | "service"; owner?: string; /** Who shared it, by name. Only for the page: never kept. */ by?: string; right?: string; status?: string; catalogueKey?: string; /** The template it was made from, if any. */ fromTemplate?: string; /** Somebody saved the report in between: theirs is unchanged, and this is a report of its own. */ beside?: boolean };
+/** Which saved report a draft changes, and from which version. */
+export const draftOf = (s: Saved | null) => (s ? { id: s.id, version: s.version } : null);
 const kept = mine<Saved[]>("saved", []);
 const readLocal = (): Saved[] => clone(kept.peek());
 const writeLocal = (x: Saved[]) => saveMine(kept, x, true);
@@ -63,8 +66,9 @@ export async function save(app: App, spec: Spec, note: string, opt: { id?: strin
   if (app.share && at < 0) {
     const k = opt.template ? "template" : "report";
     const body: any = opt.template ? { spec: out, note, blanks: [{ key: "area", label: "Which area?", required: false }, { key: "period", label: "Which dates?", required: false }], requiresApproval: true } : { spec: out, note, ...(opt.titles ? { titlesForPartners: opt.titles } : {}), ...(opt.typedOk?.length ? { typedOk: opt.typedOk } : {}) };
-    const d = opt.id ? await share(app.role, `/${k}s/${opt.id}`, "PUT", { ...body, baseVersion: opt.version }) : await share(app.role, `/${k}s`, "POST", body);
-    return fromService({ ...d[k], spec: d[k]?.spec ?? out }, !!opt.template);
+    const anew = (b = body) => share(app.role, `/${k}s`, "POST", b) as Promise<any>; let beside = false;
+    const d = opt.id ? await share(app.role, `/${k}s/${opt.id}`, "PUT", { ...body, baseVersion: opt.version }).catch((e): any => { if (e.code !== "CHANGED_SINCE") throw e; beside = true; return anew({ ...body, spec: { ...out, title: freeTitle(out.title, [out.title]) } }); }) : await anew();
+    return { ...fromService({ ...d[k], spec: d[k]?.spec ?? out }, !!opt.template), ...(beside as boolean ? { beside } : {}) };
   }
   const now = new Date().toISOString(), prev = at >= 0 ? local[at] : null, id = prev?.id ?? "local-" + uid();
   out.id = id; out.createdBy ||= app.role; out.createdAt ||= now;

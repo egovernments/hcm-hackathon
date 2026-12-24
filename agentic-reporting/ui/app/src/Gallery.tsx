@@ -2,7 +2,7 @@ import { where } from "./mine.ts";
 import { inHouse, person, signedIn, writer } from "./access";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
-import { cap, day, forAudience, isCoverage, low, usePack, whenOrder } from "./lib";
+import { cap, day, forAudience, isCoverage, low, stamp, usePack, whenOrder } from "./lib";
 import { Page } from "./Page";
 import { partsFor } from "./cardParts.ts";
 import { ReportCard } from "./ReportCard";
@@ -10,8 +10,9 @@ import { words } from "./reports.words";
 import { readerUrl } from "./access";
 import { PARED } from "./pared";
 import { Choices, Dialog, Slot } from "./Popover";
-import { openTo, countWords, decideTemplate, submitTemplate, teamTemplates, fromReport, listSaved, reportsFor, newSpec, removeSaved, withCampaign, useApp, useScoped, type Saved } from "./store";
+import { openTo, countWords, decideTemplate, submitTemplate, teamTemplates, fromReport, listSaved, reportsFor, removeSaved, useApp, useScoped, type Saved } from "./store";
 import { campaign as activeCampaign } from "./guide/store.ts";
+import type { Draft } from "./report/shelf";
 import type { Report, Spec } from "./types";
 
 /** What the first cards are about: six different questions, in this order. Whatever a role or campaign doesn't have is filled from the rest of the list. */
@@ -23,7 +24,15 @@ const WHEN: Record<string, string> = { daily: "every day", "end of cycle": "at t
 const here = () => (where.value === "account" ? "Saved in your account" : "Saved in this browser only");
 const STATUS: Record<string, string> = { draft: "Not approved yet. ", unofficial: "Not approved. ", pending: "Waiting for approval. ", changes_requested: "Sent back for changes. ", official: "Approved. " };
 
-export function Gallery({ onUse, onOpen, onDraft, onDrop, draft }: { onUse: (s: Spec) => void; onOpen: (s: Saved) => void; onDraft: () => void; onDrop: () => void; draft: Spec | null }) {
+type Unfinished = Draft & { id: string };
+/** The person's unfinished reports, the newest first. The line under it says where they are kept. */
+function Carry({ list, onDraft, onDrop }: { list: Unfinished[]; onDraft: (id: string) => void; onDrop: (d: Unfinished) => void }) {
+  const [all, setAll] = useState(false), shown = all ? list : list.slice(0, 3), many = list.length > 1, them = many ? "They are" : "It is";
+  return <section className="shelf carries" aria-label="Unfinished reports"><h2>Unfinished</h2>
+    <ul>{shown.map((d) => <li className="carry" key={d.id}><span><b>{d.spec.title || "Untitled report"}</b> {d.saved ? "Changes not saved yet" : "Not saved yet"}, {d.spec.sections.length === 1 ? "1 part" : `${d.spec.sections.length} parts`}, last changed {stamp(d.at)}</span><button className="btn small quiet" onClick={() => onDraft(d.id)} aria-label={`Carry on with ${d.spec.title}`}>Carry on</button><button className="g-link" onClick={() => onDrop(d)} aria-label={`Throw away ${d.spec.title}`}>Throw away</button></li>)}</ul>
+    <p className="hint">{where.value === "account" ? `${them} kept in your account.` : where.value === "page" ? `${many ? "They end" : "It ends"} when you close this page. Sign in to keep ${many ? "them" : "it"}.` : `${them} kept in this browser.`}{list.length > shown.length && <> <button className="g-link" onClick={() => setAll(true)}>Show {list.length - shown.length} more</button></>}</p></section>;
+}
+export function Gallery({ onUse, onOpen, onDraft, onDrop, drafts }: { onUse: (s: Spec) => void; onOpen: (s: Saved) => void; onDraft: (id: string) => void; onDrop: (d: Unfinished) => void; drafts: Unfinished[] }) {
   const pack = usePack(), app = useApp(), partner = app.role === "partner", reads = partner || app.role === "supervisor", slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const [who, setWho] = useState("any"), [when, setWhen] = useState("any"), camp = activeCampaign.value, setCampaign = (v: string) => { activeCampaign.value = v; };
   const campaign = pack.campaigns.some((c) => c.name === camp) ? camp : pack.campaigns[0]?.name ?? "", type = pack.campaigns.find((c) => c.name === campaign)?.type ?? "any";
@@ -61,9 +70,9 @@ export function Gallery({ onUse, onOpen, onDraft, onDrop, draft }: { onUse: (s: 
     <div className="g-top">
       <div><h1>{W.h1}</h1>
       <p className="where"><Slot label={campaign} aria="Campaign">{(c) => <Choices value={campaign} options={pack.campaigns.map((x) => ({ key: x.name, label: x.name, plain: cap(TYPES[x.type] ?? x.type) }))} onPick={(k) => { setCampaign(k); c(); }} />}</Slot><span>{app.me?.area?.label ?? "All areas"}</span><span>{W.upTo} {pack.asOf.lastDay ? day(pack.asOf.lastDay, true) : "a date we don't know"}</span></p></div>
-      <div className="g-find"><label className="g-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg><input type="search" value={find} placeholder={W.search} aria-label={W.search} onChange={(e) => setFind(e.target.value)} /></label><button className="btn quiet" onClick={() => onUse(newSpec(withCampaign(pack, type)))}><Icon n="plus" s={18} />{W.empty}</button>{writer.value && (signedIn.value || WRITES.includes(person.value.id)) && <a className="g-write" href={writer.value + (signedIn.value ? "" : `?as=${person.value.id}`)}>{W.write}</a>}</div>
+      <div className="g-find"><label className="g-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg><input type="search" value={find} placeholder={W.search} aria-label={W.search} onChange={(e) => setFind(e.target.value)} /></label><a className="btn" href="#/templates"><Icon n="plus" s={18} />{W.empty}</a>{writer.value && (signedIn.value || WRITES.includes(person.value.id)) && <a className="g-write" href={writer.value + (signedIn.value ? "" : `?as=${person.value.id}`)}>{W.write}</a>}</div>
     </div>
-    {draft && !wanted && <p className="carry"><span>You left <b>{draft.title}</b> unfinished. {where.value === "account" ? "It is kept in your account." : where.value === "page" ? "It ends when you close this page. Sign in to keep it." : "It is kept in this browser."}</span><button className="btn small quiet" onClick={onDraft}>Carry on</button><button className="g-link" onClick={onDrop}>Throw away</button></p>}
+    {drafts.length > 0 && !wanted && <Carry list={drafts} onDraft={onDraft} onDrop={onDrop} />}
     {wanted && <p className="g-found" role="status">{W.found(own.length + cards.length + team.waiting.filter((s) => hit(s.title)).length + team.approved.filter((s) => hit(s.title)).length)}<button className="g-link" onClick={() => setFind("")}>{W.clear}</button></p>}
     {hero && <ul className="rl rl-hero">{card(hero, true)}</ul>}
     {team.waiting.some((s) => hit(s.title)) && <ul className="rl rl-rows rl-waits">{waits}</ul>}
@@ -101,7 +110,7 @@ function useOpenTo(app: ReturnType<typeof useApp>, specs: Map<string, Spec> | nu
 }
 /** One line for one report. The whole line opens it; what else can be done with it stands beside. */
 function Row({ title, say, onOpen, more, tag }: { title: string; tag?: string; say: (string | false | undefined)[]; onOpen: () => void; more?: ReactNode }) {
-  return <li data-tag={tag ? "" : undefined}><button className="rl-open" onClick={onOpen}><b>{title}</b>{tag && <span className="rl-tag">{tag}</span>}<small>{say.filter(Boolean).join(". ").replace(/\?\. /g, "? ")}</small></button>{more && <span className="rl-more">{more}</span>}</li>;
+  return <li data-tag={tag ? "" : undefined}><button className="rl-open" onClick={onOpen}><b>{title}</b>{tag && <span className="rl-tag">{tag}</span>}<small>{say.filter(Boolean).join(". ").replace(/\?\. /g, "? ")}</small></button><span className="rl-more"><button className="btn small" onClick={onOpen}>{words().change}<span className="visually-hidden">: {title}</span></button>{more}</span></li>;
 }
 function Look({ r, spec, onClose, onUse }: { r: Report; spec: Spec; onClose: () => void; onUse: () => void }) {
   const app = useApp(), scoped = useScoped(app, spec), w = Math.min(innerWidth - 60, 860), g = spec.orientation === "landscape" ? 1123 : 794;

@@ -1,9 +1,11 @@
 /* The conversation: what was asked, what has arrived, and what the person did with it. Kept only for this tab and this person. */
+import { at } from "../base.ts";
 import { effect, signal } from "@preact/signals";
 import { person, sure } from "../access.ts";
-import { freshMine, mine, saveMine } from "../mine.ts";
+import { mine, saveDraft } from "../mine.ts";
+import { newDraftId } from "../report/shelf.ts";
 import * as g from "../guide/store.ts";
-import { openPlace, openReport } from "../openReport";
+import { openPlace, openReport, type OpenReport } from "../openReport";
 import { between, run as apply } from "../ops.ts";
 import { newSpec } from "../store";
 import type { Section, Spec } from "../types";
@@ -73,7 +75,7 @@ export const selected = (): Section | null => { const r = openReport.value; retu
 /** Only whose turn it is to know: the page, the report as it is now, the selected part, the campaign and the language. Never the role. */
 function context(): Context {
   const r = openReport.value, p = openPlace.value, id = r?.savedId ?? undefined;
-  return { screen: SCREEN[p.at] ?? "home", ...(r ? { report: { ...(id ? { id } : {}), spec: r.spec }, ...(r.selected ? { part: r.selected } : {}) } : {}), ...(r?.spec.campaign || p.campaign ? { campaign: r?.spec.campaign || p.campaign } : {}), language: g.lang.value, surface: reading.value ? "reader" : "editor", ...(reading.value ? { can_edit: reading.value.canEdit } : {}) };
+  return { screen: r?.setup ? "report" : SCREEN[p.at] ?? "home", ...(r?.setup && !r.setup.checking ? { setup: r.setup.offers() } : {}), ...(r ? { report: { ...(id ? { id } : {}), spec: r.spec }, ...(r.selected ? { part: r.selected } : {}) } : {}), ...(r?.spec.campaign || p.campaign ? { campaign: r?.spec.campaign || p.campaign } : {}), language: g.lang.value, surface: reading.value ? "reader" : "editor", ...(reading.value ? { can_edit: reading.value.canEdit } : {}) };
 }
 
 export async function ask(message: string, replace?: string) {
@@ -111,38 +113,40 @@ export function stop() { const id = talk(); if (!run) return; run.abort(); if (i
 
 /* ---------- what the person decides ---------- */
 const json = (s: Spec) => JSON.stringify([s.title, s.subtitle, s.filters, s.audience, s.sections]);
+/** The report and, where they are set too, its recipients and times: what Undo would bring back. */
+const mark = (r: OpenReport) => json(r.spec) + (r.setup ? JSON.stringify(r.setup.offers()) : "");
 const why = (e: unknown) => (e as ChatError).message || ((e as ChatError).code === "OFFLINE" ? t().offline : t().failed);
 /** Undone is read off the page, so the editor's own Undo button counts too. */
-export const isUndone = (f: Fate | undefined) => !!f?.before && !!openReport.value && json(openReport.value.spec) === f.before;
-export const canUndo = (f: Fate | undefined) => !!f?.after && !!openReport.value && json(openReport.value.spec) === f.after;
+export const isUndone = (f: Fate | undefined) => !!f?.before && f.before !== f.after && !!openReport.value && mark(openReport.value) === f.before;
+export const canUndo = (f: Fate | undefined) => !!f?.after && !!openReport.value && mark(openReport.value) === f.after;
 
+/** The page takes in the report and the settings one after the other. Undo starts from how they are once both stand still, at most two seconds later. */
+async function drawn(was: string) { let last = was, still = 0; for (let i = 0; i < 20 && still < 2; i++) { await new Promise((k) => setTimeout(k, 100)); const r = openReport.value, now = r ? mark(r) : ""; still = now !== was && now === last ? still + 1 : 0; last = now; } }
 export async function accept(p: Proposal) {
-  const r = openReport.value; if (p.kind === "change" && !r) return setFate(p.id, { state: "failed", text: t().noReport, retry: false });
+  const onSheet = aside.value, r = openReport.value; if (p.kind === "change" && !r) return setFate(p.id, { state: "failed", text: t().noReport, retry: false });
   setFate(p.id, { state: "busy" });
   try {
-    const copy = p.kind === "change" && p.apply === "copy", sent = r?.spec, d = await api.accept(p.id, p.kind === "change" ? sent : undefined, copy), now = openReport.value;
+    const copy = p.kind === "change" && p.apply === "copy", sent = r?.spec, was = r ? mark(r) : "", d = await api.accept(p.id, p.kind === "change" ? sent : undefined, copy), now = openReport.value;
     if (p.kind === "new" || copy) { startReport(d.spec); setFate(p.id, { state: "opened" }); if (covers()) isOpen.value = false; return; }
     if (!now || !sent || json(now.spec) !== json(sent)) return setFate(p.id, { state: "failed", text: t().failed, retry: true });
     // The same named changes as by hand, one step for Undo together. If they don't lead there exactly, the whole report is taken; the mark tells tests which.
-    const want = now.take(d.spec, p.changes), ops = between(now.spec, want), made = ops ? ops.reduce(apply, now.spec) : want; performance.mark(ops ? "ai-change-by-name" : "ai-change-whole");
-    now.change(() => made); onPage.value = null;
-    setFate(p.id, { state: "accepted", before: json(sent), after: json(made) });
+    const next = now.setup && !p.changes.some((c) => c.op === "title") ? { ...d.spec, title: sent.title } : d.spec, want = now.take(next, p.changes), ops = between(now.spec, want), made = ops ? ops.reduce(apply, now.spec) : want; performance.mark(ops ? "ai-change-by-name" : "ai-change-whole");
+    if (now.setup) { now.setup.fill(made, d.setup); await drawn(was); } else now.change(() => made);
+    onPage.value = null; setFate(p.id, { state: "accepted", before: was, after: now.setup && openReport.value ? mark(openReport.value) : json(made) });
     const first = p.changes.find((c) => c.op !== "remove" && d.spec.sections.some((s) => s.id === c.part)); if (first) requestAnimationFrame(() => document.querySelector(`[data-sec="${CSS.escape(first.part!)}"]`)?.scrollIntoView({ block: "center" }));
-    if (covers()) { g.toast(t().accepted, { label: t().undo, run: () => openReport.value?.undo() }); }
+    if (covers() && onSheet) g.toast(t().accepted, { label: t().undo, run: () => openReport.value?.undo() }); // with the chat in front, its card says so and has Undo
   } catch (e) { onPage.value = null; setFate(p.id, { state: "failed", text: why(e), retry: true }); }
 }
 /** From a reading page into the editor. The conversation is kept with the report, so the editor's own panel shows the suggestion again. */
-export function toEditor() { try { sessionStorage.setItem("cr.chat.open", "1"); } catch { /* the panel then opens with one more tap */ } location.href = reading.value!.edit; }
+export function toEditor() { try { sessionStorage.setItem("cr.chat.open", "1"); } catch { /* the panel then opens with one more tap */ } location.href = at(reading.value!.edit); }
 /** A report of the person's own, opened in the editor as a draft. */
-async function toDraft(spec: Spec) { await saveMine(g.draft, { ...spec, id: "" }, true); location.href = "/#/edit"; }
-/** Not being able to read the draft is not the same as having none: then this throws, and nothing is replaced. */
-const mayReplace = async () => !(await freshMine(g.draft)) || window.confirm(t().replaces);
+async function toDraft(spec: Spec) { location.href = at("/#/edit/") + await saveDraft(newDraftId(), { ...spec, id: "" }); }
 /** What the assistant already gave for a suggestion, so that trying again after a failed save doesn't accept it twice. */
 const given = new Map<string, Spec>();
 export async function takeCopy(p: Proposal) {
   const was = fates.peek()[p.id]; if (was?.state === "busy") return; setFate(p.id, { state: "busy" });
   let refused = false; // the assistant said no: then only asking anew helps
-  try { if (!await mayReplace()) { const { [p.id]: _, ...rest } = fates.peek(); fates.value = was ? { ...rest, [p.id]: was } : rest; return; } refused = !given.has(p.id); const spec = given.get(p.id) ?? (await api.accept(p.id, p.kind === "change" ? reading.value!.spec : undefined, p.kind === "change")).spec; given.set(p.id, spec); refused = false; await toDraft(spec); given.delete(p.id); setFate(p.id, { state: "opened" }); } catch (e) { setFate(p.id, { state: "failed", text: why(e), retry: true, same: !refused }); }
+  try { refused = !given.has(p.id); const spec = given.get(p.id) ?? (await api.accept(p.id, p.kind === "change" ? reading.value!.spec : undefined, p.kind === "change")).spec; given.set(p.id, spec); refused = false; await toDraft(spec); given.delete(p.id); setFate(p.id, { state: "opened" }); } catch (e) { setFate(p.id, { state: "failed", text: why(e), retry: true, same: !refused }); }
 }
 /** Opens the panel on a report, with a question already asked if one was tapped. */
 export async function openChat(a: Asked) {
@@ -178,8 +182,8 @@ export function together(l: Section[]): Section[] { const camp = (!reading.value
 /** What a part keeps of its own limits, once the report gives the campaign and the person's area. */
 function own(sec: Section, given: Spec["filters"]) { const area = new Set((person.value.code ?? "").split("|")), l = (sec.query.filters ?? []).filter((f) => f.dimension !== "campaign" && !area.has(String(f.value)) && !given.some((o) => o.dimension === f.dimension && JSON.stringify(o.value) === JSON.stringify(f.value))); const { filters: _, ...q } = sec.query; return { ...sec, id: g.uid(), note: sec.note ?? "", query: l.length ? { ...q, filters: l } : q, ...(sec.query.time ? { ownDates: true } : {}) } as Section; }
 const asReport = (l: Section[]) => { const camp = campOf(l[0]); return newSpec({ title: `${camp}, ${l[0].title}`, campaign: camp, audience: person.value.role === "partner" ? "partner" : "internal", filters: [{ dimension: "campaign", op: "eq", value: camp }], sections: l.map((s) => own(s, [])) }); };
-/** From a reading page: the answer's figures become a draft of the person's own, opened in the editor with the chat beside it. False: they kept the draft they had. */
-export async function makeDraft(l: Section[]) { if (!await mayReplace()) return false; try { sessionStorage.setItem("cr.chat.open", "1"); } catch { /* the panel then opens with one more tap */ } await toDraft(asReport(l)); return true; }
+/** From a reading page: the answer's figures become a draft of the person's own, opened in the editor with the chat beside it. */
+export async function makeDraft(l: Section[]) { try { sessionStorage.setItem("cr.chat.open", "1"); } catch { /* the panel then opens with one more tap */ } await toDraft(asReport(l)); return true; }
 /** The whole answer becomes a report, or goes into the open one. No AI: the same figures, asked for again by the report itself. */
 export function makeReport(l: Section[]): "in" | "new" {
   const r = openReport.value, camp = campOf(l[0]);

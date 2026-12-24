@@ -1,3 +1,4 @@
+import { at } from "./base.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Focus } from "./Blocks";
@@ -10,11 +11,11 @@ import { ChangePanel, CountedPanel, ReportPanel } from "./Inspector";
 import { clone, forAudience, mLabel, uid, usePack } from "./lib";
 import { GEO, Page } from "./Page";
 import { Pop } from "./Popover";
-import { anyoneToSend, may, mayAny, readerUrl, setup } from "./access"; import { setupUrl } from "./setupLink";
-import * as g from "./guide/store.ts";
-import { saveMine, where } from "./mine.ts";
+import { anyoneToSend, may, mayAny, readerUrl } from "./access"; import { setupUrl } from "./setupLink";
+import { saveDraft, where } from "./mine.ts";
 import { openReport } from "./openReport";
 import { DraftLine, SuppliedCounted } from "./supersetParts";
+import { BESIDE } from "./report/keep";
 import { useDrag } from "./edit/drag";
 import { Picture } from "./edit/pictures";
 import { Starts } from "./edit/Starts";
@@ -23,11 +24,11 @@ import { adopt } from "./adopt";
 import { after, after as next, reword, run } from "./ops";
 import { DatesBar } from "./Dates";
 import { forPartners as wholeFor, inDates, setDates } from "./dates";
-import { save, share, useApp, useHistory, useScoped, type Saved } from "./store";
+import { save, share, useApp, useHistory, useScoped, draftOf, type Saved } from "./store";
 import { suggest } from "./suggest";
 import type { Section, Spec } from "./types";
 
-export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep }: { start: Spec; savedStart: Saved | null; fresh: boolean; /** Open with the Send window showing. Nothing is sent by it. */ send?: boolean; onHome: () => void; onDraft: (s: Spec | null) => void; /** The page as it is now, for coming back to it. */ onKeep: (s: Spec, saved: Saved | null) => void }) {
+export function Editor({ within, start, savedStart, fresh, send, onHome, onDraft, draftId, onKeep }: { /** Opened from the page where the report is changed: saving and sending are done there. */ within?: boolean; start: Spec; savedStart: Saved | null; fresh: boolean; /** Open with the Send window showing. Nothing is sent by it. */ send?: boolean; onHome: () => void; /** Keeps this report as unfinished, or no longer. */ onDraft: (s: Spec | null, saved: Saved | null) => void; draftId: string; /** The page as it is now, for coming back to it. */ onKeep: (s: Spec, saved: Saved | null) => void }) {
   const pack = usePack(), app = useApp(), h = useHistory(start), spec = h.spec;
   const [sel, setSel] = useState<string | null>(null), [tab, setTab] = useState<"change" | "counted">("change"), [focus, setFocus] = useState<Focus>({});
   const [rail, setRail] = useState<"add" | "ideas">("add"), [open, setOpen] = useState<"" | "rail" | "panel">("");
@@ -41,8 +42,8 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
 
   // What was just saved is no draft. What was typed while it was being saved still is.
   const latest = useRef(spec), justSaved = useRef<string | null>(null); latest.current = spec;
-  useEffect(() => { const done = justSaved.current; justSaved.current = null; if (done !== null && done === JSON.stringify(spec)) { setClean(spec); return; } if (dirty && (h.canUndo || !fresh)) onDraft(spec); }, [spec]);
-  const kept = (s: Saved, given: Spec, p: Partial<Spec>) => { const same = latest.current === given; justSaved.current = same ? JSON.stringify({ ...given, ...p }) : null; h.amend(p); setSaved(s); setClean(same ? null : s.spec); if (same) onDraft(null); };
+  useEffect(() => { const done = justSaved.current; justSaved.current = null; if (done !== null && done === JSON.stringify(spec)) { setClean(spec); return; } if (dirty && (h.canUndo || !fresh)) onDraft(spec, saved); }, [spec]);
+  const kept = (s: Saved, given: Spec, p: Partial<Spec>) => { const same = latest.current === given; justSaved.current = same ? JSON.stringify({ ...given, ...p }) : null; h.amend(p); setSaved(s); setClean(same ? null : s.spec); if (same) onDraft(null, s); };
   useEffect(() => { onKeep(spec, saved); }, [spec, saved]);
   useEffect(() => { if (partnerRole && spec.audience !== "partner") h.change((s) => wholeFor(pack, { ...s, audience: "partner" })); }, [partnerRole]);
   useEffect(() => { const el = desk.current!; const o = new ResizeObserver(() => { setWide(el.clientWidth - 16); setFit(Math.max(.35, Math.min(1.2, (el.clientWidth - 56) / geo.w))); }); o.observe(el); return () => o.disconnect(); }, [geo.w]);
@@ -99,8 +100,8 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   const doSave = async (title: string, note: string, answers: string, template: boolean, typedOk?: string[]) => {
     const out = { ...spec, title, ...(template ? { subtitle: answers } : {}) };
     const s = await save(app, out, note, template ? { template } : { ...(mine ? { id: saved?.id, version: saved?.version, was: saved?.spec.audience } : {}), typedOk, gone: partsGone.map((x) => x.id) });
-    if (!template) { kept(s, spec, { title, id: s.id }); history.replaceState(null, "", "#/report/" + s.id); }
-    setDlg(""); say(template ? `Saved as a template: "${title}". Find it under Reports, where you can ask for approval` : s.where === "browser" ? `Saved in ${where.peek() === "account" ? "your account" : "this browser"}` : spec.audience === "partner" && partsGone.length ? "Saved: the partner version, without the parts partners don't get" : `Saved. Version ${s.version}`);
+    if (!template) { kept(s, spec, { title: s.beside ? s.title : title, id: s.id }); history.replaceState(null, "", "#/report/" + s.id); }
+    setDlg(""); say(template ? `Saved as a template: "${title}". Find it under Reports, where you can ask for approval` : s.beside ? BESIDE : s.where === "browser" ? `Saved in ${where.peek() === "account" ? "your account" : "this browser"}` : spec.audience === "partner" && partsGone.length ? "Saved: the partner version, without the parts partners don't get" : `Saved. Version ${s.version}`);
     return s;
   };
   // Lets chat and Superset see the open report and change it, each call being one step for Undo.
@@ -115,11 +116,11 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   const asReader = async () => {
     if (saved?.where === "service" && !dirty) { open_(readerUrl(saved.id)); return; }
     const tab = window.open("", "_blank");
-    try { await saveMine(g.draft, clone(spec)); } catch (e: any) { tab?.close(); say(where.peek() === "browser" ? "This browser can't keep the draft. Save the report first." : e.message); return; }
-    if (tab) { tab.opener = null; tab.location.replace(readerUrl("draft")); } else location.href = readerUrl("draft");
+    let to: string; try { to = readerUrl("draft", await saveDraft(draftId, clone(spec), draftOf(saved))); } catch (e: any) { tab?.close(); say(e.message); return; }
+    if (tab) { tab.opener = null; tab.location.replace(at(to)); } else location.href = at(to);
   };
-  const open_ = (u: string) => { if (!window.open(u, "_blank")) location.href = u; };
-  const ensureSaved = async (titles?: string[], typedOk?: string[]) => { if (mine && saved && !dirty && saved.where === "service") return saved; const s = await save(app, spec, saved ? "Saved before sharing" : "First version", { id: mine && saved?.where === "service" ? saved.id : undefined, version: mine ? saved?.version : undefined, titles, typedOk, was: saved?.spec.audience, gone: partsGone.map((x) => x.id) }); kept(s, spec, { id: s.id }); return s; };
+  const open_ = (u: string) => { if (!window.open(at(u), "_blank")) location.href = at(u); };
+  const ensureSaved = async (titles?: string[], typedOk?: string[]) => { if (mine && saved && !dirty && saved.where === "service") return saved; const s = await save(app, spec, saved ? "Saved before sharing" : "First version", { id: mine && saved?.where === "service" ? saved.id : undefined, version: mine ? saved?.version : undefined, titles, typedOk, was: saved?.spec.audience, gone: partsGone.map((x) => x.id) }); kept(s, spec, { id: s.id, ...(s.beside && { title: s.title }) }); if (s.beside) { history.replaceState(null, "", "#/report/" + s.id); say(BESIDE); } return s; };
   const doExport = async (f: string, label: string) => { setMenu(null); setBusy(label); try { const r = await exportFile(app, spec, f); say(`${label} ready: ${r.name}`); } catch (e: any) { say(e.message); } setBusy(""); };
   const print = () => { setMenu(null); setSel(null); setPrinting(true); setTimeout(() => { window.print(); setPrinting(false); }, 350); };
   // Printing from the browser's own menu: the page has to be at its real size before the browser reads it.
@@ -131,15 +132,15 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
 
   return <ClaimsCtx.Provider value={claims}>{spec.orientation === "landscape" && <style>{"@page { size: A4 landscape; }"}</style>}<div className={"editor" + (open ? " open-" + open : "") + (cur ? " has-part" : "") + (printing ? " printing" : "")}>
     <header className="edbar">
-      <button className="icon-btn" onClick={onHome} aria-label="All reports" title="All reports"><Icon n="back" /></button>
+      {within ? <button className="btn" onClick={onHome}><Icon n="back" />Back to the Page</button> : <button className="icon-btn" onClick={onHome} aria-label="All reports" title="All reports"><Icon n="back" /></button>}
       <div className="bar-title"><input value={spec.title} aria-label="Report title" onChange={(e) => onSpec({ title: e.target.value }, "title")} onBlur={() => h.change((s) => wholeFor(pack, s))} /><span className="state" role="status">{!mine ? `Shared by ${saved?.by ?? saved?.owner ?? "a colleague"}. Saving makes your own report.` : saved ? dirty ? `Changed since version ${saved.version}` : `Version ${saved.version} saved${saved.where === "browser" ? (where.value === "account" ? " in your account" : " in this browser") : ""}` : h.canUndo ? where.value === "page" ? "Draft on this page only" : `Draft kept in ${where.value === "account" ? "your account" : "this browser"}` : spec.basedOn ? "Click a part to change it, or a number to see how it was counted." : "Not saved yet"}</span></div>
       {(h.canUndo || h.canRedo) && <div className="bar-grp"><button className="icon-btn" disabled={!h.canUndo} onClick={h.undo} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon n="undo" /></button><button className="icon-btn" disabled={!h.canRedo} onClick={h.redo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Icon n="redo" /></button></div>}
       <button className="icon-btn bar-more" aria-label="More" aria-haspopup="dialog" onClick={(e) => setMore(more ? null : e.currentTarget)}><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg></button>
-      <div className="bar-grp bar-acts"><button className="btn text wide-only" onClick={(e) => setMenu(menu ? null : e.currentTarget)} aria-haspopup="dialog">{busy ? `Making ${busy}…` : "Download"}<Icon n="chevron" s={15} /></button><button className={maySend ? "btn text save-btn" : "btn primary save-btn"} onClick={() => setDlg("save")}>Save</button>{maySend && <button className="btn primary" onClick={() => setDlg("share")}>Send</button>}</div>
+      <div className="bar-grp bar-acts"><button className="btn text wide-only" onClick={(e) => setMenu(menu ? null : e.currentTarget)} aria-haspopup="dialog">{busy ? `Making ${busy}…` : "Download"}<Icon n="chevron" s={15} /></button>{!within && <button className={maySend ? "btn text save-btn" : "btn primary save-btn"} onClick={() => setDlg("save")}>Save</button>}{maySend && !within && <button className="btn primary" onClick={() => setDlg("share")}>Send</button>}</div>
       {menu && <Pop anchor={menu} label="Download" onClose={() => setMenu(null)}><div className="menu">
         {app.formats && app.share ? app.formats.map((f) => <button key={f.key} disabled={!f.ok} onClick={() => guard("download", () => doExport(f.key, f.label))}><b>{f.label}</b><small>{f.ok ? FILE[f.key] ?? "" : f.why ?? "Not available"}</small></button>) : <p className="pop-wait"><b>File downloads are not running at the moment.</b> PDF, Excel, Word and the rest will appear here when they are. You can still print this page.</p>}
         <button onClick={() => guard("print", print)}><b>Print</b><small>From this browser, exactly as shown</small></button></div></Pop>}
-      {more && <Pop anchor={more} label="More" onClose={() => setMore(null)}><div className="menu"><button className="narrow-only" onClick={() => { const a = more; setMore(null); setMenu(a); }}><b>{busy ? `Making ${busy}…` : "Download"}</b></button><button onClick={() => { setMore(null); asReader(); }}><b>See it as a reader</b><small>Opens the page a person gets from your message</small></button>{mayAny("schedule") && <button onClick={() => { setMore(null); setDlg("schedule"); }}><b>Repeat every week</b><small>Or each day or month, until a date you pick</small></button>}{setupUrl(setup.value, saved) && <button disabled={dirty} onClick={() => { setMore(null); open_(setupUrl(setup.value, saved)); }}><b>Open in Report setup</b><small>{dirty ? "Save your changes first" : "Its dates, who gets it and when"}</small></button>}<button onClick={() => { setMore(null); setDlg("template"); }}><b>Save as a template</b><small>So others can run it for their area</small></button><button disabled={!saved} onClick={() => { setMore(null); setDlg("versions"); }}><b>History</b><small>{saved ? "Who changed and sent it, and earlier versions" : "Save it first"}</small></button></div></Pop>}
+      {more && <Pop anchor={more} label="More" onClose={() => setMore(null)}><div className="menu"><button className="narrow-only" onClick={() => { const a = more; setMore(null); setMenu(a); }}><b>{busy ? `Making ${busy}…` : "Download"}</b></button><button onClick={() => { setMore(null); asReader(); }}><b>See it as a reader</b><small>Opens the page a person gets from your message</small></button>{within && maySend && <button onClick={() => { setMore(null); setDlg("share"); }}><b>Share</b><small>With one person, as a link, or for everyone who may see it</small></button>}{!within && mayAny("schedule") && <button onClick={() => { setMore(null); setDlg("schedule"); }}><b>Repeat every week</b><small>Or each day or month, until a date you pick</small></button>}{!within && setupUrl(saved) && <button disabled={dirty} onClick={() => { setMore(null); location.hash = setupUrl(saved); }}><b>Open in Report setup</b><small>{dirty ? "Save your changes first" : "Its dates, who gets it and when"}</small></button>}<button onClick={() => { setMore(null); setDlg("template"); }}><b>Save as a template</b><small>So others can run it for their area</small></button><button disabled={!saved} onClick={() => { setMore(null); setDlg("versions"); }}><b>History</b><small>{saved ? "Who changed and sent it, and earlier versions" : "Save it first"}</small></button></div></Pop>}
     </header>
 
     <aside className="rail" aria-label="Parts and ideas">

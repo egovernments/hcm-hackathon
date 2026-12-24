@@ -54,9 +54,8 @@
 @media (max-width: 760px) { .rl .rl-open { min-height: 44px; } }
 .dlg footer .told { flex: 1; min-width: 0; } .dlg footer .told.ok { font-weight: 700; color: var(--text); } .dlg footer .told:focus { outline: none; }
 .rc .rc-name1 { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--heading); text-decoration: none; } .rc .rc-name1:hover { text-decoration: underline; }
-.rc .rc-change.rl-open { display: inline-flex; align-items: center; width: auto; min-height: 44px; padding: 0 var(--space-2); background: none; border: 0; color: var(--link); font: inherit; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
 .rc:not(.rc-large) .rc-acts { margin-top: auto; padding-top: var(--space-3); }
-.rc .rc-change.rl-open::after { content: none; } .rc { position: relative; } .rc .rc-name1::after { content: ""; position: absolute; inset: 0; } .rc .rc-acts { position: relative; z-index: 1; }
+.rc { position: relative; } .rc .rc-name1::after { content: ""; position: absolute; inset: 0; } .rc .rc-acts { position: relative; z-index: 1; }
 .rc-acts a.btn { text-decoration: none; }
 @media (max-width: 760px) { .rc .rc-name1 { display: inline-flex; align-items: center; min-height: 44px; } }
 .gallery .g-pick + .rl-cards { margin-top: var(--space-4); }

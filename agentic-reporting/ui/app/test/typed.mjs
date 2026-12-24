@@ -3,7 +3,7 @@ import { EVERYONE_READS } from "../../../services/share/said.mjs";
 import { APP, OUT, TITLE, api, behind, save, start, wipe } from "./kit.mjs";
 const { page, step, end } = await start("typed"), T = TITLE("typed");
 const tool = (p, name) => p.locator(".tools").getByRole("button", { name, exact: true });
-const begin = async (p) => { await p.goto(APP + "#/reports"); await p.getByRole("button", { name: "Start from an empty page" }).click({ timeout: 60000 }); await p.locator(".starts button", { hasText: "Ranking" }).click(); await p.locator(".tools").waitFor(); await p.waitForTimeout(800); };
+const begin = async (p) => { await p.goto(APP + "#/templates"); await p.getByRole("button", { name: "from an empty page" }).click({ timeout: 60000 }); await p.locator(".starts button", { hasText: "Ranking" }).click(); await p.locator(".tools").waitFor(); await p.waitForTimeout(800); };
 const note = async (p, t) => { if (!await p.locator(".tools").count()) await p.locator(".editor .sec-title").first().click(); await tool(p, "Note").click(); await p.keyboard.press("Control+a"); await p.keyboard.type(t); await p.keyboard.press("Control+Enter"); await p.waitForTimeout(300); };
 try {
   const p = await page("district", 1366, 768);

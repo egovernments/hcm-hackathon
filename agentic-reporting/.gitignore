@@ -19,8 +19,6 @@ platform/writer/runs/
 platform/writer/claims/released/
 services/export/superset/data/
 services/export/superset/backups/
-ui/console/web/app.js
-ui/console/web/app.css
 # copied from ui/shared by platform/identity/theme/sync.py
 platform/identity/theme/digit/login/resources/css/fonts/
 platform/identity/theme/digit/login/resources/css/tokens.css

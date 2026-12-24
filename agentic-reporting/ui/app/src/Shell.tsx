@@ -7,13 +7,15 @@ import { Choices, Pop } from "./Popover";
 import { Ask } from "./guide/places.tsx";
 import { Today, Waiting } from "./guide/home.tsx";
 import { date } from "./guide/ask.ts";
-import { hasDashboards, inHouse, leave, signedIn } from "./access.ts";
+import { before, hasDashboards, inHouse, leave, signedIn } from "./access.ts";
 import * as g from "./guide/store.ts";
 import { Notices } from "./Notices";
 import { PARED } from "./pared.ts";
 import type { Lang } from "./guide/strings.ts";
 
-export type At = "home" | "ask" | "reports" | "dashboards" | "data";
+export type At = "home" | "ask" | "reports" | "dashboards" | "data" | "templates" | "schedules" | "inbox" | "campaigns" | "integrations";
+/** The pages about reports, under one entry of the menu. */
+const ABOUT: [At, string][] = [["reports", "Reports"], ["templates", "Templates"], ["schedules", "Schedules"], ["inbox", "Inbox"]], isAbout = (at: string) => ABOUT.some(([k]) => k === at) || at === "campaigns" || at === "integrations";
 const as = (f: unknown) => f as FC;
 const Home = as(Today), AskPage = as(Ask), HomeWait = as(Waiting);
 /** The page people arrive from. */
@@ -31,7 +33,7 @@ function Inbox({ who, label }: { who: string; label: string }) {
 /** The bar every place shares: where you are, who you are viewing as, and how the screen looks. */
 export function Shell({ at, children }: { at: At | "edit"; children: ReactNode }) {
   const t = g.s.value, c = g.ctx.value, p = g.person.value, [who, setWho] = useState<HTMLElement | null>(null);
-  const lang = g.lang.value, tabs = tabsOf({ lang, dashboards: hasDashboards.value }), here = at === "edit" ? "reports" : at;
+  const lang = g.lang.value, tabs = tabsOf({ lang, dashboards: hasDashboards.value }), here = at === "edit" || isAbout(at) ? "reports" : at, one = at === "edit" || (at === "templates" && /^#\/setup\/./.test(location.hash)), admin = p.role === "admin";
   const place = areaName(p.code, lang), shut = () => { who?.focus(); setWho(null); }, roleName = t.roles?.[p.role as keyof typeof t.roles] ?? ROLE[p.role] ?? p.role;
   const nav = (cls: string) => <nav className={cls} aria-label={t.app}>{tabs.map((x) => <a key={x.key} href={"#/" + x.key} aria-current={here === x.key ? "page" : undefined}>{cls === "nav-low" && <i dangerouslySetInnerHTML={{ __html: x.icon }} />}<span>{x.label}</span></a>)}</nav>;
   const note = g.say.value;
@@ -43,6 +45,7 @@ export function Shell({ at, children }: { at: At | "edit"; children: ReactNode }
       <Inbox key={p.id + lang} who={p.id} label={lang === "fr" ? "Messages reçus" : "Inbox"} />
       <button className="who-btn" onClick={(e) => setWho(who ? null : e.currentTarget)} aria-haspopup="dialog"><b><span className="long">{roleName}</span><span className="short">{t.today.short[p.role] ?? roleName}</span></b><small>{place}</small></button>
     </header>
+    <p className="being-checked">New version, still being checked.{before.value.app && !admin && <> <a href={before.value.app}>Reports as before</a></>}{before.value.setup && <> <a href={before.value.setup}>Report setup as before</a></>}</p>
     <Notices />
     {who && <Pop anchor={who} label="Who is looking" wide tall onClose={shut}><div className="pop-roles"><p className="pop-note">{t.dataNote.replace("{label}", g.dataLabel.value).replace("{last}", c ? date(c, c.m.lastRecord, true) : "").replace(".", g.dataVersion.value + ".")} {signedIn.value ? "" : t.roleNote}</p>
       {signedIn.value ? <div className="signed"><b>{signedIn.value.name}</b><span>{roleName}{place && `, ${place}`}</span><div className="row-btns"><a className="btn small" href="/auth/logout" onClick={leave}>{t.signOut}</a>{inHouse && <a className="btn small quiet" href={FRONT}>{t.frontDoor}</a>}</div></div> : <><Choices value={p.id} options={g.people.value.map((x) => ({ key: x.id, label: t.roles?.[x.role as keyof typeof t.roles] ?? ROLE[x.role] ?? x.role, plain: areaName(x.code, lang) }))} onPick={(k) => { g.personId.value = k; g.turns.value = []; shut(); }} />
@@ -51,14 +54,15 @@ export function Shell({ at, children }: { at: At | "edit"; children: ReactNode }
       <h3>Language</h3><Choices value={g.lang.value} options={[{ key: "en", label: "English" }, { key: "fr", label: "Français", plain: "Accueil et Demander seulement. À relire." }]} onPick={(k) => { g.lang.value = k as Lang; shut(); }} /></details></div></Pop>}
     <main id="main" tabIndex={-1} lang={g.lang.value === "fr" && here !== "home" && here !== "ask" ? "en" : undefined}>
       {g.lang.value === "fr" && here !== "home" && here !== "ask" && at !== "edit" && <p className="en-only" lang="fr">Cette partie existe seulement en anglais pour le moment.</p>}
+      {isAbout(at) && !one && <nav className="about frame" aria-label="Reports">{ABOUT.filter(([k]) => k === "templates" || !admin).map(([k, x]) => <a key={k} href={"#/" + k} aria-current={k === at ? "page" : undefined}>{x}</a>)}</nav>}
       {children}</main>
     <Chat />
-    {at !== "edit" && nav("nav-low")}
+    {!one && nav("nav-low")}
     {note && <div className="toast" role="status">{note.text}{note.action && <button className="btn small quiet" onClick={() => { note.action!.run(); g.say.value = null; }}>{note.action.label}</button>}<button className="icon-btn tiny" aria-label="Dismiss" onClick={() => { g.say.value = null; }}>×</button></div>}
   </>;
 }
 /** For an account whose work is not reports, such as one that looks after people and access. */
-export const Closed = ({ why }: { why: string }) => <div className="boot"><h1>You have no reports to see here.</h1><p>{why}</p></div>;
+export const Closed = ({ why, children }: { why: string; children?: ReactNode }) => <div className="boot"><h1>You have no reports to see here.</h1><p>{why}</p>{children}</div>;
 function Ready({ children, cls }: { children: ReactNode; cls: string }) {
   const c = g.ctx.value, t = g.s.value;
   if (g.closed.value) return <Closed why={g.closed.value} />;
