@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Usage insights
+- `insights/_search` returns `usage`: the most requested reports for the caller's areas, and what others with the caller's role use. It names nobody and needs at least `REPORT_INSIGHTS_MIN_USERS` different people (default 3).
+
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
 - The context answer carries `campaignNumber`, so a page can open the right campaign.

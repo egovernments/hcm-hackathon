@@ -490,6 +490,7 @@ Run summary (`RunSummarizer`, `summary` of a completed run, `source` always `TEM
 | Part | How it works |
 |---|---|
 | Insights | `internal/insights/_refresh` works out the cards per campaign and area; the DAG `insight_refresh` calls it per tenant. Rules and limits: `report.insights` |
+| Usage | `insights/_search` also returns `usage`: the most requested reports of the caller's areas, and what others with the same role use, in the last 6 hours, else 24 hours, else the campaign. Counted on each call from `report_run`, in real time even when `report.clock.start` is set. A report needs `REPORT_INSIGHTS_MIN_USERS` different people (default 3, never below 2); each rule returns at most `REPORT_INSIGHTS_USAGE_PER_RULE` (default 2) |
 | Alerts | Checked in the same call, under the owner's access at that time. An alert fires when a row crosses the limit that was not over it at the last check. Recipients who may not see the area are not told |
 | Chat | One request to the model per step, at most `report.chat.rounds`. Each ends in one strict tool call: ask, find areas, propose, answer or refuse. The server checks every proposal and works out every figure |
 | Summary wording | The model rewords the template summary. If its numbers are not the same, in the same order, the template text is kept |

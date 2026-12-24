@@ -52,6 +52,7 @@ Design: [DESIGN.md](DESIGN.md). Rules: [RULEBOOK.md](RULEBOOK.md).
 | 21 | Share response reveals who has access to a run | Disclosure | A recipient without access looks the same as a failed delivery; no channel detail on failure | — |
 | 22 | Oversized request inflates model cost or store load | Denial of service | Bounded arrays, maps, strings and offsets in the contract | — |
 | 23 | A run id is probed to learn that it exists | Disclosure | Not visible answers `NOT_FOUND` | — |
+| 24 | Usage insights reveal what one colleague asked for | Disclosure | Counts only, from at least 3 different people (configurable, never below 2); same campaign and areas; private and scheduled runs left out; no name returned | — |
 
 ## 4. Privacy note
 
