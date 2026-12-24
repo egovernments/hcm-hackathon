@@ -12,7 +12,7 @@ const MAX_AREAS = 40;
 export const toReport = (t, template, areas) => ({
   id: template.code,
   name: templateName(t, template),
-  description: template.explainCode ? labelOf(t, template.explainCode) : templateName(t, template),
+  description: template.explainCode ? labelOf(t, template.explainCode, templateName(t, template)) : templateName(t, template),
   prompts: [
     template.filters.includes("date_range") && { id: "period", label: RA.A_PERIOD, text: RA.Q_PERIOD, options: PERIODS },
     areas.length > 0 && {
@@ -65,14 +65,14 @@ export const runToJob = (run, names, language, canShare = true) => ({
   ...(run.status === "COMPLETED" && { actions: ["download", "rerun", ...(canShare ? ["share"] : [])] }),
 });
 
-export const scheduleToJob = (schedule, names, language) => ({
+export const scheduleToJob = (schedule, names, language, t = (code) => code) => ({
   id: schedule.id,
   schedule,
   name: names[schedule.templateCode] || schedule.templateCode,
   state: "scheduled",
   format: schedule.spec?.format,
   actions: ["cancel"],
-  when: [schedule.type, when(schedule.nextRunAt, language)].filter(Boolean).join(" · "),
+  when: [t(RA[schedule.type] || schedule.type), when(schedule.nextRunAt, language)].filter(Boolean).join(" · "),
 });
 
 const TYPES = { once: "ONCE", day: "DAILY", week: "WEEKLY", month: "MONTHLY" };

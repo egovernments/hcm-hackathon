@@ -172,6 +172,8 @@
   "HCM_RA_ERR_NOT_ALLOWED": "Your role does not allow this.",
   "HCM_RA_ERR_NOT_FOUND": "This item is no longer available.",
   "HCM_RA_ERR_FORMAT_LIMIT": "Too many rows for this file type. Choose another one.",
+  "HCM_RA_ERR_CHOICES": "This report cannot be made with these choices. Change the columns, area or dates.",
+  "HCM_RA_ERR_NEEDS_CYCLE": "This report needs the Cycle column. Add it again, or ask in the chat for one cycle only.",
   "HCM_RA_ERR_TOO_LARGE": "This report is too large. Narrow the area or dates.",
   "HCM_RA_ERR_FILE_EXPIRED": "The file has expired. Create the report again.",
   "HCM_RA_ERR_TRY_AGAIN": "The service is busy. Try again in a moment.",

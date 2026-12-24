@@ -3,6 +3,7 @@ import { RA } from "../../configs/reportAssistant/keys";
 import { fill } from "./insights";
 
 const OFTEN = 3;
+const FOLD_SECONDS = 12;
 const COVERAGE = "COVERAGE_BY_BOUNDARY";
 
 /** The report the user makes by hand again and again without having scheduled it. */
@@ -37,3 +38,13 @@ export const mayGreet = (page) =>
   !page.hidden &&
   !page.querySelector('[role="dialog"], [aria-modal="true"]') &&
   !page.activeElement?.matches("input, textarea, select, [contenteditable='true']");
+
+/** Folds the greeting once it has been left alone for a while. Returns how to stop waiting. */
+export const foldWhenIdle = (isHeld, fold) => {
+  let idle = 0;
+  const timer = setInterval(() => {
+    idle = isHeld() ? 0 : idle + 1;
+    if (idle === FOLD_SECONDS) fold();
+  }, 1000);
+  return () => clearInterval(timer);
+};

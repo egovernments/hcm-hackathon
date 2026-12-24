@@ -968,6 +968,7 @@
   }
 }
 /* The window takes focus when it opens, so that Escape works; it needs no outline for that. */
+.ra .ra-hello:focus,
 .ra .ra-popup:focus {
   outline: none;
 }
@@ -1325,7 +1326,18 @@
   }
 }
 
-/* What the closed chat button says by itself, just above it. */
+/* Something still to read behind the closed chat button. */
+.ra-launcher-waiting {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.25rem;
+  min-width: 1.35rem;
+  border-radius: 999px;
+  background: #0b4b66;
+  font-size: 0.75rem;
+  line-height: 1.35rem;
+}
+/* What the closed chat button says by itself, just above it, until it folds away into the button. */
 .ra-greeting {
   position: fixed;
   right: 1.5rem;
