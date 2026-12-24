@@ -16,12 +16,14 @@ rsync -a --delete --exclude target --exclude __pycache__ --exclude .env --exclud
   "$reporting/openapi" "$here" "$reporting/../hcm_report_templates.json" "$SANDBOX_SSH:report-service/"
 
 # The sandbox has no volumes, so the configuration that compose mounts goes into the image.
+# Its Docker has no BuildKit, so the Maven cache mount and its empty stage are left out.
 {
-  cat "$here/Dockerfile"
+  sed -e '/^# Empty here/d' -e '/^FROM scratch AS m2$/d' -e 's/ --mount=[^ ]*//' "$here/Dockerfile"
   printf '%s\n' 'COPY report-service/config /config/service' 'COPY hcm_report_templates.json /config/templates.json'
 } | ssh "$SANDBOX_SSH" 'cat > report-service/Dockerfile'
 
 ssh "$SANDBOX_SSH" 'cd ~/report-service \
   && { [ -f .env ] || { echo "No ~/report-service/.env on the server: write it first (see .env.example)." >&2; exit 1; }; } \
   && chmod 600 .env \
-  && hack-deploy api --port 8080 --cpu 2 --mem 1Gi --env-file .env'
+  && echo .env > .dockerignore \
+  && hack-deploy api --port 8080 --env-file .env'
