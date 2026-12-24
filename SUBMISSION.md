@@ -252,6 +252,8 @@ A new district or state needs nothing new once it is in the area list. A new cou
 
 | For | Open |
 |---|---|
+| Backend code (Java, Spring Boot) | `shared-health-campaign-calendar/Backend/campaign-calendar-service/src/main/java/org/egov/calendar` |
+| Frontend code (React website) | `shared-health-campaign-calendar/frontend/src` |
 | Starting, testing and deploying the service | `shared-health-campaign-calendar/Backend/campaign-calendar-service/README.md` |
 | Every call, setting and error | `docs/API.md` in that folder |
 | How the service is built: tables, flows and diagrams | `docs/DESIGN.md` in that folder |
