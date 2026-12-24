@@ -15,7 +15,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import Microplan, MicroplanStatus
+from app.adapters.db.models import DataSource, Microplan, MicroplanStatus
 from app.adapters.hcm.boundary import BoundarySource
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
@@ -44,6 +44,7 @@ def create_microplan(
     tenant_id: str,
     actor: Actor,
     boundaries: BoundarySource,
+    data_source: DataSource = DataSource.FILES,
 ) -> Microplan:
     clean_name = " ".join(name.split())
     if not clean_name:
@@ -65,6 +66,7 @@ def create_microplan(
         boundary_type=node.level,
         boundary_name=node.name,
         status=MicroplanStatus.DRAFT,
+        data_source=data_source,
         created_by=actor.id,
     )
     session.add(plan)
@@ -79,7 +81,12 @@ def create_microplan(
         target_id=plan.id,
         field="status",
         after=MicroplanStatus.DRAFT.value,
-        payload={"name": clean_name, "campaign_template_id": template.id, "boundary_code": node.code},
+        payload={
+            "name": clean_name,
+            "campaign_template_id": template.id,
+            "boundary_code": node.code,
+            "data_source": data_source.value,
+        },
     )
     return plan
 

@@ -8,6 +8,7 @@ from typing import cast
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
@@ -23,6 +24,7 @@ from app.api.main import create_app
 from app.core.config import ConfigurationError, get_settings
 from app.services.templates.sync import active_templates, sync_templates
 from tests.api import create_plan
+from tests.collecting import Collecting
 from tests.screen import Screen
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -141,3 +143,15 @@ def plan_id(
 @pytest.fixture
 def screen(client: TestClient, plan_id: str) -> Screen:
     return Screen(client, plan_id)
+
+
+@pytest.fixture
+def link_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This server can make links for the field."""
+    monkeypatch.setattr(get_settings(), "link_secret", SecretStr("invented-secret-only-for-the-tests-1"))
+
+
+@pytest.fixture
+def collecting(client: TestClient, link_secret: None) -> Collecting:
+    """A plan of the test district that collects its data; nothing is chosen yet."""
+    return Collecting.start(client)

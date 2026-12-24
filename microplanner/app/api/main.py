@@ -31,7 +31,18 @@ from app.adapters.llm import LLMProvider, build_llm
 from app.adapters.storage import FileStore, LocalFileStore
 from app.api.access import SharedPassword
 from app.api.routes import boundaries as boundaries_routes
-from app.api.routes import buildings, final, hcm_export, mapping, microplans, outside_data, plan, uploads
+from app.api.routes import (
+    buildings,
+    collection,
+    fill,
+    final,
+    hcm_export,
+    mapping,
+    microplans,
+    outside_data,
+    plan,
+    uploads,
+)
 from app.core.config import ConfigurationError, get_settings
 from app.core.errors import ConflictError, DomainError, InvalidInputError, NotFoundError, TooLargeError
 from app.services.templates.sync import sync_templates
@@ -144,6 +155,8 @@ def create_app(
     app.include_router(buildings.router)
     app.include_router(final.router)
     app.include_router(hcm_export.router)
+    app.include_router(collection.router)
+    app.include_router(fill.router)
     return app
 
 

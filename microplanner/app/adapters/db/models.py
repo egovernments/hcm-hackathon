@@ -8,12 +8,13 @@ L4: ``location`` (Ch 7), ``location_value`` (Ch 8), ``plan_assumption`` (Ch 9).
 L5: ``integrity_check``, ``microplan_output`` (Ch 13).
 L6: ``reference_dataset``, ``reference_point``, ``reference_value`` (Ch 10).
 L7: ``boundary_shape``, ``building`` (Ch 10).
+L9: ``form_definition``, ``collection``, ``collection_area``, ``collection_answer`` (Ch 14).
 Later layers add their own tables in their own migration.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -64,6 +65,13 @@ class MicroplanStatus(StrEnum):
     FINAL = "final"
 
 
+class DataSource(StrEnum):
+    """Where the numbers of a plan come from. Chosen once, with the plan."""
+
+    FILES = "files"  # the planner uploads them
+    COLLECT = "collect"  # people in the field fill in a form (Ch 14)
+
+
 class ReferenceSource(StrEnum):
     """An outside source the plan is compared with (Ch 10)."""
 
@@ -90,6 +98,9 @@ class Microplan(Base):
     status: Mapped[MicroplanStatus] = mapped_column(
         text_enum(MicroplanStatus, "status"), default=MicroplanStatus.DRAFT
     )
+    data_source: Mapped[DataSource] = mapped_column(
+        text_enum(DataSource, "data_source"), default=DataSource.FILES, server_default=text("'files'")
+    )
     level_map: Mapped[dict[str, Any] | None]  # our level -> HCM boundaryType, set when places are matched
     reference_sources: Mapped[list[str]] = mapped_column(
         ARRAY(Text),
@@ -105,6 +116,7 @@ class Microplan(Base):
 class FileType(StrEnum):
     CSV = "csv"
     XLSX = "xlsx"
+    FORM = "form"  # an accepted answer (Ch 14), kept as JSON
 
 
 class FileStatus(StrEnum):
@@ -730,4 +742,125 @@ class MicroplanOutput(Base):
     file_path: Mapped[str] = mapped_column(Text)  # a key of the file store
     sha256: Mapped[str] = mapped_column(Text)
     created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+# ---------------------------------------------------------------- Ch 14
+class FormDefinition(Base):
+    """One version of the form of a plan: what is asked, and the JSON Schema an answer must follow."""
+
+    __tablename__ = "form_definition"
+    __table_args__ = (
+        UniqueConstraint("microplan_id", "version"),
+        Index(
+            "uq_form_definition_one_active",
+            "microplan_id",
+            unique=True,
+            postgresql_where=text("is_active"),
+        ),
+        CheckConstraint("(finished_by IS NULL) = (finished_at IS NULL)", name="finished_by_and_at"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("fd"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    based_on: Mapped[str] = mapped_column(Text)  # code of a form of the campaign template
+    layout: Mapped[dict[str, Any]]  # the questions in order, with their labels
+    answer_schema: Mapped[dict[str, Any]]  # made from the layout, never typed by anyone
+    is_active: Mapped[bool] = mapped_column(default=True)
+    created_by: Mapped[str] = mapped_column(Text)
+    finished_by: Mapped[str | None] = mapped_column(Text)
+    finished_at: Mapped[datetime | None]  # set: it can't change any more
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Collection(Base):
+    """The round of questions of one plan."""
+
+    __tablename__ = "collection"
+    __table_args__ = (UniqueConstraint("microplan_id"), UniqueConstraint("code"))
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("co"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"))
+    code: Mapped[str] = mapped_column(Text)  # short, to talk about it: "KIM-7F3A"
+    deadline: Mapped[date | None]
+    message: Mapped[str | None] = mapped_column(Text)  # of the planner, shown above the form
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class PersonSource(StrEnum):
+    """How we know who answers for a health area."""
+
+    HCM = "hcm"  # HCM's staff for this health area
+    LAST_PLAN = "last_plan"  # answered for it in an earlier plan
+    PLANNER = "planner"  # typed, or from a list
+
+
+class CollectionArea(Base):
+    """One health area and the person who answers for it."""
+
+    __tablename__ = "collection_area"
+    __table_args__ = (
+        UniqueConstraint("collection_id", "boundary_code"),
+        CheckConstraint("not_mine_note IS NULL OR not_mine_at IS NOT NULL", name="note_needs_not_mine"),
+        CheckConstraint("(person_name IS NULL) = (person_source IS NULL)", name="person_has_source"),
+        CheckConstraint("person_hcm_id IS NULL OR person_source = 'hcm'", name="hcm_id_needs_hcm"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("ca"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"), index=True)
+    collection_id: Mapped[str] = mapped_column(ForeignKey("collection.id", ondelete="CASCADE"))
+    boundary_code: Mapped[str] = mapped_column(Text)
+    boundary_name: Mapped[str] = mapped_column(Text)  # display copy; HCM owns it
+    person_name: Mapped[str | None] = mapped_column(Text)  # the one name we store, for the planner (D8)
+    person_source: Mapped[PersonSource | None] = mapped_column(text_enum(PersonSource, "person_source"))
+    person_hcm_id: Mapped[str | None] = mapped_column(Text)  # the HCM user, if that is where the name is from
+    link_number: Mapped[int] = mapped_column(default=1, server_default=text("1"))  # one more: old link dead
+    link_is_on: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    opened_at: Mapped[datetime | None]  # of the link that counts now
+    not_mine_at: Mapped[datetime | None]
+    not_mine_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AnswerDecision(StrEnum):
+    ACCEPTED = "accepted"
+    SENT_BACK = "sent_back"
+
+
+class CollectionAnswer(Base):
+    """What one health area answered. Sent back: the next try is a new row, this one stays as it was."""
+
+    __tablename__ = "collection_answer"
+    __table_args__ = (
+        UniqueConstraint("collection_area_id", "round"),
+        CheckConstraint("decision IS NULL OR submitted_at IS NOT NULL", name="decided_after_submit"),
+        CheckConstraint(
+            "(decision IS NULL) = (decided_by IS NULL) AND (decided_by IS NULL) = (decided_at IS NULL)",
+            name="decision_by_and_at",
+        ),
+        CheckConstraint("decision <> 'sent_back' OR comment IS NOT NULL", name="sent_back_says_why"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("an"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"), index=True)
+    collection_area_id: Mapped[str] = mapped_column(ForeignKey("collection_area.id", ondelete="CASCADE"))
+    form_definition_id: Mapped[str] = mapped_column(
+        ForeignKey("form_definition.id", ondelete="CASCADE"), index=True
+    )
+    round: Mapped[int]  # 1, and one more each time it is sent back
+    answers: Mapped[dict[str, Any]]
+    save_number: Mapped[int] = mapped_column(
+        default=1
+    )  # an older copy of the page can't overwrite a newer one
+    saved_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    submitted_at: Mapped[datetime | None]
+    decision: Mapped[AnswerDecision | None] = mapped_column(text_enum(AnswerDecision, "decision"))
+    comment: Mapped[str | None] = mapped_column(Text)  # of the planner, for the person in the field
+    decided_by: Mapped[str | None] = mapped_column(Text)  # HCM user id
+    decided_at: Mapped[datetime | None]
+    # The file it became in the plan (Ch 2). Empty: not in the plan yet.
+    uploaded_file_id: Mapped[str | None] = mapped_column(
+        ForeignKey("uploaded_file.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

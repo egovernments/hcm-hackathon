@@ -15,6 +15,7 @@ from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 from app.adapters.db.models import (
+    DataSource,
     FileSheet,
     FileStatus,
     FileType,
@@ -61,6 +62,8 @@ def receive_file(
 ) -> UploadedFile:
     check_size(data, settings)
     plan = lock_microplan(session, microplan_id)
+    if plan.data_source is DataSource.COLLECT:
+        raise ConflictError("this plan collects its data with a form; make another plan for files")
     if plan.status not in ACCEPTS_FILES:
         raise ConflictError(f"files cannot be added while the plan is {plan.status.value}")
     if replaces_file_id is not None:

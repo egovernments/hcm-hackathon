@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Response, status
 
+from app.adapters.db.models import DataSource
 from app.api.deps import Boundaries, CurrentUser, Db, TenantPlan
 from app.api.downloads import XLSX, attachment
 from app.api.schemas import (
@@ -30,6 +31,7 @@ from app.api.schemas import (
     TemplateOut,
 )
 from app.core.config import get_settings
+from app.services.collecting.collection import start_collection
 from app.services.export.field_checks import field_checks_workbook
 from app.services.history.change_log import history
 from app.services.issues.commands import list_issues
@@ -62,7 +64,10 @@ def new_microplan(body: CreateMicroplan, db: Db, user: CurrentUser, boundaries: 
         tenant_id=get_settings().hcm_tenant_id,
         actor=user,
         boundaries=boundaries,
+        data_source=body.data_source,
     )
+    if body.data_source is DataSource.COLLECT:
+        start_collection(db, get_settings(), plan, boundaries)
     db.refresh(plan)  # load server-side defaults (timestamps)
     return MicroplanOut.model_validate(plan)
 
