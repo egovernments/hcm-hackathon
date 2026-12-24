@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
@@ -23,6 +23,7 @@ import useDesktopPermission from "../../../hooks/reportAssistant/useDesktopPermi
 import useInbox, { useContexts } from "../../../hooks/reportAssistant/useInbox";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import usePolled from "../../../hooks/reportAssistant/usePolled";
+import { campaignLink, pickContext } from "../../../services/reportAssistant/campaign";
 import { saveBlob } from "../../../services/reportAssistant/files";
 import { shareWith } from "../../../services/reportAssistant/people";
 import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
@@ -299,10 +300,14 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
   const { t } = useTranslation();
   const { search } = useLocation();
   const client = useMemo(() => createReportClient(serviceUrl, session), [serviceUrl]);
-  const [picked, setPicked] = useState(new URLSearchParams(search).get("campaignNumber") || "");
+  const link = new URLSearchParams(search);
+  const number = link.get("campaignNumber");
+  const [picked, setPicked] = useState("");
   const { data, error, loading, reload } = useContexts(client, tenantId);
   const contexts = data?.contexts || [];
-  const context = contexts.find((item) => item.contextId === picked) || contexts[0];
+  const context = pickContext(contexts, { picked, number });
+  // Reports made before the assistant stay on their own page, for the campaign on screen or the one asked for.
+  const older = context ? [context.campaignNumber, context.campaignName] : [number, link.get("campaignName")];
 
   return (
     <div className="ra">
@@ -310,7 +315,19 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
         <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
         {loading && <p role="status">{t(RA.CAMPAIGNS_LOADING)}</p>}
         <ErrorNote error={error} onRetry={reload} />
-        {data && !context && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
+        {older[0] && <Link to={campaignLink("campaign-reports", ...older)}>{t(RA.OLDER_REPORTS)}</Link>}
+        {data && !contexts.length && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
+        {contexts.length > 0 && !context && (
+          <section className="ra-panel" aria-label={t(RA.CAMPAIGN)}>
+            <p role="alert">{t(RA.CAMPAIGN_NOT_FOUND)}</p>
+            <Select
+              label={t(RA.SELECT_CAMPAIGN)}
+              options={contexts.map((item) => ({ value: item.contextId, label: item.campaignName || item.contextId }))}
+              value=""
+              onChange={setPicked}
+            />
+          </section>
+        )}
         {context && <Campaign key={context.contextId} client={client} context={context} contexts={contexts} onCampaign={setPicked} />}
       </div>
     </div>
