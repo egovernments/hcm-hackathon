@@ -413,10 +413,12 @@ Output formats are a registry of writers. A new format is one entry.
 | File store upload fails | Retry with backoff; run ends `FAILED` with a code |
 | Model timeout, refusal or invalid output | One retry, then the fallback model; chat reports "assistant unavailable"; summaries use a template |
 | Scope, config or label source down | Serve from cache; no cache means deny for scope, codes for labels |
+| Scope source fails again and again | That user's scope is not asked for again within the configured backoff; one request per user asks at a time |
 | Notification fails | Share status `FAILED`, visible and re-sendable |
 | Run cancelled | Checked between batches; files cleaned up |
 | Unexpected | One handler: `INTERNAL_ERROR` with a correlation id; detail only in logs |
 
+- Labels have no cache: with the label source down, codes and the service's own wording are the labels and the request goes on.
 - Retries, backoff and timeouts are configuration per external call.
 - Retries happen only on idempotent calls or calls with an idempotency key.
 - Error responses never contain stack traces, SQL or internal addresses.

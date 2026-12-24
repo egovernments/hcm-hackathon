@@ -34,6 +34,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The summary of a finished report now says the period it covers (its dates and number of days, or the whole campaign) and its areas by name, right after the row count.
 - At most 10 area names are listed and the rest are counted; `REPORT_SUMMARY_MAX_AREAS` changes the number. The French and Portuguese wording needs checking by a speaker.
 ### ClickHouse outage
+- After the scope source fails for a user, it is not asked again for that user for one minute (`REPORT_SCOPE_CACHE_FAILURE_BACKOFF`). Meanwhile the last known scope is served, or 503 when there is none. Only one request per user asks the source at a time, so a polling page no longer sends a query on every call.
+- With the label source down, area and column labels fall back to their codes and the service's own wording, instead of failing the request.
+
+### ClickHouse outage
 - While the campaign list cannot load, the page still shows the error with Try again, the notification inbox and the user's reports of every campaign, with download only.
 
 ### Your templates and team templates have their own sub-tabs
