@@ -1,7 +1,7 @@
 // One conversation: greeting, listening, reading back, yes or no, passing on. It decides nothing about the report itself.
 // The line brings what was heard and plays what is said; `pass` hands words to the engine. Time and both of these come from outside, so tests need neither.
 import { closest, named } from "./places.mjs";
-import { answerIn, correct, denied, echo, empty, maybeOwn, NO_WORDS, onlyHello, SAY, split, wantsAgain } from "./words.mjs";
+import { answerIn, clear, correct, denied, echo, empty, maybeOwn, NO_WORDS, onlyHello, SAY, split, wantsAgain, wavers } from "./words.mjs";
 
 const KEPT = 200; // sentences of a call its page can show
 export const WAIT = { silence: 12_000, answer: 15_000, moment: 1500 };
@@ -58,7 +58,7 @@ export function makeTalk({ id, line, pass, places = [], own = [], asked: note = 
     const { answer, more } = answerIn(text), now = named(text, own), size = text.split(/\s+/).length, short = size <= 8;
     if (now.length === 1 && short && !denied(text, own)) return place(now[0]);
     if (now.length > 1 && short) { const right = /^(.+?)[\s,;.]+(?:and )?not /iu.exec(text), one = right && named(right[1], own); if (one?.length === 1) return place(one[0]); return whichPlace(); }
-    if (!more) return answer === "yes" && ask.place ? place(ask.place) : answer === "no" && ask.place ? whichPlace() : (tell(), waitForPlace());
+    if (!more || clear(text) === "yes") return (answer === "yes" || clear(text) === "yes") && ask.place ? place(ask.place) : answer === "no" && ask.place ? whichPlace() : (tell(), waitForPlace());
     if (denied(text, own)) return whichPlace();
     const c = short ? closest(text, own) : {};
     if (c.place && size - c.heard.split(/\s+/).length <= 2) { quiet(); put(c.heard.replace(/^the\s+/i, "")); ask.place = c.place; asked = 0; return say(SAY.meant(ask.heard, ask.place), waitForPlace); }
@@ -102,8 +102,10 @@ export function makeTalk({ id, line, pass, places = [], own = [], asked: note = 
     if (!text) return missed();
     said.push({ who: "caller", text });
     if (!draft || phase !== "listening") if (wantsAgain(text) || (onlyHello(text) && phase !== "passed")) return again();
+    if ((phase === "placing" || phase === "confirming") && wavers(text)) { tell(); return again(); }
     if (phase === "placing") return placeAnswer(text);
     if (phase === "confirming") {
+      if (clear(text, draft) === "yes") return yes();
       const { answer, more } = answerIn(text);
       const fixed = more && answer !== "yes" && change(more, answer === "no"); if (fixed) return;
       if (answer === "no") { if (more) { before.push(draft); draft = more; } return no(); }
@@ -126,7 +128,7 @@ export function makeTalk({ id, line, pass, places = [], own = [], asked: note = 
       if (last?.nothing) spoke = true;
       let confirmed = false;
       if (text && !(was === "calling")) {
-        const { answer, more } = answerIn(text); said.push({ who: "caller", text });
+        const { answer, more } = was === "confirming" && wavers(text) ? {} : was === "confirming" && clear(text, draft) === "yes" ? { answer: "yes" } : answerIn(text); said.push({ who: "caller", text });
         if (more) draft = draft ? `${draft} ${more}` : more; else if (was === "confirming" && answer === "yes" && draft) confirmed = true;
       }
       if (confirmed) before = [];

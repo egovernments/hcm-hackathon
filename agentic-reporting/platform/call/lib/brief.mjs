@@ -1,6 +1,6 @@
 // The desk calls somebody: it tells the collected report, sentence by sentence, asks its question and takes one answer. The words come from the engine; here nothing is added to them.
 // It has the same form towards the line and the page as lib/talk.mjs. `answer(which, by)` hands the answer to the engine, `ended()` says that there was none.
-import { echo, maybeOwn, wantsAgain } from "./words.mjs";
+import { asks, clear, echo, maybeOwn, wantsAgain, yesWithAmount } from "./words.mjs";
 
 export const WAIT = { answer: 10_000, buttons: 60_000, bye: 1200 };
 /** The fixed sentences of engine/agents/spoken.mjs, made as sound beforehand (speech/make.mjs). They stand here because a release of this page doesn't carry the agents; a test compares the two. */
@@ -8,15 +8,19 @@ export const ASIDE = {
   again_brief: "I'll say it again.",
   unclear: "I didn't understand that. Please say yes, no, or say it again.",
   unclear_plain: "I didn't understand that. Please say understood, or say it again.",
+  amount: "I can only ask without an amount. Shall I do that? Please say yes or no.",
   silent_step: "I didn't hear an answer. The question stays on your page. Goodbye.",
   silent_plain: "I didn't hear an answer. The report stays on your page. Goodbye.",
 };
 const words = (t) => t.toLowerCase().replace(/['’]/g, "").split(/[^\p{L}]+/u).filter(Boolean);
-const NO = new Set("no nope nah not dont wait stop never".split(" ")), YES = new Set("yes yeah yep yup".split(" ")), GOT = /\b(understood|got it|i understand|i have understood)\b/, FINE = /\b(ok|okay|alright|all right|fine|thanks|thank you|yes|yeah|yep)\b/;
-/** -> "yes", "no", "understood", "again" or null. For a proposed step only a clear yes counts: "okay" may just mean "I hear you". A no beside a yes is no yes. */
-export function meaning(text, step) {
-  if (wantsAgain(text)) return "again"; const w = words(text), t = w.join(" "), no = w.some((x) => NO.has(x)), yes = w.some((x) => YES.has(x));
-  if (step) return no && yes ? null : no ? (w.length <= 6 ? "no" : null) : yes ? "yes" : GOT.test(t) ? "understood" : null;
+const NOT = /\b(?:no|nope|nah|not|never|hardly|barely|nobody|wait|moment|but|\p{L}+nt)\b/u, GOT = /\b(understood|got it|i understand|i have understood)\b/, FINE = /\b(ok|okay|alright|all right|fine|thanks|thank you|yes|yeah|yep)\b/;
+/**
+ * -> "yes", "no", "understood", "again", "amount" or null. For a proposed step only a clear answer counts (lib/words.mjs): "What happens if I say yes?" asks something. "amount": a yes with a number in it, which the request can't carry.
+ * question: the desk's own question; its words may stand beside the answer ("Yes, for Triavizu").
+ */
+export function meaning(text, step, question = "") {
+  if (wantsAgain(text)) return "again"; if (asks(text)) return null; const t = words(text).join(" "), no = NOT.test(t);
+  if (step) return clear(text, question) ?? (yesWithAmount(text) ? "amount" : null) ?? (!no && GOT.test(t) ? "understood" : null);
   return no ? null : GOT.test(t) || FINE.test(t) ? "understood" : null;
 }
 export const sentences = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
@@ -51,8 +55,9 @@ export function makeBrief({ line, item, answer, ended: noAnswer, clean = (t) => 
   function heard(raw) {
     const text = clean(raw).trim(), talking = ownUntil === Infinity; partial = ""; callerTalks = false;
     if (!text || result || phase === "answering" || (Date.now() < ownUntil && (echo(text, own) || (talking && maybeOwn(text, own))))) return tell();
-    said.push({ who: "caller", text }); const m = meaning(text, step); if (m === "again") return again();
+    said.push({ who: "caller", text }); const m = meaning(text, step, item.question); if (m === "again") return again();
     if (phase === "telling") return tell(); // a yes before the question is an answer to nothing
+    if (m === "amount") { quiet(); return void say(ASIDE.amount); }
     if (m) return void choose(m, "voice"); quiet(); void say(step ? ASIDE.unclear : ASIDE.unclear_plain);
   }
   function hangUp(why) {
