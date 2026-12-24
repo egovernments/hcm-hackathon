@@ -1,6 +1,6 @@
 {
   "profile_id": "llin_mass_campaign",
-  "version": 10,
+  "version": 11,
   "label": "LLIN (bed net) mass distribution",
   "_note": "Assumption values are EXAMPLES. Real values are confirmed by the user at campaign setup (LAYER_DESIGN 2.10a). From version 7 the costs, the vehicles and the work per area type come from the master data (Ch 9.10).",
 
@@ -31,8 +31,8 @@
 
   "forms": [
     {"code": "quick", "label": "Quick", "description": "Only how many people live in each village", "fields": ["population"], "required": ["population"]},
-    {"code": "standard", "label": "Standard", "description": "People, sites, distances and the vehicle of each site", "fields": ["population", "site", "distance_to_site_km", "transport_mode"], "required": ["population", "site"]},
-    {"code": "full", "label": "Full", "description": "Standard, and also the land, the road, the kind of place and the position", "fields": ["population", "site", "distance_to_site_km", "transport_mode", "residence_type", "terrain", "road_condition", "lat", "lon"], "required": ["population", "site"]}
+    {"code": "standard", "label": "Standard", "description": "People, sites and distances, and the vehicle and road of each site", "fields": ["population", "site", "distance_to_site_km", "transport_mode", "access", "depot_distance_km"], "required": ["population", "site"]},
+    {"code": "full", "label": "Full", "description": "Standard, and also the land, the road, the kind of place and the position of each village", "fields": ["population", "site", "distance_to_site_km", "transport_mode", "access", "depot_distance_km", "residence_type", "terrain", "road_condition", "lat", "lon"], "required": ["population", "site"]}
   ],
 
   "assumptions": [

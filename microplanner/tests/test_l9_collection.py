@@ -61,7 +61,7 @@ def test_files_and_a_form_do_not_mix(collecting: Collecting) -> None:
 def test_the_form_starts_from_the_campaign_template(collecting: Collecting) -> None:
     offered = collecting.done("GET", "form/templates")
     assert [t["code"] for t in offered["templates"]] == ["quick", "standard", "full"]
-    assert offered["site_questions"] == ["transport_mode", "access", "facility_type", "depot_distance_km"]
+    assert offered["site_questions"] == ["transport_mode", "access", "depot_distance_km", "facility_type"]
     assert offered["always_required"] == ["population"]
     form = collecting._ok(collecting.put_form(own=[{"label": "Market day", "kind": "text"}]))
     assert [q["key"] for q in form["layout"]["villages"]][-1] == "own_1"

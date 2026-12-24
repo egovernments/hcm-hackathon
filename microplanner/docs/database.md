@@ -2952,6 +2952,10 @@ calculates itself (nets, bales, teams …). So a form can never ask for somethin
 new campaign type brings its own forms. The planner can add up to 20 **questions of their own** for each village;
 the plan keeps those as extra information (4.8b).
 
+The Standard and Full forms also ask the road to each site (`access`) and its distance from the depot
+(`depot_distance_km`): the cost of the transport is made of them (9.10). Both may stay empty; then the plan uses the
+default value and the question comes back as a decision.
+
 A finished form can be opened again (a new version) until somebody has started to fill it in.
 
 ### 14.4 Tables 22 and 23: `collection` and `collection_area`
@@ -3040,7 +3044,7 @@ Whoever has the link can fill in the form, so the planner sees every answer befo
 
 ```json
 {
-  "sites": [{"name": "Site Alpha 1", "transport_mode": "motorbike"}],
+  "sites": [{"name": "Site Alpha 1", "transport_mode": "motorbike", "access": "dirt_road", "depot_distance_km": 40}],
   "villages": {"TST_A_V1": {"population": 900, "site": "Site Alpha 1", "distance_to_site_km": 2}},
   "new_villages": [{"name": "Kalgoa 3", "population": 210, "site": "Site Alpha 1", "lat": 10.1, "lon": 15.2}],
   "empty": ["TST_A_V3"]
@@ -3063,6 +3067,9 @@ two numbers. HCM's own tables are only read: the village stays in our plan.
 A position outside HCM's outline of the health area gets a note, on the page and for the planner. It is not refused:
 outlines are often rough, and then the village is right and the line is wrong. A position that is far from everything
 else of the plan is still not used: the build asks about it, as for a file (`coordinates_far_away`).
+
+A site at 0 km from the depot gets a note too, since its transport then costs nothing: often it only means that nobody
+knew the distance, and then the field is better left empty.
 
 ### 14.7 The planner decides
 

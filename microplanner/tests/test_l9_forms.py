@@ -22,6 +22,8 @@ from app.services.collecting.forms import (
 
 PROFILE = load_profile("llin_mass_campaign")
 
+SITE_QUESTIONS = ["transport_mode", "access", "depot_distance_km"]  # what the cost of the transport needs
+
 
 def layout(code: str = "standard", *, own: list[OwnQuestion] | None = None) -> Layout:
     template = form_template(PROFILE, code)
@@ -45,7 +47,7 @@ def errors(form: Layout, value: dict[str, Any]) -> list[str]:
     ("code", "villages", "sites"),
     [
         ("quick", ["population"], []),
-        ("standard", ["population", "site", "distance_to_site_km"], ["transport_mode"]),
+        ("standard", ["population", "site", "distance_to_site_km"], SITE_QUESTIONS),
         (
             "full",
             [
@@ -58,7 +60,7 @@ def errors(form: Layout, value: dict[str, Any]) -> list[str]:
                 "lat",
                 "lon",
             ],
-            ["transport_mode"],
+            SITE_QUESTIONS,
         ),
     ],
 )
