@@ -27,7 +27,7 @@ docker run -p 8080:8080 six-pm-sharp
 | `/api/rules` | The rules file: nine rules with thresholds, evidence, risk and actions |
 | `GET /api/days/{day}` | The day: teams, recommendations with their decisions, tomorrow's plan, the plan check, plan versions. Recommendations are ranked: each has a `rank` and what is `at_stake` (a number and its unit); the order is severity, then the number at stake. Each team in the plan has a `next` list: what it does tomorrow, in plain words |
 | `GET`, `POST`, `DELETE /api/session` | Who is signed in; sign in with an HCM user name and password, or with the login the HCM Console already holds (`{"token", "user"}`); both are checked by HCM and not kept; sign out |
-| `GET /api/days/{day}/live` | During the day: each team and person as of 14:00, the share of the field day that has passed, and the work done before the day. Read each time, not stored |
+| `GET /api/days/{day}/live` | During the day: each team and person as of 14:00, the share of the field day that has passed, and the work done before the day. Read each time, not stored. Small counts are not sent: a person's count above 0 and below 5 (`SMALL` in [live.py](live.py), assumed) comes as `small: true` with no number, the other people of that team come as `hidden: true` so it cannot be worked out from the team total, zero and team totals stay exact; the silent person estimate follows the same limit |
 | `POST /api/days/{day}/runs` | Run the rules again. `{"include_late": true}` counts data that arrived late. Decisions are kept |
 | `POST /api/days/{day}/decisions` | `{"key", "action", "note"}`. A payment exclusion also needs `"confirmed": true` |
 | `DELETE /api/days/{day}/decisions?key=` | Undo a decision |
@@ -66,6 +66,21 @@ With no database settings it runs on made-up sample data ([sample.py](sample.py)
 Postgres is used when both logins are set. People appear only as a short code computed in the database.
 
 On a real source the screen's views (During the day, End of day, Day summary, Campaign summary) draw the API's figures, and decisions and plan changes are stored through the API ([../mock/api-bridge.js](../mock/api-bridge.js)). On sample data decisions and plan changes are also stored through the API, but the figures and wording on screen are the mock's.
+
+## Messy data
+
+What the Postgres read layer ([read.py](read.py)) does with data that is not clean. The two campaigns set up here had none of these on the day this was checked (no deleted rows, no record sent twice, no record without a locality), so the first three rows are covered by unit tests ([../tests/test_read.py](../tests/test_read.py)), not by real cases.
+
+| Kind of mess | What the service does |
+|---|---|
+| The same record sent twice | Counted once. Every count of records counts distinct client reference ids (the record's own id when it has none). If the two copies carry different statuses, each status counts it once |
+| Deleted rows | Skipped. Every query on the task table has `NOT COALESCE(isdeleted, false)`; a row where the flag is empty counts as not deleted |
+| A record with no address, or an address with no locality | Kept in the team's figures and in the day's outcomes. The day says how many under "Not checked on this data": "N records have no area and are counted for the team only." Refusals among them are shown under "area not recorded" |
+| A locality that is not in the boundary hierarchy | Not dropped: the service does not join to the hierarchy, so the record is counted and its place is shown by its code. The service does not check whether a code is in the hierarchy, so it cannot say that one is missing |
+| GPS point with no longitude | No effect. The service reads no coordinates: places come from the locality code only |
+| Test campaigns | Never picked up. A campaign is read only when a campaign file names its team project ids; every query is limited to those ids and to the campaign's days |
+
+Not covered: the stock and out-of-area figures come from prepared views (`marts`), and their own handling of deleted or repeated rows is not checked here. "During the day" ([live.py](live.py)) skips deleted rows and counts a record sent twice once, the same way.
 
 ## Settings
 

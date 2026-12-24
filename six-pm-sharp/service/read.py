@@ -23,6 +23,13 @@ def outcome_of(status):
     return dict(VISITED="visited", INELIGIBLE="ineligible").get(s, "other")
 
 
+# One record is counted once: a record sent twice keeps its client reference id, so that is what is counted.
+# A record with no client reference id is counted by its own id, so it is not lost.
+_ONE = "count(DISTINCT COALESCE(clientreferenceid, id)::text)"
+_ONE_T = "count(DISTINCT COALESCE(t.clientreferenceid, t.id)::text)"
+# A record has no area when it has no address, or its address has no locality code.
+_PLACE = "NULLIF(btrim(a.localitycode::text), '')"
+NO_AREA = "area not recorded"
 _EVENT_DATE = "(to_timestamp(clientcreatedtime / 1000.0) AT TIME ZONE 'Asia/Kolkata')::date::text"
 
 # One query per need. {s} is the state schema from the campaign file, checked there to be letters and digits only.
@@ -30,34 +37,41 @@ QUERIES = dict(
     # Need: daily progress and sync timing. Per team and day: delivered, and how much had reached the server by the run.
     team_days=f"""
         SELECT projectid::text, {_EVENT_DATE} AS d,
-               count(*) FILTER (WHERE status = '{DELIVERED}') AS delivered,
-               count(*) FILTER (WHERE status = '{DELIVERED}' AND createdtime <= :cut) AS delivered_in,
-               count(*) FILTER (WHERE createdtime <= :cut) AS received_in,
+               {_ONE} FILTER (WHERE status = '{DELIVERED}') AS delivered,
+               {_ONE} FILTER (WHERE status = '{DELIVERED}' AND createdtime <= :cut) AS delivered_in,
+               {_ONE} FILTER (WHERE createdtime <= :cut) AS received_in,
                max(createdtime) FILTER (WHERE createdtime <= :cut) AS last_in
         FROM {{s}}.project_task
         WHERE projectid::text = ANY(:ids) AND NOT COALESCE(isdeleted, false) AND clientcreatedtime >= :from_ms AND clientcreatedtime < :to_ms
         GROUP BY 1, 2""",  # noqa: S608 - no user input: fixed text and a checked schema name
     # Need: a person with no data. Per team, login and day: records that had reached the server by the run.
     worker_days=f"""
-        SELECT projectid::text, createdby::text, {_EVENT_DATE} AS d, count(*) FILTER (WHERE createdtime <= :cut) AS received_in
+        SELECT projectid::text, createdby::text, {_EVENT_DATE} AS d, {_ONE} FILTER (WHERE createdtime <= :cut) AS received_in
         FROM {{s}}.project_task
         WHERE projectid::text = ANY(:ids) AND NOT COALESCE(isdeleted, false) AND clientcreatedtime >= :from_ms AND clientcreatedtime < :to_ms
         GROUP BY 1, 2, 3""",  # noqa: S608
     # Need: refusals. Per team and locality for the day: refused and all records.
     refusals=f"""
-        SELECT t.projectid::text, COALESCE(a.localitycode::text, '?') AS place,
-               count(*) FILTER (WHERE t.status = '{REFUSED}') AS refused, count(*) AS records
+        SELECT t.projectid::text, COALESCE({_PLACE}, '?') AS place,
+               {_ONE_T} FILTER (WHERE t.status = '{REFUSED}') AS refused, {_ONE_T} AS records
         FROM {{s}}.project_task t LEFT JOIN {{s}}.address a ON a.id::text = t.addressid::text
         WHERE t.projectid::text = ANY(:ids) AND NOT COALESCE(t.isdeleted, false)
           AND t.clientcreatedtime >= :day_ms AND t.clientcreatedtime < :to_ms AND t.createdtime <= :cut
-        GROUP BY 1, 2 HAVING count(*) FILTER (WHERE t.status = '{REFUSED}') > 0""",  # noqa: S608
+        GROUP BY 1, 2 HAVING {_ONE_T} FILTER (WHERE t.status = '{REFUSED}') > 0""",  # noqa: S608
     # Need: what happened at each visit. Records of the day by status, as the run saw them.
-    outcomes="""
-        SELECT status::text, count(*)
-        FROM {s}.project_task
+    outcomes=f"""
+        SELECT status::text, {_ONE}
+        FROM {{s}}.project_task
         WHERE projectid::text = ANY(:ids) AND NOT COALESCE(isdeleted, false)
           AND clientcreatedtime >= :day_ms AND clientcreatedtime < :to_ms AND createdtime <= :cut
         GROUP BY 1""",  # noqa: S608
+    # Need: records with no area. They stay in the team's figures; the day view says how many there are.
+    no_area=f"""
+        SELECT {_ONE_T}
+        FROM {{s}}.project_task t LEFT JOIN {{s}}.address a ON a.id::text = t.addressid::text
+        WHERE t.projectid::text = ANY(:ids) AND NOT COALESCE(t.isdeleted, false)
+          AND t.clientcreatedtime >= :day_ms AND t.clientcreatedtime < :to_ms AND t.createdtime <= :cut
+          AND {_PLACE} IS NULL""",  # noqa: S608
     # Need: stock. Reconciliations up to the day whose physical count differs from the calculated one.
     stock="""
         SELECT boundary_code, sum(abs(discrepancy)) AS gap, sum(calculated_count) AS calculated, count(DISTINCT event_date) AS days
@@ -66,7 +80,7 @@ QUERIES = dict(
         GROUP BY 1""",
     # Need: work outside the assigned area. Per team and locality for the day.
     outside="""
-        SELECT project_id, locality_code, count(*) AS records, count(DISTINCT worker_id) AS people,
+        SELECT project_id, locality_code, count(DISTINCT task_id) AS records, count(DISTINCT worker_id) AS people,
                round(extract(epoch FROM max(event_ts) - min(event_ts)) / 60) AS minutes
         FROM marts.outside_assigned_area
         WHERE tenant = :tenant AND project_id = ANY(:ids) AND event_date = CAST(:day AS date)
@@ -142,7 +156,7 @@ class ReadLayer:
         return dict(
             campaign=self.c.get("campaign_name", self.c["campaign_id"]), day=day, total_days=len(self.dates), source="postgres",
             done_before=done_before, teams=teams,
-            villages=[], other_team=[], not_read=sorted(NOT_READ.values()),
+            villages=[], other_team=[], not_read=sorted(NOT_READ.values()) + self._no_area(span, d),
             refusals=self._refusals(span, d), outcomes=self._outcomes(span, d), stock=self._stock(ids, iso), outside=self._outside(ids, iso),
             silent=self._silent(span, day))
 
@@ -153,9 +167,17 @@ class ReadLayer:
             out[outcome_of(status)] += int(n)
         return out
 
+    def _no_area(self, span, d):
+        """A plain sentence when some of the day's records have no area. They are kept in the team's figures."""
+        rows = self._q("no_area", ids=span["ids"], cut=span["cut"], day_ms=_ms(d), to_ms=span["to_ms"])
+        n = int(rows[0][0] or 0) if rows else 0
+        if not n:
+            return []
+        return [f"{n} record{' has' if n == 1 else 's have'} no area and {'is' if n == 1 else 'are'} counted for the team only."]
+
     def _refusals(self, span, d):
         rows = self._q("refusals", ids=span["ids"], cut=span["cut"], day_ms=_ms(d), to_ms=span["to_ms"])
-        return [dict(place=place, team=self.by_project[p]["id"], households=int(refused), rate=round(int(refused) / int(n), 2), places=1)
+        return [dict(place=NO_AREA if place == "?" else place, team=self.by_project[p]["id"], households=int(refused), rate=round(int(refused) / int(n), 2), places=1)
                 for p, place, refused, n in sorted(rows) if int(n)]
 
     def _stock(self, ids, iso):

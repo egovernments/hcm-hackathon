@@ -85,6 +85,34 @@ class ReadLayerTest(unittest.TestCase):
         self.assertEqual(f["outcomes"], dict(delivered=300, refused=4, closed=5, visited=12, ineligible=3, other=2))
         self.assertEqual(self.layer().day_facts(2)["outcomes"], dict(delivered=0, refused=0, closed=0, visited=0, ineligible=0, other=0))
 
+    def test_a_record_sent_twice_is_counted_once(self):
+        self.layer().day_facts(2)
+        for name, sql, _ in self.fake.calls:
+            if "project_task" in sql:
+                self.assertNotIn("count(*)", sql, name)
+                self.assertIn("count(DISTINCT COALESCE(", sql, name)
+                self.assertIn("clientreferenceid", sql, name)
+        self.assertIn("count(DISTINCT task_id)", read.QUERIES["outside"])
+
+    def test_every_count_of_records_skips_deleted_rows(self):
+        for name, sql in read.QUERIES.items():
+            if "project_task" in sql:
+                self.assertIn("NOT COALESCE(", sql, name)
+                self.assertIn("isdeleted, false)", sql, name)
+
+    def test_records_with_no_area_are_kept_and_said_in_a_plain_sentence(self):
+        f = self.layer(no_area=[(7,)], outcomes=[("ADMINISTRATION_SUCCESS", 300)], refusals=[("p2", "?", 6, 40)]).day_facts(2)
+        self.assertEqual(len(f["not_read"]), 3)
+        self.assertIn("7 records have no area and are counted for the team only.", f["not_read"])
+        self.assertEqual(f["outcomes"]["delivered"], 300)
+        self.assertEqual(f["refusals"], [dict(place="area not recorded", team="T2", households=6, rate=0.15, places=1)])
+        one = self.layer(no_area=[(1,)]).day_facts(2)["not_read"]
+        self.assertIn("1 record has no area and is counted for the team only.", one)
+        for rows in ([], [(0,)], [(None,)]):
+            self.assertEqual(len(self.layer(no_area=rows).day_facts(2)["not_read"]), 2)
+        self.assertIn("LEFT JOIN", read.QUERIES["no_area"])
+        self.assertIn("LEFT JOIN", read.QUERIES["refusals"])
+
     def test_what_is_not_read_is_listed_and_left_empty(self):
         f = self.layer().day_facts(1)
         self.assertEqual((f["villages"], f["other_team"]), ([], []))
