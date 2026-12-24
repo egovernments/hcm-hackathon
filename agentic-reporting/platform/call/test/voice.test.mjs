@@ -15,12 +15,12 @@ after(async () => { rmSync(FIXED, { recursive: true, force: true }); await s?.cl
 const texts = async (part) => (await door.stories()).filter((e) => e.data.text.includes(part)).map((e) => e.data.text);
 async function phone(words, more = {}) {
   dg.words = [...words]; const c = await caller(s.base); assert.ok(!c.refused, JSON.stringify(c.refused?.json)); const ws = new WebSocket(s.base.replace("http", "ws") + c.started.line.path, { headers: { origin: s.base, cookie: c.cookie, ...more } });
-  c.got = { bytes: 0, plays: [], raw: "" }; ws.on("message", (d, bin) => { if (bin) { c.got.bytes += d.length; assert.equal(d.length % 2, 0); return; } c.got.raw += d; const m = JSON.parse(d); if (m.play) c.got.plays.push(m.play); if (m.end) ws.send(JSON.stringify({ played: m.end })); }); ws.on("error", () => {});
+  c.got = { bytes: 0, plays: [], raw: "", ended: 0 }; ws.on("message", (d, bin) => { if (bin) { c.got.bytes += d.length; assert.equal(d.length % 2, 0); return; } c.got.raw += d; const m = JSON.parse(d); if (m.play) c.got.plays.push(m.play); if (m.end) { ws.send(JSON.stringify({ played: m.end })); c.got.ended = m.end; } }); ws.on("error", () => {});
   try { await new Promise((r, no) => { ws.on("open", r); ws.on("close", () => no(new Error("refused"))); }); } catch (e) { await c.act("hang_up"); await c.phase("over"); throw e; } c.ws = ws; c.speak = (n = 5) => { for (let i = 0; i < n; i++) ws.send(loud()); }; c.pause = (n = 5) => { for (let i = 0; i < n; i++) ws.send(silent()); }; return c;
 }
 test("spoken, read back, spoken yes, one event; the desk's voice reaches the caller", async () => {
   const c = await phone([REPORT, "Yes."]); await c.phase("listening"); c.speak(); await c.until((v) => v.partial === REPORT); assert.equal(c.view.phase, "listening"); c.pause(); await c.phase("confirming"); assert.equal(c.view.draft, REPORT); assert.equal((await texts(REPORT)).length, 0);
-  c.speak(); c.pause(); await c.phase("passed"); assert.deepEqual(await texts(REPORT), [REPORT]); assert.ok(dg.spoken.some((t) => t.startsWith("We have run out") && t.endsWith("Is that right?"))); assert.ok(c.got.bytes > 6000); await c.act("hang_up"); await c.phase("over"); await until(() => dg.open.size === 0);
+  await until(() => c.got.ended >= 2); c.speak(); c.pause(); await c.phase("passed"); assert.deepEqual(await texts(REPORT), [REPORT]); // a yes counts only after its question assert.ok(dg.spoken.some((t) => t.startsWith("We have run out") && t.endsWith("Is that right?"))); assert.ok(c.got.bytes > 6000); await c.act("hang_up"); await c.phase("over"); await until(() => dg.open.size === 0);
 });
 test("the sound line carries text, so nobody else gets it: another person, no sign-in", async () => {
   const c = await phone([REPORT]); await c.phase("listening"); const other = await client(s.base).as("supervisor"), got = [];
