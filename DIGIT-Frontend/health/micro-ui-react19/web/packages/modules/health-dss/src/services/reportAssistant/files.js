@@ -5,7 +5,7 @@
 import { jsPDF } from "jspdf";
 import * as XLSX from "xlsx";
 
-export const FORMATS = { xlsx: "Excel", csv: "CSV", pdf: "PDF" };
+export { FORMATS } from "../../components/ReportAssistant/format";
 
 /** A PDF is only readable for short reports. */
 export const PDF_ROW_LIMIT = 500;
