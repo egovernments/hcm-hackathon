@@ -17,12 +17,12 @@ public class Timers {
         this.review = tuning.review();
     }
 
-    /** Time allowed to start a review, or null when there is no limit. */
+    /** Time allowed to start a review, or null when there is no limit. After it the flag is reported. */
     public Duration review(String severity) {
         return switch (severity) {
             case "high" -> review.high();
             case "medium" -> review.medium();
-            default -> null;
+            default -> review.low();
         };
     }
 
@@ -39,11 +39,12 @@ public class Timers {
         };
     }
 
-    /** High at once, medium at the next full hour, low at the end of the day. */
-    static Instant firstAlert(String severity, Instant now, ZoneId zone) {
+    /** High at once, medium at the next full hour, low at the end of the day. All at once when the flag would be reported before that. */
+    Instant firstAlert(String severity, Instant now, ZoneId zone) {
         if (severity.equals("high")) return now;
         ChronoUnit unit = severity.equals("medium") ? ChronoUnit.HOURS : ChronoUnit.DAYS;
         ZonedDateTime local = now.atZone(zone), start = local.truncatedTo(unit);
-        return (start.equals(local) ? start : start.plus(1, unit)).toInstant();
+        Instant next = (start.equals(local) ? start : start.plus(1, unit)).toInstant(), due = reviewDue(severity, now);
+        return due != null && !next.isBefore(due) ? now : next;
     }
 }

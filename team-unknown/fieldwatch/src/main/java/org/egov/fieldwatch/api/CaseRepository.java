@@ -35,7 +35,7 @@ class CaseRepository {
             FROM flag f""" + FlagScope.WITH_RULE + """
              LEFT JOIN flag_case_item i ON i.flag_id = f.id AND i.taken_out_at IS NULL
             LEFT JOIN flag_case c ON c.id = i.case_id
-            WHERE\s""" + FlagScope.VISIBLE;
+            WHERE\s""" + FlagScope.READABLE;
 
     private final JdbcClient db;
     private final FlagScope scope;

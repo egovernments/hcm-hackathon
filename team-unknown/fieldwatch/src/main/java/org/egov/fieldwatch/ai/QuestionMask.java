@@ -44,8 +44,8 @@ final class QuestionMask {
     /** Words that people often write with a capital letter and that are not names. */
     private static final Set<String> COMMON = Set.of(("a all an and any are area areas block by can children close closed compare could count "
             + "deliveries delivery did dismissed district do does escalated fieldwatch find flag flags for from get give had has have help high how i "
-            + "in is it its just last late list low many me medium medicine most my new no now of on only open or our please problem problems records same severity should show "
-            + "stock summarise summary supervisor supervisors sync tell that the their there these this those to today top ward wards was we were what "
+            + "in is it its just last late list low many me medium medicine most my new no now of on only open or our please problem problems records reported same severity "
+            + "should show stock summarise summary supervisor supervisors sync tell that the their there these this those to today top ward wards was we were what "
             + "when where which who whose why will with worker workers would yesterday "
             + "absences absent campaign day days each eligible every families home households medicines number referrals referred refusal refusals refused "
             + "registered returned returns sent since tablets total treated visit visited visits "

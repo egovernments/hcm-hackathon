@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * The daily summary emails. Set in application.properties under fieldwatch.summary.
  *
- * @param enabled  false: no summaries, and low flags get grouped emails of their own again
+ * @param enabled  false: no summaries. A flag without a time limit then gets a grouped email of its own
  * @param times    when they go out, in the campaign's time zone. None: the same as switched off
  * @param lateness how long after its time one may still go out, for example after a restart. Then the next one covers it
  * @param rules    most kinds of new flags listed in one email

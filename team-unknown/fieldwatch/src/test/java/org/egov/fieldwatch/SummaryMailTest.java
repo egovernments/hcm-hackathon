@@ -40,8 +40,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.util.HtmlUtils;
 
-/** The summaries at 07:00 and 19:00 in India. All flags and people are made up. */
-@SpringBootTest
+/** The summaries at 07:00 and 19:00 in India. All flags and people are made up. Flags have hours here, and low ones have no deadline. */
+@SpringBootTest(properties = {"fieldwatch.tuning.review.high=30m", "fieldwatch.tuning.review.medium=4h", "fieldwatch.tuning.review.low="})
 class SummaryMailTest {
     private static final Instant EVENING = india("2026-01-15T19:00"), MORNING = india("2026-01-16T07:00");
 
@@ -93,10 +93,10 @@ class SummaryMailTest {
                 .contains("Evening summary Thursday, 15 January 2026", "2 flags in d1/b1/ are waiting for your review.", title + " 1 ",
                         "Waiting for your review 2 New since 15 Jan, 07:00 2 High 1, Medium 1 Handled since then 0 ",
                         "Please check first Past the deadline 1 Due before the next summary 1 ", "A flag is just a heads-up.", "Open your flags")
-                .doesNotContain("W-1", "a1", "b2", "Moved up", "below you");
+                .doesNotContain("W-1", "a1", "b2", "eported", "below you");
         assertThat(bodyFor("d@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 3 open"))
-                .contains("Nothing is waiting for your review. The supervisors below you have 3 open flags in d1/.", "With the supervisors below you 3 ")
-                .doesNotContain("W-", "Please check first");
+                .contains("Nothing was reported to you. The supervisors below you have 3 open flags in d1/.", "With the supervisors below you 3 ")
+                .doesNotContain("W-", "Please check first", "your review");
         assertThat(sender.send(EVENING.plusSeconds(5), EVENING.plusSeconds(5))).isZero();
     }
 
@@ -143,7 +143,9 @@ class SummaryMailTest {
         assertThat(db.sql(waiting).query(String.class).list()).containsExactly("high s@example.org", "medium s@example.org", "medium d@example.org");
         sender.send(EVENING, EVENING);
         assertThat(bodyFor("d@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 3 open")).contains(
-                "1 flag in d1/ is waiting for your review.", "With the supervisors below you 2 ", "Moved up to you, not handled in time 1 ");
+                "1 flag in d1/ was not handled in time.", "With the supervisors below you 2 ", "Reported to you, not handled in time 1 ");
+        assertThat(bodyFor("s@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 3 open")).contains(
+                "2 flags in d1/b1/ are waiting for your review.", "Reported to your district supervisor, not handled in time 1 ");
     }
 
     @Test
@@ -206,7 +208,7 @@ class SummaryMailTest {
     }
 
     @Test
-    void aSupervisorHearsOfAFlagBeforeItMovesUp() {
+    void aSupervisorHearsOfAFlagBeforeItIsReported() {
         raise("medium", "W-1", "d1/b1/a1/", "2026-01-15T08:10");
         store.escalate(india("2026-01-15T12:10"));
         assertThat(db.sql("SELECT recipient FROM outbox ORDER BY next_try_at").query(String.class).list()).containsExactly("s@example.org", "d@example.org");

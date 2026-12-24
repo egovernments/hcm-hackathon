@@ -20,7 +20,7 @@ public class FlagChanges {
         }
     }
 
-    record Change(long eventId, String areaPath, Message message) {}
+    record Change(long eventId, String areaPath, int level, Message message) {}
 
     private final JdbcClient db;
     /** Ids are handed out before a change is saved, so a lower id can appear after a higher one. This many are looked at again. */
@@ -43,9 +43,9 @@ public class FlagChanges {
     /** The changes since the last call, oldest first. */
     synchronized List<Change> next() {
         List<Change> fresh = db.sql("""
-                SELECT e.id AS event_id, e.action, f.id, f.area_path, f.status, f.row_version
+                SELECT e.id AS event_id, e.action, f.id, f.area_path, f.level, f.status, f.row_version
                 FROM flag_event e JOIN flag f ON f.id = e.flag_id WHERE e.id > ? ORDER BY e.id""").param(newest - lookBack)
-                .query((rs, n) -> new Change(rs.getLong("event_id"), rs.getString("area_path"),
+                .query((rs, n) -> new Change(rs.getLong("event_id"), rs.getString("area_path"), rs.getInt("level"),
                         new Message(rs.getLong("id"), kind(rs.getString("action")), rs.getString("status"), rs.getInt("row_version"))))
                 .list().stream().filter(c -> seen.add(c.eventId())).toList();
         newest = fresh.stream().mapToLong(Change::eventId).reduce(newest, Math::max);

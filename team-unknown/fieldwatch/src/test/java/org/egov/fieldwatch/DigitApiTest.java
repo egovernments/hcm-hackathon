@@ -120,7 +120,7 @@ class DigitApiTest {
             "/supervisor/v1/_search", "/user/_logout", "/metrics/v1/_search", "/insight/v1/_search", "/insight/v1/_create", "/insight/v1/_update", "/rule/v1/_search",
             "/rule/v1/_create", "/rule/v1/_preview", "/rule/v1/_update", "/signal/v1/_search", "/advice/v1/_search", "/suggestion/v1/_search",
             "/suggestion/v1/_create", "/suggestion/v1/_update", "/question/v1/_search", "/question/v1/_answer",
-            "/case/v1/_search", "/case/v1/_update"})
+            "/case/v1/_search", "/case/v1/_update", "/penalty/v1/_create"})
     void everyCallChecksTokenStateAndRoleBeforeItsFields(String path) throws Exception {
         String good = token;
         token = "made-up";
@@ -212,6 +212,8 @@ class DigitApiTest {
         fails(call("/flag/activity/v1/_search?tenantId=aa", "'Activity':{'flagId':" + other + "}"), 400, "NON_EXISTENT_ENTITY");
         update(1, "},'workflow':{'action':'START_REVIEW'}").andExpect(jsonPath("$.Flag.trail[1].actor").value("s1"));
         token = signIn("d");
+        fails(update(2, ",'context':{'finding':'x'}}"), 400, "NON_EXISTENT_ENTITY");
+        db.sql("UPDATE flag SET level = 2").update();
         fails(update(2, ",'context':{'finding':'x'}}"), 403, "NOT_ESCALATED");
     }
 

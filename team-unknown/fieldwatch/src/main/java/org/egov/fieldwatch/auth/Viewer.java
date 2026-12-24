@@ -5,8 +5,8 @@ import java.util.List;
 /**
  * The signed-in user of one request, and the areas they supervise.
  * An area covers every flag whose area path starts with it, so "d1/" covers "d1/b1/a1/".
- * A user may see every flag in their areas, but act on one only once it has reached their level:
- * a district supervisor (level 2) waits until a flag is escalated to level 2.
+ * A field supervisor (level 1) sees every flag there and works on it until its time is up. Then it is reported (its level goes above 1):
+ * from then on the people above can read it too, and nobody can change it.
  * A user with no areas sees no flags.
  */
 public record Viewer(String userId, List<Area> assignments) {
@@ -33,8 +33,22 @@ public record Viewer(String userId, List<Area> assignments) {
         return assignments.stream().anyMatch(a -> a.level() > 1);
     }
 
-    /** True when one of the user's areas covers the flag at a level the flag has reached. */
+    /** Only the field supervisor of the area, and only until the flag is reported. */
     public boolean canAct(String flagAreaPath, int flagLevel) {
-        return assignments.stream().anyMatch(a -> flagAreaPath.startsWith(a.path()) && a.level() <= flagLevel);
+        return flagLevel == 1 && covers(flagAreaPath, true);
+    }
+
+    /** The field supervisor of the area always, and the people above them once the flag is reported. */
+    public boolean canRead(String flagAreaPath, int flagLevel) {
+        return covers(flagAreaPath, true) || flagLevel > 1 && isAbove(flagAreaPath);
+    }
+
+    /** Whether the user is a district supervisor or a campaign manager of this area. */
+    public boolean isAbove(String flagAreaPath) {
+        return covers(flagAreaPath, false);
+    }
+
+    private boolean covers(String flagAreaPath, boolean asFieldSupervisor) {
+        return assignments.stream().anyMatch(a -> a.level() == 1 == asFieldSupervisor && flagAreaPath.startsWith(a.path()));
     }
 }

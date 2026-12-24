@@ -10,6 +10,7 @@ import org.egov.fieldwatch.web.models.ActivityResponse;
 import org.egov.fieldwatch.web.models.ActivityResponse.Activity;
 import org.egov.fieldwatch.web.models.Flag;
 import org.egov.fieldwatch.web.models.FlagChange;
+import org.egov.fieldwatch.web.models.Penalty;
 import org.egov.fieldwatch.web.models.SummaryResponse.Area;
 import org.egov.fieldwatch.web.models.SummaryResponse.Summary;
 
@@ -27,15 +28,23 @@ final class FlagMapper {
     static Flag full(Dto.Flag f) {
         List<Flag.TrailEntry> trail = f.trail().stream().map(t -> Flag.TrailEntry.builder().at(ms(t.at())).actor(t.actor()).action(t.action())
                 .fromStatus(t.fromStatus()).toStatus(t.toStatus()).reasonCode(t.reasonCode()).comments(t.note()).caseId(t.caseId()).build()).toList();
+        // A penalty has no status, because it does not change the flag.
+        String changedBy = f.trail().stream().filter(t -> t.toStatus() != null).reduce((first, next) -> next).map(Dto.TrailItem::actor).orElse("engine");
         return Flag.builder().id(f.id()).tenantId(f.tenant()).rowVersion(f.rowVersion()).campaignNumber(f.campaign()).ruleId(f.rule().id())
                 .title(f.title()).severity(f.severity()).status(f.status()).level(f.level()).workerRef(f.workerRef()).workerName(f.workerName())
                 .areaPath(f.areaPath()).areaName(f.areaName())
                 .eventAt(ms(f.eventAt())).ackDueAt(ms(f.ackDueAt())).day(f.day()).ruleVersion(f.rule().version())
                 .explanation(f.explanation()).innocentReason(f.innocentReason()).measured(f.measured()).threshold(f.threshold())
                 .evidence(f.evidence()).context((ObjectNode) f.context()).detectedAt(ms(f.detectedAt())).closeDueAt(ms(f.closeDueAt()))
-                .allowedActions(f.allowedActions()).trail(trail)
+                .allowedActions(f.allowedActions()).trail(trail).penalty(f.penalty() == null ? null : penalty(f.penalty(), f.tenant()))
                 .auditDetails(AuditDetails.builder().createdBy("engine").createdTime(ms(f.createdAt()))
-                        .lastModifiedBy(f.trail().get(f.trail().size() - 1).actor()).lastModifiedTime(ms(f.changedAt())).build()).build();
+                        .lastModifiedBy(changedBy).lastModifiedTime(ms(f.changedAt())).build()).build();
+    }
+
+    /** We have no names of supervisors, so their id is shown. */
+    static Penalty penalty(Dto.Penalty p, String tenant) {
+        return Penalty.builder().flagId(p.flagId()).tenantId(tenant).supervisorId(p.supervisor()).supervisorName(p.supervisor())
+                .givenBy(p.givenBy()).givenByName(p.givenBy()).givenAt(ms(p.givenAt())).comments(p.comments()).build();
     }
 
     static Summary summary(Dto.Summary s) {

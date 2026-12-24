@@ -57,13 +57,16 @@ public final class Dto {
                        BigDecimal measured, BigDecimal threshold, @Schema(type = "object") JsonNode evidence,
                        @Schema(type = "object") JsonNode context, Instant eventAt, Instant detectedAt, Instant ackDueAt,
                        Instant closeDueAt, List<Move> allowedActions, List<TrailItem> trail,
-                       @JsonIgnore Instant createdAt, @JsonIgnore Instant changedAt) {
-        Flag withTrail(List<TrailItem> items) {
+                       @JsonIgnore Instant createdAt, @JsonIgnore Instant changedAt, @JsonIgnore Penalty penalty) {
+        Flag with(List<TrailItem> items, Penalty given) {
             return new Flag(id, status, severity, level, rowVersion, title, explanation, innocentReason, tenant, campaign, workerRef, workerName,
                     areaPath, areaName, day, rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items,
-                    createdAt, changedAt);
+                    createdAt, changedAt, given);
         }
     }
+
+    /** For the field supervisor who let the flag pass its time limit. */
+    public record Penalty(long flagId, String supervisor, String givenBy, Instant givenAt, String comments) {}
 
     public record HourCount(int hour, long deliveries) {}
 

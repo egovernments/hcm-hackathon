@@ -54,7 +54,7 @@ public class CaseService {
         this.tenant = properties.tenant();
     }
 
-    /** Cases and single flags in one list: by heading, then the earliest deadline, then the most flags. */
+    /** Cases and single flags in one list: by heading, then what the user can still decide on, the earliest deadline and the most flags. */
     public CaseDto.Page search(CaseDto.Search search, int limit, long offset, Viewer viewer) {
         if (limit < 1 || limit > 200) throw invalid("Limit is 1 to 200.", "limit");
         if (offset < 0) throw invalid("Offset starts at 0.", "offset");
@@ -62,7 +62,7 @@ public class CaseService {
         boolean full = search.id() != null && !search.id().isEmpty();
         List<Row> rows = full ? cases.ofCases(search.id(), viewer) : cases.open(viewer);
         List<Line> lines = lines(rows, full, viewer).stream().filter(l -> search.areaPath() == null || l.shown().areaPath().startsWith(search.areaPath()))
-                .sorted(Comparator.comparing(Line::lane).thenComparing(Line::due, Comparator.nullsLast(Comparator.naturalOrder()))
+                .sorted(Comparator.comparing(Line::lane).thenComparing(l -> !l.shown().canAct()).thenComparing(Line::due, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(l -> -l.shown().openFlags())
                         .thenComparing(l -> Objects.requireNonNullElse(l.shown().id(), l.shown().flagId()))).toList();
         List<CaseDto.LaneCount> lanes = Stream.of(Lane.values()).map(lane -> {
@@ -146,7 +146,8 @@ public class CaseService {
         facts.forEach(r -> rules.putIfAbsent(r.ruleId(), r.title()));
         String severity = facts.stream().map(Row::severity).min(Comparator.comparing(SEVERITIES::indexOf)).orElseThrow();
         boolean escalated = open.stream().anyMatch(r -> r.level() > 1);
-        Instant ack = earliest(open, Row::ackDue), close = earliest(open, Row::closeDue);
+        List<Row> actable = open.stream().filter(r -> viewer.canAct(r.area(), r.level())).toList(), waiting = actable.isEmpty() ? open : actable;
+        Instant ack = earliest(waiting, Row::ackDue), close = earliest(waiting, Row::closeDue);
         Instant due = Stream.of(ack, close).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
 
         boolean soon = due != null && !due.isAfter(now.plus(settings.dueSoon()));
@@ -154,8 +155,7 @@ public class CaseService {
         boolean urgent = soon || escalated || far || kind == Kind.WORKER && rules.size() > 1;
         Lane lane = lane(urgent, past.of(top.ruleId(), top.measured()));
 
-        List<Row> actable = open.stream().filter(r -> viewer.canAct(r.area(), r.level())).toList();
-        String status = (actable.isEmpty() ? open : actable).stream().map(Row::status).min(Comparator.comparing(STATUSES::indexOf)).orElse("FINISHED");
+        String status = waiting.stream().map(Row::status).min(Comparator.comparing(STATUSES::indexOf)).orElse("FINISHED");
         // Values of different rules or limits cannot stand in one range.
         boolean comparable = facts.stream().map(r -> r.ruleId() + r.threshold().stripTrailingZeros()).distinct().count() == 1;
         CaseDto.Case shown = new CaseDto.Case(any.caseId(), kind == Kind.SINGLE ? any.id() : null, tenant, kind, lane, List.copyOf(rules.keySet()),
