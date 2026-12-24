@@ -813,7 +813,7 @@ def write_out(spec, role, lens, fmt, now=None):
     dropped, used, hidden, blurred = 0, {}, set(), False
     for i, s in enumerate(shown := onevalue.sections(spec["sections"], defs, w, cfg, partner or fmt == "superset", lambda m: lens.ask({"kind": "value", "measure": m, "filters": filters}, now_s)["data"]["rows"][0]["value"])):
         show = s.get("show", "table")
-        sec = {"id": one_line(s.get("id") or f"s{i+1}", 60), "title": one_line(s.get("title"), 160) or f"Section {i+1}", "note": clean(s.get("note"), 2000).replace("**", "").strip(), "show": show,
+        sec = {"unasked": clean(s.get("emptyText"), 600).strip() if s.get("mayBeEmpty") is True and not partner else "", "id": one_line(s.get("id") or f"s{i+1}", 60), "title": one_line(s.get("title"), 160) or f"Section {i+1}", "note": clean(s.get("note"), 2000).replace("**", "").strip(), "show": show,
                "text": clean(s.get("text")).strip(), "status": "ok", "message": "", "columns": [], "rows": [], "query": {}, "total": 0}
         q = s.get("query") or None
         cleared = not partner or s.get("internalOnly") is False
@@ -1180,8 +1180,8 @@ def write_out(spec, role, lens, fmt, now=None):
             doc["notes"].append(("Zero", gone))
     doc["sections"] = dashboard.headings(doc["sections"])
     asked_ = [s for s in doc["sections"] if s["query"]]
-    doc["answer"] = doc["answer"] or nothing.answer(doc, asked_, place_words(limits, w) or (area[1] if area else ""))
-    if asked_ and not any(s["status"] in ("ok", "text") for s in doc["sections"]) and any(s["status"] == "empty" and not s.get("none") for s in asked_):
+    doc["answer"] = nothing.once(doc, asked_, place_words(limits, w) or (area[1] if area else "")) or doc["answer"] or nothing.answer(doc, asked_, place_words(limits, w) or (area[1] if area else ""))
+    if asked_ and not doc.get("once") and not any(s["status"] in ("ok", "text") for s in doc["sections"]) and any(s["status"] == "empty" and not s.get("none") for s in asked_):
         where = area[1] if area else doc["limits"]
         doc["parts_first"] = False
         doc["answer"] = {"line": f"{doc['campaign_name']}: no records" + (f" for {doc['days']}" if doc.get("days") and not dates.whole else "") + (f" in {area[1]}" if area else f" ({where})" if where else ""), "status": None, "title": "", "next": "", "places": [], "detail": (ends.strip() or "Nothing was recorded for these dates and filters.")}

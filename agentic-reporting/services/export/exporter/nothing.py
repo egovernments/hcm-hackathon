@@ -35,6 +35,22 @@ def mark(sec, shared, place, ask):
         sec.update(none=True, message=say)
 
 
+def once(doc, asked, where):
+    """A report whose parts all rest on the same thing, say calls from staff, and none of it is there: its own sentence, said once at the top, and one line with
+    the parts that wait for it. Only when every part is empty and they all bring that sentence. A single empty part keeps "No data": its own words can be good
+    news ("No facility was under 70%"), and we can't tell here whether the area sent anything at all."""
+    empty = [s for s in asked if s["status"] == "empty"]
+    said = {s["unasked"] for s in empty}
+    if not empty or len(said) != 1 or not (text := said.pop()) or any(s["status"] not in ("empty", "refused") for s in asked):
+        return None
+    names = [s["title"] for s in empty]
+    line = {**empty[0], "id": "none", "title": "Parts with nothing to show", "note": "", "show": "text", "status": "text", "message": "", "query": {}, "columns": [], "rows": [], "total": 0,
+            "text": "\n".join(f"- {x}" for x in dict.fromkeys(names))}
+    doc["sections"] = [line if s is empty[0] else s for s in doc["sections"] if s is empty[0] or not any(s is x for x in empty)]
+    doc["parts_first"], doc["once"] = False, text
+    return {"line": f"{', '.join(x for x in (doc['campaign_name'], where) if x)}: nothing to show", "status": None, "title": "", "next": "", "places": [], "detail": text}
+
+
 def answer(doc, asked, where):
     """The headline of a report whose only finding is that no place has the problem; a part this person may not see doesn't change that."""
     good = [s for s in asked if s.get("none")]

@@ -89,6 +89,35 @@ class Nothing(unittest.TestCase):
         self.assertEqual(nothing.head({"status": "refused", "message": "x"}), ("Not available", "x"))
         self.assertEqual(nothing.head({"status": "empty", "message": "x"}), ("No data", "x"))
 
+    NONE = "No calls have arrived for this area and these dates. That says nothing about how the campaign went."
+
+    def calls(self, fmt, own=(NONE, NONE, NONE), **more):
+        kinds = [{"kind": "value", "measure": "tasks"}, {"kind": "breakdown", "dimension": "ward", "measure": "tasks"}, {"kind": "breakdown", "dimension": "facility", "measure": "tasks"}]
+        parts = [{"id": f"p{i}", "title": t, "show": "table", "internalOnly": False, "mayBeEmpty": True, "emptyText": e, "query": q} for i, (t, e, q) in enumerate(zip(("Calls", "Calls by ward", "Who called"), own, kinds))]
+        before = {"id": "t", "title": "Before you read this", "show": "text", "internalOnly": False, "text": "Each call is what one person told us.", "query": {}}
+        return model.write_out({"title": "What people called in", "campaign": "SMC 2026", "filters": [CAMPAIGN], "sections": [before, *parts], **more}, "national", more.get("lens") or StandIn(), fmt, now="2026-09-01T00:00:00Z")
+
+    def test_a_report_without_a_single_call_says_its_own_sentence_once_in_every_file(self):
+        for f in ("pdf", "docx", "xlsx", "pptx", "csv", "message"):
+            with self.subTest(f):
+                b = renderer(f)(self.calls(f))[0]
+                text = pdf_text(b) if f == "pdf" else b.decode() if f == "message" else " ".join(str(v) for _, v, _ in stored(b, f))
+                text = re.sub(r"\s+", " ", text)
+                self.assertIn("No calls have arrived for this area and these dates.", text)
+                self.assertNotIn("No records", text)
+                self.assertNotIn("No data", text)
+                if f in ("pdf", "docx", "message"):
+                    self.assertEqual(text.count("No calls have arrived"), 1)
+        doc = self.calls("pdf"); self.assertGreater(len(renderer("phone")(self.calls("phone"))[0]), 1000)
+        self.assertEqual([s["title"] for s in doc["sections"]], ["Before you read this", "Parts with nothing to show"])
+        self.assertIn("Who called", doc["sections"][1]["text"])
+
+    def test_its_own_words_never_make_good_news_of_missing_data(self):
+        for own in (("No facility was under 70%.", "No issues were found.", self.NONE), (self.NONE, self.NONE, "")):  # different reasons, or a part without words of its own
+            self.assertTrue(all(s["message"].startswith("No records") for s in self.calls("pdf", own)["sections"] if s["status"] == "empty"))
+            self.assertEqual(sum(s["status"] == "empty" for s in self.calls("pdf", own)["sections"]), 3)
+        self.assertNotIn("No calls have arrived", str(self.calls("pdf", audience="partner")["answer"]))
+
 
 if __name__ == "__main__":
     unittest.main()
