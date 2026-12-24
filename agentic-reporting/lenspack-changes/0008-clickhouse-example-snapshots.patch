@@ -1,0 +1,360 @@
+--- a/examples/test/golden/campaign.clickhouse.sql
++++ b/examples/test/golden/campaign.clickhouse.sql
+@@ -3,14 +3,14 @@
+ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("Data.createdTime" AS Int64), 'UTC') AS "__t", "Data.createdTime" AS "__t_raw", "Data.deliveryComments" AS "__d_not_delivered_reason", CASE WHEN (("Data.deliveredTo" = {p1:String}) AND ("Data.quantity" = {p2:Int64})) THEN 1 END AS "__m_households_not_delivered" FROM "project-task-index-v1") AS "task"
+ WHERE ("task"."__d_not_delivered_reason" <> {p3:String})
+ GROUP BY "task"."__d_not_delivered_reason"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 6;
+ 
+ -- params: ["HOUSEHOLD","0"]
+ SELECT "task"."__d_district" AS "group", count("task"."__m_households_delivered") AS "value", count(*) AS "n"
+ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("Data.createdTime" AS Int64), 'UTC') AS "__t", "Data.createdTime" AS "__t_raw", "Data.district" AS "__d_district", CASE WHEN (("Data.deliveredTo" = {p1:String}) AND ("Data.quantity" > {p2:Int64})) THEN 1 END AS "__m_households_delivered" FROM "project-task-index-v1") AS "task"
+ GROUP BY "task"."__d_district"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10000;
+ 
+ -- params: ["HOUSEHOLD","0"]
+@@ -22,14 +22,14 @@
+ SELECT "project"."__d_district" AS "group", sum("project"."__m_household_target_at_district") AS "value", count(*) AS "n"
+ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("Data.startDate" AS Int64), 'UTC') AS "__t", "Data.startDate" AS "__t_raw", "Data.district" AS "__d_district", CASE WHEN (("Data.targetType" = {p1:String}) AND ("Data.district" IS NOT NULL)) THEN "Data.overallTarget" END AS "__m_household_target_at_district" FROM "project-index-v1") AS "project"
+ GROUP BY "project"."__d_district"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10000;
+ 
+ -- params: ["HOUSEHOLD"]
+ SELECT "task"."__d_province" AS "group", sum("task"."__m_nets_distributed") AS "value", count(*) AS "n"
+ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("Data.createdTime" AS Int64), 'UTC') AS "__t", "Data.createdTime" AS "__t_raw", "Data.province" AS "__d_province", CASE WHEN ("Data.deliveredTo" = {p1:String}) THEN "Data.quantity" END AS "__m_nets_distributed" FROM "project-task-index-v1") AS "task"
+ GROUP BY "task"."__d_province"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- params: ["HOUSEHOLD"]
+@@ -56,12 +56,12 @@
+ SELECT toDateTime(toMonday("task"."__t"), 'UTC') AS "bucket", "task"."__d_product_variant" AS "series", sum("task"."__m_nets_distributed") AS "value", count(*) AS "n"
+ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("Data.createdTime" AS Int64), 'UTC') AS "__t", "Data.createdTime" AS "__t_raw", "Data.productVariant" AS "__d_product_variant", CASE WHEN ("Data.deliveredTo" = {p1:String}) THEN "Data.quantity" END AS "__m_nets_distributed" FROM "project-task-index-v1") AS "task"
+ GROUP BY toDateTime(toMonday("task"."__t"), 'UTC'), "task"."__d_product_variant"
+-ORDER BY "bucket" DESC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 20001;
+ 
+ -- params: ["HOUSEHOLD"]
+ SELECT toDateTime(toStartOfDay("task"."__t"), 'UTC') AS "bucket", count("task"."__m_visits") AS "value", count(*) AS "n"
+ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("Data.createdTime" AS Int64), 'UTC') AS "__t", "Data.createdTime" AS "__t_raw", CASE WHEN ("Data.deliveredTo" = {p1:String}) THEN "Data.id" END AS "__m_visits" FROM "project-task-index-v1") AS "task"
+ GROUP BY toDateTime(toStartOfDay("task"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+--- a/examples/test/golden/commerce.clickhouse.sql
++++ b/examples/test/golden/commerce.clickhouse.sql
+@@ -3,7 +3,7 @@
+ FROM (SELECT *, "placed_at" AS "__t", (total_cents / 100.0) AS "__m_revenue" FROM "orders") AS "orders"
+ WHERE (("orders"."__t" >= CAST({p1:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("orders"."__t" < CAST({p2:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))))
+ GROUP BY toDateTime(toMonday("orders"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- params: ["2026-08-02 00:00:00.000","2026-09-01 00:00:00.000","2026-08-02 00:00:00.000","2026-09-01 00:00:00.000","2026-07-03 00:00:00.000","2026-08-02 00:00:00.000","2026-07-03 00:00:00.000","2026-09-01 00:00:00.000"]
+@@ -23,7 +23,7 @@
+ FROM (SELECT *, "placed_at" AS "__t", (CASE WHEN status = 'refunded' THEN 1 ELSE 0 END) AS "__m_refund_rate" FROM "orders") AS "orders"
+ LEFT JOIN (SELECT *, "signed_up_at" AS "__t", (country) AS "__d_country" FROM "customers") AS "customers" ON "orders"."customer_id" = "customers"."id"
+ GROUP BY "customers"."__d_country"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- params: []
+@@ -31,14 +31,14 @@
+ FROM (SELECT *, "placed_at" AS "__t", (total_cents / 100.0) AS "__m_revenue" FROM "orders") AS "orders"
+ LEFT JOIN (SELECT *, "signed_up_at" AS "__t", (country) AS "__d_country" FROM "customers") AS "customers" ON "orders"."customer_id" = "customers"."id"
+ GROUP BY "customers"."__d_country"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- params: []
+ SELECT "orders"."__d_channel" AS "group", (CAST(sum("orders"."__m_revenue") AS Float64) / NULLIF(CAST(count(*) AS Float64), 0)) AS "value", count(*) AS "n"
+ FROM (SELECT *, "placed_at" AS "__t", (channel) AS "__d_channel", (total_cents / 100.0) AS "__m_revenue" FROM "orders") AS "orders"
+ GROUP BY "orders"."__d_channel"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 5;
+ 
+ -- params: []
+@@ -46,7 +46,7 @@
+ FROM (SELECT *, (qty * unit_cents / 100.0) AS "__m_item_revenue" FROM "order_items") AS "order_items"
+ LEFT JOIN (SELECT *, (category) AS "__d_category" FROM "products") AS "products" ON "order_items"."product_id" = "products"."id"
+ GROUP BY "products"."__d_category"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 8;
+ 
+ -- params: []
+@@ -64,5 +64,5 @@
+ FROM (SELECT *, "placed_at" AS "__t" FROM "orders") AS "orders"
+ LEFT JOIN (SELECT *, "signed_up_at" AS "__t", (segment) AS "__d_segment" FROM "customers") AS "customers" ON "orders"."customer_id" = "customers"."id"
+ GROUP BY toDateTime(toStartOfMonth("orders"."__t"), 'UTC'), "customers"."__d_segment"
+-ORDER BY "bucket" DESC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 20001;
+--- a/examples/test/golden/consultation.clickhouse.sql
++++ b/examples/test/golden/consultation.clickhouse.sql
+@@ -3,7 +3,7 @@
+ FROM (SELECT *, "submitted_at" AS "__t", (channel) AS "__d_channel" FROM "submissions" WHERE ("tenant_id" = {p1:String})) AS "submissions"
+ WHERE (("submissions"."__t" >= CAST({p2:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("submissions"."__t" < CAST({p3:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))))
+ GROUP BY toDateTime(toStartOfDay("submissions"."__t"), 'UTC'), "submissions"."__d_channel"
+-ORDER BY "bucket" DESC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 20001;
+ 
+ -- params: ["dopt","dopt"]
+@@ -11,7 +11,7 @@
+ FROM (SELECT *, (CASE WHEN wants_human THEN 1 ELSE 0 END) AS "__m_wants_human_rate" FROM "v_signal_wait" WHERE ("tenant_id" = {p1:String})) AS "wait_signal"
+ LEFT JOIN (SELECT *, "submitted_at" AS "__t", (channel) AS "__d_channel" FROM "submissions" WHERE ("tenant_id" = {p2:String})) AS "submissions" ON "wait_signal"."submission_id" = "submissions"."id"
+ GROUP BY "submissions"."__d_channel"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 6;
+ 
+ -- params: ["dopt","dopt"]
+@@ -19,7 +19,7 @@
+ FROM (SELECT *, (months_waiting) AS "__m_mean_wait_months" FROM "v_signal_wait" WHERE ("tenant_id" = {p1:String})) AS "wait_signal"
+ LEFT JOIN (SELECT *, "submitted_at" AS "__t", JSONExtract("metadata", 'district', 'Nullable(String)') AS "__d_district" FROM "submissions" WHERE ("tenant_id" = {p2:String})) AS "submissions" ON "wait_signal"."submission_id" = "submissions"."id"
+ GROUP BY "submissions"."__d_district"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 12;
+ 
+ -- params: ["dopt"]
+@@ -27,21 +27,21 @@
+ FROM (SELECT *, (severity) AS "__m_mean_severity" FROM "v_submission_theme") AS "theme_of"
+ LEFT JOIN (SELECT *, "submitted_at" AS "__t", JSONExtract("metadata", 'respondent', 'age_band', 'Nullable(String)') AS "__d_age_band" FROM "submissions" WHERE ("tenant_id" = {p1:String})) AS "submissions" ON "theme_of"."submission_id" = "submissions"."id"
+ GROUP BY "submissions"."__d_age_band"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 6;
+ 
+ -- params: ["dopt"]
+ SELECT "submissions"."__d_district" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "submitted_at" AS "__t", JSONExtract("metadata", 'district', 'Nullable(String)') AS "__d_district" FROM "submissions" WHERE ("tenant_id" = {p1:String})) AS "submissions"
+ GROUP BY "submissions"."__d_district"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 12;
+ 
+ -- params: ["dopt"]
+ SELECT "submissions"."__d_language" AS "group", avg("submissions"."__m_flagged_rate") AS "value", count(*) AS "n"
+ FROM (SELECT *, "submitted_at" AS "__t", (language) AS "__d_language", (CASE WHEN moderation_status = 'flagged' THEN 1 ELSE 0 END) AS "__m_flagged_rate" FROM "submissions" WHERE ("tenant_id" = {p1:String})) AS "submissions"
+ GROUP BY "submissions"."__d_language"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 5;
+ 
+ -- params: ["dopt"]
+@@ -63,12 +63,12 @@
+ SELECT "theme_of"."__d_theme" AS "group", avg("theme_of"."__m_priority") AS "value", count(*) AS "n"
+ FROM (SELECT *, (theme) AS "__d_theme", (severity * actionability) AS "__m_priority" FROM "v_submission_theme") AS "theme_of"
+ GROUP BY "theme_of"."__d_theme"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- params: []
+ SELECT "theme_of"."__d_theme" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, (theme) AS "__d_theme" FROM "v_submission_theme") AS "theme_of"
+ GROUP BY "theme_of"."__d_theme"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+--- a/examples/test/golden/events.clickhouse.sql
++++ b/examples/test/golden/events.clickhouse.sql
+@@ -3,7 +3,7 @@
+ FROM (SELECT *, "ts" AS "__t", (referrer) AS "__d_referrer", (CASE WHEN bounced THEN 1 ELSE 0 END) AS "__m_bounce_rate" FROM "pageviews") AS "pageviews"
+ WHERE ("pageviews"."__d_referrer" <> {p1:String})
+ GROUP BY "pageviews"."__d_referrer"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 8;
+ 
+ -- params: ["(internal)"]
+@@ -11,7 +11,7 @@
+ FROM (SELECT *, "ts" AS "__t", (referrer) AS "__d_referrer", (session_id) AS "__m_sessions" FROM "pageviews") AS "pageviews"
+ WHERE ("pageviews"."__d_referrer" <> {p1:String})
+ GROUP BY "pageviews"."__d_referrer"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 8;
+ 
+ -- params: ["2026-08-02 00:00:00.000","2026-09-01 00:00:00.000"]
+@@ -19,7 +19,7 @@
+ FROM (SELECT *, "ts" AS "__t", (device) AS "__d_device", (session_id) AS "__m_sessions" FROM "pageviews") AS "pageviews"
+ WHERE (("pageviews"."__t" >= CAST({p1:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("pageviews"."__t" < CAST({p2:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))))
+ GROUP BY toDateTime(toStartOfDay("pageviews"."__t"), 'UTC'), "pageviews"."__d_device"
+-ORDER BY "bucket" DESC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 20001;
+ 
+ -- params: ["2026-08-25 00:00:00.000","2026-09-01 00:00:00.000","2026-08-25 00:00:00.000","2026-09-01 00:00:00.000","2026-08-18 00:00:00.000","2026-08-25 00:00:00.000","2026-08-18 00:00:00.000","2026-09-01 00:00:00.000"]
+@@ -50,19 +50,19 @@
+ SELECT "pageviews"."__d_hour_of_day" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "ts" AS "__t", (toHour(ts)) AS "__d_hour_of_day" FROM "pageviews") AS "pageviews"
+ GROUP BY "pageviews"."__d_hour_of_day"
+-ORDER BY "value" ASC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] ASC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 24;
+ 
+ -- params: []
+ SELECT "pageviews"."__d_path" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "ts" AS "__t", (path) AS "__d_path" FROM "pageviews") AS "pageviews"
+ GROUP BY "pageviews"."__d_path"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- params: []
+ SELECT toDateTime(toMonday("pageviews"."__t"), 'UTC') AS "bucket", count(DISTINCT "pageviews"."__m_users") AS "value", count(*) AS "n"
+ FROM (SELECT *, "ts" AS "__t", (user_id) AS "__m_users" FROM "pageviews") AS "pageviews"
+ GROUP BY toDateTime(toMonday("pageviews"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+--- a/examples/test/golden/hcm.clickhouse.sql
++++ b/examples/test/golden/hcm.clickhouse.sql
+@@ -9,7 +9,7 @@
+ FROM (SELECT *, (fromUnixTimestamp64Milli(createdtime, 'UTC')) AS "__t", (CASE WHEN status = 'ADMINISTRATION_SUCCESS' THEN 1 ELSE 0 END) AS "__m_success_rate" FROM "project_task" WHERE ("tenantid" = {p1:String}) AND (isdeleted = false)) AS "tasks"
+ LEFT JOIN (SELECT *, (localitycode) AS "__d_locality" FROM "address" WHERE ("tenantid" = {p2:String})) AS "addresses" ON "tasks"."addressid" = "addresses"."id"
+ GROUP BY "addresses"."__d_locality"
+-ORDER BY "value" ASC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] ASC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 12;
+ 
+ -- params: ["ng.state","ng.state"]
+@@ -17,7 +17,7 @@
+ FROM (SELECT *, (fromUnixTimestamp64Milli(createdtime, 'UTC')) AS "__t" FROM "household" WHERE ("tenantid" = {p1:String}) AND (isdeleted = false)) AS "households"
+ LEFT JOIN (SELECT *, (localitycode) AS "__d_locality" FROM "address" WHERE ("tenantid" = {p2:String})) AS "addresses" ON "households"."addressid" = "addresses"."id"
+ GROUP BY "addresses"."__d_locality"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 15;
+ 
+ -- params: ["ng.state","ng.state"]
+@@ -25,49 +25,49 @@
+ FROM (SELECT *, (fromUnixTimestamp64Milli(createdtime, 'UTC')) AS "__t" FROM "project_task" WHERE ("tenantid" = {p1:String}) AND (isdeleted = false)) AS "tasks"
+ LEFT JOIN (SELECT *, (root) AS "__d_campaign" FROM "v_project" WHERE ("tenantid" = {p2:String})) AS "projects" ON "tasks"."projectid" = "projects"."id"
+ GROUP BY toDateTime(toMonday("tasks"."__t"), 'UTC'), "projects"."__d_campaign"
+-ORDER BY "bucket" DESC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 20001;
+ 
+ -- params: ["ng.state"]
+ SELECT "households"."__d_household_type" AS "group", avg("households"."__m_household_size") AS "value", count(*) AS "n"
+ FROM (SELECT *, (fromUnixTimestamp64Milli(createdtime, 'UTC')) AS "__t", (householdtype) AS "__d_household_type", (numberofmembers) AS "__m_household_size" FROM "household" WHERE ("tenantid" = {p1:String}) AND (isdeleted = false)) AS "households"
+ GROUP BY "households"."__d_household_type"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 5;
+ 
+ -- params: ["ng.state"]
+ SELECT "individuals"."__d_age_band" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, (fromUnixTimestamp64Milli(createdtime, 'UTC')) AS "__t", (CASE WHEN dateofbirth IS NULL THEN 'unknown' WHEN dateDiff('day', dateofbirth, today()) / 365.25 < 5 THEN '0-4' WHEN dateDiff('day', dateofbirth, today()) / 365.25 < 15 THEN '5-14' WHEN dateDiff('day', dateofbirth, today()) / 365.25 < 50 THEN '15-49' ELSE '50+' END) AS "__d_age_band" FROM "individual" WHERE ("tenantid" = {p1:String}) AND (isdeleted = false)) AS "individuals"
+ GROUP BY "individuals"."__d_age_band"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 6;
+ 
+ -- params: ["ng.state"]
+ SELECT "individuals"."__d_gender" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, (fromUnixTimestamp64Milli(createdtime, 'UTC')) AS "__t", (gender) AS "__d_gender" FROM "individual" WHERE ("tenantid" = {p1:String}) AND (isdeleted = false)) AS "individuals"
+ GROUP BY "individuals"."__d_gender"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 5;
+ 
+ -- params: ["ng.state"]
+ SELECT "referrals"."__d_recipient_type" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, (fromUnixTimestamp64Milli(createdtime, 'UTC')) AS "__t", (recipienttype) AS "__d_recipient_type" FROM "referral" WHERE ("tenantid" = {p1:String}) AND (isdeleted = false)) AS "referrals"
+ GROUP BY "referrals"."__d_recipient_type"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 5;
+ 
+ -- params: ["ng.state"]
+ SELECT "resources"."__d_non_delivery_reason" AS "group", count("resources"."__m_undelivered") AS "value", count(*) AS "n"
+ FROM (SELECT *, (fromUnixTimestamp64Milli(createdtime, 'UTC')) AS "__t", (reasonifnotdelivered) AS "__d_non_delivery_reason", CASE WHEN (isdelivered = false) THEN 1 END AS "__m_undelivered" FROM "task_resource" WHERE ("tenantid" = {p1:String}) AND (isdeleted = false)) AS "resources"
+ GROUP BY "resources"."__d_non_delivery_reason"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 6;
+ 
+ -- params: ["ng.state"]
+ SELECT "side_effects"."__d_symptom" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, (fromUnixTimestamp64Milli(createdtime, 'UTC')) AS "__t", (JSONExtract(symptoms, 1, 'Nullable(String)')) AS "__d_symptom" FROM "side_effect" WHERE ("tenantid" = {p1:String}) AND (isdeleted = false)) AS "side_effects"
+ GROUP BY "side_effects"."__d_symptom"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 8;
+ 
+ -- params: ["ng.state"]
+@@ -89,5 +89,5 @@
+ SELECT toDateTime(toMonday("households"."__t"), 'UTC') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, (fromUnixTimestamp64Milli(createdtime, 'UTC')) AS "__t" FROM "household" WHERE ("tenantid" = {p1:String}) AND (isdeleted = false)) AS "households"
+ GROUP BY toDateTime(toMonday("households"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+--- a/examples/test/golden/tickets.clickhouse.sql
++++ b/examples/test/golden/tickets.clickhouse.sql
+@@ -3,7 +3,7 @@
+ FROM (SELECT *, "created_at" AS "__t", CASE WHEN (resolved_at IS NOT NULL) THEN (CASE WHEN dateDiff('millisecond', created_at, resolved_at) / 3600000.0 > sla_hours THEN 1 ELSE 0 END) END AS "__m_sla_breach_rate" FROM "tickets") AS "tickets"
+ WHERE (("tickets"."__t" >= CAST({p1:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("tickets"."__t" < CAST({p2:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))))
+ GROUP BY toDateTime(toMonday("tickets"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- params: ["2026-08-02 00:00:00.000","2026-09-01 00:00:00.000","2026-08-02 00:00:00.000","2026-09-01 00:00:00.000","2026-07-03 00:00:00.000","2026-08-02 00:00:00.000","2026-07-03 00:00:00.000","2026-09-01 00:00:00.000"]
+@@ -28,28 +28,28 @@
+ SELECT "status_history"."__d_transition" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "changed_at" AS "__t", (status) AS "__d_transition" FROM "status_history") AS "status_history"
+ GROUP BY "status_history"."__d_transition"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 6;
+ 
+ -- params: []
+ SELECT "tickets"."__d_channel" AS "group", avg("tickets"."__m_mean_first_response_min") AS "value", count(*) AS "n"
+ FROM (SELECT *, "created_at" AS "__t", (channel) AS "__d_channel", (first_response_minutes) AS "__m_mean_first_response_min" FROM "tickets") AS "tickets"
+ GROUP BY "tickets"."__d_channel"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 6;
+ 
+ -- params: []
+ SELECT "tickets"."__d_priority" AS "group", avg("tickets"."__m_sla_breach_rate") AS "value", count(*) AS "n"
+ FROM (SELECT *, "created_at" AS "__t", (priority) AS "__d_priority", CASE WHEN (resolved_at IS NOT NULL) THEN (CASE WHEN dateDiff('millisecond', created_at, resolved_at) / 3600000.0 > sla_hours THEN 1 ELSE 0 END) END AS "__m_sla_breach_rate" FROM "tickets") AS "tickets"
+ GROUP BY "tickets"."__d_priority"
+-ORDER BY "value" ASC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] ASC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 3;
+ 
+ -- params: []
+ SELECT "tickets"."__d_team" AS "group", quantileExactInclusive(0.9)("tickets"."__m_p90_hours_to_resolve") AS "value", count(*) AS "n"
+ FROM (SELECT *, "created_at" AS "__t", (team) AS "__d_team", (dateDiff('millisecond', created_at, resolved_at) / 3600000.0) AS "__m_p90_hours_to_resolve" FROM "tickets") AS "tickets"
+ GROUP BY "tickets"."__d_team"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 6;
+ 
+ -- params: []
+@@ -66,5 +66,5 @@
+ SELECT toDateTime(toMonday("tickets"."__t"), 'UTC') AS "bucket", "tickets"."__d_priority" AS "series", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "created_at" AS "__t", (priority) AS "__d_priority" FROM "tickets") AS "tickets"
+ GROUP BY toDateTime(toMonday("tickets"."__t"), 'UTC'), "tickets"."__d_priority"
+-ORDER BY "bucket" DESC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 20001;
