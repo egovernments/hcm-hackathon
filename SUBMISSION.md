@@ -28,17 +28,17 @@ Every evening at about 18:00, a health facility supervisor meets the vaccination
 5. **One store.** The list, the answers and the run log are saved only in our Postgres tables. The app service reads them there. Superset reads a copy that is renewed every 5 minutes and never changes them.
 6. **Learning.** The supervisor accepts, or rejects with a reason and own words. Rejected plans get a penalty and lose their place. After enough answers the AI may change the severity or action of a rule in that campaign, but never a limit.
 
-Read more: `recommendation-engine/README.md`, `health-campaign-services/insights-engine/README.md`, `health-campaign-services/utilities/superset-dashboards/azt_supervisor_eod/README.md`.
+Read more: `recommendation-engine/README.md`, `health-campaign-services/utilities/superset-dashboards/azt_supervisor_eod/README.md`.
 
 ### What is ready, and where to check
 | Deliverable | State on 24 December | Where to check |
 |---|---|---|
 | 1. Scheduled daily run | Works on the server, set for 17:30. It includes the penalty. The AI is switched off there. The lists so far were started by hand, because they are for past days | `recommendation-engine/engine/daily.py`, `tests/test_daily.py` |
 | 2. Stored list, no duplicates after a second run | Works, in Postgres | `recommendation-engine/engine/postgres_tables.sql`, `tests/test_flow.py` |
-| 3. Records counted where they happened | Partly. Built with GPS points, tested on made-up area outlines | `health-campaign-services/insights-engine/metrics/placed_records.sql` |
+| 3. Records counted where they happened | Partly. Each record counts in the area that HCM saved with it. Records outside the team's own facility are a rule of their own. The area is not checked with GPS yet | `recommendation-engine/engine/sql/tasks.sql`, `worker_day.sql` |
 | 4. Versioned rules | Works. Each row has the version of its rule, and each run keeps the rules it used | `recommendation-engine/engine/ruleset.py`, `nba.run` |
 | 5. A rule for each severity | Works: critical, high, medium and low | `recommendation-engine/mdms/rules/` |
-| 6. Superset view | Works: the list by day and facility, repeated problems by team, and approved and rejected per rule | `health-campaign-services/utilities/superset-dashboards/azt_supervisor_eod/README.md` |
+| 6. Superset view | Works for the five-day campaign below: the list by day and facility, the answers, the penalty, and the changes that the AI suggests. The numbers of the campaign itself are on the AZT dashboards | Superset, dashboard `azt-demo-campaign`; `health-campaign-services/utilities/superset-dashboards/azt_supervisor_eod/README.md` |
 | 7. Repeated problems | Works: new, repeated, solved, and days in a row | `recommendation-engine/tests/test_action_list.py` |
 | 8. Readiness log | Works: start, finish and error of each run | `nba.run` |
 | 9. Reusable | Works for four campaign types. Another type needs a rule record, no code | `recommendation-engine/README.md` |
@@ -69,8 +69,6 @@ test: cd recommendation-engine && NBA_PG=$(python -c "import pgserver; print(pgs
 
 `NBA_LOCAL=1` switches the HCM login check off. It is only for a local test with no real data.
 
-See how a rule becomes a query, without a database: `cd health-campaign-services/insights-engine && pip install -r requirements.txt && python -m engine sql R03 --date 2026-12-22`
-
 ## HCM parts used
 - [x] Sandbox DB schemas/tables: ClickHouse copies of project, task, beneficiary, household member, stock, stock count and boundary names. Read only.
 - [x] HCM APIs (endpoints): user login check, project and project staff search (which facilities a supervisor may see), campaign search (which campaigns run today).
@@ -90,7 +88,7 @@ See how a rule becomes a query, without a database: `cd health-campaign-services
 
 **State today:** the page reads our service with the login of the supervisor, and it shows the list on a real phone. The answers can be changed until Submit; after that they are final. The steps from the list to the answers and the next day are also covered by `recommendation-engine/tests/test_flow.py`.
 
-The block below is only a check that our service starts and offers the three calls of the app. It is not the supervisor's journey.
+The block below is only a check that our service starts and offers its calls. It is not the supervisor's journey.
 
 ```journey
 start_url: http://localhost:5000/health
@@ -114,9 +112,9 @@ It is an API for the field app and has no home page, so the address alone answer
 | Address | What it shows |
 |---|---|
 | https://nbaapp-dailydozen.hack.digit.org/health | `{"status":"UP"}`: the service and its database work |
-| https://nbaapp-dailydozen.hack.digit.org/docs | The three calls of the app, with their fields |
+| https://nbaapp-dailydozen.hack.digit.org/docs | The calls of the service, with their fields. The app uses two of them: the list and the answer |
 
-The three calls are `POST` and need the login token of a health facility supervisor. Without a valid login they answer 401, and for a facility of someone else 403.
+The calls are `POST` and need the login token of a health facility supervisor. Without a valid login they answer 401, and for a facility of someone else 403.
 
 It has lists for past days of AZT and MR-DN campaigns, made from the sandbox data.
 
@@ -133,7 +131,6 @@ It has lists for past days of AZT and MR-DN campaigns, made from the sandbox dat
 ## Assumptions & gaps
 - **No real supervisor has used it in a campaign yet.** Almost all answers so far come from our program.
 - **The AI is off in the daily run on the server.** That run can only read the rules in MDMS. The AI changed rules only in the five-day run above.
-- Two engines can make the list: `recommendation-engine` and the Airflow job with `insights-engine`. Both save in the same tables. Only one of them may run for a campaign.
 - The Superset tables of our list are set to one campaign.
 - Most limits of AZT, SMC and bed nets come from past campaigns. There is no past polio campaign in the data, so polio takes the AZT limits. Campaign experts must still approve all limits.
 - Two rules of the starting set, planned zones and planned blocks without visits, need microplan data that we do not have.
@@ -148,7 +145,7 @@ This is our proposal, in this order.
 | Step | What we do | What it needs |
 |---|---|---|
 | 1. Pilot | One campaign in one state, with real supervisors. Compare the list with what they decide | A state team, and experts who approve the limits |
-| 2. One daily run | Choose one engine for the schedule, and set the Superset tables for every campaign | A decision of the team |
+| 2. Every campaign in Superset | Show our list for every campaign, not only for one | A campaign filter in the Superset tables |
 | 3. AI in the daily run | Switch it on, with a cost limit for each day | A key in the secret store, and a service login that may change only the rules of its own campaign |
 | 4. Weak network | Keep the last list on the phone, send the answers later, and show a message when the list is ready | A change in the field app |
 | 5. More rules | The two rules for planned areas, and counting by GPS | Microplans and area outlines |
@@ -159,7 +156,8 @@ We will measure three numbers in the pilot: how many recommendations are accepte
 ## What changed since last feedback
 - The app page now reads and saves through our service. Before, it had sample data.
 - The daily run starts by itself and includes the penalty.
-- Superset shows the list, the repeated problems and the answers per rule.
+- The app page has filters by severity, and sends all answers with one Submit.
+- Superset shows the list, the answers, the penalty, and the changes that the AI suggests.
 - We ran the whole flow on five days, from the Console to the changed rules.
 - The access check reads all projects of a supervisor, not only the first 100.
 - New: how we use data, corrected gaps, and next steps.
