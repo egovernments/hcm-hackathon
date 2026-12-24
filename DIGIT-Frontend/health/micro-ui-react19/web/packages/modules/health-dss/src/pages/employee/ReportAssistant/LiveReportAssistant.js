@@ -140,6 +140,8 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
     finish(t(RA.CREATED_NOTICE), run.id);
   };
 
+  const save = (name, spec) => client.saveTemplate(name, spec, newKey());
+
   const schedule = async (spec, form) => {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const answer = await client.schedule(toSchedule(form, spec, session().user.uuid, timezone, context.campaignEndDate), newKey());
@@ -282,7 +284,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
                   onGenerate={create}
                   onSchedule={schedule}
                   onAlert={alert}
-                  onSave={(name, spec) => client.saveTemplate(name, spec, newKey())}
+                  onSave={save}
                   onOpenReport={download}
                 />
               )
@@ -305,13 +307,18 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
         <LivePopup
           key={choice.code}
           client={client}
+          chat={chat}
           context={context}
           choice={choice}
+          choices={chatChoices}
           locale={locale}
+          userId={session().user.uuid}
           onClose={() => setChoice(null)}
           onCreate={create}
           onSchedule={schedule}
           onAlert={alert}
+          onSave={save}
+          onOpenReport={download}
         />
       )}
     </>

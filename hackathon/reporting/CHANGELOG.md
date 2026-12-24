@@ -7,6 +7,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### The chat button speaks up
 - The closed chat button can say one useful thing: a report is ready, areas are behind, or a report made often could be scheduled. "Yes" leads straight there.
 - At most once per visit, never over a window or while the user types, and closed with "No, thanks" or Escape. With nothing useful to say it stays quiet.
+### Chat screen: the report window
+- The Create a report window talks to the real assistant, which is told the area, period and columns set there. It no longer matches keywords.
+- Where the chat is off for the role, the window says so and keeps the tags.
 
 ### Straight to the Report Assistant
 - "View reports" on a campaign opens the Report Assistant. "Older reports" there leads to the campaign reports page, which stays as it was.
@@ -96,6 +99,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
 - The Report Assistant's own tests now run in the pull request checks.
 
+### Chat: closing unused sessions
+- A chat nobody used for five minutes is closed: a new message answers `SESSION_CLOSED`, its messages stay readable. `REPORT_CHAT_IDLE_TIMEOUT` sets the time.
 ### Schedules after the campaign ended
 - Every schedule type works for a campaign that has ended. A repeating one needs an end date, at most `REPORT_SCHEDULE_AFTER_END_DAYS` (30) days ahead, and stops there. Alerts still stop at the campaign end.
 
