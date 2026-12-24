@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 class FileNamesTests {
 
-    private static final String PATTERN = "{templateCode}_{campaign}_{boundary}_{dateFrom}_{dateTo}";
+    private static final String PATTERN = "{templateCode}_{campaign}_{date}_{boundary}_{dateFrom}_{dateTo}";
 
     @Test
     void placeholdersAreFilled() {
@@ -15,6 +15,17 @@ class FileNamesTests {
                 "dateFrom", "2026-04-01", "dateTo", "2026-04-30"), false);
         assertThat(names.forPart("s", 1, false, "csv")).isEqualTo("COVERAGE_CMP-01_BND_A_2026-04-01_2026-04-30.csv");
         assertThat(names.forPart("s", 2, true, "csv")).isEqualTo("COVERAGE_CMP-01_BND_A_2026-04-01_2026-04-30_part2.csv");
+    }
+
+    @Test
+    void aCampaignNameIsMadeSafeAndTheDateSurvivesALongName() {
+        assertThat(FileNames.of(PATTERN, Map.of("templateCode", "T", "campaign", "Campanha: Região / 1", "date", "2026-05-02"), false).base())
+                .isEqualTo("T_Campanha_Região_1_2026-05-02");
+        assertThat(FileNames.of(PATTERN, Map.of("templateCode", "t".repeat(60), "campaign", "c".repeat(200), "date", "2026-05-02",
+                "boundary", "b".repeat(200), "dateFrom", "2026-04-01"), false).base()).contains("_2026-05-02_");
+        assertThat(FileNames.of("{report}_{campaign}_{boundary}_{date}", Map.of("report", "r".repeat(200), "campaign", "c".repeat(200),
+                "boundary", "Synthetic district one and synthetic district two", "date", "2026-05-02"), false).base())
+                .endsWith("_Synthetic_district_one_and_synthetic_2026-05-02");
     }
 
     @Test
@@ -38,9 +49,15 @@ class FileNamesTests {
     void unicodeLettersStayAndLengthIsBounded() {
         assertThat(FileNames.of("{boundary}", Map.of("boundary", "प्रांत ए"), false).base()).isEqualTo("प्रांत_ए");
         String longValue = "x".repeat(500);
-        assertThat(FileNames.of("{boundary}", Map.of("boundary", longValue), false).base()).hasSize(60);
+        assertThat(FileNames.of("{boundary}", Map.of("boundary", longValue), false).base()).hasSize(40);
         assertThat(FileNames.of("{a}{b}{c}{d}", Map.of("a", longValue, "b", longValue, "c", longValue, "d", longValue), false).base())
                 .hasSizeLessThanOrEqualTo(150);
+    }
+
+    @Test
+    void theLongestNameKeepsItsExtensionInAZip() {
+        String name = new FileNames("b".repeat(150), true).forPart("k".repeat(90), 1000, true, "xlsx");
+        assertThat(ZipPackager.entryName(name)).isEqualTo(name).endsWith("_part1000.xlsx");
     }
 
     @Test

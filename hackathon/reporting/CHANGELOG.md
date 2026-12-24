@@ -4,6 +4,282 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Period and areas in the report summary
+- The summary of a finished report now says the period it covers (its dates and number of days, or the whole campaign) and its areas by name, right after the row count.
+- At most 10 area names are listed and the rest are counted; `REPORT_SUMMARY_MAX_AREAS` changes the number. The French and Portuguese wording needs checking by a speaker.
+
+### Your templates and team templates have their own sub-tabs
+- Create a report has three sub-tabs, each with its count: Default templates, Your templates and Team templates. A template of a kind the page does not know is shown with the default templates, so it is not lost.
+### The chat suggests a grouping or a filter
+- After the required questions the chat asks what else fits this report, such as "One row for each of which area type?" or "Only the areas that are behind?": at most three, one at a time, each with a Skip. The questions and their wording come from the service (`questions` of a preview); without any the summary comes at once, as before.
+- What was picked is listed in the summary. A tap asks it again, where it can also be dropped. An answer that switches to another report, such as totals instead of a list, moves the window beside the chat to that report too.
+- A cycle the report must cover in full can no longer be tapped in the summary.
+- The file type and the columns chosen in the chat are carried to the panel beside it.
+
+### Your templates and team templates have their own tabs
+- The page has four tabs: My reports, Create a report, Your templates and Team templates. Create a report shows only the default reports. A template of a kind the page does not know is shown there too, so it is not lost.
+- Reports and templates are always cards; the dropdown on the page is gone. The chat keeps its dropdown.
+- An empty sub-tab says how a template gets there and has a button that opens the default templates.
+- A template just saved is on its sub-tab at once, without a reload of the page.
+### Reports that were waiting for Airflow
+- Fixed: a report created while Airflow was down waited for ever unless someone opened it. The schedule dispatcher's call now also hands waiting reports over, and ends one whose workflow failed.
+
+### Questions that fit the report
+- A template carries `filterRules`: which filters it needs, their defaults and the area types it takes, so a screen can ask before the report runs.
+- A preview carries `questions`: at most three things the user could still choose for this report, best first, worked out from its own filters and groups, the role and the areas. No model call. Send the keys already asked back in `askedQuestions`.
+- Asked where they fit: dates, area type, cycle, listed statuses, product, role, hours without a sync, only the areas below 80%, one total per area, or a summary instead of a list. Every option is checked before it is offered. Users and facilities are never listed.
+- Settings: `REPORT_QUESTIONS_MAX`, `REPORT_QUESTIONS_MAX_OPTIONS` and `REPORT_QUESTIONS_BEHIND_PERCENT`.
+- Questions, starter questions and next steps have several wordings and move on with every new chat. A chat does not offer the same one twice. What the insights raise still comes first.
+### A report opens with a question
+- The window of a report no longer starts with "I have filled in the usual choices". A card asks something the report answers, such as "Who is falling behind?", and shows what the service found as small bars. Without a finding there are no bars and no figures.
+- Tiles such as "Only below 80%", and "Surprise me", start the questions in the chat with that choice made. Nothing is created before the summary there.
+- The question and the tiles change from one opening to the next, and the same finding is not told twice in a row, also in a new chat and beside the chat button. The browser remembers only codes, for each user and campaign.
+- The tags at the top of the window follow what is chosen in the chat, and a tapped tag asks there.
+
+### The chat asks its questions in the chat
+- "Create report" in any chat no longer opens a window. The chat says what the report shows and what is already clear, then asks for the rest one question at a time: area, period, cycle, other required filters and file type.
+- The last step lists every choice with the number of rows. A tap changes a choice. Only "Create now" and "Confirm schedule" there create anything; a schedule asks how often, which day, what time and until when.
+- A large report, one too long for PDF and one without rows are explained in the chat too.
+- Something typed in between goes to the assistant with the choices so far, and the questions go on from its answer.
+- The chat stays open after a report was created or scheduled, and asks there about a weekly schedule. "Run again" in My reports keeps its window.
+
+### Every required choice is made by the user
+- Nothing is created or scheduled until the file type, area, dates and cycle are chosen, as far as the report has them. "All areas", "Whole campaign" and "All cycles" are choices like any other, and custom dates need both From and To. What the question already said counts as chosen.
+- A schedule starts empty: how often, date, time and end date are for the user to choose.
+- Each open choice is marked "Required", and the buttons name what is still missing.
+- "Run again" and the weekly question keep the earlier report's choices, now with its file type.
+- The window tells what the report contains: what it is, what it covers, its row limit, order and columns, and a few made-up rows.
+
+### Chat: questions and next steps from the data
+- The starter questions follow the insights of the session: the findings after the first bring their question first, and the question the screen already asks about the first one is left out. At most three.
+- An answer offers one next step: look inside the area it named, or compare with the cycle before. Picking it needs no model call.
+- Fixed: the user performance and daily distribution reports listed a cycle filter that their data cannot serve, so choosing a cycle was refused. The filter is gone; dates still work.
+### Creating a report always asks first
+- Fixed: "Create report" under an answer still created the report at once in the window of a template, and beside an open report in the chat. Every chat now opens the window with the area, cycle, dates and file type first.
+- Escape closes only the window on top.
+
+### Summary in My reports
+- A finished report has a "Summary" button that opens the service's own summary under its row.
+
+### Pages in My reports
+- My reports is split into pages. The number of rows follows the height of the window, with at least five.
+- Every report can be reached, not only the newest 50. Older ones load as the pages are turned, and a search looks through all of them.
+- The numbers on the filters count every report. A new report, or one from a notification, opens on its own page.
+### Findings in the chat
+- A new chat opens with one thing the service noticed in the campaign, with "Look closer", which asks the chat about it, and "Create report", which opens the window to check the choices first. "Show me another" goes on to the next one, then to what others ask for.
+- A finding that was dismissed, or that the greeting already told, is not told again. Without a finding the chat opens as before.
+- After a report is created from the chat, the chat button asks once whether to schedule it every week, when the role may schedule and that report has no schedule yet. "Yes" opens the schedule form with every week chosen; nothing is scheduled before it is confirmed there.
+
+### Check a report before the chat creates it
+- "Create report" under an answer of the chat opens a window with the report's area, cycle, dates and file type, to run now or schedule. Nothing is created before the user confirms there.
+- Run again can change the cycle too. An empty cycle means all cycles.
+- Where the choices hold no rows, the window says so and does not create an empty report; it can still be scheduled.
+### Fewer failed checks
+- Each commit is checked once, not twice, and a newer commit on a pull request stops the older check.
+- Maven waits and tries again up to 10 times when its registry refuses a download, and the image build reuses what the tests downloaded.
+
+### Pinned headers
+- The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
+
+### More room for the reports
+- The title, campaign, dates, "Older reports" and notifications share one row, and "Needs attention" is one line that opens and closes. The browser remembers the choice.
+
+### Keyboard and greeting fixes
+- Fixed: Escape did not close the chat window. Over a report opened from the chat it still closes only the report.
+- Fixed: closing a report window or the chat lost the keyboard's place. It goes back to what opened the window, or to the chat when that is gone.
+- Fixed: the greeting covered report buttons until it was dismissed. It folds away into the chat button when the user scrolls, presses Escape or leaves it alone; the button then shows a "1", and the chat still has the greeting and its choices.
+- Fixed: Tab left an open report window for the page behind it.
+- Fixed: answering a question of the chat lost the keyboard's place. It goes to the message box.
+### Findings panel fixes
+- Fixed: a finding about a lower area could not be dismissed ("no longer available"). An area outside the user's own is still refused.
+- Fixed: the "Stock to watch" sentence stayed in English on a French or Portuguese screen.
+### Keyboard and contrast
+- Fixed: "Create a report" could not be reached with the keyboard. The arrow keys, Home and End move between the tabs, and "New report" takes the keyboard along.
+- Fixed: the file type and template choices did not show where the keyboard is.
+- "Older reports" looks like a link.
+- Tabs, counts, the "running" status, chat tags and placeholders are darker, for a contrast of at least 4.5 to 1.
+### Transaction type filter of the stock reports
+- Fixed: "Issued", "Received", "Lost" and "Damaged" found nothing, and "Returned" missed older records. Each choice now finds the movements it names.
+- Returned, lost and damaged stock is found only under its own name, not also under "Received" or "Issued", as in the stock reconciliation. A dispatch that was accepted is found under both "Issued" and "Received", because newer campaigns keep one record for both ends.
+- The transaction type column says "Issued" instead of `ISSUED`, in English, French and Portuguese.
+### Listed values in words
+- Fixed: report files, sheet names and preview rows showed codes such as `BENEFICIARY_REFUSED`. Values listed in the template file now read as words in the user's language. A code that is not listed stays as it is.
+### Report names and columns in the user's language
+- Fixed: the screen showed report names, column headings and "How this was calculated" in English words made from the codes. It now carries the service's English, French and Portuguese wording, and a test fails when the two differ. Wording from HCM still comes first.
+
+### Browser pop-ups
+- Every dashboard page offers to turn on notifications until the user answers; "Not now" is remembered in the browser. A desktop message now has an icon and stays until it is clicked, closed or dealt with on the page.
+
+### The chosen campaign stays after a reload
+- Fixed: reloading the Report Assistant went back to another campaign. The choice is now kept in the page address.
+- Fixed: yes/no columns showed `1` or `0` in report files and `true` or `false` in some previews. They now read Yes or No in the user's language.
+- Fixed: the delivery status filter of the household reports found no rows, because the column holds a flag and not the listed code.
+
+### Opening a shared report
+- Fixed: "Open" on a "shared with you" notification did not show the report. It now opens in its own campaign, listed and ready to download, or the screen says that the user cannot open it.
+
+### Usage insights on the screen
+- The findings panel shows what others ask for, and opens that report.
+
+### Usage insights
+- `insights/_search` returns `usage`: the most requested reports for the caller's areas, and what others with the caller's role use. It names nobody and needs at least `REPORT_INSIGHTS_MIN_USERS` different people (default 3).
+### Report Assistant in Portuguese
+- The Report Assistant has Portuguese wording for every `pt_*` language. A text missing in French or Portuguese reads English. A native speaker has not checked it yet.
+
+### The chat button speaks up
+- The closed chat button can say one useful thing: a report is ready, areas are behind, or a report made often could be scheduled. "Yes" leads straight there.
+- At most once per visit, never over a window or while the user types, and closed with "No, thanks" or Escape. With nothing useful to say it stays quiet.
+### Chat screen: the report window
+- The Create a report window talks to the real assistant, which is told the area, period and columns set there. It no longer matches keywords.
+- Where the chat is off for the role, the window says so and keeps the tags.
+
+### Straight to the Report Assistant
+- "View reports" on a campaign opens the Report Assistant. "Older reports" there leads to the campaign reports page, which stays as it was.
+- Fixed: a link carries the campaign's number, but the screen compared it with another id and opened the first campaign without a word. It now matches the number and asks the user to choose when none fits.
+
+### Clear results after sharing and saving
+- Sharing tells, by employee code, who did not get the report and which codes are not known. The form stays open with those codes until everyone has it.
+- "Saved" shows only after the service has saved the template. A template can be saved for the user alone or, for a role that may share, for the team.
+- Share is not offered to a role that may not use it.
+### Chat screen: new chat
+- A small icon button in the chat header starts a new chat.
+- When the service has closed a chat after a break, the screen opens a new one, keeps the old lines and sends the message once more with the last report.
+- A form sent in the chat shows what was filled in, not the word "Send".
+
+### Chat screen: window
+- The chat window can be resized from its top left corner, by dragging or with the arrow keys, and has a bigger/normal size button. The browser remembers the size.
+- The last report stays on show after a reply without one, and the chat beside it scrolls to the newest line.
+- Fixed: Escape did not close a report window whose report had been replaced by a newer one.
+
+### Chat screen: choices
+- More than three options are a drop-down instead of a wall of buttons: opening reports and questions, the choices of a reply, the area and period questions, and the Create a report tab. A question that takes several answers has tick boxes.
+- A chat button that carries `formats` asks for the file type first. The report window starts with a file type only when the user has settled on one.
+
+### Report notifications across the dashboard
+- A new notification shows by itself on every dashboard page, and as a desktop message where the user allowed it. Several at once are one summary; none names a report or a figure.
+- Desktop messages are asked for only after a click: once under "report started", and in the notification list.
+- What was there on the first load is not announced. The list is asked for at the interval the service gives, and more often while a report just asked for is being made.
+- "Open" on a notification leads to its report.
+### Submission
+- `SUBMISSION.md`: what works, the gaps, assumptions, next steps and who did what.
+- MIT licence for this folder, and a README that describes the current state.
+### Test questions
+- `evaluation/`: 24 questions with the expected reply, a script that scores the chat for each kind of user, and queries for the time to share a report and the number of people by role.
+### Create screen
+- No file type is chosen for the user any more: a report is created or scheduled only after they pick one.
+- My reports shows each report's file type.
+- Fixed: the screen offered PDF for up to 500 rows whatever the service allowed; it now uses the service's limit.
+- Fixed: leaving out the column a report was filtered, sorted or split by made the service reject the report.
+- One line under the query explains its placeholders.
+- A report can be scheduled after its campaign has ended. A repeating one then needs an end date, and the last date the service allows is shown.
+- Where no alert or schedule can be set, the screen says why.
+- Fixed: the schedule form was emptied when the service rejected it.
+- Run again opens a form with the last run's area and dates and asks for a file type, then runs now or schedules. A large report is no longer accepted on the user's behalf.
+- Fixed: the share form of a report just created could not be closed, and a second one appeared.
+- Fixed: a report that needs the Cycle column was refused without a reason. The screen now says what to change, in the user's language.
+- Fixed: scheduled reports showed DAILY or ONCE; they now say how often in the user's language.
+- Fixed: an old error stayed on screen after the next action worked.
+### Report wording in three languages
+- Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
+- A preview gives each column its heading in the language of the report (`label`), which the screen uses when HCM has no wording. Filter names and listed values have wording too.
+- A native speaker has not checked the French and Portuguese yet.
+### Change per cycle
+- Coverage by area has an optional column, the change in coverage from the cycle before, in percentage points. It needs the cycle column, is empty in the first cycle shown, and works with sorting, row filters and alerts.
+
+### Stock totals
+- Fixed: stock reconciliation was all zeros for a campaign whose stock records carry no entry type and status. The service now counts from `rpt_stock_movements`: such a record counts for the holder who made it, by event type and reason. Other campaigns are counted as before.
+- Those older records do not say what was sent back or is in transit, so the two columns stay 0 for them.
+- `ddl/17` counts the same way at its next build; no rebuild is needed for the report.
+
+### Unsynced devices
+- Fixed: the unsynced devices report listed every user. It now lists those who never synced or did not sync in the last `not_synced_hours` (24 unless the user picks another number). The sync status report still lists everyone and no longer offers that filter.
+
+### Campaign days
+- Fixed: the user performance and daywise reports cover the campaign's own dates unless the user picks others. A device with a wrong clock no longer adds day columns outside the campaign.
+
+### Names in another language
+- Fixed: an area or column with no wording in the user's language shows its name in the default language, not its code.
+
+### Report summaries
+- The summary names the largest gap to the target and counts the areas far from the rest.
+- Fixed: a report filtered on a figure no longer claims an "overall" value, a threshold count or a trend.
+- Fixed: a model reply that asks a question or only repeats the numbers is no longer used as the summary.
+
+### Report file names and PDF heading
+- File names carry the campaign's name and the date of the request instead of the campaign's id.
+- A PDF says under its title which campaign, areas, filters and date it covers, on every part.
+
+### Report file values
+- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
+- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
+- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
+
+### Notification channels
+- Fixed: a channel that is not available or fails no longer stops the in-app notification, and a failure for the owner no longer stops a schedule's other recipients.
+- A share is `SENT` when at least one channel sent it, with the status of every channel. A message that was only logged does not count.
+- Only the in-app channel is offered until e-mail and SMS can really be sent.
+- A share answer names the failure code of each channel that failed.
+
+### Contract for the next features
+- Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
+- The context answer carries `campaignNumber`, so a page can open the right campaign.
+- English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
+- The Report Assistant's own tests now run in the pull request checks.
+
+### Chat: one step at a time
+- The chat no longer picks Excel by itself: until the user names a file type, its buttons carry the types to choose from (`formats`).
+- A chat opens with an insight about the areas below when there is none for the user's own area.
+- Fixed: "Which area has the lowest coverage?" named the user's whole area when only one area lies directly below the top. The next level with several areas is compared; the same holds for the highest.
+- A question about progress is answered with the overall coverage.
+- A report without rows, a very large report and a refusal each come with choices for what to do next. `REPORT_CHAT_LEVEL_TRIES` caps the search for an area type that has rows.
+- "Who has not synced their device?" is offered for the report of unsynced devices.
+- The chat's own sentences are in English, French and Portuguese.
+- A preview offers two actions at most: create it, and schedule it (or save it as a template when the role cannot schedule).
+
+### Chat: past reports by asking
+- The chat finds and opens reports created before in the campaign (`REPORT_CHAT_PAST_REPORTS`, newest 20). A private report of somebody else is never among them.
+- Fixed: asked for a saved report when there was none, the chat said it could not check. It now says none is saved and offers to make one.
+
+### Chat: closing unused sessions
+- A chat nobody used for five minutes is closed: a new message answers `SESSION_CLOSED`, its messages stay readable. `REPORT_CHAT_IDLE_TIMEOUT` sets the time.
+### Schedules after the campaign ended
+- Every schedule type works for a campaign that has ended. A repeating one needs an end date, at most `REPORT_SCHEDULE_AFTER_END_DAYS` (30) days ahead, and stops there. Alerts still stop at the campaign end.
+
+### Demo gaps
+- A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
+- A preview carries the query behind it, with placeholders and no values.
+- The chat finds and opens the reports a user or their team saved.
+- `REPORT_CLOCK_START` runs the service as if it began at a given time, to show schedules and alerts on a campaign that is over. Leave it empty in any real deployment.
+- Fixed: a report summary showed a column's code where it had no wording.
+
+### Demo plan
+- `docs/DEMO.md`: self-score against the judging criteria, demo script and what not to claim.
+
+### Chat: narrowing large reports, one sheet per area
+- The chat now asks the user to narrow a large report down, with the row count.
+- The chat can put each area on its own sheet (`split_by` on a sheet of a proposal).
+- Fixed: area names and headings fell back to codes when a report had many areas, because one label query was too long for the store. The default `REPORT_LOCALIZATION_BATCH_SIZE` is now 200.
+- Fixed: an area type with no wording headed its column with the code; it now reads as words.
+
+### Report file names and PDF heading
+- File names carry the campaign's name and the date of the request instead of the campaign's id.
+- A PDF says under its title which campaign, areas, filters and date it covers, on every part.
+
+### Report file values
+- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
+- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
+- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
+
+### File names in words, time zone in files
+- File names held template and area codes. They now read report title, campaign, area names and date, in the report's language. An area with no name is left out.
+- Fixed: files showed times in UTC while the screen showed local time. The screen now sends the user's time zone with every preview and report, also when one runs again, and the PDF heading names the zone.
+
+### Readable report headings
+- Files no longer show message codes as column headings or sheet names when a message is missing.
+
+### Query test
+- A test checks that a preview's query holds no tenant, campaign, area code or filter value.
+
 ### Reporting marts by root project
 - Marts fill empty level codes from the project tree (views `rpt_src_*` in 15a).
 - New `ddl/19a_reporting_campaign_label.sql`: writes a root's `reference_id` as `campaign_number` on its rows. Only for a service without the `rootColumn` filter.
@@ -11,6 +287,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Marts 16-19 carry `root_project_id`, can build one campaign tree (`--param_root`) and take the tree from `rpt_project_roots`, no staging table.
 
 ### Report Assistant in the HCM dashboard
+- A report asked for in the chat opens in the same window as one picked from the templates: the conversation on the left, and the same preview, columns, file type, scheduling and alert on the right.
+- On screen: the query behind a preview, sharing by employee code, a threshold alert, and a demo start time.
+- "Needs attention": the service's findings in a compact strip, with a look inside the area furthest behind, its report, and dismiss.
+- Fixed: creating a large report from the chat was rejected.
 - Translation keys with English and French wording; messages from HCM's localisation service take priority.
 - Made-up data, a stand-in for the conversation API and sample Excel, CSV and PDF files, with tests. The real APIs will replace these.
 - Hooks for the report list and the conversation, the two places that will call the APIs.
@@ -19,6 +299,14 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - New page at dss/report-assistant with its breadcrumb.
 - A Report Assistant button on the campaign reports page, carrying the campaign over.
 - A note on the code layout, languages, how to run and test it, and what is not done: `docs/report-assistant-dashboard.md`.
+- Reports the service has switched off are no longer listed.
+- Report cards have their own icon, colour and a line on what each report holds.
+- The preview shows its made-up areas as words, not codes.
+- Areas without a readable name are no longer offered as choices.
+- The reports table is hidden when there is nothing to list.
+- The chat button talks to the report service's conversation API, with the report choices still on offer when it is unavailable.
+- Notifications have readable titles in English and French.
+- Reports that are variants of another, such as registration anomalies, run as themselves.
 - The Report Assistant opens with a campaign already selected and shows the tenant's localised name.
 - A preview shows as soon as a report is picked, with the usual choices filled in; tags change them, and chat answers say what they answer.
 - The chat button shrinks to its icon after a few seconds and opens up when pointed at.
@@ -174,6 +462,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `docs/DESIGN.md` section 8 and `docs/PLAN.md` step 2.2 describe the template file.
 
 ### Report service design and build plan
+- `docs/PLAN.md`: Phase 3 (integration with live DIGIT services) is out of scope. Open items no longer list the sandbox address, workspace mart access or the recipient scope check for schedules and alerts, which are settled.
 - `docs/DESIGN.md`: high-level design of the new report service: components, ports and adapters, API resources, flows, access control, data model, configuration, LLM task profiles, insights, large reports, export and scale, failure handling. Nothing is built yet.
 - `docs/PLAN.md`: build plan in three phases (contracts for the UI, working demo on Java, integration) with the demo cut line and verification checks. It replaces `plan.md` and `plan/` where they differ.
 - `docs/DESIGN.md`, `docs/PLAN.md`: added in-app and desktop notifications: a notification feed the UI turns into browser notifications, with web push when the page is closed as design only.

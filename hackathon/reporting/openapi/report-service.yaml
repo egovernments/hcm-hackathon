@@ -141,6 +141,19 @@ paths:
                       synthetic: true
                       estimate: { rows: 12, exact: true }
                       filePlan: { format: XLSX, parts: 1, sheets: 1, zipped: false, approxSizeMb: 0.1 }
+                      questions:
+                        - key: rows_below
+                          kind: ROW_FILTER
+                          text: Only the areas that are behind?
+                          input: OPTIONS
+                          options:
+                            - code: below_80
+                              text: Only below 80%
+                              specPatch:
+                                sheets:
+                                  - key: coverage
+                                    columns: [boundary, cycle, reached, target, coverage_pct]
+                                    rowFilter: { column: coverage_pct, op: LT, value: 80 }
                 largeStockMovements:
                   summary: Large report with the LARGE_REPORT advisory and masked columns
                   value:
@@ -708,7 +721,7 @@ paths:
                           status: SENT
                           channels:
                             - { channel: IN_APP, status: SENT }
-                            - { channel: EMAIL, status: LOGGED }
+                            - { channel: EMAIL, status: FAILED, failureCode: NOTIFICATION_FAILED }
                         - userId: f1e2d3c4-b5a6-4978-8a9b-cadbecfd0e1f
                           status: FAILED
                           failureCode: NOTIFICATION_FAILED
@@ -902,6 +915,27 @@ paths:
                       scheduleTypes: [NOW, ONCE, DAILY, WEEKLY, MONTHLY]
                       channels: [IN_APP, EMAIL, SMS]
                       explainCode: HCM_REPORT_COVERAGE_BY_BOUNDARY_LOGIC
+                districtTemplate:
+                  summary: A template that needs an area of one type
+                  value:
+                    ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-template-get-02, resMsgId: res-template-get-02, status: successful }
+                    template:
+                      code: ITN_HOUSEHOLD_DISTRIBUTION_BY_DISTRICT
+                      version: 1
+                      tenantId: demo
+                      visibility: SYSTEM
+                      extends: HOUSEHOLD_LIST
+                      titleCode: HCM_REPORT_ITN_HOUSEHOLD_DISTRIBUTION_BY_DISTRICT_TITLE
+                      dataset: household
+                      enabled: true
+                      filters: [campaign, boundary, date_range]
+                      filterRules:
+                        - { key: boundary, required: true, boundaryType: DISTRICT }
+                      sheets:
+                        - key: household_distribution
+                          layout: list
+                          columns: [registration_boundary, household_id, member_count]
+                      formats: [XLSX, CSV]
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -915,7 +949,8 @@ paths:
       description: |
         Stores the schedule and its next run time in UTC, computed in the schedule's own timezone.
         Repeating schedules (`DAILY`, `WEEKLY`, `MONTHLY`) stop at the campaign end date. The server re-reads that date at each due time, so an extended campaign keeps running.
-        A user `endDate` may only be earlier than the campaign end; a later date is rejected with `INVALID_REQUEST`.
+        While the campaign runs, a user `endDate` may only be on or before the campaign end; a later date is rejected with `INVALID_REQUEST`.
+        After the campaign has ended (its end date is before today in the schedule's timezone), `NOW` and `ONCE` work as usual. A repeating schedule then needs an `endDate`, at most a configured number of days from today; without one, or with a later one, the answer is `INVALID_REQUEST` with the last allowed date in `params.latestEndDate`.
         Each due time becomes one run, unique per schedule and due time. Runs resolve the owner's scope again when they start.
         Idempotent by `idempotencyKey`.
       requestBody:
@@ -968,6 +1003,26 @@ paths:
                       format: CSV
                       locale: en_IN
                       timezone: UTC
+              dailyAfterCampaignEnd:
+                summary: Daily for a campaign that has ended, with the end date it needs
+                value:
+                  RequestInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-schedule-create-03 }
+                  idempotencyKey: ui-schedule-coverage-03
+                  schedule:
+                    type: DAILY
+                    parameters: { timeOfDay: '07:00' }
+                    timezone: UTC
+                    endDate: '2027-02-20'
+                    recipients: [3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1]
+                    channels: [IN_APP]
+                    spec:
+                      tenantId: demo
+                      contextId: CMP-DEMO-01
+                      templateCode: COVERAGE_BY_BOUNDARY
+                      boundaryCodes: [BND_DISTRICT_A1]
+                      format: XLSX
+                      locale: en_IN
+                      timezone: UTC
       responses:
         '200':
           description: The stored schedule.
@@ -1018,6 +1073,28 @@ paths:
                       nextRunAt: '2026-12-23T18:30:00Z'
                       status: ACTIVE
                       createdAt: '2026-12-23T08:05:00Z'
+                dailyAfterCampaignEnd:
+                  summary: Ends on the user's date, after the campaign end
+                  value:
+                    ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-schedule-create-03, resMsgId: res-schedule-create-03, status: successful }
+                    schedule:
+                      id: d6f8b0c2-e4a6-4d8f-8b2c-4e6a8d0f2b4c
+                      tenantId: demo
+                      contextId: CMP-DEMO-01
+                      templateCode: COVERAGE_BY_BOUNDARY
+                      owner: 3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1
+                      scopeKey: demo|CMP-DEMO-01|PROVINCE_SUPERVISOR|BND_PROVINCE_A
+                      type: DAILY
+                      parameters: { timeOfDay: '07:00' }
+                      timezone: UTC
+                      recipients: [3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1]
+                      channels: [IN_APP]
+                      endDate: '2027-02-20'
+                      effectiveEndDate: '2027-02-20'
+                      endReason: USER
+                      nextRunAt: '2027-02-11T07:00:00Z'
+                      status: ACTIVE
+                      createdAt: '2027-02-10T08:05:00Z'
         '400': { $ref: '#/components/responses/SpecRejected' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1346,6 +1423,8 @@ paths:
                       locale: en_IN
                       timezone: UTC
                       createdAt: '2026-12-23T08:10:00Z'
+                      expiresAt: '2026-12-23T08:15:00Z'
+                      status: ACTIVE
                     insights:
                       - id: e1a3c5e7-b9d1-4f3a-8c5e-7b9d1f3a5c7e
                         rule: BOUNDARIES_BEHIND_TARGET
@@ -1421,6 +1500,8 @@ paths:
                       locale: en_IN
                       timezone: UTC
                       createdAt: '2026-12-23T08:10:00Z'
+                      expiresAt: '2026-12-23T08:16:02Z'
+                      status: ACTIVE
                     messages:
                       - id: 1a3c5e7a-9b1d-4f3a-8c5e-7a9b1d3f5a7c
                         sessionId: a7c9e1b3-d5f7-4a9c-8e1b-3d5f7a9c1e3b
@@ -1455,6 +1536,8 @@ paths:
         Sends free text or a reply to an earlier action. The reply is one of `question`, `preview`, `refusal` or `answer`.
         `text` is plain text with a capped length; the UI renders it as text, never as markup. The UI acts only on `actions`.
         A button `ref` is an id held by the server. Clicking calls the normal API, which validates again.
+        A session without messages for a configured time is closed: a new message answers `SESSION_CLOSED`. Open a new session and send the message there with a new `idempotencyKey`, with the last `preview.spec` as `spec` to carry on from it.
+        Action ids of a closed session are not known in the new one; send the text the user saw instead. Repeating an `idempotencyKey` that was already answered still returns that answer.
         Idempotent by `idempotencyKey`.
       requestBody:
         required: true
@@ -1559,9 +1642,9 @@ paths:
                           timezone: UTC
                         sheetKey: coverage
                         columns:
-                          - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: DISTRICT }
-                          - { code: cycle, labelCode: HCM_REPORT_COLUMN_CYCLE, type: integer, masked: false }
-                          - { code: coverage_pct, labelCode: HCM_REPORT_COLUMN_COVERAGE_PCT, type: percent, masked: false }
+                          - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, label: District, type: string, masked: false, repeatValue: DISTRICT }
+                          - { code: cycle, labelCode: HCM_REPORT_COLUMN_CYCLE, label: Cycle, type: integer, masked: false }
+                          - { code: coverage_pct, labelCode: HCM_REPORT_COLUMN_COVERAGE_PCT, label: Coverage %, type: percent, masked: false }
                         sampleRows:
                           - [BND_DISTRICT_A3, 1, 62.5]
                           - [BND_DISTRICT_A1, 1, 79.2]
@@ -1600,12 +1683,12 @@ paths:
                       type: answer
                       text: BND_DISTRICT_A3 has the lowest coverage in cycle 1, at 62.5%.
                       actions:
-                        - { kind: button, action: GENERATE_REPORT, ref: ref-spec-cov-a3, labelCode: HCM_CHAT_ACTION_OPEN_GAP_REPORT }
+                        - { kind: button, action: GENERATE_REPORT, ref: ref-spec-cov-a3, labelCode: HCM_CHAT_ACTION_OPEN_GAP_REPORT, formats: [XLSX, CSV, PDF] }
                       createdAt: '2026-12-23T08:14:00Z'
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/IdempotencyConflict' }
+        '409': { $ref: '#/components/responses/ChatMessageConflict' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
@@ -1639,7 +1722,7 @@ paths:
               schema: { $ref: '#/components/schemas/InsightSearchResponse' }
               examples:
                 topCards:
-                  summary: One card
+                  summary: Two cards and what others ask for
                   value:
                     ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-insights-01, resMsgId: res-insights-01, status: successful }
                     insights:
@@ -1655,7 +1738,29 @@ paths:
                         acknowledged: false
                         actions:
                           - { kind: button, action: GENERATE_REPORT, ref: ref-insight-gap-a1, labelCode: HCM_CHAT_ACTION_OPEN_GAP_REPORT }
-                    totalCount: 1
+                      - id: a3c5e7f9-b1d3-4a5c-9e7f-9b1d3a5c7e9f
+                        rule: AREA_RANK
+                        rank: 2
+                        titleCode: HCM_INSIGHT_AREA_RANK_TITLE
+                        text: This area is 4 of 12 by coverage, at 78.4%. The campaign is at 74.1%.
+                        boundaryCode: BND_PROVINCE_A
+                        values: { rank: 4, areaCount: 12, coveragePct: 78.4, campaignPct: 74.1 }
+                        computedAt: '2026-12-23T06:00:00Z'
+                        stale: false
+                        acknowledged: false
+                        actions: []
+                    usage:
+                      - rule: MOST_REQUESTED
+                        templateCode: STOCK_RECONCILIATION
+                        window: LAST_6_HOURS
+                        runs: 7
+                        text: Most requested for your areas in the last 6 hours, created 7 times.
+                      - rule: SAME_ROLE
+                        templateCode: COVERAGE_BY_BOUNDARY
+                        window: CAMPAIGN
+                        runs: 15
+                        text: People with your role created this report 15 times in this campaign.
+                    totalCount: 2
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -1892,6 +1997,7 @@ paths:
                       - tenantId: demo
                         contextId: CMP-DEMO-01
                         campaignName: Demo SMC campaign
+                        campaignNumber: NUMBER-DEMO-01
                         campaignType: SMC
                         campaignStartDate: '2026-11-01'
                         campaignEndDate: '2027-01-31'
@@ -2105,8 +2211,9 @@ paths:
       description: |
         Service credential only. Never routed through the gateway. Not for the UI.
         Called by the `schedule_dispatcher` workflow. Each schedule due before `dueBefore` becomes one run, unique per schedule and due time, so a repeated call creates nothing new.
-        The campaign end date is read again for each due schedule. A schedule past its effective end becomes `ENDED`. A schedule whose owner no longer has scope becomes `SUSPENDED`.
+        The campaign end date is read again for each due schedule. A schedule created after the campaign ended stops at its own `endDate`. A schedule past its effective end becomes `ENDED`. A schedule whose owner no longer has scope becomes `SUSPENDED`.
         When several due times were missed, one run is created, for the most recent of them, and the schedule moves to its first due time after `dueBefore`. A `NOW` or `ONCE` schedule becomes `ENDED` when its run is created.
+        After answering, the service also checks runs that have waited as `QUEUED` longer than a configured time, whoever created them, at most `limit` of them and apart from the due schedules. A run the workflow engine does not know is handed to it again under the same workflow run id; one whose workflow has ended becomes `FAILED`. They are not listed in the answer.
       security:
         - serviceCredential: []
       requestBody:
@@ -2271,6 +2378,15 @@ components:
                     message: The request is not valid.
                     description: endDate must be on or before the campaign end date.
                     params: { field: schedule.endDate, campaignEndDate: '2027-01-31' }
+            endDateAfterCampaign:
+              summary: Repeating schedule on an ended campaign, without an end date or with one too late
+              value:
+                ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-error-23, resMsgId: res-error-23, status: failed, correlationId: corr-demo-400g }
+                Errors:
+                  - code: INVALID_REQUEST
+                    message: The request is not valid.
+                    description: The campaign has ended. Choose an end date on or before 2027-03-12.
+                    params: { field: schedule.endDate, campaignEndDate: '2027-01-31', latestEndDate: '2027-03-12' }
     Forbidden:
       description: The caller has no scope, asked outside it, or lacks the feature. Not retryable. Refusals are audited.
       content:
@@ -2334,6 +2450,30 @@ components:
                     message: This request key was already used for a different request.
                     description: Use a new idempotencyKey for a new request.
                     params: { idempotencyKey: ui-run-coverage-a1-01 }
+    ChatMessageConflict:
+      description: The session was closed, or the idempotency key was used before with a different body. Not retryable as sent.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          examples:
+            sessionClosed:
+              summary: Message to a session closed for inactivity
+              value:
+                ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-error-21, resMsgId: res-error-21, status: failed, correlationId: corr-demo-409d }
+                Errors:
+                  - code: SESSION_CLOSED
+                    message: This chat was closed because it was not used for a while.
+                    description: Open a new session and send the message again.
+                    params: { sessionId: a7c9e1b3-d5f7-4a9c-8e1b-3d5f7a9c1e3b }
+            idempotencyKeyConflict:
+              summary: Same key, different body
+              value:
+                ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-error-22, resMsgId: res-error-22, status: failed, correlationId: corr-demo-409e }
+                Errors:
+                  - code: IDEMPOTENCY_KEY_CONFLICT
+                    message: This request key was already used for a different request.
+                    description: Use a new idempotencyKey for a new request.
+                    params: { idempotencyKey: ui-chat-msg-01 }
     RunStateConflict:
       description: The run is not in a state that allows this action. Not retryable until the state changes.
       content:
@@ -2536,6 +2676,7 @@ components:
         - HARD_LIMIT_EXCEEDED
         - LARGE_REPORT_NOT_ACKNOWLEDGED
         - IDEMPOTENCY_KEY_CONFLICT
+        - SESSION_CLOSED
         - RUN_NOT_READY
         - RUN_NOT_CANCELLABLE
         - FILE_EXPIRED
@@ -2644,6 +2785,15 @@ components:
         splitBy:
           type: string
           description: Column code. One sheet (XLSX) or one file (CSV, PDF) per value.
+        rowFilter: { $ref: '#/components/schemas/RowFilter' }
+    RowFilter:
+      type: object
+      description: Keeps only the rows whose number in one selected column passes the comparison. Applied after the rows are grouped.
+      required: [column, op, value]
+      properties:
+        column: { type: string, maxLength: 64, description: "A selected numeric column that is not personal data or repeated." }
+        op: { type: string, enum: [LT, LE, GT, GE] }
+        value: { type: number }
     ReportSpec:
       type: object
       description: |
@@ -2702,6 +2852,7 @@ components:
       properties:
         code: { type: string }
         labelCode: { type: string }
+        label: { type: string, description: "Heading in the language of the spec, for when the UI has no wording for `labelCode`." }
         type: { $ref: '#/components/schemas/ColumnType' }
         masked: { type: boolean, description: "True when values in this column are, or may be, masked for the caller." }
         repeatValue: { type: string, description: "For a repeated column, the value it was expanded for, such as a boundary level or a cycle." }
@@ -2774,6 +2925,38 @@ components:
         estimate: { $ref: '#/components/schemas/Estimate' }
         filePlan: { $ref: '#/components/schemas/FilePlan' }
         advisory: { $ref: '#/components/schemas/LargeReportAdvisory' }
+        query: { type: string, description: "The query behind the sheet shown, with placeholders where values are bound. It holds no values." }
+        questions:
+          type: array
+          description: |
+            What the user could still choose for this report, best first: grouping, filters, a limit on a value, or a summary instead of a list. Ask one at a time, at most three; each can be skipped.
+            Worked out from the template, the role, the areas and what `spec` already says. Preview again after each answer; the next list leaves out what is chosen. The report can be created at any time.
+          items: { $ref: '#/components/schemas/ReportQuestion' }
+    ReportQuestion:
+      type: object
+      required: [key, kind, text]
+      properties:
+        key: { type: string, maxLength: 64, description: "Stays the same however the question is worded. Send it in `askedQuestions` once asked." }
+        kind: { type: string, enum: [GROUP, FILTER, ROW_FILTER, SUMMARY] }
+        text: { type: string, maxLength: 200, description: "In the language of the spec. The wording may differ between calls." }
+        input: { type: string, enum: [OPTIONS, DATE_RANGE], default: OPTIONS, description: "`DATE_RANGE`: show a date picker and send the range as `filters.<key>`." }
+        options:
+          type: array
+          description: For `OPTIONS`. One can be picked.
+          maxItems: 20
+          items: { $ref: '#/components/schemas/ReportQuestionOption' }
+    ReportQuestionOption:
+      type: object
+      description: Holds either `specPatch` or `spec`.
+      required: [code, text]
+      properties:
+        code: { type: string }
+        text: { type: string, maxLength: 80 }
+        specPatch: { $ref: '#/components/schemas/SpecPatch' }
+        spec:
+          description: A different report to preview instead, such as the summary of a list. In the chat it has no `format` until the user picked one.
+          allOf:
+            - $ref: '#/components/schemas/ReportSpec'
     PreviewRequest:
       type: object
       required: [RequestInfo, spec]
@@ -2781,6 +2964,12 @@ components:
         RequestInfo: { $ref: '#/components/schemas/RequestInfo' }
         spec: { $ref: '#/components/schemas/RunnableSpec' }
         sheetKey: { type: string, description: "Sheet to sample. Defaults to the first sheet." }
+        askedQuestions:
+          type: array
+          description: Keys of the questions already asked or skipped for this report. They are not returned again.
+          maxItems: 50
+          uniqueItems: true
+          items: { type: string, maxLength: 64 }
     PreviewResponse:
       type: object
       required: [ResponseInfo, preview]
@@ -2802,7 +2991,7 @@ components:
       type: object
       required: [text, source]
       properties:
-        text: { type: string, maxLength: 1200, description: "Plain text. Figures come from code." }
+        text: { type: string, maxLength: 1200, description: "Plain text. Figures come from code. It gives the row count, the period the report covers (its date range, or the whole campaign) and its areas, then figures for the template's first insight measure." }
         source: { type: string, enum: [MODEL, TEMPLATE], description: "TEMPLATE when the model was unavailable." }
     Run:
       type: object
@@ -2932,6 +3121,7 @@ components:
       properties:
         channel: { $ref: '#/components/schemas/Channel' }
         status: { type: string, enum: [PENDING, SENT, LOGGED, FAILED], description: "LOGGED means the demo logged the message instead of sending it." }
+        failureCode: { $ref: '#/components/schemas/ErrorCode' }
     ShareRequest:
       type: object
       required: [RequestInfo, tenantId, id, recipients, channels]
@@ -2955,7 +3145,7 @@ components:
       required: [userId, status]
       properties:
         userId: { $ref: '#/components/schemas/Uuid' }
-        status: { type: string, enum: [SENT, FAILED] }
+        status: { type: string, enum: [SENT, FAILED], description: "`SENT` when at least one channel is `SENT`. A person who may not see the report and one who does not exist both answer `FAILED` without `channels`." }
         failureCode: { $ref: '#/components/schemas/ErrorCode' }
         channels:
           type: array
@@ -3012,6 +3202,10 @@ components:
           type: array
           maxItems: 200
           items: { type: string, maxLength: 128 }
+        filterRules:
+          type: array
+          description: Rules of the filters that have any, so a screen can ask for what the report needs before it runs. For a saved template, the rules of its base. A filter of `filters` without an entry is optional. The campaign has no entry, `contextId` sets it.
+          items: { $ref: '#/components/schemas/FilterRule' }
         sheets:
           type: array
           items: { $ref: '#/components/schemas/TemplateSheet' }
@@ -3027,6 +3221,17 @@ components:
         explainCode: { type: string, description: "Label code for the plain-language logic." }
         spec: { $ref: '#/components/schemas/ReportSpec' }
         createdAt: { type: string, format: date-time }
+    FilterRule:
+      type: object
+      required: [key, required]
+      properties:
+        key: { type: string, description: "A filter of the template. The rule of `boundary` is about `boundaryCodes`." }
+        required: { type: boolean, description: "The report is refused without a value." }
+        mustCoverAll: { type: boolean, description: "The report shows every value, such as every cycle." }
+        default: { description: "Used when no value is sent: a text or a whole number." }
+        role: { type: string, description: "Only users with this role." }
+        boundaryType: { type: string, description: "Areas must be of this type." }
+        minBoundaryType: { type: string, description: "Areas must be of this type or below." }
     TemplateCreateRequest:
       type: object
       required: [RequestInfo, idempotencyKey, template]
@@ -3123,7 +3328,7 @@ components:
           minItems: 1
           uniqueItems: true
           items: { $ref: '#/components/schemas/Channel' }
-        endDate: { type: string, format: date, description: "Optional. Must be on or before the campaign end date." }
+        endDate: { type: string, format: date, description: "Optional while the campaign runs, and then on or before its end date. Required for a repeating schedule on an ended campaign; `latestEndDate` in the error names the last allowed date." }
     Schedule:
       type: object
       required: [id, tenantId, contextId, owner, type, parameters, timezone, recipients, channels, status, createdAt]
@@ -3145,7 +3350,7 @@ components:
           type: array
           items: { $ref: '#/components/schemas/Channel' }
         endDate: { type: string, format: date, description: "As sent by the user." }
-        effectiveEndDate: { type: string, format: date, description: "The earlier of `endDate` and the campaign end date, as last read. Repeating schedules only." }
+        effectiveEndDate: { type: string, format: date, description: "The earlier of `endDate` and the campaign end date, as last read. It is `endDate` when the campaign had already ended when the schedule was created. Repeating schedules only." }
         endReason: { type: string, enum: [CAMPAIGN_END, USER], description: "Which date sets `effectiveEndDate`." }
         nextRunAt: { type: string, format: date-time, description: "UTC. Absent when no run is due." }
         lastRunId: { $ref: '#/components/schemas/Uuid' }
@@ -3296,6 +3501,7 @@ components:
         text: { type: string, maxLength: 80 }
     ChoiceAction:
       type: object
+      description: Options to pick from. The UI shows up to 3 options as buttons and more than 3 as a dropdown.
       required: [kind, id, options]
       properties:
         kind: { type: string, const: choice }
@@ -3339,6 +3545,10 @@ components:
         action: { $ref: '#/components/schemas/ButtonActionCode' }
         ref: { type: string, maxLength: 64, description: "Id held by the server. For `GENERATE_REPORT`, `SAVE_TEMPLATE` and `SCHEDULE` send it as `spec.specRef`. For `OPEN_REPORT` and `SHARE` it is the run id. The API validates again when used." }
         labelCode: { type: string }
+        formats:
+          type: array
+          description: The user has not chosen a file type yet. Ask for one of these, then send the pick as `spec.format`. Absent or empty when the type is already chosen or not needed.
+          items: { $ref: '#/components/schemas/ReportFormat' }
     Action:
       description: Allow-listed UI action. The UI renders these; it never parses free text.
       oneOf:
@@ -3366,6 +3576,8 @@ components:
         locale: { $ref: '#/components/schemas/Locale' }
         timezone: { $ref: '#/components/schemas/Timezone' }
         createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: "When the session closes if no message is answered before. Every answered message moves it on." }
+        status: { type: string, enum: [ACTIVE, CLOSED], description: "`CLOSED` once `expiresAt` has passed. The messages can still be read." }
     ChatMessage:
       type: object
       required: [id, sessionId, role, createdAt]
@@ -3468,7 +3680,7 @@ components:
       required: [id, rule, rank, titleCode, text, computedAt, stale, actions]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
-        rule: { type: string, description: "Rule code from configuration, such as `BOUNDARIES_BEHIND_TARGET`, `FORECAST_TO_TARGET`, `STOCK_RISK`, `SILENT_TEAMS`, `DATA_QUALITY`." }
+        rule: { type: string, description: "Rule code from configuration, such as `BOUNDARIES_BEHIND_TARGET`, `FORECAST_TO_TARGET`, `STOCK_RISK`, `SILENT_TEAMS`, `DATA_QUALITY`, `AREA_RANK`. `AREA_RANK` tells how the area in `boundaryCode` compares with the others of its level and names no other area; its `values` are `rank`, `areaCount`, `coveragePct` and `campaignPct`." }
         rank: { type: integer, minimum: 1 }
         titleCode: { type: string }
         text: { type: string, maxLength: 300, description: "Plain text. Figures come from `values`." }
@@ -3512,7 +3724,21 @@ components:
         insights:
           type: array
           items: { $ref: '#/components/schemas/InsightCard' }
+        usage:
+          type: array
+          description: What others ask for. Not part of `totalCount` or of the page.
+          items: { $ref: '#/components/schemas/UsageInsight' }
         totalCount: { $ref: '#/components/schemas/TotalCount' }
+    UsageInsight:
+      type: object
+      required: [rule, templateCode, window, runs, text]
+      description: What people ask for in this campaign, counted from their report runs. Computed on each call, so there is nothing to acknowledge. Left out below a minimum number of different users. Never names a person; private and scheduled runs are not counted.
+      properties:
+        rule: { type: string, enum: [MOST_REQUESTED, SAME_ROLE], description: "`MOST_REQUESTED` covers everyone with the caller's areas. `SAME_ROLE` covers the others with the caller's role and areas." }
+        templateCode: { type: string, description: "A template the caller may run." }
+        window: { type: string, enum: [LAST_6_HOURS, LAST_24_HOURS, CAMPAIGN], description: "The shortest window with enough users." }
+        runs: { type: integer, minimum: 1 }
+        text: { type: string, maxLength: 300, description: "Plain text. The figure comes from `runs`." }
     InsightAcknowledgeRequest:
       type: object
       required: [RequestInfo, tenantId, ids]
@@ -3670,9 +3896,10 @@ components:
         tenantId: { $ref: '#/components/schemas/TenantId' }
         contextId: { $ref: '#/components/schemas/ContextId' }
         campaignName: { type: string, description: "Name to show in the campaign picker." }
+        campaignNumber: { type: string, description: "Number the campaign has in the platform, to find the entry when a page passes it. `contextId` stays the id to send." }
         campaignType: { type: string }
         campaignStartDate: { type: string, format: date }
-        campaignEndDate: { type: string, format: date, description: "Repeating schedules stop here. Read again at each due time." }
+        campaignEndDate: { type: string, format: date, description: "Repeating schedules made during the campaign stop here. Read again at each due time." }
         scopeKey: { type: string }
         role:
           type: object
@@ -3890,6 +4117,7 @@ x-error-catalogue:
   - { code: HARD_LIMIT_EXCEEDED, httpStatus: 400, retryable: false, meaning: "The estimate is above the operator ceiling hardMaxRows." }
   - { code: LARGE_REPORT_NOT_ACKNOWLEDGED, httpStatus: 400, retryable: false, meaning: "The estimate is above warnRows and acknowledgeLarge was not sent." }
   - { code: IDEMPOTENCY_KEY_CONFLICT, httpStatus: 409, retryable: false, meaning: "The idempotency key was used before with a different body." }
+  - { code: SESSION_CLOSED, httpStatus: 409, retryable: false, meaning: "The chat session was closed after a time without messages. Open a new session and send the message there with a new idempotency key." }
   - { code: RUN_NOT_READY, httpStatus: 409, retryable: false, meaning: "The run has no files yet or did not complete." }
   - { code: RUN_NOT_CANCELLABLE, httpStatus: 409, retryable: false, meaning: "The run has already finished." }
   - { code: FILE_EXPIRED, httpStatus: 410, retryable: false, meaning: "The run's files were removed by retention." }

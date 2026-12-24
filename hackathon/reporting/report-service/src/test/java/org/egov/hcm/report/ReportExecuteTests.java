@@ -138,7 +138,7 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(run.writtenRows()).isEqualTo(3);
         assertThat(run.workflowRunId()).isEqualTo("report__" + run.id());
         assertThat(run.files()).singleElement().satisfies(f -> {
-            assertThat(f.fileName()).isEqualTo("BENEFICIARY_LIST_CTX-A_BND_DISTRICT_A1.csv");
+            assertThat(f.fileName()).matches("Beneficiary_list_CTX-A_District_One_\\d{4}-\\d{2}-\\d{2}\\.csv");
             assertThat(f.rows()).isEqualTo(3);
         });
         String csv = new String(content(run, 0), StandardCharsets.UTF_8);
@@ -159,6 +159,59 @@ class ReportExecuteTests extends ReportFixture {
             assertThat(rows.getFirst().getCellText(last)).isEqualTo("Name of child");
             assertThat(rows.stream().skip(1)).allSatisfy(row -> assertThat(row.getCellText(last)).isEqualTo("****"));
             assertThat(rows.toString()).doesNotContain("Synthetic Child");
+        }
+    }
+
+    @Test
+    void listedValuesReadAsWordsInTheFile() throws Exception {
+        doReturn(Map.of("HCM_REPORT_VALUE_BENEFICIARY_REFUSED", "Refusé", "HCM_REPORT_VALUE_ADMINISTRATION_SUCCESS", "Administré"))
+                .when(localization).labels(anyString(), any(), any());
+        Run run = executed(DISTRICT, spec("sheets", List.of(Map.of("key", "data", "columns",
+                List.of("boundary", "beneficiary_id", "cycle", "gender", "administration_status")))));
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        assertThat(new String(content(run, 0), StandardCharsets.UTF_8)).contains("Refusé", "\"Administré, Visited\"", "Female", "Male")
+                .doesNotContain("BENEFICIARY_REFUSED", "ADMINISTRATION_SUCCESS", "VISITED", "FEMALE");
+    }
+
+    @Test
+    void flagsReadAsYesOrNoInTheFile() throws Exception {
+        doReturn(Map.of("HCM_REPORT_VALUE_YES", "Sim", "HCM_REPORT_VALUE_NO", "Não")).when(localization).labels(anyString(), any(), any());
+        assertThat(column("SMC_CHILDREN_TREATED", "Redose administered")).containsOnly("Não");
+        assertThat(column("BENEFICIARY_COHORT", "Cycle n visited 2")).contains("Sim").isSubsetOf("Sim", "Não");
+        assertThat(column("BENEFICIARY_COHORT", "Cycle n not administered 1")).containsOnly("Não");
+        doReturn(TestScopes.of("tenant.a", "CTX-A", config.role(NATIONAL).orElseThrow(), "ITN", 2, "BND_PROVINCE_A1")).when(scopes).resolve(any(), any());
+        assertThat(column("ITN_HOUSEHOLD_DELIVERY_STATUS", "Bednet delivered")).containsOnly("Sim");
+    }
+
+    @Test
+    void thePreviewAndTheFileCountTheSameRowsForAFlagFilter() throws Exception {
+        doReturn(TestScopes.of("tenant.a", "CTX-B", config.role(NATIONAL).orElseThrow(), "ITN", 1, "BND_COUNTRY_A")).when(scopes).resolve(any(), any());
+        for (String status : List.of("DELIVERED", "NOT_DELIVERED")) {
+            Map<String, Object> spec = spec("contextId", "CTX-B", "templateCode", "ITN_HOUSEHOLD_DELIVERY_STATUS", "sheets", List.of(),
+                    "filters", Map.of("delivery_status", Map.of("values", List.of(status))));
+            assertThat(body(call("_preview", OWNER, NATIONAL, Map.of("spec", spec))).at("/preview/estimate/rows").asInt()).as(status).isEqualTo(2);
+            assertThat(executed(NATIONAL, spec).writtenRows()).as(status).isEqualTo(2);
+        }
+    }
+
+    List<String> column(String template, String heading) throws Exception {
+        Run run = executed(NATIONAL, spec("templateCode", template, "format", "XLSX", "sheets", List.of()));
+        assertThat(run.failureCode()).isNull();
+        try (ReadableWorkbook book = new ReadableWorkbook(new ByteArrayInputStream(content(run, 0)))) {
+            List<Row> rows = book.getFirstSheet().read();
+            int at = rows.getFirst().stream().map(cell -> cell.getText()).toList().indexOf(heading);
+            assertThat(at).as(heading).isNotNegative();
+            return rows.stream().skip(1).map(row -> row.getCellText(at)).toList();
+        }
+    }
+
+    @Test
+    void aSheetForEachListedValueIsNamedInWords() throws Exception {
+        Run run = executed(DISTRICT, spec("format", "XLSX", "sheets", List.of(Map.of("key", "data", "splitBy", "gender",
+                "columns", List.of("boundary", "beneficiary_id", "cycle", "gender")))));
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        try (ReadableWorkbook book = new ReadableWorkbook(new ByteArrayInputStream(content(run, 0)))) {
+            assertThat(book.getSheets().map(sheet -> sheet.getName())).containsExactlyInAnyOrder("Female", "Male");
         }
     }
 
@@ -199,8 +252,61 @@ class ReportExecuteTests extends ReportFixture {
             assertThat(f.contentType()).isEqualTo("application/pdf");
         });
         try (PdfReader pdf = new PdfReader(content(run, 0))) {
-            assertThat(new PdfTextExtractor(pdf).getTextFromPage(1).replaceAll("\\s", "")).contains("HCM_REPORT_COLUMN_IN_HAND");
+            assertThat(new PdfTextExtractor(pdf).getTextFromPage(1).replaceAll("\\s", "")).contains("Inhand").doesNotContain("HCM_REPORT_");
         }
+    }
+
+    @Test
+    void aPdfAndItsNameSayWhatTheReportCovers() throws Exception {
+        doReturn(TestScopes.named("Synthetic: campaign / 1", TestScopes.of("tenant.a", "CTX-A", config.role(NATIONAL).orElseThrow(),
+                "ITN", 2, "BND_PROVINCE_A1"))).when(scopes).resolve(any(), any());
+        doReturn(Map.of("BND_PROVINCE_A1", "Province One")).when(localization).labels(anyString(), any(), any());
+        Run run = executed(NATIONAL, spec("templateCode", "ITN_DISTRIBUTION_COVERAGE_BY_SITE", "format", "PDF", "timezone", "Africa/Maputo",
+                "filters", Map.of("date_range", Map.of("from", "2026-03-01", "to", "2026-04-30")),
+                "sheets", List.of(Map.of("key", "bednet_aggregation_results", "columns",
+                        List.of("boundary", "household_distributed", "pct_household_distributed"),
+                        "rowFilter", Map.of("column", "pct_household_distributed", "op", "GE", "value", 50)))));
+        assertThat(run.failureCode()).isNull();
+        String day = run.createdAt().atZone(java.time.ZoneId.of("Africa/Maputo")).toLocalDate().toString();
+        assertThat(run.files().getFirst().fileName()).endsWith("_Synthetic_campaign_1_Province_One_" + day + ".pdf").doesNotContain("CTX-A", "ITN_");
+        try (PdfReader pdf = new PdfReader(content(run, 0))) {
+            assertThat(new PdfTextExtractor(pdf).getTextFromPage(1).replaceAll("\\s+", " ")).contains("Campaign: Synthetic: campaign / 1",
+                    "Boundary: Province One", "Date range: 2026-03-01 – 2026-04-30", "Pct household distributed ≥ 50", "Created time: " + day, "(Africa/Maputo)");
+        }
+        assertThat(summary(run, NATIONAL).at("/text").asString()).contains(" Period: 2026-03-01 to 2026-04-30 (61 days). Areas (1): Province One.");
+    }
+
+    @Test
+    void theSummarySaysTheWholeCampaignWithItsDatesWhenTheRangeIsMissingOrSpansIt() throws Exception {
+        doReturn(TestScopes.of("tenant.a", "CTX-A", config.role(NATIONAL).orElseThrow(), 2, java.time.LocalDate.of(2026, 3, 1),
+                java.time.LocalDate.of(2026, 4, 30), "BND_PROVINCE_A1")).when(scopes).resolve(any(), any());
+        doReturn(Map.of("BND_PROVINCE_A1", "Province One")).when(localization).labels(anyString(), any(), any());
+        List<Map<String, Object>> sheets = List.of(Map.of("key", "bednet_aggregation_results", "columns",
+                List.of("boundary", "household_distributed", "household_registered", "pct_household_distributed")));
+        String whole = " Period: the whole campaign, 2026-03-01 to 2026-04-30 (61 days). Areas (1): Province One.";
+        Run open = executed(NATIONAL, spec("templateCode", "ITN_DISTRIBUTION_COVERAGE_BY_SITE", "sheets", sheets));
+        assertThat(open.failureCode()).isNull();
+        assertThat(summary(open, NATIONAL).at("/text").asString()).contains(whole);
+        Run spanning = executed(NATIONAL, spec("templateCode", "ITN_DISTRIBUTION_COVERAGE_BY_SITE", "sheets", sheets,
+                "filters", Map.of("date_range", Map.of("from", "2026-03-01", "to", "2026-04-30"))));
+        assertThat(spanning.failureCode()).isNull();
+        assertThat(summary(spanning, NATIONAL).at("/text").asString()).contains(whole);
+    }
+
+    @Test
+    void aFileNameUsesTheLanguageOfTheReportAndLeavesOutAnAreaWithNoName() throws Exception {
+        doReturn(Map.of("HCM_REPORT_BENEFICIARY_LIST_TITLE", "Lista de beneficiários")).when(localization).labels(anyString(), any(), any());
+        assertThat(executed(DISTRICT, spec()).files().getFirst().fileName())
+                .matches("Lista_de_beneficiários_CTX-A_\\d{4}-\\d{2}-\\d{2}\\.csv");
+        Run split = executed(NATIONAL, spec("sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "cycle"), "splitBy", "boundary"))));
+        assertThat(split.failureCode()).isNull();
+        List<String> names = new java.util.ArrayList<>();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(content(split, 0)))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                names.add(entry.getName());
+            }
+        }
+        assertThat(names).hasSizeGreaterThan(1).allSatisfy(name -> assertThat(name).startsWith("Lista_de_beneficiários_").doesNotContain("BND_"));
     }
 
     @Test
@@ -298,7 +404,7 @@ class ReportExecuteTests extends ReportFixture {
             return call.callRealMethod();
         }).when(runs).setStage(any(), any(), any(), any());
         JsonNode list = summary(executed(DISTRICT, spec()), DISTRICT);
-        assertThat(list.at("/text").asString()).isEqualTo("Rows in the report: 3.");
+        assertThat(list.at("/text").asString()).isEqualTo("Rows in the report: 3. Period: the whole campaign. Areas (1): District One.");
         assertThat(list.at("/source").asString()).isEqualTo("TEMPLATE");
         assertThat(stages).containsExactly("QUERYING", "WRITING", "UPLOADING", "SUMMARISING");
 
@@ -307,7 +413,8 @@ class ReportExecuteTests extends ReportFixture {
         long negative = new String(content(stock, 0), StandardCharsets.UTF_8).lines().skip(1)
                 .filter(line -> line.substring(line.lastIndexOf(',') + 1).startsWith("-")).count();
         assertThat(negative).isPositive();
-        assertThat(text).isEqualTo("Rows in the report: " + stock.writtenRows() + ". Rows with HCM_REPORT_COLUMN_IN_HAND below 0: "
+        assertThat(text).isEqualTo("Rows in the report: " + stock.writtenRows() + ". Period: the whole campaign. Areas (1): BND_COUNTRY_A."
+                + " Rows with In hand below 0: "
                 + negative + " of " + stock.writtenRows() + ".");
     }
 
@@ -325,7 +432,7 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(broken).isTrue();
         assertThat(run.status()).isEqualTo("COMPLETED");
         assertThat(summary(run, NATIONAL).at("/text").asString()).isEqualTo("Rows in the report: " + run.writtenRows()
-                + ". Rows with HCM_REPORT_COLUMN_IN_HAND below 0: 1 of " + run.writtenRows() + ".");
+                + ". Period: the whole campaign. Areas (1): BND_COUNTRY_A. Rows with In hand below 0: 1 of " + run.writtenRows() + ".");
     }
 
     @Test
@@ -340,7 +447,7 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(new String(content(run, 0), StandardCharsets.UTF_8).lines().skip(1))
                 .satisfiesExactlyInAnyOrder(line -> assertThat(line).contains("District One,1,1,100"),
                         line -> assertThat(line).contains("District Two,2,1,200"));
-        assertThat(summary(run, NATIONAL).at("/text").asString()).isEqualTo("Rows in the report: 2. Households reached is 150.00% overall. "
+        assertThat(summary(run, NATIONAL).at("/text").asString()).isEqualTo("Rows in the report: 2. Period: the whole campaign. Areas (1): BND_PROVINCE_A1. Households reached is 150.00% overall. "
                 + "Rows with Households reached below 80.00%: 0 of 2. Lowest is District One at 100.00%. Highest is District Two at 200.00%.");
     }
 }

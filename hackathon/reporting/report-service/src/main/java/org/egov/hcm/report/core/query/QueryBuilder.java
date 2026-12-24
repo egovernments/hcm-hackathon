@@ -5,6 +5,7 @@ import static org.egov.hcm.report.port.AnalyticsStorePort.CONTEXT;
 import static org.egov.hcm.report.port.AnalyticsStorePort.SCOPE_CODES;
 import static org.egov.hcm.report.port.AnalyticsStorePort.TENANT;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -16,6 +17,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.egov.hcm.report.adapter.projecttree.ProjectTree;
+import org.egov.hcm.report.core.config.TemplateCatalog.Column;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Dataset;
@@ -26,13 +28,16 @@ import org.egov.hcm.report.core.config.TemplateCatalog.MeasureOp;
 import org.egov.hcm.report.core.config.TemplateCatalog.Operand;
 import org.egov.hcm.report.core.config.TemplateCatalog.PersonalData;
 import org.egov.hcm.report.core.config.TemplateCatalog.PivotBy;
+import org.egov.hcm.report.core.config.TemplateCatalog.RowRule;
 import org.egov.hcm.report.core.config.TemplateCatalog.SortKey;
+import org.egov.hcm.report.core.config.TemplateCatalog.ValueOption;
 import org.egov.hcm.report.core.spec.FilterSetting;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
 import org.egov.hcm.report.core.spec.SpecColumn;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.port.ConfigPort;
+import org.egov.hcm.report.model.RowFilter;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -51,6 +56,10 @@ public class QueryBuilder {
             "mobileNumber", "argMax(mobile_number, row_version)",
             "age", "age('year', argMax(date_of_birth, row_version), today())");
     private static final Set<ColumnType> NUMERIC = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
+    /** How a column with two listed values may be stored: the first value is a true flag or a count, the second a false one. */
+    public static final String TRUE_FLAG = "true|[1-9][0-9]*";
+    public static final String FALSE_FLAG = "false|0";
+
     private static final PersonalData ALWAYS = new PersonalData(true, null, null);
 
     public record Window(long offset, long limit) {
@@ -74,13 +83,15 @@ public class QueryBuilder {
     private final int maxSlices;
     private final Map<String, DatasetBuilder> builders;
 
-    public QueryBuilder(ConfigPort config, QueryProperties properties, ProjectTree tree) {
+    public QueryBuilder(ConfigPort config, QueryProperties properties, ProjectTree tree, Clock clock) {
         this.config = config;
         this.tree = tree;
         this.builders = Map.of(
                 "coverage", new CoverageBuilder(tree, properties.coverage()),
                 "household_coverage", new HouseholdCoverageBuilder(),
-                "registration_anomalies", new RegistrationAnomaliesBuilder());
+                "registration_anomalies", new RegistrationAnomaliesBuilder(),
+                "stock_totals", new StockTotalsBuilder(),
+                "sync_status", new SyncStatusBuilder(clock));
         this.maxSlices = properties.maxSlices();
         properties.databaseOverrides().forEach((from, to) -> {
             if (!NAME.matcher(from).matches() || !NAME.matcher(to).matches()) {
@@ -380,12 +391,33 @@ public class QueryBuilder {
             if (measure.op() != MeasureOp.SUM && parts.size() != 2) {
                 throw new IllegalStateException("measure " + measure.key() + " needs two operands");
             }
+            String ratio = (measure.scale() == null ? "" : bind("Float64", measure.scale().doubleValue()) + " * ")
+                    + parts.get(0) + " / nullIf(" + parts.getLast() + ", 0)";
             return switch (measure.op()) {
                 case SUM -> "(" + String.join(" + ", parts) + ")";
                 case DIFF -> "(" + parts.get(0) + " - " + parts.get(1) + ")";
-                case RATIO -> (measure.scale() == null ? "" : bind("Float64", measure.scale().doubleValue()) + " * ")
-                        + parts.get(0) + " / nullIf(" + parts.get(1) + ", 0)";
+                case RATIO -> ratio;
+                case CHANGE -> "(" + ratio + " - lagInFrame(toNullable(" + ratio + ")) OVER (" + previousCycle(measure) + "))";
             };
+        }
+
+        private String previousCycle(Measure measure) {
+            if (sheet.layout() != Layout.AGGREGATE || dataset.cycleField() == null) {
+                throw unsupported(measure.key(), "needs an aggregate sheet with cycles");
+            }
+            List<String> areas = new ArrayList<>();
+            for (SpecColumn column : sheet.columns()) {
+                if (!groupKeys.contains(column.key())) {
+                    continue;
+                }
+                if (column.boundary()) {
+                    areas.addAll(column.boundaryFields().subList(spec.scope().level() - 1, sheet.boundaryLevel()));
+                } else if (!dataset.cycleField().equals(column.source().field())) {
+                    areas.add(expression(column));
+                }
+            }
+            return (areas.isEmpty() ? "" : "PARTITION BY " + String.join(", ", areas) + " ")
+                    + "ORDER BY " + dataset.cycleField() + " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW";
         }
 
         String lookup(String key, ColumnSource source) {
@@ -411,7 +443,28 @@ public class QueryBuilder {
                 selects.add(expressions.get(i) + " AS " + outputs.get(i).alias());
             }
             String sql = "SELECT " + String.join(",\n    ", selects) + "\n" + from() + "\nWHERE " + where();
-            return aggregate && !grouped.isEmpty() ? sql + "\nGROUP BY " + String.join(", ", grouped) : sql;
+            if (aggregate && !grouped.isEmpty()) {
+                sql += "\nGROUP BY " + String.join(", ", grouped);
+            }
+            return filtered(sql);
+        }
+
+        /** The sheet's row filter, on the grouped figures. The column comes from the catalog and the value is bound. */
+        private String filtered(String sql) {
+            RowFilter filter = sheet.rowFilter();
+            if (filter == null) {
+                return sql;
+            }
+            String alias = outputs.stream().filter(o -> o.code().equals(filter.getColumn()) && !o.hidden()).findFirst()
+                    .orElseThrow().alias();
+            String sign = switch (filter.getOp()) {
+                case LT -> "<";
+                case LE -> "<=";
+                case GT -> ">";
+                case GE -> ">=";
+            };
+            return "SELECT * FROM (\n" + sql + "\n)\nWHERE " + alias + " " + sign + " "
+                    + bind("Float64", filter.getValue().doubleValue());
         }
 
         String from() {
@@ -577,15 +630,35 @@ public class QueryBuilder {
                     case CYCLE -> where.add("has(" + bind("Array(Int64)", filter.values()) + ", toInt64("
                             + dataset.cycleField() + "))");
                     default -> {
-                        if (filter.column() != null) {
+                        Map<String, List<RowRule>> rules = dataset.filterValues().get(filter.key());
+                        if (rules != null) {
+                            where.add(filter.values().stream().flatMap(value -> rules.get(value.toString()).stream())
+                                    .map(this::rule).collect(Collectors.joining(" OR ", "(", ")")));
+                        } else if (filter.column() != null) {
                             // Catalog columns can be arrays or non-text, so values are compared as text on a flattened array.
                             where.add("hasAny(" + bind("Array(String)", filter.values().stream().map(Object::toString).toList())
-                                    + ", arrayMap(x -> toString(x), arrayFlatten([" + field(filter.column()) + "])))");
+                                    + ", arrayMap(x -> " + listed(filter.column()) + ", arrayFlatten([" + field(filter.column()) + "])))");
                         }
                     }
                 }
             }
             return String.join("\n  AND ", where);
+        }
+
+        private String rule(RowRule rule) {
+            String when = rule.when().entrySet().stream().map(this::oneOf).collect(Collectors.joining(" AND "));
+            return "(" + when + rule.unless().entrySet().stream().map(entry -> " AND NOT " + oneOf(entry)).collect(Collectors.joining()) + ")";
+        }
+
+        private String oneOf(Map.Entry<String, List<String>> values) {
+            return "has(" + bind("Array(String)", values.getValue()) + ", toString(" + field(values.getKey()) + "))";
+        }
+
+        private String listed(String column) {
+            List<ValueOption> options = config.column(column).map(Column::valueSet).flatMap(config::valueSet).orElse(List.of());
+            return options.size() != 2 ? "toString(x)" : "multiIf(match(toString(x), '^(" + TRUE_FLAG + ")$'), "
+                    + bind("String", options.getFirst().value()) + ", match(toString(x), '^(" + FALSE_FLAG + ")$'), "
+                    + bind("String", options.getLast().value()) + ", toString(x))";
         }
 
         String orderBy() {

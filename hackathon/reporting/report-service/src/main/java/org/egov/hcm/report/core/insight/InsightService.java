@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import org.egov.hcm.report.core.audit.Audit;
 import org.egov.hcm.report.core.config.TemplateCatalog.Template;
 import org.egov.hcm.report.core.scope.Identity;
@@ -17,11 +18,17 @@ import org.egov.hcm.report.model.AuditAction;
 import org.egov.hcm.report.model.AuditEvent.ObjectTypeEnum;
 import org.egov.hcm.report.model.AuditEvent.OutcomeEnum;
 import org.egov.hcm.report.model.ErrorCode;
+import org.egov.hcm.report.model.UsageInsight;
+import org.egov.hcm.report.model.UsageInsight.RuleEnum;
+import org.egov.hcm.report.model.UsageInsight.WindowEnum;
 import org.egov.hcm.report.port.ConfigPort;
 import org.egov.hcm.report.store.InsightRepository;
 import org.egov.hcm.report.store.InsightRepository.Card;
+import org.egov.hcm.report.store.InsightRepository.Place;
 import org.egov.hcm.report.store.InsightRepository.Query;
 import org.egov.hcm.report.store.Page;
+import org.egov.hcm.report.store.RunRepository;
+import org.egov.hcm.report.store.RunRepository.Usage;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -30,16 +37,18 @@ public class InsightService {
     private final ScopeService scopeService;
     private final ScopeResolver resolver;
     private final InsightRepository insights;
+    private final RunRepository runs;
     private final ConfigPort config;
     private final InsightSettings settings;
     private final Audit audit;
     private final Clock clock;
 
-    public InsightService(ScopeService scopeService, ScopeResolver resolver, InsightRepository insights, ConfigPort config,
-            InsightSettings settings, Audit audit, Clock clock) {
+    public InsightService(ScopeService scopeService, ScopeResolver resolver, InsightRepository insights, RunRepository runs,
+            ConfigPort config, InsightSettings settings, Audit audit, Clock clock) {
         this.scopeService = scopeService;
         this.resolver = resolver;
         this.insights = insights;
+        this.runs = runs;
         this.config = config;
         this.settings = settings;
         this.audit = audit;
@@ -60,6 +69,31 @@ public class InsightService {
 
     public Page<Card> top(ResolvedScope scope, List<String> rules, boolean includeAcknowledged, boolean includeStale, int limit, int offset) {
         return insights.search(query(scope, null, rules, includeAcknowledged, includeStale, limit, offset));
+    }
+
+    public List<UsageInsight> usage(Identity identity, String contextId) {
+        ResolvedScope scope = resolver.resolve(identity, contextId);
+        List<String> templates = allowed(scope);
+        List<UsageInsight> found = new ArrayList<>();
+        found.addAll(usage(RuleEnum.MOST_REQUESTED, hours -> runs.usageOfSameAreas(scope.tenantId(), scope.contextId(), scope.scopeKey(),
+                templates, hours, settings.minUsers(), settings.usagePerRule())));
+        found.addAll(usage(RuleEnum.SAME_ROLE, hours -> runs.usageOfSameRole(scope.tenantId(), scope.contextId(), scope.scopeKey(),
+                UUID.fromString(scope.userUuid()), templates, hours, settings.minUsers(), settings.usagePerRule())));
+        return found;
+    }
+
+    private static List<UsageInsight> usage(RuleEnum rule, Function<Integer, List<Usage>> within) {
+        for (WindowEnum window : WindowEnum.values()) {
+            List<Usage> found = within.apply(switch (window) {
+                case LAST_6_HOURS -> 6;
+                case LAST_24_HOURS -> 24;
+                case CAMPAIGN -> null;
+            });
+            if (!found.isEmpty()) {
+                return found.stream().map(u -> InsightViews.usage(rule, window, u)).toList();
+            }
+        }
+        return List.of();
     }
 
     public List<Card> acknowledge(Identity identity, List<UUID> ids, boolean mute) {
@@ -86,17 +120,22 @@ public class InsightService {
 
     private ResolvedScope scopeOf(Identity identity, UUID id) {
         try {
-            return resolver.resolve(identity, insights.contextOf(id, identity.tenantId()).orElseThrow(InsightService::notFound));
+            Place place = insights.placeOf(id, identity.tenantId()).orElseThrow(InsightService::notFound);
+            return resolver.narrow(resolver.resolve(identity, place.contextId()), List.of(place.boundaryCode()));
         } catch (ReportException e) {
-            throw e.code() == ErrorCode.SCOPE_DENIED ? notFound() : e;
+            throw e.code() == ErrorCode.SCOPE_DENIED || e.code() == ErrorCode.OUT_OF_SCOPE ? notFound() : e;
         }
     }
 
     private Query query(ResolvedScope scope, List<UUID> ids, List<String> rules, boolean includeAcknowledged, boolean includeStale,
             int limit, int offset) {
         return new Query(scope.tenantId(), scope.contextId(), UUID.fromString(scope.userUuid()), scope.codes(),
-                scope.role().allowed(config.templates()).stream().map(Template::code).toList(), ids, rules, includeAcknowledged,
+                allowed(scope), ids, rules, includeAcknowledged,
                 includeStale, clock.instant().minus(settings.staleAfter()), limit, offset);
+    }
+
+    private List<String> allowed(ResolvedScope scope) {
+        return scope.role().allowed(config.templates()).stream().map(Template::code).toList();
     }
 
     private static ReportException notFound() {

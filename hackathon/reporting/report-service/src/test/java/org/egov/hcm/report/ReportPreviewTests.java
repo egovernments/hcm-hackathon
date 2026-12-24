@@ -35,6 +35,49 @@ class ReportPreviewTests extends ReportFixture {
     }
 
     @Test
+    void columnsCarryTheirHeadingInTheLanguageOfTheReport() throws Exception {
+        preview(NATIONAL, spec("locale", "fr_FR", "sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "beneficiary_name")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preview.columns[?(@.code == 'boundary' && @.repeatValue == 'DISTRICT')].label", contains("District")))
+                .andExpect(jsonPath("$.preview.columns[?(@.code == 'beneficiary_name')].label", contains("Nom du bénéficiaire")));
+    }
+
+    @Test
+    void listedValuesOfTheSampleRowsReadAsWords() throws Exception {
+        for (var words : Map.of("en_IN", List.of("Given", "Not eligible", "Referred", "Refused", "Closed household"),
+                "fr_FR", List.of("Administré", "Non éligible", "Référé", "Refusé", "Ménage fermé"),
+                "pt_MZ", List.of("Administrado", "Não elegível", "Encaminhado", "Recusou", "Casa fechada")).entrySet()) {
+            JsonNode rows = body(preview(NATIONAL, spec("locale", words.getKey(), "sheets", List.of(Map.of("key", "data", "columns",
+                    List.of("boundary", "administration_status"))))).andExpect(status().isOk())).at("/preview/sampleRows");
+            assertThat(rows.valueStream().map(row -> row.get(row.size() - 1).asString())).as(words.getKey()).containsExactlyElementsOf(words.getValue());
+        }
+    }
+
+    @Test
+    void flagsOfTheSampleRowsReadAsYesOrNo() throws Exception {
+        JsonNode rows = body(preview(NATIONAL, spec("templateCode", "SMC_CHILDREN_TREATED", "locale", "pt_MZ", "sheets", List.of()))
+                .andExpect(status().isOk())).at("/preview/sampleRows");
+        assertThat(rows.valueStream().map(row -> row.get(row.size() - 1).asString())).containsOnly("Sim", "Não");
+    }
+
+    @Test
+    void aRowFilterMustNameASelectedNumberColumn() throws Exception {
+        preview(NATIONAL, spec("sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "cycle"),
+                "rowFilter", Map.of("column", "boundary", "op", "LT", "value", 1))))).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theShownQueryHasPlaceholdersAndNoValues() throws Exception {
+        String query = body(preview(DISTRICT, spec("boundaryCodes", List.of("BND_DISTRICT_A1"),
+                "filters", Map.of("cycle", Map.of("values", List.of(213)), "date_range", Map.of("from", "2026-03-01", "to", "2026-04-30")),
+                "sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "cycle"),
+                        "rowFilter", Map.of("column", "cycle", "op", "GE", "value", 987.25))))).andExpect(status().isOk()))
+                .at("/preview/query").asString();
+        assertThat(query).contains("SELECT", ":String}", ":Array(String)}")
+                .doesNotContain("tenant.a", "CTX-A", "BND_", "213", "2026-", "987.25", OWNER);
+    }
+
+    @Test
     void personalColumnsAreMaskedAndNoStoredValueIsShown() throws Exception {
         String text = preview(NATIONAL, spec()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.preview.columns[-1].masked").value(true))
@@ -75,6 +118,14 @@ class ReportPreviewTests extends ReportFixture {
             }
         }
         assertThat(checked).isGreaterThan(3);
+    }
+
+    @Test
+    void aPreviewCarriesQuestionsAndLeavesOutTheOnesAlreadyAsked() throws Exception {
+        List<String> keys = body(preview(DISTRICT, spec()).andExpect(status().isOk())).at("/preview/questions").findValuesAsString("key");
+        assertThat(keys).hasSize(3).startsWith("summary");
+        assertThat(body(call("_preview", OWNER, DISTRICT, Map.of("spec", spec(), "askedQuestions", keys)).andExpect(status().isOk()))
+                .at("/preview/questions").findValuesAsString("key")).doesNotContainAnyElementsOf(keys);
     }
 
     @Test

@@ -57,10 +57,12 @@ report:
   tree:
     project: ${REPORT_TREE_PROJECT_TABLE:rpt_project}
     address: ${REPORT_TREE_ADDRESS_TABLE:rpt_project_address}
+  clock:
+    start: ${REPORT_CLOCK_START:}
   localization:
     table: ${REPORT_LOCALIZATION_TABLE:rpt_boundary_label}
     default-locale: ${REPORT_LOCALIZATION_DEFAULT_LOCALE:en_IN}
-    batch-size: ${REPORT_LOCALIZATION_BATCH_SIZE:1000}
+    batch-size: ${REPORT_LOCALIZATION_BATCH_SIZE:200}
   scope:
     retry-after: ${REPORT_SCOPE_RETRY_AFTER:PT30S}
     cache:
@@ -69,7 +71,7 @@ report:
       max-entries: ${REPORT_SCOPE_CACHE_MAX_ENTRIES:10000}
   notifications:
     poll-seconds: ${REPORT_NOTIFICATIONS_POLL_SECONDS:60}
-    channels: ${REPORT_NOTIFICATIONS_CHANNELS:IN_APP,EMAIL}
+    channels: ${REPORT_NOTIFICATIONS_CHANNELS:IN_APP}
     max-recipients: ${REPORT_NOTIFICATIONS_MAX_RECIPIENTS:500}
     retry:
       attempts: ${REPORT_NOTIFICATIONS_RETRY_ATTEMPTS:2}
@@ -82,6 +84,8 @@ report:
     stock-days: ${REPORT_INSIGHTS_STOCK_DAYS:7}
     ended-days: ${REPORT_INSIGHTS_ENDED_DAYS:90}
     stale-after: ${REPORT_INSIGHTS_STALE_AFTER:PT36H}
+    min-users: ${REPORT_INSIGHTS_MIN_USERS:3}
+    usage-per-rule: ${REPORT_INSIGHTS_USAGE_PER_RULE:2}
   llm:
     api-key: ${ANTHROPIC_API_KEY:}
     base-url: ${REPORT_LLM_BASE_URL:}
@@ -100,11 +104,18 @@ report:
         max-tokens: ${REPORT_LLM_WORDING_MAX_TOKENS:4000}
         timeout: ${REPORT_LLM_WORDING_TIMEOUT:PT20S}
         retries: ${REPORT_LLM_WORDING_RETRIES:1}
+  questions:
+    max: ${REPORT_QUESTIONS_MAX:3}
+    max-options: ${REPORT_QUESTIONS_MAX_OPTIONS:12}
+    behind-percent: ${REPORT_QUESTIONS_BEHIND_PERCENT:80}
   chat:
     rounds: ${REPORT_CHAT_ROUNDS:5}
     history-turns: ${REPORT_CHAT_HISTORY_TURNS:10}
     cards: ${REPORT_CHAT_CARDS:3}
     area-matches: ${REPORT_CHAT_AREA_MATCHES:20}
+    idle-timeout: ${REPORT_CHAT_IDLE_TIMEOUT:PT5M}
+    past-reports: ${REPORT_CHAT_PAST_REPORTS:20}
+    level-tries: ${REPORT_CHAT_LEVEL_TRIES:3}
   workflow:
     base-url: ${REPORT_WORKFLOW_BASE_URL}
     username: ${REPORT_WORKFLOW_USERNAME}
@@ -127,6 +138,10 @@ report:
     retry-delay: ${REPORT_RUN_RETRY_DELAY:PT5S}
     retry-multiplier: ${REPORT_RUN_RETRY_MULTIPLIER:2.0}
     leftover-age: ${REPORT_RUN_LEFTOVER_AGE:PT24H}
+  summary:
+    max-areas: ${REPORT_SUMMARY_MAX_AREAS:10}
+  schedule:
+    after-end-days: ${REPORT_SCHEDULE_AFTER_END_DAYS:30}
   filestore:
     adapter: ${REPORT_FILESTORE_ADAPTER:}
     idle-timeout: ${REPORT_FILESTORE_IDLE_TIMEOUT:60s}

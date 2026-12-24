@@ -3,6 +3,7 @@ package org.egov.hcm.report.api;
 import java.math.BigDecimal;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import org.egov.hcm.report.core.run.Downloads;
 import org.egov.hcm.report.core.run.PreviewService;
 import org.egov.hcm.report.core.run.RunMapper;
@@ -55,7 +56,8 @@ public class ReportsController implements ReportsApi {
     public ResponseEntity<PreviewResponse> previewReport(PreviewRequest request) {
         Identity identity = Identity.of(request.getRequestInfo(), request.getSpec().getTenantId());
         return ResponseEntity.ok(new PreviewResponse(Responses.ok(request.getRequestInfo()),
-                previews.preview(identity, request.getSpec(), request.getSheetKey())));
+                previews.preview(identity, request.getSpec(), request.getSheetKey(),
+                        request.getAskedQuestions() == null ? Set.of() : Set.copyOf(request.getAskedQuestions()))));
     }
 
     @Override
@@ -115,6 +117,7 @@ public class ReportsController implements ReportsApi {
             return new ShareRecipient(sent.recipient(), ShareRecipient.StatusEnum.FAILED).failureCode(ErrorCode.NOTIFICATION_FAILED);
         }
         return new ShareRecipient(sent.recipient(), ShareRecipient.StatusEnum.SENT).channels(sent.channels().stream()
-                .map(c -> new ChannelStatus(Channel.fromValue(c.channel()), ChannelStatus.StatusEnum.fromValue(c.status()))).toList());
+                .map(c -> new ChannelStatus(Channel.fromValue(c.channel()), ChannelStatus.StatusEnum.fromValue(c.status()))
+                        .failureCode(c.code() == null ? null : ErrorCode.fromValue(c.code()))).toList());
     }
 }

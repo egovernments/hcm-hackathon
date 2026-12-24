@@ -145,17 +145,27 @@ public record TemplateCatalog(
             @JsonProperty(required = true) Map<String, String> dateFields,
             String cycleField,
             List<SortKey> defaultSort,
-            @JsonProperty(required = true) Map<String, ColumnSource> columns) {
+            @JsonProperty(required = true) Map<String, ColumnSource> columns,
+            Map<String, Map<String, List<RowRule>>> filterValues) {
 
         public Dataset {
             boundaryColumns = map(boundaryColumns);
             dateFields = map(dateFields);
             defaultSort = defaultSort == null ? List.of() : List.copyOf(defaultSort);
             columns = map(columns);
+            filterValues = filterValues == null ? Map.of() : map(filterValues);
         }
 
         public boolean available() {
             return source != null || builder != null;
+        }
+    }
+
+    public record RowRule(@JsonProperty(required = true) Map<String, List<String>> when, Map<String, List<String>> unless) {
+
+        public RowRule {
+            when = map(when);
+            unless = unless == null ? Map.of() : map(unless);
         }
     }
 
@@ -359,7 +369,7 @@ public record TemplateCatalog(
         }
     }
 
-    public enum MeasureOp { RATIO, SUM, DIFF }
+    public enum MeasureOp { RATIO, SUM, DIFF, CHANGE }
 
     public record Measure(
             @JsonProperty(required = true) String key,

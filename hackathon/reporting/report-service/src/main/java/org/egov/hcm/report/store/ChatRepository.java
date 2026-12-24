@@ -16,12 +16,18 @@ import tools.jackson.databind.json.JsonMapper;
 public class ChatRepository {
 
     public record Session(UUID id, String tenantId, String contextId, UUID owner, String scopeKey, String locale, String timezone,
-            String idempotencyKey, String requestHash, Instant createdAt) {
+            String idempotencyKey, String requestHash, Instant createdAt, Instant lastActivityAt) {
     }
 
     public record Turn(UUID sessionId, String idempotencyKey, String requestHash, ChatMessage user, ChatMessage assistant, ReportSpec spec,
             String tool, String model, long inputTokens, long outputTokens, long latencyMs) {
     }
+
+    private static final String SESSIONS = """
+            SELECT s.*, GREATEST(s.created_at, (SELECT CAST(t.assistant_message ->> 'createdAt' AS timestamptz) FROM chat_turn t
+                WHERE t.session_id = s.id ORDER BY t.seq DESC LIMIT 1)) AS last_activity_at
+            FROM chat_session s
+            """;
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
@@ -40,13 +46,19 @@ public class ChatRepository {
                 .param("id", s.id()).param("tenant", s.tenantId()).param("context", s.contextId()).param("owner", s.owner())
                 .param("scopeKey", s.scopeKey()).param("locale", s.locale()).param("timezone", s.timezone())
                 .param("key", s.idempotencyKey()).param("hash", s.requestHash()).param("at", Db.ts(s.createdAt())).update();
-        return jdbc.sql("SELECT * FROM chat_session WHERE tenant_id = :tenant AND owner_uuid = :owner AND idempotency_key = :key")
+        return jdbc.sql(SESSIONS + "WHERE tenant_id = :tenant AND owner_uuid = :owner AND idempotency_key = :key")
                 .param("tenant", s.tenantId()).param("owner", s.owner()).param("key", s.idempotencyKey()).query(this::session).single();
     }
 
     public Optional<Session> find(UUID id, String tenantId, UUID owner) {
-        return jdbc.sql("SELECT * FROM chat_session WHERE id = :id AND tenant_id = :tenant AND owner_uuid = :owner")
+        return jdbc.sql(SESSIONS + "WHERE id = :id AND tenant_id = :tenant AND owner_uuid = :owner")
                 .param("id", id).param("tenant", tenantId).param("owner", owner).query(this::session).optional();
+    }
+
+    /** How many chats this user has opened. */
+    public int opened(String tenantId, UUID owner) {
+        return jdbc.sql("SELECT count(*) FROM chat_session WHERE tenant_id = :tenant AND owner_uuid = :owner")
+                .param("tenant", tenantId).param("owner", owner).query(Integer.class).single();
     }
 
     public boolean append(Turn t) {
@@ -77,7 +89,7 @@ public class ChatRepository {
     private Session session(ResultSet rs, int row) throws SQLException {
         return new Session(Db.uuid(rs, "id"), rs.getString("tenant_id"), rs.getString("context_id"), Db.uuid(rs, "owner_uuid"),
                 rs.getString("scope_key"), rs.getString("locale"), rs.getString("timezone"), rs.getString("idempotency_key"),
-                rs.getString("request_hash"), Db.instant(rs, "created_at"));
+                rs.getString("request_hash"), Db.instant(rs, "created_at"), Db.instant(rs, "last_activity_at"));
     }
 
     private Turn turn(ResultSet rs, int row) throws SQLException {

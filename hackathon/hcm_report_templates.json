@@ -22,12 +22,12 @@
         "formats": ["XLSX", "CSV", "PDF"],
         "rowLimits": {"PDF": {"rows": 1000, "per": "file"}, "XLSX": {"rows": 1000000, "per": "sheet"}, "CSV": {"rows": 1000000, "per": "file"}},
         "zipParts": true,
-        "fileNamePattern": "{templateCode}_{campaign}_{boundary}_{dateFrom}_{dateTo}",
+        "fileNamePattern": "{report}_{campaign}_{boundary}_{date}",
         "timezone": "USER",
         "locale": "USER"
       },
       "schedule": {"types": ["NOW", "ONCE", "DAILY", "WEEKLY", "MONTHLY"]},
-      "delivery": {"channels": ["IN_APP", "EMAIL", "SMS"]}
+      "delivery": {"channels": ["IN_APP"]}
     }
   },
   "campaignTypes": [
@@ -53,6 +53,10 @@
       {"value": "VISITED", "labelCode": "HCM_REPORT_VALUE_VISITED"},
       {"value": "DELIVERED", "labelCode": "HCM_REPORT_VALUE_DELIVERED"},
       {"value": "NOT_DELIVERED", "labelCode": "HCM_REPORT_VALUE_NOT_DELIVERED"}
+    ],
+    "stock_entry_type": [
+      {"value": "ISSUED", "labelCode": "HCM_REPORT_VALUE_ISSUED"},
+      {"value": "RETURNED", "labelCode": "HCM_REPORT_VALUE_RETURNED"}
     ],
     "stock_transaction_type": [
       {"value": "RECEIVED", "labelCode": "HCM_REPORT_VALUE_RECEIVED"},
@@ -91,7 +95,7 @@
     "voucher_series": {"labelCode": "HCM_REPORT_FILTER_VOUCHER_SERIES", "type": "text"},
     "per_minute_threshold": {"labelCode": "HCM_REPORT_FILTER_PER_MINUTE_THRESHOLD", "type": "integer", "default": 3},
     "radius_m": {"labelCode": "HCM_REPORT_FILTER_RADIUS_M", "type": "integer", "default": 5},
-    "not_synced_hours": {"labelCode": "HCM_REPORT_FILTER_NOT_SYNCED_HOURS", "type": "integer", "default": 24}
+    "not_synced_hours": {"labelCode": "HCM_REPORT_FILTER_NOT_SYNCED_HOURS", "type": "integer"}
   },
   "columns": {
     "boundary": {"labelCode": "HCM_REPORT_COLUMN_BOUNDARY", "type": "string", "repeat": {"per": "boundary_level"}},
@@ -100,12 +104,13 @@
     "upper_boundary": {"labelCode": "HCM_REPORT_COLUMN_UPPER_BOUNDARY", "type": "string", "repeat": {"per": "boundary_level"}},
     "lower_boundary": {"labelCode": "HCM_REPORT_COLUMN_LOWER_BOUNDARY", "type": "string", "repeat": {"per": "boundary_level"}},
     "previous_boundary": {"labelCode": "HCM_REPORT_COLUMN_PREVIOUS_BOUNDARY", "type": "string", "repeat": {"per": "boundary_level"}},
-    "same_boundary": {"labelCode": "HCM_REPORT_COLUMN_SAME_BOUNDARY", "type": "boolean", "repeat": {"per": "boundary_level"}},
+    "same_boundary": {"labelCode": "HCM_REPORT_COLUMN_SAME_BOUNDARY", "type": "boolean", "valueSet": "yes_no", "repeat": {"per": "boundary_level"}},
     "cycle": {"labelCode": "HCM_REPORT_COLUMN_CYCLE", "type": "integer", "format": "00"},
     "target": {"labelCode": "HCM_REPORT_COLUMN_TARGET", "type": "integer"},
     "reached": {"labelCode": "HCM_REPORT_COLUMN_REACHED", "type": "integer"},
     "quantity": {"labelCode": "HCM_REPORT_COLUMN_QUANTITY", "type": "integer"},
     "coverage_pct": {"labelCode": "HCM_REPORT_COLUMN_COVERAGE_PCT", "type": "percent"},
+    "coverage_change": {"labelCode": "HCM_REPORT_COLUMN_COVERAGE_CHANGE", "type": "decimal"},
     "gap": {"labelCode": "HCM_REPORT_COLUMN_GAP", "type": "integer"},
     "username": {"labelCode": "HCM_REPORT_COLUMN_USERNAME", "type": "string", "personalData": true},
     "name_of_user": {"labelCode": "HCM_REPORT_COLUMN_NAME_OF_USER", "type": "string", "personalData": true},
@@ -157,7 +162,7 @@
     "missing_voucher": {"labelCode": "HCM_REPORT_COLUMN_MISSING_VOUCHER", "type": "string"},
     "upper_voucher": {"labelCode": "HCM_REPORT_COLUMN_UPPER_VOUCHER", "type": "string"},
     "upper_username": {"labelCode": "HCM_REPORT_COLUMN_UPPER_USERNAME", "type": "string", "personalData": true},
-    "same_user": {"labelCode": "HCM_REPORT_COLUMN_SAME_USER", "type": "boolean"},
+    "same_user": {"labelCode": "HCM_REPORT_COLUMN_SAME_USER", "type": "boolean", "valueSet": "yes_no"},
     "lower_voucher": {"labelCode": "HCM_REPORT_COLUMN_LOWER_VOUCHER", "type": "string"},
     "lower_username": {"labelCode": "HCM_REPORT_COLUMN_LOWER_USERNAME", "type": "string", "personalData": true},
     "designated_distribution_point": {"labelCode": "HCM_REPORT_COLUMN_DESIGNATED_DISTRIBUTION_POINT", "type": "string"},
@@ -232,7 +237,7 @@
     "created_time_2h": {"labelCode": "HCM_REPORT_COLUMN_CREATED_TIME_2H", "type": "datetime"},
     "comments": {"labelCode": "HCM_REPORT_COLUMN_COMMENTS", "type": "string"},
     "event_type": {"labelCode": "HCM_REPORT_COLUMN_EVENT_TYPE", "type": "enum", "valueSet": "stock_transaction_type"},
-    "transaction_type": {"labelCode": "HCM_REPORT_COLUMN_TRANSACTION_TYPE", "type": "enum", "valueSet": "stock_transaction_type"},
+    "transaction_type": {"labelCode": "HCM_REPORT_COLUMN_TRANSACTION_TYPE", "type": "enum", "valueSet": "stock_entry_type"},
     "sender_type": {"labelCode": "HCM_REPORT_COLUMN_SENDER_TYPE", "type": "enum", "valuesFrom": "facility_types"},
     "sender_name": {"labelCode": "HCM_REPORT_COLUMN_SENDER_NAME", "type": "string", "personalData": {"when": "sender_type", "is": "STAFF"}},
     "receiver_type": {"labelCode": "HCM_REPORT_COLUMN_RECEIVER_TYPE", "type": "enum", "valuesFrom": "facility_types"},
@@ -252,7 +257,7 @@
     "device_model": {"labelCode": "HCM_REPORT_COLUMN_DEVICE_MODEL", "type": "string"},
     "device_version": {"labelCode": "HCM_REPORT_COLUMN_DEVICE_VERSION", "type": "string"},
     "individual_id": {"labelCode": "HCM_REPORT_COLUMN_INDIVIDUAL_ID", "type": "string", "personalData": true},
-    "redose_administered": {"labelCode": "HCM_REPORT_COLUMN_REDOSE_ADMINISTERED", "type": "boolean"},
+    "redose_administered": {"labelCode": "HCM_REPORT_COLUMN_REDOSE_ADMINISTERED", "type": "boolean", "valueSet": "yes_no"},
     "height": {"labelCode": "HCM_REPORT_COLUMN_HEIGHT", "type": "decimal"},
     "weight": {"labelCode": "HCM_REPORT_COLUMN_WEIGHT", "type": "decimal"},
     "redose_quantity_administered": {"labelCode": "HCM_REPORT_COLUMN_REDOSE_QUANTITY_ADMINISTERED", "type": "integer"},
@@ -571,15 +576,49 @@
         "username": "user_name",
         "name_of_user": "name_of_user",
         "waybill_quantity": null
+      },
+      "filterValues": {
+        "transaction_type": {
+          "RECEIVED": [
+            {
+              "when": {"event_type": ["RECEIVED"]},
+              "unless": {
+                "transaction_type": ["RETURNED"],
+                "reason": ["RETURNED", "LOST_IN_TRANSIT", "LOST_IN_STORAGE", "DAMAGED_IN_TRANSIT", "DAMAGED_IN_STORAGE"]
+              }
+            },
+            {
+              "when": {"event_type": ["DISPATCHED"], "transaction_type": ["ISSUED"], "status": ["ACCEPTED"]},
+              "unless": {"reason": ["LOST_IN_TRANSIT", "LOST_IN_STORAGE", "DAMAGED_IN_TRANSIT", "DAMAGED_IN_STORAGE"]}
+            }
+          ],
+          "DISPATCHED": [
+            {
+              "when": {"event_type": ["DISPATCHED"]},
+              "unless": {
+                "transaction_type": ["RETURNED"],
+                "reason": ["LOST_IN_TRANSIT", "LOST_IN_STORAGE", "DAMAGED_IN_TRANSIT", "DAMAGED_IN_STORAGE"]
+              }
+            }
+          ],
+          "RETURNED": [
+            {"when": {"transaction_type": ["RETURNED"]}},
+            {"when": {"transaction_type": [""], "reason": ["RETURNED"]}}
+          ],
+          "LOSS": [{"when": {"reason": ["LOST_IN_TRANSIT", "LOST_IN_STORAGE"]}}],
+          "DAMAGED": [{"when": {"reason": ["DAMAGED_IN_TRANSIT", "DAMAGED_IN_STORAGE"]}}]
+        }
       }
     },
     "stock_holder_totals": {
       "labelCode": "HCM_REPORT_DATASET_STOCK_HOLDER_TOTALS",
       "store": "clickhouse",
-      "source": "unifyhack_workspace.rpt_stock_holder_totals",
+      "source": "unifyhack_workspace.rpt_stock_movements",
+      "builder": "stock_totals",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
       "rootColumn": "root_project_id",
+      "projectColumn": "project_id",
       "boundaryColumns": {
         "boundary": [
           "level_one_code",
@@ -684,6 +723,7 @@
       "labelCode": "HCM_REPORT_DATASET_USER_SYNC_STATUS",
       "store": "clickhouse",
       "source": "unifyhack_workspace.rpt_user_sync_status",
+      "builder": "sync_status",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
       "rootColumn": "root_project_id",
@@ -819,10 +859,20 @@
           "nameCode": "HCM_REPORT_SHEET_COVERAGE",
           "layout": "aggregate",
           "groupBy": ["boundary", "cycle"],
-          "columns": ["boundary", "cycle", "target", "reached", "quantity", "coverage_pct", "gap"],
+          "columns": [
+            "boundary",
+            "cycle",
+            "target",
+            "reached",
+            "quantity",
+            "coverage_pct",
+            "gap",
+            {"key": "coverage_change", "visible": false}
+          ],
           "measures": [
             {"key": "coverage_pct", "op": "ratio", "of": ["reached", "target"], "scale": 100},
-            {"key": "gap", "op": "diff", "of": ["target", "reached"]}
+            {"key": "gap", "op": "diff", "of": ["target", "reached"]},
+            {"key": "coverage_change", "op": "change", "of": ["reached", "target"], "scale": 100}
           ],
           "sort": [{"key": "coverage_pct", "dir": "asc"}]
         }
@@ -1039,7 +1089,7 @@
       "tagCodes": ["HCM_REPORT_TAG_USER", "HCM_REPORT_TAG_PERFORMANCE", "HCM_REPORT_TAG_DAILY"],
       "campaignTypes": ["*"],
       "dataset": "user_daily_activity",
-      "filters": ["campaign", "boundary", "cycle", "date_range", "measure"],
+      "filters": ["campaign", "boundary", "date_range", "measure"],
       "sheets": [
         {
           "key": "data",
@@ -1097,7 +1147,7 @@
       "tagCodes": ["HCM_REPORT_TAG_SYNC", "HCM_REPORT_TAG_DEVICE"],
       "campaignTypes": ["*"],
       "dataset": "user_sync_status",
-      "filters": ["campaign", "boundary", "role", "not_synced_hours"],
+      "filters": ["campaign", "boundary", "role"],
       "sheets": [
         {
           "key": "data",
@@ -1476,7 +1526,7 @@
       "titleCode": "HCM_REPORT_USER_DAYWISE_DISTRIBUTION_TITLE",
       "descriptionCode": "HCM_REPORT_USER_DAYWISE_DISTRIBUTION_DESCRIPTION",
       "campaignTypes": ["SMC", "ITN", "AZM"],
-      "filters": ["campaign", "boundary", "cycle", "date_range", "measure"],
+      "filters": ["campaign", "boundary", "date_range", "measure"],
       "sheets": [
         {
           "key": "data",
@@ -1583,7 +1633,7 @@
       "titleCode": "HCM_REPORT_UNSYNCED_DEVICES_TITLE",
       "descriptionCode": "HCM_REPORT_UNSYNCED_DEVICES_DESCRIPTION",
       "campaignTypes": ["SMC", "ITN", "AZM"],
-      "filters": ["campaign", "boundary", "role", "not_synced_hours"],
+      "filters": ["campaign", "boundary", "role", {"key": "not_synced_hours", "default": 24}],
       "sheets": [
         {
           "key": "unsynced_devices",

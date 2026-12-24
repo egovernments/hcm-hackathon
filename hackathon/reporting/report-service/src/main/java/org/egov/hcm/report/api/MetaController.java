@@ -246,6 +246,7 @@ public class MetaController implements MetaApi {
                         notificationPollSeconds)
                         .hardMaxRows(limits.hardMaxRows() == null ? null : Math.toIntExact(limits.hardMaxRows())))
                 .campaignName(scope.campaign() == null ? null : scope.campaign().name())
+                .campaignNumber(scope.campaign() == null ? null : scope.campaign().number())
                 .campaignType(scope.campaign() == null ? null : scope.campaign().type())
                 .campaignStartDate(scope.campaign() == null ? null : scope.campaign().startDate())
                 .campaignEndDate(scope.campaign() == null ? null : scope.campaign().endDate())

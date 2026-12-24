@@ -8,9 +8,10 @@ import java.util.Optional;
 import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
 import org.egov.hcm.report.core.config.TemplateCatalog.PivotBy;
 import org.egov.hcm.report.core.config.TemplateCatalog.SortKey;
+import org.egov.hcm.report.model.RowFilter;
 
 public record ResolvedSheet(String key, String nameCode, Layout layout, List<SpecColumn> columns, List<String> groupBy,
-        PivotBy pivotBy, String splitBy, List<SortKey> sort, Map<String, FilterSetting> filters, int boundaryLevel, String dateField) {
+        PivotBy pivotBy, String splitBy, List<SortKey> sort, Map<String, FilterSetting> filters, int boundaryLevel, String dateField, RowFilter rowFilter) {
 
     public ResolvedSheet {
         columns = List.copyOf(columns);

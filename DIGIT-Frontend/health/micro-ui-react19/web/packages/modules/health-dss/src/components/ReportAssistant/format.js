@@ -1,3 +1,6 @@
+/** The file types by the name the user knows them by. */
+export const FORMATS = { xlsx: "Excel", csv: "CSV", pdf: "PDF" };
+
 /** A row count grouped the way the user's language writes numbers. */
 export const formatNumber = (value, language = "en_IN") => value.toLocaleString(language.replace("_", "-"));
 

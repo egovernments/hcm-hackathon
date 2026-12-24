@@ -1,7 +1,9 @@
 /** Turns the report service's answers into what the assistant's components show, and back. */
 import { RA } from "../../configs/reportAssistant/keys";
 import { isoDay } from "../../components/ReportAssistant/format";
-import { ACTIVE_STATUSES, labelOf, templateName } from "./reportSpec";
+import { now as clockNow } from "./clock";
+import { offersAll } from "./required";
+import { ACTIVE_STATUSES, labelOf, templateName, readable } from "./reportSpec";
 
 const DAY_MS = 86400000;
 const PERIODS = [RA.OPT_CAMPAIGN, RA.OPT_TODAY, RA.OPT_WEEK, RA.OPT_CUSTOM];
@@ -11,14 +13,14 @@ const MAX_AREAS = 40;
 export const toReport = (t, template, areas) => ({
   id: template.code,
   name: templateName(t, template),
-  description: template.explainCode ? labelOf(t, template.explainCode) : templateName(t, template),
+  description: template.explainCode ? labelOf(t, template.explainCode, templateName(t, template)) : templateName(t, template),
   prompts: [
     template.filters.includes("date_range") && { id: "period", label: RA.A_PERIOD, text: RA.Q_PERIOD, options: PERIODS },
     areas.length > 0 && {
       id: "area",
       label: RA.A_AREA,
       text: RA.Q_AREA,
-      options: [RA.OPT_CAMPAIGN, ...areas.slice(0, MAX_AREAS).map((area) => area.label || area.code)],
+      options: [...(offersAll(template, "boundary") ? [RA.OPT_CAMPAIGN] : []), ...areas.slice(0, MAX_AREAS).map((area) => area.label || area.code)],
     },
   ].filter(Boolean),
   columns: template.sheets[0].columns.map((key) => ({ key, label: labelOf(t, `HCM_REPORT_COLUMN_${key.toUpperCase()}`) })),
@@ -38,10 +40,13 @@ export const datesOf = ({ period, range }, now = new Date()) => {
 export const areaCodeOf = (answers, areas) => areas.find((area) => (area.label || area.code) === answers.area)?.code;
 
 /** The preview's rows by column code. A column repeated per area level is joined into one. */
+/* The preview's rows are made up: "BND_DISTRICT_1" reads "District 1", "SAMPLE_USERNAME_1" reads "Username 1". */
+const placeholder = (value) => value.replace(/^(?:BND|SAMPLE)_([A-Z_]+)_(\d+)$/, (_, name, number) => `${readable(name)} ${number}`);
+
 export const previewRows = (preview) =>
   preview.sampleRows.map((row) =>
     preview.columns.reduce((found, { code }, index) => {
-      const value = String(row[index] ?? "");
+      const value = placeholder(String(row[index] ?? ""));
       return { ...found, [code]: found[code] === undefined ? value : `${found[code]} / ${value}` };
     }, {}),
   );
@@ -50,29 +55,46 @@ const STATES = { COMPLETED: "done", FAILED: "failed", CANCELLED: "cancelled" };
 const when = (value, language) => (value ? new Date(value).toLocaleString((language || "en_IN").replace("_", "-")) : "");
 
 /** A run as a row of the reports table. */
-export const runToJob = (run, names, language) => ({
+export const runToJob = (run, names, language, canShare = true) => ({
   id: run.id,
   run,
   name: names[run.templateCode] || run.templateCode,
   state: ACTIVE_STATUSES.includes(run.status) ? "running" : STATES[run.status],
   format: run.format,
   when: when(run.createdAt, language),
+  summary: run.status === "COMPLETED" ? run.summary?.text : undefined,
+  // A finished report can also be sent to colleagues, by a role that may share.
+  ...(run.status === "COMPLETED" && { actions: ["download", "rerun", ...(canShare ? ["share"] : [])] }),
 });
 
-export const scheduleToJob = (schedule, names, language) => ({
+export const scheduleToJob = (schedule, names, language, t = (code) => code) => ({
   id: schedule.id,
   schedule,
   name: names[schedule.templateCode] || schedule.templateCode,
   state: "scheduled",
+  format: schedule.spec?.format,
   actions: ["cancel"],
-  when: [schedule.type, when(schedule.nextRunAt, language)].filter(Boolean).join(" · "),
+  when: [t(RA[schedule.type] || schedule.type), when(schedule.nextRunAt, language)].filter(Boolean).join(" · "),
 });
 
 const TYPES = { once: "ONCE", day: "DAILY", week: "WEEKLY", month: "MONTHLY" };
 const WEEKDAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 
-/** The schedule form as the service takes it. The user is the only recipient. */
-export const toSchedule = ({ repeat, date, time, until }, spec, userUuid, timezone, campaignEnd) => {
+/** Whether the campaign's last day is before today. */
+export const isOver = (campaignEnd, today = isoDay(clockNow())) => Boolean(campaignEnd) && campaignEnd < today;
+
+/** Why no alert can be set on this report; null when one can. */
+export const alertOff = (context, hasPercentage, today) => {
+  if (!context.features.includes("ALERT")) return RA.ALERT_OFF_ROLE;
+  if (isOver(context.campaignEndDate, today)) return RA.ALERT_OFF_ENDED;
+  return hasPercentage ? null : RA.ALERT_OFF_COLUMN;
+};
+
+/**
+ * The schedule form as the service takes it. The user is the only recipient. A repeating schedule stops with
+ * the campaign; once that is over, the user's own end date counts.
+ */
+export const toSchedule = ({ repeat, date, time, until }, spec, userUuid, timezone, campaignEnd, today) => {
   const start = new Date(`${date}T${time}`);
   const parameters = {
     once: { runAt: start.toISOString() },
@@ -87,6 +109,6 @@ export const toSchedule = ({ repeat, date, time, until }, spec, userUuid, timezo
     recipients: [userUuid],
     channels: ["IN_APP"],
     spec: { ...spec, timezone },
-    ...(repeat !== "once" && { endDate: campaignEnd && until > campaignEnd ? campaignEnd : until }),
+    ...(repeat !== "once" && { endDate: campaignEnd && until > campaignEnd && !isOver(campaignEnd, today) ? campaignEnd : until }),
   };
 };

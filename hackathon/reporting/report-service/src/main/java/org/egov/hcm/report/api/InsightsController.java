@@ -27,11 +27,13 @@ public class InsightsController implements InsightsApi {
     public ResponseEntity<InsightSearchResponse> searchInsights(InsightSearchRequest request) {
         InsightSearchRequestCriteria criteria = request.getCriteria();
         int offset = request.getOffset() == null ? 0 : request.getOffset();
-        Page<Card> page = insights.search(Identity.of(request.getRequestInfo(), criteria.getTenantId()), criteria.getContextId(),
+        Identity identity = Identity.of(request.getRequestInfo(), criteria.getTenantId());
+        Page<Card> page = insights.search(identity, criteria.getContextId(),
                 criteria.getBoundaryCode(), criteria.getRules(), Boolean.TRUE.equals(criteria.getIncludeAcknowledged()),
                 Boolean.TRUE.equals(criteria.getIncludeStale()), request.getLimit() == null ? 20 : request.getLimit(), offset);
         return ResponseEntity.ok(new InsightSearchResponse(Responses.ok(request.getRequestInfo()),
-                InsightViews.cards(page.items(), offset), Math.toIntExact(page.totalCount())));
+                InsightViews.cards(page.items(), offset), Math.toIntExact(page.totalCount()))
+                .usage(insights.usage(identity, criteria.getContextId())));
     }
 
     @Override

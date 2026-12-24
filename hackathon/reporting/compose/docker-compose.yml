@@ -26,6 +26,7 @@ services:
         condition: service_healthy
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
+      REPORT_CLOCK_START: ${REPORT_CLOCK_START:-}
       REPORT_DB_URL: jdbc:postgresql://postgres:5432/report
       REPORT_DB_USER: ${REPORT_DB_USER:?}
       REPORT_DB_PASSWORD: ${REPORT_DB_PASSWORD:?}

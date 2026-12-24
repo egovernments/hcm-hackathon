@@ -9,8 +9,9 @@ public record FileNames(String base, boolean bySheet) {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Za-z]+)}");
     private static final Pattern UNSAFE = Pattern.compile("[^\\p{L}\\p{M}\\p{N}._-]+");
     private static final Pattern REPEATED = Pattern.compile("([_.-])[_.-]+");
-    private static final int MAX_VALUE = 60;
+    private static final int MAX_VALUE = 40;
     private static final int MAX_BASE = 150;
+    static final int MAX_NAME = 210;
 
     public static FileNames of(String pattern, Map<String, String> values, boolean bySheet) {
         Matcher matcher = PLACEHOLDER.matcher(pattern == null ? "" : pattern);
@@ -57,9 +58,10 @@ public record FileNames(String base, boolean bySheet) {
         }
         cleaned = cleaned.substring(start, end);
         if (cleaned.length() > max) {
-            cleaned = cleaned.substring(0, max);
-            if (Character.isHighSurrogate(cleaned.charAt(max - 1))) {
-                cleaned = cleaned.substring(0, max - 1);
+            int word = cleaned.lastIndexOf('_', max);
+            cleaned = cleaned.substring(0, word > max / 2 ? word : max);
+            if (Character.isHighSurrogate(cleaned.charAt(cleaned.length() - 1))) {
+                cleaned = cleaned.substring(0, cleaned.length() - 1);
             }
             cleaned = cleaned.replaceAll("[._-]+$", "");
         }

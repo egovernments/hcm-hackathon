@@ -10,13 +10,16 @@ import static org.egov.hcm.report.core.query.QueryFixture.count;
 import static org.egov.hcm.report.core.query.QueryFixture.resolve;
 import static org.egov.hcm.report.core.query.QueryFixture.rows;
 import static org.egov.hcm.report.core.query.QueryFixture.run;
+import static org.egov.hcm.report.core.query.QueryFixture.scope;
 import static org.egov.hcm.report.core.query.QueryFixture.spec;
 import static org.egov.hcm.report.core.query.QueryFixture.values;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
 import org.egov.hcm.report.core.config.TemplateCatalog.PersonalData;
+import org.egov.hcm.report.core.scope.ResolvedScope;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
 import org.egov.hcm.report.core.spec.SpecColumn;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
@@ -74,6 +77,62 @@ class ListQueryTests {
         assertThat(values(rows(NATIONAL, beneficiaries("filters",
                 Map.of("administration_status", Map.of("values", List.of("BENEFICIARY_REFUSED"))))), "beneficiary_id"))
                 .containsExactly("BEN-2");
+    }
+
+    @Test
+    void aFilterOnAFlagColumnTakesItsListedValues() {
+        ResolvedScope scope = scope("NATIONAL_SUPERVISOR", "CTX-B", 1, "BND_COUNTRY_A");
+        for (String template : List.of("HOUSEHOLD_LIST", "ITN_HOUSEHOLD_DELIVERY_STATUS")) {
+            Map<String, Object> all = spec("templateCode", template);
+            Map<String, Object> delivered = spec("templateCode", template, "filters", Map.of("delivery_status", Map.of("values", List.of("DELIVERED"))));
+            Map<String, Object> not = spec("templateCode", template, "filters", Map.of("delivery_status", Map.of("values", List.of("NOT_DELIVERED"))));
+            assertThat(rows(scope, all)).as(template).hasSize(4);
+            assertThat(rows(scope, delivered)).as(template).hasSize(2);
+            assertThat(rows(scope, not)).as(template).hasSize(2);
+            assertThat(List.of(count(scope, all), count(scope, delivered), count(scope, not))).as(template).containsExactly(4L, 2L, 2L);
+            ResolvedSpec resolved = resolve(scope, delivered);
+            Query query = BUILDER.rows(resolved, resolved.sheets().getFirst(), null);
+            assertThat(query.sql()).doesNotContain("DELIVERED");
+            assertThat(query.params()).containsValue("DELIVERED").containsValue("NOT_DELIVERED");
+        }
+        assertThat(values(rows(scope, spec("templateCode", "ITN_HOUSEHOLD_DELIVERY_STATUS", "filters",
+                Map.of("delivery_status", Map.of("values", List.of("NOT_DELIVERED"))))), "bednet_delivered")).containsOnly(false);
+        assertThatThrownBy(() -> resolve(scope, spec("templateCode", "HOUSEHOLD_LIST", "filters",
+                Map.of("delivery_status", Map.of("values", List.of("DELIVERED", "NOT_DELIVERED"))))))
+                .isInstanceOfSatisfying(ReportException.class, e -> assertThat(e.description()).contains("takes one value"));
+    }
+
+    @Test
+    void theStockTransactionFilterFindsWhatEachValueMeans() {
+        assertThat(moves(NATIONAL, "RETURNED")).isEqualTo(Map.of("RETURNED/ACCEPTED", 2L));
+        assertThat(moves(NATIONAL, "RECEIVED")).isEqualTo(Map.of("ISSUED/ACCEPTED", 8L));
+        assertThat(moves(NATIONAL, "DISPATCHED")).isEqualTo(Map.of("ISSUED/ACCEPTED", 6L, "ISSUED/REJECTED", 1L, "ISSUED/IN_TRANSIT", 1L));
+        assertThat(moves(NATIONAL, "LOSS")).isEqualTo(Map.of("ISSUED/ACCEPTED", 2L));
+        assertThat(moves(NATIONAL, "DAMAGED")).isEmpty();
+    }
+
+    @Test
+    void theStockTransactionFilterReadsOlderRecordsByTheirReason() {
+        ResolvedScope older = QueryFixture.scope("NATIONAL_SUPERVISOR", "CTX-OLD", 1, "BND_COUNTRY_A");
+        assertThat(quantities(older, "RECEIVED")).containsExactlyInAnyOrder(100L, 35L);
+        assertThat(quantities(older, "DISPATCHED")).containsExactly(40L);
+        assertThat(quantities(older, "RETURNED")).containsExactly(5L);
+        assertThat(quantities(older, "LOSS")).containsExactly(3L);
+        assertThat(quantities(older, "DAMAGED")).containsExactly(2L);
+    }
+
+    private static Map<String, Long> moves(ResolvedScope scope, String value) {
+        List<Map<String, Object>> rows = rows(scope, stock(value));
+        assertThat(count(scope, stock(value))).isEqualTo(rows.size());
+        return rows.stream().collect(Collectors.groupingBy(r -> r.get("transaction_type") + "/" + r.get("status"), Collectors.counting()));
+    }
+
+    private static List<Long> quantities(ResolvedScope scope, String value) {
+        return values(rows(scope, stock(value)), "quantity").stream().map(q -> ((Number) q).longValue()).toList();
+    }
+
+    private static Map<String, Object> stock(String value) {
+        return spec("templateCode", "STOCK_MOVEMENTS", "filters", Map.of("transaction_type", Map.of("values", List.of(value))));
     }
 
     @Test
@@ -137,7 +196,7 @@ class ListQueryTests {
             assertThat(c.hidden()).isTrue();
         });
         List<Map<String, Object>> rows = run(spec, query);
-        assertThat(rows).hasSize(2);
+        assertThat(rows).hasSize(11);
         assertThat(rows.getFirst().get("created_time").toString()).contains("2026-03-02T00:30");
         assertThat(rows.getFirst().get("bales")).isEqualTo(2.0);
         assertThat(rows.getFirst().get("waybill_quantity")).isNull();
@@ -154,6 +213,22 @@ class ListQueryTests {
         List<Map<String, Object>> rows = rows(DISTRICT_A2, spec("templateCode", "SYNC_STATUS"));
         assertThat(values(rows, "username")).containsExactly("user-a2");
         assertThat(rows.getFirst().get("last_sync")).isNull();
+        assertThat(values(rows(NATIONAL, spec("templateCode", "SYNC_STATUS", "sheets", List.of(Map.of("key", "data",
+                "columns", List.of("last_sync"))))), "last_sync")).hasSize(2);
+    }
+
+    @Test
+    void unsyncedDevicesAreThoseOverTheHoursOrNeverSynced() {
+        // user-a1 synced 48 whole hours before the fixture's clock, user-a2 never did.
+        assertThat(unsynced(Map.of())).isEqualTo(2);
+        assertThat(unsynced(Map.of("not_synced_hours", Map.of("values", List.of(47))))).isEqualTo(2);
+        assertThat(unsynced(Map.of("not_synced_hours", Map.of("values", List.of(48))))).isEqualTo(1);
+        assertThat(rows(DISTRICT_A1, spec("templateCode", "UNSYNCED_DEVICES",
+                "filters", Map.of("not_synced_hours", Map.of("values", List.of(4_294_967_295L)))))).isEmpty();
+    }
+
+    private static long unsynced(Map<String, Object> filters) {
+        return QueryFixture.count(NATIONAL, spec("templateCode", "UNSYNCED_DEVICES", "filters", filters));
     }
 
     @Test
@@ -165,7 +240,7 @@ class ListQueryTests {
         SpecColumn unknown = new SpecColumn("household_head_name", QueryFixture.CONFIG.column("household_head_name").orElseThrow(),
                 new ColumnSource(null, "person.name", "r.head_individual_ref"), null, null);
         ResolvedSheet bad = new ResolvedSheet("x", "x", sheet.layout(), List.of(unknown), List.of(), null, null, List.of(),
-                Map.of(), sheet.boundaryLevel(), null);
+                Map.of(), sheet.boundaryLevel(), null, null);
         assertThatThrownBy(() -> BUILDER.rows(spec, bad, null))
                 .isInstanceOfSatisfying(ReportException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.INVALID_SPEC));
     }

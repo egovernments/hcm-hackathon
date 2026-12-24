@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createReportClient, reportServiceUrl } from "./reportService";
 
 const config = (value) => ({ getConfig: () => value });
@@ -26,13 +26,34 @@ test("a call carries the token and only what identifies the caller", async () =>
   expect(JSON.parse(init.body).RequestInfo.userInfo).toEqual({ uuid: "u-1", tenantId: "demo", roles: [{ code: "R", tenantId: "demo" }] });
 });
 
-test("an error answer keeps the service's code and support reference", async () => {
-  const body = { Errors: [{ code: "OUT_OF_SCOPE", message: "Outside" }], ResponseInfo: { correlationId: "c-1" } };
+test("an error answer keeps the service's code, support reference and values", async () => {
+  const body = { Errors: [{ code: "OUT_OF_SCOPE", message: "Outside", params: { field: "area" } }], ResponseInfo: { correlationId: "c-1" } };
   const client = createReportClient("/svc", session, async () => answer(403, body));
-  await expect(client.runs("demo", "c")).rejects.toMatchObject({ code: "OUT_OF_SCOPE", correlationId: "c-1" });
+  await expect(client.runs("demo", "c")).rejects.toMatchObject({ code: "OUT_OF_SCOPE", correlationId: "c-1", params: { field: "area" } });
 });
 
 test("a service that cannot be reached is reported as such", async () => {
   const client = createReportClient("/svc", session, async () => Promise.reject(new TypeError("offline")));
   await expect(client.templates("demo", "c")).rejects.toMatchObject({ code: "UNREACHABLE" });
+});
+
+test("a template the service has switched off is not listed", async () => {
+  const templates = [{ code: "ON", enabled: true }, { code: "OFF", enabled: false }, { code: "SAVED" }];
+  const client = createReportClient("/svc", session, async () => answer(200, { templates }));
+  expect((await client.templates("demo", "c")).templates.map((item) => item.code)).toEqual(["ON", "SAVED"]);
+});
+
+test("a preview, a new report and one run again carry the user's time zone", async () => {
+  const sent = [];
+  const client = createReportClient("/svc", session, async (url, init) => {
+    sent.push(JSON.parse(init.body).spec);
+    return answer(200, {});
+  });
+  const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "Africa/Maputo" });
+  await client.preview({ templateCode: "A" });
+  await client.create({ templateCode: "A", timezone: "UTC" }, "key-1", false);
+  zone.mockReturnValue({ timeZone: "Etc/Unknown" });
+  await client.create({ templateCode: "A", timezone: "UTC" }, "key-2", false);
+  zone.mockRestore();
+  expect(sent).toEqual([{ templateCode: "A", timezone: "Africa/Maputo" }, { templateCode: "A", timezone: "Africa/Maputo" }, { templateCode: "A" }]);
 });

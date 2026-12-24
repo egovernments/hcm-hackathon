@@ -171,6 +171,24 @@
                 }
               ]
             }
+          },
+          "filterValues": {
+            "type": "object",
+            "description": "For a filter whose meaning is spread over several columns: the rows each of its values stands for. A row matches a value when one of its rules holds.",
+            "propertyNames": {"$ref": "#/$defs/key"},
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["when"],
+                  "additionalProperties": false,
+                  "properties": {"when": {"$ref": "#/$defs/columnValues"}, "unless": {"$ref": "#/$defs/columnValues"}}
+                }
+              }
+            }
           }
         }
       }
@@ -180,6 +198,12 @@
   "$defs": {
     "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
     "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"},
+    "columnValues": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/key"},
+      "additionalProperties": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+    },
     "sort": {
       "type": "array",
       "items": {
@@ -274,7 +298,7 @@
             "additionalProperties": false,
             "properties": {
               "key": {"$ref": "#/$defs/key"},
-              "op": {"enum": ["ratio", "sum", "diff"]},
+              "op": {"enum": ["ratio", "sum", "diff", "change"]},
               "of": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/operand"}},
               "scale": {"type": "number"}
             }

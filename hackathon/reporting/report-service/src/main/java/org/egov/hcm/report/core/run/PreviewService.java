@@ -1,5 +1,6 @@
 package org.egov.hcm.report.core.run;
 
+import org.egov.hcm.report.core.query.QueryBuilder;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -9,13 +10,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog;
 import org.egov.hcm.report.core.config.TemplateCatalog.Column;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterRef;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
+import org.egov.hcm.report.core.config.TemplateCatalog.ValueOption;
 import org.egov.hcm.report.core.query.OutputColumn;
 import org.egov.hcm.report.core.run.ReportPlanner.Plan;
 import org.egov.hcm.report.core.run.ReportPlanner.SheetPlan;
@@ -39,44 +45,90 @@ import org.egov.hcm.report.model.SpecPatch;
 import org.egov.hcm.report.model.Suggestion;
 import org.egov.hcm.report.model.SuggestionKind;
 import org.egov.hcm.report.port.ConfigPort;
+import org.egov.hcm.report.port.LocalizationPort;
+import org.egov.hcm.report.store.ChatRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
 public class PreviewService {
 
+    private static final Logger log = LoggerFactory.getLogger(PreviewService.class);
     private static final int CONTRACT_MAX_SAMPLE_ROWS = 20;
 
     private final ReportPlanner planner;
     private final ConfigPort config;
 
-    public PreviewService(ReportPlanner planner, ConfigPort config) {
+    private final QueryBuilder queries;
+    private final LocalizationPort localization;
+    private final ReportQuestions questions;
+    private final ChatRepository chats;
+
+    public PreviewService(ReportPlanner planner, ConfigPort config, QueryBuilder queries, LocalizationPort localization,
+            ReportQuestions questions, ChatRepository chats) {
+        this.questions = questions;
+        this.chats = chats;
+        this.localization = localization;
+        this.queries = queries;
         this.planner = planner;
         this.config = config;
     }
 
     public PreviewResult preview(Identity identity, RunnableSpec request, String sheetKey) {
+        return shown(planner.plan(identity, request), sheetKey);
+    }
+
+    /** A preview with what the user could still choose, without the questions in {@code asked}. */
+    public PreviewResult preview(Identity identity, RunnableSpec request, String sheetKey, Set<String> asked) {
         Plan plan = planner.plan(identity, request);
+        return shown(plan, sheetKey).questions(plan.rows() == 0 ? List.of() : questions.next(plan.spec(), asked, turn(identity)));
+    }
+
+    // Every new chat turns the questions on, so two chats in a row do not start alike.
+    private int turn(Identity identity) {
+        try {
+            return chats.opened(identity.tenantId(), UUID.fromString(identity.uuid()));
+        } catch (RuntimeException e) {
+            log.warn("questions keep their usual order cause={}", e.getClass().getSimpleName());
+            return 0;
+        }
+    }
+
+    private PreviewResult shown(Plan plan, String sheetKey) {
         SheetPlan shown = sheetKey == null ? plan.sheets().getFirst() : plan.sheets().stream()
                 .filter(s -> s.sheet().key().equals(sheetKey)).findFirst()
                 .orElseThrow(() -> ReportException.invalidSpec("The report has no such sheet.", Map.of("field", "sheetKey")));
         List<OutputColumn> columns = shown.columns().stream().filter(c -> !c.hidden()).toList();
         Masking masking = new Masking(plan.spec().scope(), shown.sheet(), shown.columns());
+        Map<String, String> labels = labels(plan.spec(), columns);
         List<ColumnInfo> infos = columns.stream().map(c -> new ColumnInfo(c.code(),
                 config.column(c.code()).orElseThrow().labelCode(), type(c.type()), masking.mayHide(c))
+                .label(SpecResolver.BOUNDARY.equals(c.code()) ? RunExecutor.areaHeading(labels, c.labelCode()) : RunExecutor.label(labels, c.labelCode()))
                 .repeatValue(c.repeatValue())).toList();
         List<List<Object>> samples = new ArrayList<>();
         for (int row = 0; row < Math.min(config.limits().previewSampleRows(), CONTRACT_MAX_SAMPLE_ROWS); row++) {
             List<Object> cells = new ArrayList<>();
             for (int i = 0; i < columns.size(); i++) {
                 cells.add(masking.mayHide(columns.get(i)) ? config.settings().personalData().mask()
-                        : sample(columns.get(i), row, i));
+                        : RunExecutor.worded(config, columns.get(i).code(), sample(columns.get(i), row, i), labels));
             }
             samples.add(cells);
         }
         return new PreviewResult(plan.spec().toSpec(), shown.sheet().key(), infos, samples, PreviewResult.SyntheticEnum.TRUE,
                 new Estimate(count(plan.rows()), true), plan.files())
                 .explainCode(plan.spec().explainCode())
+                .query(queries.rows(plan.spec(), shown.sheet(), null).sql())
                 .advisory(plan.large() || plan.overFormatLimit() ? advisory(plan, shown) : null);
+    }
+
+    private Map<String, String> labels(ResolvedSpec spec, List<OutputColumn> columns) {
+        try {
+            return localization.labels(spec.scope().tenantId(), spec.locale(), columns.stream().flatMap(c -> Stream.concat(Stream.of(c.labelCode()),
+                    RunExecutor.columnOptions(config, c.code()).stream().map(ValueOption::labelCode))).distinct().toList());
+        } catch (ReportException e) {
+            return Messages.of(spec.locale());
+        }
     }
 
     static int count(long rows) {

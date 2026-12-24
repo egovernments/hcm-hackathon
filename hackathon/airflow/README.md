@@ -64,9 +64,9 @@ All through the Airflow 3 REST API, with Airflow's address and password in the s
 |---|---|
 | Sign in | `POST /auth/token` `{"username", "password"}` → `access_token`, then `Authorization: Bearer <token>` |
 | Start a run | `POST /api/v2/dags/report_generate/dagRuns` `{"dag_run_id": "<workflowRunId>", "logical_date": null, "conf": {"runId": "...", "tenantId": "...", "triggeredAtMs": ...}}`. HTTP 409 means it was started already |
-| Read its state | `GET /api/v2/dags/report_generate/dagRuns/<workflowRunId>` → `queued`, `running`, `success`, `failed`. After a restart Airflow has forgotten every run (404): the run stays with the service. The contract does not say how the service starts it again; dispatch does not list it |
+| Read its state | `GET /api/v2/dags/report_generate/dagRuns/<workflowRunId>` → `queued`, `running`, `success`, `failed`. After a restart Airflow has forgotten every run (404): the run stays with the service, which starts it again while it is `QUEUED` |
 
-If Airflow cannot be reached, the run stays `QUEUED`. `schedules/_dispatch` lists only runs for due schedules, not stranded `QUEUED` runs, so how such a run is started again is still open (DESIGN.md section 13).
+If Airflow cannot be reached, the run stays `QUEUED`. At each `schedules/_dispatch` the service itself starts such runs again, with the same DAG run id; the answer lists only runs for due schedules.
 
 ### Internal endpoints (proposed)
 
