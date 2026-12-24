@@ -25,6 +25,7 @@ engine)
   npm ci --prefix platform/identity/lib/node
   npm ci --prefix platform/engine
   npm ci --prefix platform/call
+  node --test platform/feedback/test/feedback.test.mjs
   (cd platform/call && npm test)                # the call page, against an engine of its own and a stand-in for the voice
   cd platform/engine
   node --test --test-concurrency=1 "core/test/*.test.mjs" "gate/test/*.test.mjs" "agents/test/*.test.mjs" "ui/test/*.test.mjs" ;;

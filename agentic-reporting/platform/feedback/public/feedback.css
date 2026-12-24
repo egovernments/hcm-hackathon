@@ -1,0 +1,18 @@
+/* The layer over the app. Colours and type come from tokens.css; what is here only places things. */
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; } body { font: 400 16px/1.45 Roboto, system-ui, sans-serif; color: #363636; }
+#app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #eee; }
+#pins { position: fixed; inset: 0; pointer-events: none; overflow: hidden; } #pick { position: fixed; inset: 0; cursor: crosshair; background: rgb(11 75 102 / 8%); touch-action: none; }
+button, select { font: inherit; } button { cursor: pointer; min-height: 40px; padding: 6px 14px; border-radius: 6px; border: 1px solid #0b4b66; background: #fff; color: #0b4b66; font-weight: 700; } button.main { background: #0b4b66; color: #fff; } button.link { border: 0; background: none; padding: 6px 4px; text-decoration: underline; }
+:focus-visible { outline: 3px solid #c84c0e; outline-offset: 2px; }
+.pin { position: absolute; left: 0; top: 0; pointer-events: auto; min-height: 0; width: 30px; height: 30px; margin: -30px 0 0 -2px; padding: 0; border-radius: 15px 15px 15px 2px; border: 2px solid #fff; background: #6b21a8; color: #fff; font-size: 13px; box-shadow: 0 1px 5px rgb(0 0 0 / 45%); }
+.pin[data-state="done"] { background: #00603a; } .pin[data-state="no"] { background: #5c5c5c; } .pin[data-state="work"] { background: #9e5f00; } .pin.at { outline: 3px solid #c84c0e; outline-offset: 2px; }
+#bar { position: fixed; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 24px; background: #2b1040; color: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 35%); } #bar button { min-height: 36px; padding: 4px 12px; border-radius: 18px; border-color: transparent; font-size: 14px; }
+#bar { flex-wrap: wrap; max-width: 280px; border-radius: 14px; } #bar .warn { flex: 1 0 100%; margin: 0; padding: 3px 8px 0; font-size: 13px; font-weight: 700; color: #ffd37a; }
+#bar.moved { left: 0; top: 0; bottom: auto; } #bar .grip { background: none; color: #fff; cursor: grab; touch-action: none; padding: 4px 4px 4px 8px; } .notice { font-weight: 700; color: #7a3000; }
+@media (max-width: 700px) { #bar { bottom: 78px; } #bar button { min-height: 44px; } }
+#hint { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); margin: 0; padding: 8px 12px; border-radius: 8px; background: #2b1040; color: #fff; display: flex; gap: 10px; align-items: center; max-width: calc(100vw - 16px); }
+.card { position: fixed; background: #fff; border-radius: 10px; box-shadow: 0 4px 22px rgb(0 0 0 / 35%); padding: 16px; } .card h2 { margin: 0 0 8px; font-size: 20px; color: #0b4b66; } .card p { margin: 0 0 8px; }
+#box { z-index: 4; width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; } #box textarea { width: 100%; min-height: 96px; font: inherit; padding: 8px; border: 1px solid #505a5f; border-radius: 6px; resize: vertical; } .words { white-space: pre-wrap; overflow-wrap: anywhere; } .small { font-size: 14px; color: #505a5f; } .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .bad { color: #b91900; font-weight: 700; }
+#list { z-index: 3; right: 8px; top: 8px; bottom: 8px; width: min(400px, calc(100vw - 16px)); overflow: auto; } #list ol { list-style: none; margin: 0; padding: 0; } #list li { border-top: 1px solid #d6d5d4; padding: 10px 0; } #list li > button { display: block; width: 100%; text-align: left; border: 0; padding: 0; font-weight: 400; color: inherit; background: none; } #list li > button b { color: #0b4b66; }
+#gone { left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(460px, calc(100vw - 16px)); }
