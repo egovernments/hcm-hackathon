@@ -152,6 +152,27 @@ class ChatTests {
     }
 
     @Test
+    void theGreetingFallsBackToTheAreasBelow() throws Exception {
+        jdbc.sql("DELETE FROM insight").update();
+        jdbc.sql("""
+                INSERT INTO insight (id, tenant_id, context_id, boundary_code, rule, template_code, priority, score, text, figures, stale, computed_at)
+                VALUES (gen_random_uuid(), 'north', 'n0', 'N_P1', 'BOUNDARIES_BEHIND_TARGET', 'COVERAGE_BY_BOUNDARY', 1, 1, 'Made-up card.', '{}',
+                    false, '2026-01-20T05:00:00Z')""").update();
+        JsonNode opened = body(call("chat/sessions/_create", national, Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north",
+                "contextId", "n0")).andExpect(status().isOk()));
+        assertThat(opened.at("/insights/0/boundaryCode").asString()).isEqualTo("N_P1");
+        assertThat(opened.get("suggestedQuestions").findValuesAsString("text")).contains("Which area has the lowest coverage?");
+    }
+
+    @Test
+    void theOverallCoverageAnswersAQuestionAboutProgress() throws Exception {
+        String session = open(national);
+        model("answer_question", coverage("column", "coverage_pct", "ask", "OVERALL"));
+        assertThat(say(national, session, "How is the campaign going?").get("text").asString()).matches("Coverage % overall in cycle \\d+: \\d+\\.\\d%\\.");
+        assertThat(systems.getLast()).contains("coverage_change").contains("about progress");
+    }
+
+    @Test
     void aProposalBecomesAPreviewWhoseButtonsRunTheHeldSpec() throws Exception {
         String session = open(national);
         model("propose_report", coverage("sheets", List.of(), "format", "CSV"));

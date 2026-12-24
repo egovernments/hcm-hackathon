@@ -79,6 +79,8 @@ import org.egov.hcm.report.store.ChatRepository.Turn;
 import org.egov.hcm.report.store.InsightRepository.Card;
 import org.egov.hcm.report.store.RunRepository.Run;
 import org.egov.hcm.report.store.SpecStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -89,6 +91,7 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableConfigurationProperties(ChatSettings.class)
 public class ChatService {
 
+    private static final Logger log = LoggerFactory.getLogger(ChatService.class);
     private static final int MAX_TEXT = 1200;
     private static final int MAX_OPTION = 80;
     private static final int MAX_OPTIONS = 6;
@@ -169,8 +172,25 @@ public class ChatService {
         if (!session.requestHash().equals(hash)) {
             throw Idempotency.conflict(request.getIdempotencyKey());
         }
-        return new Opened(session, settings.cards() == 0 ? List.of() : insights.top(scope, null, false, false, settings.cards(), 0).items(),
+        return new Opened(session, greeting(scope),
                 questions(scope, session));
+    }
+
+    private List<Card> greeting(ResolvedScope scope) {
+        if (settings.cards() == 0) {
+            return List.of();
+        }
+        List<Card> own = insights.top(scope, null, false, false, settings.cards(), 0).items();
+        if (!own.isEmpty()) {
+            return own;
+        }
+        try {
+            List<String> below = areas.of(scope);
+            return below.isEmpty() ? own : insights.top(resolver.narrow(scope, below), null, false, false, settings.cards(), 0).items();
+        } catch (ReportException e) {
+            log.warn("chat opens without insights code={}", e.code());
+            return own;
+        }
     }
 
     private List<SuggestedQuestion> questions(ResolvedScope scope, Session session) {

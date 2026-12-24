@@ -49,6 +49,7 @@ public class ChatTools {
             End every reply with exactly one tool call and write no other text:
             - propose_report: the user wants a report, a list, a file, a schedule or a change to the report on screen ("currentSpec"), and you know which report. The user sees a preview with buttons to generate, save and schedule, so never ask for confirmation.
             - answer_question: the user asks which area is lowest or highest on one number, or for the overall value. The server works out the figure and writes the sentence.
+              "How is the campaign going?", "how far are we?" and other questions about progress that name no report: ask OVERALL for coverage_pct of COVERAGE_BY_BOUNDARY when that report is listed.
             - ask_user: the request fits two or more reports, or leaves out something that changes the result. Ask one question with 2 to 6 options, or set ask_for_dates when only the dates are missing. Do not ask for what has a sensible default: all of the user's areas, all cycles, all dates.
             - find_areas: the user names a place and its code is not in "yourAreas" or "areasFound". Give the area type and the name. The result comes back in "areasFound".
             - refuse: the listed reports cannot serve the request. PERSONAL_DATA: it asks for data about people that is marked personal. OFF_TOPIC: it is not about this campaign's reports. OUT_OF_SCOPE: it names a place that find_areas did not find for this user. UNSUPPORTED: it is about the campaign, but no report has it, or it needs something reports cannot do.
