@@ -1,6 +1,6 @@
 /**
  * `GET /api/voice/token`: a single-use ElevenLabs token for the phone.
- * `GET /api/voice/config`: the tenant's speech language.
+ * `GET /api/voice/config`: the tenant's speech language and earphone sounds.
  *
  * ELEVENLABS_API_KEY is read here and only sent to ElevenLabs. It is never
  * returned, logged or put in an error message.
@@ -85,16 +85,44 @@ export const voiceTokenHandler = createVoiceTokenHandler({
   glossaryPath: path.join(CONFIG_ROOT, 'speech-glossary.json'),
 });
 
-/** `{ lang }`, or `{ lang: null }` when the tenant sets none or has no readable config. */
-export function createVoiceConfigHandler(load: () => Pick<TenantConfig, 'speechVoice'>) {
+/** The sounds the phone may play, every one off unless the tenant turns them on. */
+export interface Sounds {
+  enabled: boolean;
+  processing: boolean;
+  saved: boolean;
+  failed: boolean;
+}
+
+export const NO_SOUNDS: Readonly<Sounds> = { enabled: false, processing: false, saved: false, failed: false };
+
+/** `enabled` must be true; then each sound is on unless set to false. */
+export function soundsFrom(config: unknown): Sounds {
+  const given = (config ?? {}) as Partial<Record<keyof Sounds, unknown>>;
+  if (given.enabled !== true) return { ...NO_SOUNDS };
+  return {
+    enabled: true,
+    processing: given.processing !== false,
+    saved: given.saved !== false,
+    failed: given.failed !== false,
+  };
+}
+
+/**
+ * `{ lang, sounds }`. `lang` is null when the tenant sets none; with no
+ * readable config, `lang` is null and every sound is off.
+ */
+export function createVoiceConfigHandler(load: () => Pick<TenantConfig, 'speechVoice' | 'sounds'>) {
   return function (_req: Request, res: Response): void {
     let lang: unknown;
+    let sounds: Sounds = { ...NO_SOUNDS };
     try {
-      lang = load().speechVoice?.lang;
+      const config = load();
+      lang = config.speechVoice?.lang;
+      sounds = soundsFrom(config.sounds);
     } catch {
       console.error('voice config: status=200 code=NO_TENANT_CONFIG');
     }
-    res.json({ lang: typeof lang === 'string' && lang.trim() ? lang.trim() : null });
+    res.json({ lang: typeof lang === 'string' && lang.trim() ? lang.trim() : null, sounds });
   };
 }
 
