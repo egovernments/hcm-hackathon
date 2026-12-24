@@ -578,6 +578,7 @@ export interface AreaFigures {
 export interface Dashboard {
   is_built: boolean;
   sources: string[];
+  largest_gap: { source: string; percent: number } | null; // to the source that differs most
   gap_limit_percent: number;
   total: AreaFigures;
   areas: AreaFigures[];
