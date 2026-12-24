@@ -153,7 +153,7 @@ public class ClashService {
         String subjectKey = savedId != null ? savedId.toString() : THIS_CAMPAIGN;
         String typeCode = type == null ? CampaignTypeService.key(details.getProjectType()) : type.code();
         MatchEngine.Side subject = new MatchEngine.Side(trim(details.getCampaignName()),
-                MatchEngine.ownerKey(details.getOrganisationName(), CampaignMapper.sourceSystem(details), details.getTenantId()),
+                MatchEngine.origin(CampaignMapper.sourceSystem(details), details.getTenantId()),
                 trim(details.getSeriesId()), SourceKind.of(details.getSourceSystem()),
                 Stage.ownerChoice(details.getStage(), SourceKind.of(details.getSourceSystem())),
                 MatchEngine.day(days.start(), zone), MatchEngine.day(days.end(), zone),
@@ -218,7 +218,7 @@ public class ClashService {
 
     static MatchEngine.Side side(StoredCampaign c, ZoneId zone, String typeName) {
         String type = c.getCampaignType() != null ? c.getCampaignType() : CampaignTypeService.key(c.getProjectType());
-        return new MatchEngine.Side(c.getName(), MatchEngine.ownerKey(c.getOrganisationName(), c.getSourceSystem(), c.getTenantId()),
+        return new MatchEngine.Side(c.getName(), MatchEngine.origin(c.getSourceSystem(), c.getTenantId()),
                 c.getSeriesId(), SourceKind.of(c.getSourceSystem()),
                 Stage.ownerChoice(c.getOwnerStage(), SourceKind.of(c.getSourceSystem())),
                 MatchEngine.day(c.getStartDate(), zone), MatchEngine.day(c.getEndDate(), zone), type,
@@ -245,7 +245,7 @@ public class ClashService {
             p.put("otherCampaignId", other.getId().toString());
             p.put("otherCampaignName", other.getName());
             return java.util.Optional.of(warning(WARN_POSSIBLE_DUPLICATE, p, "This may be the same campaign as \""
-                    + other.getName() + "\"" + (other.getOrganisationName() == null ? "" : " (" + other.getOrganisationName() + ")")
+                    + other.getName() + "\"" + (other.runBy() == null ? "" : " (" + other.runBy() + ")")
                     + (similarName ? ", which has a very similar name" : ", which has the same type, areas and dates")
                     + ". If it is, there is no need to add it again."));
         }

@@ -5,7 +5,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Dropdown } from "@egovernments/digit-ui-components";
-import Assistant from "../../components/Assistant";
 import { countryPath } from "../../config/routes";
 import { track, EVENTS } from "../../telemetry";
 import { todayDay } from "./dates";
@@ -217,7 +216,6 @@ const HomePage = () => {
           </div>
         </section>
       </main>
-      <Assistant />
     </div>
   );
 };

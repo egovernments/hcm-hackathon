@@ -1,6 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import OverlapPopup, { headingOf } from "./OverlapPopup";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import OverlapPopup, { headingOf, placeName } from "./OverlapPopup";
 import { typeOf } from "./addCampaign";
+import { calendarApi } from "../../services/calendarApi";
+
+jest.mock("../../services/calendarApi", () => ({
+  calendarApi: { getCampaign: jest.fn() },
+}));
 
 const day = (d) => Date.UTC(2099, 2, d, 12);
 const result = (over = {}) => ({
@@ -31,14 +37,20 @@ const MINE = {
 };
 const onEdit = jest.fn();
 const onPublish = jest.fn();
+const onSend = jest.fn();
 const open = (results, mine = MINE) =>
   render(
-    <OverlapPopup
-      results={results}
-      mine={mine}
-      onEdit={onEdit}
-      onPublish={onPublish}
-    />,
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <OverlapPopup
+        results={results}
+        mine={mine}
+        onEdit={onEdit}
+        onPublish={onPublish}
+        onSend={onSend}
+      />
+    </QueryClientProvider>,
   );
 const bodyRows = () =>
   within(screen.getByRole("table")).getAllByRole("row").slice(1);
@@ -57,7 +69,10 @@ describe("headingOf", () => {
 });
 
 describe("OverlapPopup", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    calendarApi.getCampaign.mockRejectedValue(new Error("offline"));
+  });
 
   it("knows an HCM campaign by the type the check gives it, not by HCM's own code", () => {
     open([result({ match: { sharedDays: 2, campaignTypes: { o1: "POLIO" } }, otherCampaign: { ...result().otherCampaign, projectType: "MR-DN" } })], { ...MINE, type: "POLIO" });
@@ -68,7 +83,7 @@ describe("OverlapPopup", () => {
   it("looks for free dates when asked, and uses the ones picked", async () => {
     const onDates = jest.fn();
     const free = { start: "2099-03-20", end: "2099-03-24" };
-    render(<OverlapPopup results={[result()]} mine={MINE} onEdit={onEdit} onPublish={onPublish} findDates={async () => ({ before: null, after: free })} onDates={onDates} />);
+    render(<QueryClientProvider client={new QueryClient()}><OverlapPopup results={[result()]} mine={MINE} onEdit={onEdit} onPublish={onPublish} findDates={async () => ({ before: null, after: free })} onDates={onDates} /></QueryClientProvider>);
     fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_OV_FREE_FIND" }));
     fireEvent.click(await screen.findByRole("button", { name: /20/ }));
     expect(onDates).toHaveBeenCalledWith(free);
@@ -76,7 +91,7 @@ describe("OverlapPopup", () => {
 
   it("says when the free dates could not be looked for, and lets the partner try again", async () => {
     const findDates = jest.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({ before: null, after: null });
-    render(<OverlapPopup results={[result()]} mine={MINE} onEdit={onEdit} onPublish={onPublish} findDates={findDates} onDates={jest.fn()} />);
+    render(<QueryClientProvider client={new QueryClient()}><OverlapPopup results={[result()]} mine={MINE} onEdit={onEdit} onPublish={onPublish} findDates={findDates} onDates={jest.fn()} /></QueryClientProvider>);
     fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_OV_FREE_FIND" }));
     expect(await screen.findByText("SHCC_AC_OV_FREE_FAILED")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_OV_FREE_FIND" }));
@@ -206,12 +221,93 @@ describe("OverlapPopup", () => {
     expect(
       screen.queryByRole("button", { name: "SHCC_AC_OV_VIEW_THEIRS" }),
     ).toBeNull();
-    // No message step: the service cannot send one.
-    expect(screen.queryByRole("button", { name: /MESSAGE/ })).toBeNull();
+    // Its owner gave no email (contactable is not set): no message step, and it says so.
+    expect(screen.queryByRole("button", { name: "SHCC_AC_MSG_OPEN" })).toBeNull();
+    expect(screen.getByText("SHCC_AC_MSG_NO_CONTACT")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_ADD_ANYWAY" }));
     expect(onPublish).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "close" }));
     expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds the other organisation's logo and every boundary once its details load", async () => {
+    calendarApi.getCampaign.mockResolvedValue({
+      areas: ["nigeria", "nigeria/kano", ...Array.from({ length: 14 }, (_, i) => `nigeria/kano/place ${i + 1}`)],
+      Campaign: {
+        id: "o1",
+        status: "CONFIRMED",
+        startDate: day(3),
+        endDate: day(8),
+        organisationName: "Another Org",
+        organisationLogoUrl: "/v1/partners/p1/logo",
+      },
+    });
+    open([result({ sharedBoundaries: ["nigeria/kano/place 1"] })]);
+    expect(calendarApi.getCampaign).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_OV_VIEW_THEIRS" }));
+    const all = await screen.findByText(/^Place 1, Place 2, .*Place 12 SHCC_PLUS_MORE$/);
+    expect(all).not.toHaveTextContent("Place 13");
+    expect(calendarApi.getCampaign).toHaveBeenCalledWith("o1");
+    expect(document.querySelector(".ma-them-head img").getAttribute("src")).toContain("/v1/partners/p1/logo");
+    // The shared one is named too, not shown as the service's key.
+    expect(screen.getByText("Place 1")).toBeInTheDocument();
+  });
+
+  describe("Send a Message", () => {
+    const press = (name) => fireEvent.click(screen.getByRole("button", { name }));
+    const openMessage = () => {
+      const r = result({ strength: "STRONG" });
+      r.match = { ...r.match, sameType: true, shares: { o1: { daysOverlapPct: 60, areasSharedPct: 40 } } };
+      open([{ ...r, otherCampaign: { ...r.otherCampaign, contactable: true } }]);
+      press("SHCC_AC_OV_VIEW_THEIRS");
+      press("SHCC_AC_MSG_OPEN");
+    };
+
+    it("sends only after both are agreed to, then offers to add the campaign", async () => {
+      onSend.mockResolvedValue({ status: "QUEUED" });
+      openMessage();
+      expect(screen.getByText("SHCC_AC_MSG_STRONG")).toBeInTheDocument();
+      expect(screen.getByText("SHCC_AC_MSG_DAYS")).toBeInTheDocument();
+      expect(screen.getByText("SHCC_AC_MSG_TYPE_SAME")).toBeInTheDocument();
+      const [campaign, contact] = screen.getAllByRole("checkbox");
+      expect(campaign).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "SHCC_AC_MSG_SEND" })).toBeDisabled();
+      fireEvent.click(campaign);
+      expect(screen.getByRole("button", { name: "SHCC_AC_MSG_SEND" })).toBeDisabled();
+      fireEvent.click(contact);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: " Share teams? " } });
+      press("SHCC_AC_MSG_SEND");
+      expect(await screen.findByText("SHCC_AC_MSG_SENT_TITLE")).toBeInTheDocument();
+      expect(onSend).toHaveBeenCalledWith({ otherCampaignId: "o1", note: "Share teams?", shareCampaign: true, shareContact: true });
+      press("SHCC_AC_MSG_ADD_MINE");
+      expect(onPublish).toHaveBeenCalledTimes(1);
+    });
+
+    it("says a campaign pulled in from a platform is that platform's, and the message is for who added it", () => {
+      const r = result();
+      open([{ ...r, otherCampaign: { ...r.otherCampaign, organisationName: "DHIS2", sourceSystem: "DHIS2", contactable: true } }]);
+      press("SHCC_AC_OV_VIEW_THEIRS");
+      expect(screen.getAllByText("DHIS2").length).toBeGreaterThan(0);
+      press("SHCC_AC_MSG_OPEN");
+      expect(screen.queryByText("DHIS2")).toBeNull();
+    });
+
+    it("keeps what was written when it could not be sent, and says why", async () => {
+      onSend.mockRejectedValue(Object.assign(new Error("x"), { code: "ALREADY_MESSAGED" }));
+      openMessage();
+      screen.getAllByRole("checkbox").forEach((c) => fireEvent.click(c));
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hello" } });
+      press("SHCC_AC_MSG_SEND");
+      expect(await screen.findByText("SHCC_AC_MSG_ERR_ALREADY")).toBeInTheDocument();
+      expect(screen.getByRole("textbox")).toHaveValue("Hello");
+      press("SHCC_AC_MSG_CANCEL");
+      expect(screen.getByRole("button", { name: "SHCC_AC_MSG_OPEN" })).toBeInTheDocument();
+    });
+  });
+
+  it("names a boundary from its key and leaves codes alone", () => {
+    expect(placeName("sierra leone/eastern province/kailahun")).toBe("Kailahun");
+    expect(placeName("NG_KN_01")).toBe("NG_KN_01");
   });
 
   it("closes to go back and edit, or adds the campaign anyway", () => {

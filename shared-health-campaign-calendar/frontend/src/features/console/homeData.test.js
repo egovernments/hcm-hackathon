@@ -17,13 +17,16 @@ describe("console home data", () => {
     expect(myCounts([a, later, mine({ id: "done", from: -20 })], today)).toEqual({ running: 1, later: 1 });
   });
 
-  it("finds other organisations' campaigns in the same country on the same days", () => {
+  it("finds campaigns others added in the same country on the same days, a colleague's too", () => {
     const other = mine({ id: "o", from: 3, days: 20, organisation: "Health For All" });
     const elsewhere = mine({ id: "e", from: 3, countryKey: "nigeria", organisation: "Health For All" });
-    const sameOrg = mine({ id: "s", from: 3 });
+    const colleague = mine({ id: "s", from: 3, days: 20 });
     const before = mine({ id: "b", from: 40, organisation: "Health For All" });
-    const pairs = sameDays([a, noCountry], [a, other, elsewhere, sameOrg, before, noCountry], today);
-    expect(pairs).toEqual([{ id: "a-o", mine: a, other, from: today + 3, to: today + 9 }]);
+    const pairs = sameDays([a, noCountry], [a, other, elsewhere, colleague, before, noCountry], today);
+    expect(pairs).toEqual([
+      { id: "a-o", mine: a, other, from: today + 3, to: today + 9 },
+      { id: "a-s", mine: a, other: colleague, from: today + 3, to: today + 9 },
+    ]);
   });
 
   it("does not count days already past", () => {

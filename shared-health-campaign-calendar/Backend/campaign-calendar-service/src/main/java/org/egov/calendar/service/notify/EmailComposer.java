@@ -7,7 +7,8 @@ import java.util.Locale;
 
 /**
  * The words of every email, in plain text. No I/O, so each text can be tested on its own. Emails never show
- * anyone's address except the other team's contact in a flag email (overlap rules, step 10).
+ * anyone's address except the other team's contact in a flag email (overlap rules, step 10), and the sender's in a
+ * message they agreed to send with it.
  */
 public final class EmailComposer {
 
@@ -164,6 +165,47 @@ public final class EmailComposer {
         b.append("\nThe calendar file is attached. Add it to your calendar app: ").append(calendarLink).append('\n');
         b.append(footer(placeName, unsubscribeLink));
         return new Text(clip(subject), b.toString());
+    }
+
+    /** Who wrote a message; they agreed to share all of it. */
+    public record Sender(String name, String organisation, String email) {
+    }
+
+    /**
+     * A partner's message to the owner of a campaign that overlaps with theirs.
+     *
+     * @param matchLines the owner's own lines: "Strong match (91%)", "83% of your campaign's days overlap", ...
+     * @param note       the partner's own words, or empty
+     */
+    public static Text partnerMessage(Sender from, CampaignLine theirs, String theirType, CampaignLine mine, List<String> matchLines,
+                                      List<String> sharedAreas, String note, String stopLink) {
+        boolean hasOrganisation = from.organisation() != null && !from.organisation().isBlank();
+        boolean hasName = from.name() != null && !from.name().isBlank();
+        String who = hasOrganisation ? from.organisation() : hasName ? from.name() : from.email();
+        String person = (hasName ? from.name() : from.email()) + (hasOrganisation ? " from " + from.organisation() : "");
+        StringBuilder b = new StringBuilder("Hello,\n\n").append(person)
+                .append(" is planning a campaign that overlaps with yours, ").append(mine.name())
+                .append(" (").append(dates(mine.first(), mine.last())).append("), and sent you this message.\n");
+        if (!note.isEmpty()) {
+            b.append("\nTheir message:\n");
+            note.lines().forEach(l -> b.append("> ").append(l).append('\n'));
+        }
+        b.append("\nTheir campaign:\n   ").append(theirs.describe()).append('\n');
+        if (theirType != null && !theirType.isBlank()) {
+            b.append("   Campaign type: ").append(theirType).append('\n');
+        }
+        if (!sharedAreas.isEmpty()) {
+            b.append("   Shared areas: ").append(String.join(", ", sharedAreas)).append('\n');
+        }
+        if (!matchLines.isEmpty()) {
+            b.append('\n').append(matchLines.get(0)).append('\n');
+            matchLines.stream().skip(1).forEach(l -> b.append("   \u2022 ").append(l).append('\n'));
+        }
+        b.append("\nTo answer, reply to this email or write to ").append(from.email())
+                .append(". They cannot see your email address unless you answer.\n");
+        b.append("\n--\n").append(SIGNATURE).append(". You get this email because this address is the owner contact for ")
+                .append(mine.name()).append(".\nStop emails about ").append(mine.name()).append(": ").append(stopLink).append('\n');
+        return new Text(clip("Message from " + who + " about " + mine.name()), b.toString());
     }
 
     /** The link to confirm a sign-up. */

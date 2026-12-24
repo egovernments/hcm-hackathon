@@ -1,7 +1,8 @@
 /**
  * "Add Campaign" (design prototype Connect.tsx): first, how. Tick one of the ways (connect another platform,
- * add details manually, upload a CSV or Excel file), then Continue. HCM campaigns reach the calendar from HCM
- * Console on their own, so they are not added here. Back from the first screen returns Home.
+ * or add details manually), then Continue. HCM campaigns reach the calendar from HCM Console on their own, so
+ * they are not added here. The file upload (FileImport.js) is not offered for now. Back from the first screen
+ * returns Home.
  */
 import { useEffect, useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
@@ -11,14 +12,13 @@ import { REMOTES } from "./addCampaign";
 import AddLayout, { ErrMsg, focusFirstError } from "./AddLayout";
 import { AddIcon, PlatformMark } from "./addIcons";
 import ConnectPlatform from "./ConnectPlatform";
-import FileImport from "./FileImport";
+import { clearDraft, loadDraft } from "./draftStore";
 import ManualForm from "./ManualForm";
 import { useConsoleText } from "./useConsole";
 
 const WAYS = [
   ["connect", "SHCC_AC_WAY_CONNECT", "SHCC_AC_WAY_CONNECT_HINT"],
   ["manual", "SHCC_AC_WAY_MANUAL", "SHCC_AC_WAY_MANUAL_HINT"],
-  ["file", "SHCC_AC_WAY_FILE", "SHCC_AC_WAY_FILE_HINT"],
 ];
 
 const AddCampaignPage = () => {
@@ -26,19 +26,22 @@ const AddCampaignPage = () => {
   const navigate = useNavigate();
   const { me } = useOutletContext() || {};
   const [way, setWay] = useState("");
-  const [mode, setMode] = useState(""); // "" (choosing) | connect | manual | file
+  // "" (choosing) | connect | manual. A campaign started before signing in opens again where it was.
+  const [mode, setMode] = useState(() => (loadDraft() ? "manual" : ""));
   const [error, setError] = useState(null);
 
   useEffect(() => {
     document.title = `${t("SHCC_AC_CRUMB_ADD")} · ${t("SHCC_APP_TITLE")}`;
   }, [t]);
 
-  const back = () => setMode("");
+  const back = () => {
+    clearDraft();
+    setMode("");
+  };
 
   if (mode === "manual")
     return <ManualForm organisation={me?.organisation || ""} onBack={back} />;
   if (mode === "connect") return <ConnectPlatform onBack={back} />;
-  if (mode === "file") return <FileImport onBack={back} />;
 
   const onContinue = () => {
     if (!way) {
@@ -98,10 +101,7 @@ const AddCampaignPage = () => {
                 ))
               ) : (
                 <span className="ac-way-ic">
-                  <AddIcon
-                    name={k === "manual" ? "edit" : "cloudUpload"}
-                    size={26}
-                  />
+                  <AddIcon name="edit" size={26} />
                 </span>
               )}
             </span>

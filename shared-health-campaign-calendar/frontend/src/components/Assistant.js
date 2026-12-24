@@ -2,14 +2,16 @@
  * Kalenda, the calendar's helper: the chat of the assistant service (../assistant), shown on this page.
  * ASSISTANT_URL in globalConfigs.js says where that service is. Without it, or when the service is down,
  * no button is shown and the calendar works as before.
+ * PublicShell shows it once, on every page. A page about one country names it with AssistantPlace.
  */
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { BASENAME, getConfig } from "../config/appConfig";
 import { campaignPath } from "../config/routes";
 
-// One chat for the whole visit. Each page shows the same one, so the conversation stays when the page changes.
+// One chat for the whole visit, so the conversation stays when the page changes.
 let chat = null;
+let context = null; // the country on screen
 const chatOf = (address) => {
   if (!chat) {
     const script = document.createElement("script");
@@ -19,12 +21,25 @@ const chatOf = (address) => {
     chat = document.createElement("campaign-assistant");
     chat.setAttribute("name", "Kalenda");
     chat.setAttribute("shows", "campaigns");
+    chat.context = context;
   }
   return chat;
 };
 
-/** place: the name of the country on screen, so that "here" means that country. Null for every country. */
-const Assistant = ({ place = null }) => {
+/** Tells Kalenda the name of the country on screen, so that "here" means that country. Null for every country. */
+export const AssistantPlace = ({ place = null }) => {
+  useEffect(() => {
+    const tell = (name) => {
+      context = name ? { place: name } : null;
+      if (chat) chat.context = context;
+    };
+    tell(place);
+    return () => tell(null);
+  }, [place]);
+  return null;
+};
+
+const Assistant = () => {
   const box = useRef(null);
   const navigate = useNavigate();
   const address = (getConfig("ASSISTANT_URL") || "").replace(/\/$/, "");
@@ -35,10 +50,6 @@ const Assistant = ({ place = null }) => {
     box.current.append(node);
     return () => node.remove();
   }, [address]);
-
-  useEffect(() => {
-    if (address) chatOf(address).context = place ? { place } : null;
-  }, [address, place]);
 
   useEffect(() => {
     if (!address) return undefined;

@@ -218,6 +218,11 @@ public class CampaignService {
         if (addOnly && details.getOwnerEmail() == null) {
             details.setOwnerEmail(user.email());
         }
+        // an edit sends back the platform's name as the organisation (StoredCampaign.runBy): keep the partner's own
+        if (StoredCampaign.isPulledIn(details.getSourceSystem(), details.getId())
+                && details.getSourceSystem().trim().equalsIgnoreCase(details.getOrganisationName())) {
+            details.setOrganisationName(null);
+        }
         if (!org.springframework.util.StringUtils.hasText(details.getOrganisationName()) && user.organisation() != null) {
             details.setOrganisationName(user.organisation());
         }

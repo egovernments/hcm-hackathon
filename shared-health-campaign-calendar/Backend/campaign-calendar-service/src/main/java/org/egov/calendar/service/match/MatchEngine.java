@@ -17,8 +17,8 @@ import java.util.Map;
  * campaigns. No I/O: everything it needs is passed in, so each rule can be tested on its own.
  *
  * <ol>
- *   <li>Rounds of one campaign (same owner with the same name, or marked as one series by that owner) are never
- *       compared.</li>
+ *   <li>Rounds of one campaign (one series id from one source, on different days) are never compared. The
+ *       organisation and the campaign's name play no part.</li>
  *   <li>Completed campaigns are not checked.</li>
  *   <li>They must share at least one area.</li>
  *   <li>They must share a day, or have at most windowDays between the end of one and the start of the other.</li>
@@ -44,9 +44,9 @@ public final class MatchEngine {
      *
      * @param campaignType its type code from the fixed list (for example SMC)
      * @param typeName     how the type is shown (for example "SMC" or "Bednet distribution")
-     * @param ownerKey     who owns it, for "rounds of one campaign": the same owner key means the same owner
+     * @param origin       where it comes from (see {@link #origin}), for "rounds of one campaign"; never its organisation
      */
-    public record Side(String name, String ownerKey, String seriesId, SourceKind source, Stage ownerStage,
+    public record Side(String name, String origin, String seriesId, SourceKind source, Stage ownerStage,
                        LocalDate firstDay, LocalDate lastDay, String campaignType, String typeName) {
     }
 
@@ -304,15 +304,16 @@ public final class MatchEngine {
         return Math.min(place.areasA(), place.areasB());
     }
 
-    /** Rounds of one campaign: the same owner, and either the same series or the same name. */
+    /**
+     * Rounds of one campaign: the same series id, from the same source, on different days. Who runs a campaign and
+     * what it is called never decide this: partners type their organisation's name themselves and their campaigns are
+     * named after the type, so two people can well plan the same campaign on the same days without knowing it.
+     */
     public static boolean sameCampaignSeries(Side a, Side b) {
-        if (a.ownerKey() == null || !a.ownerKey().equals(b.ownerKey())) {
-            return false;
-        }
-        boolean sameSeries = notBlank(a.seriesId()) && a.seriesId().trim().equalsIgnoreCase(
-                b.seriesId() == null ? "" : b.seriesId().trim());
-        boolean sameName = notBlank(a.name()) && a.name().trim().equalsIgnoreCase(b.name() == null ? "" : b.name().trim());
-        return sameSeries || sameName;
+        boolean sameSeries = notBlank(a.seriesId()) && notBlank(b.seriesId())
+                && a.seriesId().trim().equalsIgnoreCase(b.seriesId().trim());
+        boolean shareADay = !a.firstDay().isAfter(b.lastDay()) && !b.firstDay().isAfter(a.lastDay());
+        return sameSeries && a.origin() != null && a.origin().equals(b.origin()) && !shareADay;
     }
 
     private static boolean notBlank(String s) {
@@ -353,17 +354,9 @@ public final class MatchEngine {
         return LocalDate.ofInstant(java.time.Instant.ofEpochMilli(epochMs), zone);
     }
 
-    /**
-     * Owner key for "rounds of one campaign": the organisation (case and spacing ignored), else the source system
-     * with the tenant. Null when nothing is known about the owner.
-     */
-    public static String ownerKey(String organisationName, String sourceSystem, String tenantId) {
-        if (notBlank(organisationName)) {
-            return "org:" + organisationName.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
-        }
-        if (notBlank(sourceSystem)) {
-            return "src:" + sourceSystem.trim().toUpperCase(Locale.ROOT) + "|" + (tenantId == null ? "" : tenantId.trim());
-        }
-        return null;
+    /** Where a campaign comes from: the source system with its tenant. A series id means one series only within it. */
+    public static String origin(String sourceSystem, String tenantId) {
+        return notBlank(sourceSystem)
+                ? sourceSystem.trim().toUpperCase(Locale.ROOT) + "|" + (tenantId == null ? "" : tenantId.trim()) : null;
     }
 }

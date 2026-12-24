@@ -123,7 +123,8 @@ flowchart TB
 For the campaign being saved or checked, against each other campaign in the same country that is planned or active
 and close in time (candidates come from `calendar_campaign_index`):
 
-1. Rounds of one campaign (same owner and same series or name) are never compared. Completed campaigns are not checked.
+1. Rounds of one campaign (same series, from the same source system and tenant, on different days) are not compared.
+   Two campaigns of one organisation are compared like any others. Completed campaigns are not checked.
 2. They must share at least one area (a region campaign is expanded to the districts under it).
 3. They must share a day, or be at most `windowDays` (14) apart.
 4. Two Confirmed, or two Ongoing, campaigns with no shared day: nothing.

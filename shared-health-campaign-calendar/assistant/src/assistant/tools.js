@@ -296,8 +296,8 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
       const there = new Set(b.areas.map((x) => x.placeKey));
       const places = a.areas.filter((x) => there.has(x.placeKey)).map((x) => x.district);
       if (!places.length) return 'they have no district in common';
-      if (extra(a).series && extra(a).series === extra(b).series) return 'they are rounds of the same series, so the calendar does not compare them';
       const days = overlap(a.start, a.end, b.start, b.end)?.days ?? 0;
+      if (!days && extra(a).series && extra(a).series === extra(b).series) return 'they are rounds of the same series, so the calendar does not compare them';
       const gap = daysBetween(a.end < b.start ? a.end : b.end, a.end < b.start ? b.start : a.start);
       if (days) return `they share ${days} ${days === 1 ? 'day' : 'days'} in ${unique(places).slice(0, 3).join(', ')}, but too little in common for the calendar to flag them`;
       if (gap > CLOSE_DAYS) return `they are ${gap} days apart, more than the ${CLOSE_DAYS} days the calendar looks at`;
@@ -678,7 +678,7 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
           const key = p.place ? all.filter((c) => c.areas.some((a) => inPlace(a, p.place))).map((c) => extra(c).country).find(Boolean) ?? null : null;
           const r = await service.settings(key ?? 'default');
           if (!r) return { tell: { problem: 'The rules could not be read just now' } };
-          return { tell: { country: key ? p.place.label : 'the rules for every country without its own', overlapFromScore: r.flagFromPct, strongFromScore: r.strongFromPct, mostDaysApart: r.windowDays, pointsForSamePlaces: r.placeWeight, pointsForSameDays: r.datesWeight, pointsForSameType: r.typeWeight, placesAreComparedBy: String(r.checkBoundaryType ?? '').toLowerCase(), aPlaceIsCrowdedFrom: `${r.busyAreaCampaigns} campaigns in one month`, neverCompared: ['rounds of the same series', 'two campaigns with confirmed dates that share no day'] } };
+          return { tell: { country: key ? p.place.label : 'the rules for every country without its own', overlapFromScore: r.flagFromPct, strongFromScore: r.strongFromPct, mostDaysApart: r.windowDays, pointsForSamePlaces: r.placeWeight, pointsForSameDays: r.datesWeight, pointsForSameType: r.typeWeight, placesAreComparedBy: String(r.checkBoundaryType ?? '').toLowerCase(), aPlaceIsCrowdedFrom: `${r.busyAreaCampaigns} campaigns in one month`, neverCompared: ['rounds of the same series that share no day', 'two campaigns with confirmed dates that share no day'] } };
         },
         // A file for one campaign, or a link that keeps a whole place up to date in the person's own calendar.
         calendar_file(input) {

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { BASENAME } from "../../config/appConfig";
 import { DIGIT_HCM_ORG, STATUS_LABEL, orgKey } from "./model";
 import { useCalendarText } from "./text";
@@ -19,23 +20,25 @@ const colourFor = (name) => {
 };
 
 /**
- * The organisation that runs a campaign: its own logo when it set one, else its initials on a colour of its own. HCM Console campaigns that
- * name no organisation show the DIGIT logo (see orgKey). Decorative: the name is in the text next to it.
+ * The organisation that runs a campaign: the logo its partner set, else initials on a colour of its own. HCM Console
+ * campaigns that name no organisation show the DIGIT logo (see orgKey). Decorative: the name is in the text next to it.
  */
 export const OrgBadge = ({ campaign, size = "md" }) => {
   const { organisation } = useCalendarText();
   const name = campaign.organisation;
+  const logo = campaign.organisationLogo;
+  const [broken, setBroken] = useState(""); // a logo that did not load: the initials show instead
+  if (logo && logo !== broken) {
+    return (
+      <span className={`hcal-logo hcal-logo--${size} hcal-logo--own`} title={organisation(campaign)}>
+        <img src={logo} alt="" onError={() => setBroken(logo)} />
+      </span>
+    );
+  }
   if (orgKey(campaign) === DIGIT_HCM_ORG) {
     return (
       <span className={`hcal-logo hcal-logo--${size} hcal-logo--digit`} title={organisation(campaign)}>
         <img src={`${BASENAME}/digit-logo.png`} alt="" />
-      </span>
-    );
-  }
-  if (campaign.organisationLogo) {
-    return (
-      <span className={`hcal-logo hcal-logo--${size} hcal-logo--own`} title={organisation(campaign)}>
-        <img src={campaign.organisationLogo} alt="" />
       </span>
     );
   }

@@ -27,10 +27,11 @@ public final class ClashRuleEngine {
                 .sourceSystem(c.getSourceSystem())
                 .campaignName(c.getName())
                 .projectType(c.getProjectType())
-                .organisationName(c.getOrganisationName())
+                .organisationName(c.runBy())
                 .status(c.getStatus())
                 .startDate(c.getStartDate())
                 .endDate(c.getEndDate())
+                .contactable(org.springframework.util.StringUtils.hasText(c.getOwnerEmail()) && !c.isOwnerEmailOptout())
                 .build();
     }
 }

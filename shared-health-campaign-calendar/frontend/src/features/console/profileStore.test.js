@@ -5,12 +5,19 @@ describe("profileStore", () => {
   beforeEach(() => window.localStorage.clear());
 
   it("keeps each partner's own profile", () => {
-    expect(loadProfile("u1")).toEqual({ name: "", language: "en", country: "", logo: "" });
+    expect(loadProfile("u1")).toEqual({ name: "", language: "en", country: "" });
     expect(saveProfile("u1", { name: "Amina" })).toBe(true);
-    saveProfile("u1", { logo: "data:image/png;base64,x" });
-    expect(loadProfile("u1")).toEqual({ name: "Amina", language: "en", country: "", logo: "data:image/png;base64,x" });
+    saveProfile("u1", { country: "KEN" });
+    expect(loadProfile("u1")).toEqual({ name: "Amina", language: "en", country: "KEN" });
     expect(loadProfile("u2").name).toBe("");
     expect(saveProfile(undefined, { name: "x" })).toBe(false);
+  });
+
+  it("drops a logo an earlier version kept in the browser", () => {
+    window.localStorage.setItem("shcc-profile-u1", JSON.stringify({ name: "Amina", logo: "data:image/png;base64,x" }));
+    expect(loadProfile("u1")).toEqual({ name: "Amina", language: "en", country: "" });
+    saveProfile("u1", { country: "KEN" });
+    expect(window.localStorage.getItem("shcc-profile-u1")).not.toContain("logo");
   });
 
   it("updates pages that show the profile", () => {

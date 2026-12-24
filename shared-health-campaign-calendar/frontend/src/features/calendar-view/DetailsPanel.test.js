@@ -52,12 +52,12 @@ describe("openLink", () => {
 });
 
 describe("DetailsPanel", () => {
-  it("leads with the campaign type and lists, as the prototype, who runs it, when, its boundaries and platform", () => {
+  it("leads with the campaign type and lists who runs it, when and its boundaries, without the platform", () => {
     const { dialog } = renderPanel();
     expect(within(dialog).getByRole("heading", { level: 2, name: "nOPV2" })).toBeInTheDocument();
     expect(within(dialog).getByRole("heading", { level: 3, name: "SHCC_ABOUT_CAMPAIGN" })).toBeInTheDocument();
     const rows = Object.fromEntries(within(dialog).getAllByRole("term").map((dt) => [dt.textContent, dt.nextElementSibling.textContent]));
-    expect(Object.keys(rows)).toEqual(["SHCC_RUN_BY", "SHCC_DATES", "SHCC_BOUNDARIES", "SHCC_CAMPAIGN_PLATFORM"]);
+    expect(Object.keys(rows)).toEqual(["SHCC_RUN_BY", "SHCC_DATES", "SHCC_BOUNDARIES"]);
     expect(rows.SHCC_RUN_BY).toContain("Org A");
     expect(rows.SHCC_DATES).toMatch(/Feb/);
     expect(dialog).toHaveTextContent("SHCC_STATUS_ONGOING");

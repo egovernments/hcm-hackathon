@@ -10,10 +10,12 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCard, Button, ErrorMessage, Loader } from "@egovernments/digit-ui-components";
+import ButtonBar from "../../components/ButtonBar";
 import { getConfig } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
 import { calendarApi } from "../../services/calendarApi";
 import { track, EVENTS } from "../../telemetry";
+import { loadDraft } from "./draftStore";
 import { readGoogleReturn, startGoogleSignIn } from "./googleSignIn";
 import { needsSetup } from "./profileStore";
 import { getToken, setToken } from "./session";
@@ -41,7 +43,9 @@ const SignInPage = () => {
   const [answer] = useState(() => readGoogleReturn(location.hash));
   // ready | going | signing-in | off | failed | cancelled
   const [state, setState] = useState(() => firstState(clientId, answer));
-  const goTo = answer?.from || location.state?.from || ROUTES.MY_HOME;
+  // A campaign started before signing in: they come back to it, by signing in or by Back.
+  const [hasDraft] = useState(() => Boolean(loadDraft()));
+  const goTo = answer?.from || location.state?.from || (hasDraft ? ROUTES.MY_ADD : ROUTES.MY_HOME);
 
   useEffect(() => {
     document.title = `${t("SHCC_CS_SIGN_IN_TITLE")} · ${t("SHCC_APP_TITLE")}`;
@@ -75,7 +79,7 @@ const SignInPage = () => {
   if (getToken() && state !== "signing-in") return <Navigate to={goTo} replace />;
 
   // Back to the page before, as in the prototype; home when the sign-in page was opened directly.
-  const back = () => (location.key !== "default" ? navigate(-1) : navigate(ROUTES.HOME));
+  const back = () => (hasDraft ? navigate(ROUTES.ADD) : location.key !== "default" ? navigate(-1) : navigate(ROUTES.HOME));
 
   const continueWithGoogle = () => {
     setState("going");
@@ -90,7 +94,7 @@ const SignInPage = () => {
       onBack={back}
       headingRef={heading}
       title={t("SHCC_CS_SIGN_IN_TITLE")}
-      lead={t("SHCC_CS_SIGN_IN_LEAD")}
+      lead={t(hasDraft ? "SHCC_CS_SIGN_IN_LEAD_DRAFT" : "SHCC_CS_SIGN_IN_LEAD")}
     >
       <div className="sf-fields">
         {state === "off" ? (
@@ -107,7 +111,7 @@ const SignInPage = () => {
               </div>
             )}
             {/* The main action, pinned to the bottom as on every step. */}
-            <div className="sf-actions">
+            <ButtonBar className="sf-actions">
               <Button
                 variation="primary"
                 label={t("SHCC_CS_CONTINUE_WITH_GOOGLE")}
@@ -115,7 +119,7 @@ const SignInPage = () => {
                 style={{ width: "100%" }}
                 onClick={continueWithGoogle}
               />
-            </div>
+            </ButtonBar>
           </>
         )}
       </div>

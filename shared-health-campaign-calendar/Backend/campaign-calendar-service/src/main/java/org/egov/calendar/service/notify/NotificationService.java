@@ -327,7 +327,7 @@ public class NotificationService {
 
     private EmailComposer.CampaignLine line(StoredCampaign c) {
         ZoneId zone = zone();
-        return new EmailComposer.CampaignLine(c.getName(), c.getOrganisationName(),
+        return new EmailComposer.CampaignLine(c.getName(), c.runBy(),
                 MatchEngine.day(c.getStartDate(), zone), MatchEngine.day(c.getEndDate(), zone));
     }
 

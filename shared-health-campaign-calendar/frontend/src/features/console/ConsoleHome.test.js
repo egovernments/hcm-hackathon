@@ -9,7 +9,7 @@ jest.mock("../../services/calendarApi", () => ({ calendarApi: { getCampaignHisto
 jest.mock("../../components/Assistant", () => ({
   __esModule: true,
   // Shows the place Kalenda is told about: the partner's country, or everywhere.
-  default: ({ place }) => <p data-testid="kalenda">{place || "everywhere"}</p>,
+  AssistantPlace: ({ place }) => <p data-testid="kalenda">{place || "everywhere"}</p>,
 }));
 jest.mock("../calendar-view/useCalendarData", () => ({
   useCampaigns: jest.fn(),

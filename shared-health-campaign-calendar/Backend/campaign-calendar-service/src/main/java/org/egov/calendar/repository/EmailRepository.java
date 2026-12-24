@@ -18,20 +18,27 @@ public class EmailRepository {
 
     public record Email(long id, String kind, String recipient, String subject, String body, String attachmentName,
                         String attachment, String unsubscribeUrl, String status, int attempts, String lastError,
-                        long createdTime, Long sentTime, String scope) {
+                        long createdTime, Long sentTime, String scope, String replyTo) {
     }
 
     private static final RowMapper<Email> ROW = (rs, i) -> new Email(rs.getLong("id"), rs.getString("kind"),
             rs.getString("recipient"), rs.getString("subject"), rs.getString("body"), rs.getString("attachment_name"),
             rs.getString("attachment"), rs.getString("unsubscribe_url"), rs.getString("status"), rs.getInt("attempts"),
             rs.getString("last_error"), rs.getLong("created_time"),
-            rs.getObject("sent_time") == null ? null : rs.getLong("sent_time"), rs.getString("scope"));
+            rs.getObject("sent_time") == null ? null : rs.getLong("sent_time"), rs.getString("scope"),
+            rs.getString("reply_to"));
 
     public void add(String kind, String recipient, String subject, String body, String attachmentName, String attachment,
                     String unsubscribeUrl, String status, String scope, long now) {
+        add(kind, recipient, subject, body, attachmentName, attachment, unsubscribeUrl, status, scope, now, null);
+    }
+
+    /** @param replyTo who gets the answer, or null for the calendar's own address */
+    public void add(String kind, String recipient, String subject, String body, String attachmentName, String attachment,
+                    String unsubscribeUrl, String status, String scope, long now, String replyTo) {
         jdbcTemplate.update("INSERT INTO calendar_email (kind, recipient, subject, body, attachment_name, attachment, "
-                        + "unsubscribe_url, status, scope, next_attempt_time, created_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                kind, recipient, subject, body, attachmentName, attachment, unsubscribeUrl, status, scope, now, now);
+                        + "unsubscribe_url, status, scope, next_attempt_time, created_time, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                kind, recipient, subject, body, attachmentName, attachment, unsubscribeUrl, status, scope, now, now, replyTo);
     }
 
     /** Pending emails that are due, locked for this sender (others skip them). Call in a transaction. */
@@ -78,6 +85,13 @@ public class EmailRepository {
     public boolean markNoticed(UUID subjectId, String recipientHash, String kind, long now) {
         return jdbcTemplate.update("INSERT INTO calendar_email_notice (subject_id, recipient_hash, kind, created_time) "
                 + "VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", subjectId, recipientHash, kind, now) > 0;
+    }
+
+    /** How many different things of one kind are noted for a person. */
+    public int countNoticed(String recipientHash, String kind) {
+        Integer n = jdbcTemplate.queryForObject("SELECT count(*) FROM calendar_email_notice WHERE recipient_hash = ? "
+                + "AND kind = ?", Integer.class, recipientHash, kind);
+        return n == null ? 0 : n;
     }
 
     public boolean wasNoticed(UUID subjectId, String recipientHash, String kind) {

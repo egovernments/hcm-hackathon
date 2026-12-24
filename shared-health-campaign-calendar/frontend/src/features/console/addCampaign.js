@@ -6,7 +6,11 @@
 import { masterData } from "../../config/masterData";
 
 /** The questions when adding details manually, in order (the DIGIT Stepper's steps). */
-export const STEPS = ["type", "when", "where", "stage"];
+export const STEPS = ["start", "type", "length", "more"];
+
+/** Lengths offered as cards, in days; any other number can be typed. */
+export const LENGTHS = [1, 3, 5, 7, 14, 30];
+const MAX_DAYS = 999;
 
 /** Events the events table starts with; the partner can remove them and add their own. */
 export const PRESET_EVENTS = [
@@ -68,6 +72,8 @@ export const emptyDraft = () => ({
   type: "",
   // The partner's own name for the campaign; empty: it is named after its type.
   name: "",
+  // An ongoing campaign: it has started already, so its start date is not after today.
+  running: false,
   start: "",
   end: "",
   showEvents: false,
@@ -85,19 +91,53 @@ export const MAX_NAME = 200;
 /** What the campaign is called: the partner's name for it, else its type. */
 export const nameOf = (d) => d.name.trim() || typeOf(d.type)?.name || d.type;
 
-/** A disease group chosen: the campaign type stays only when it belongs to that group. */
-export const pickDisease = (d, disease) => ({
+/** A disease group chosen: the type stays when it belongs to that group; a group's only type is chosen with it. */
+export const pickDisease = (d, disease) => {
+  const types = typesFor(disease);
+  const kept = types.some((x) => x.code === d.type) ? d.type : "";
+  return { ...d, disease, type: types.length === 1 ? types[0].code : kept };
+};
+
+/** The last day of a campaign of n days that starts on `start`. */
+export const endAfter = (start, n) =>
+  new Date((isoDay(start) + n - 1) * 86400000).toISOString().slice(0, 10);
+
+/** How many days the draft runs; null until both dates are known. */
+export const lengthOf = (d) =>
+  ISO.test(d.start) && ISO.test(d.end) && d.end >= d.start
+    ? daysBetween(d.start, d.end)
+    : null;
+
+/** A length chosen: it sets the end date. Anything that is not a number of days clears it. */
+export const pickLength = (d, n) => ({
   ...d,
-  disease,
-  type: typeOf(d.type)?.disease === disease ? d.type : "",
+  end:
+    ISO.test(d.start) && Number.isInteger(n) && n >= 1 && n <= MAX_DAYS
+      ? endAfter(d.start, n)
+      : "",
 });
 
-/** A start date chosen: an end date that no longer fits is cleared. */
-export const pickStart = (d, start) => ({
-  ...d,
-  start,
-  end: d.end && start && d.end < start ? "" : d.end,
-});
+/** A start date chosen: the campaign keeps its length. An end date that no longer fits is cleared. */
+export const pickStart = (d, start) => {
+  const n = lengthOf(d);
+  if (n && ISO.test(start)) return pickLength({ ...d, start }, n);
+  return { ...d, start, end: d.end && start && d.end < start ? "" : d.end };
+};
+
+/** The first and last days the start date can be: an ongoing campaign's is today at the latest, a new one's at the earliest. */
+export const startLimits = (d, today) =>
+  d.running ? { max: today } : { min: today };
+
+/** An ongoing campaign still runs, so it cannot have ended before today. */
+export const endsTooEarly = (d, end, today) => d.running && end < today;
+
+/** Upcoming or ongoing chosen: a start date on the wrong side of today is cleared, with the end date. */
+export const pickRunning = (d, running, today) => {
+  const next = { ...d, running };
+  const { min, max } = startLimits(next, today);
+  const fits = !d.start || ((!min || d.start >= min) && (!max || d.start <= max));
+  return fits ? next : { ...next, start: "", end: "" };
+};
 
 /** An end date chosen: days before the start are not taken. */
 export const pickEnd = (d, end) =>
@@ -168,7 +208,7 @@ export const daysBetween = (start, end) => isoDay(end) - isoDay(start) + 1;
 
 /**
  * The checks of one step: { field: [messageKey, values] }. Empty when the step is fine. `eventName(ev)` names an
- * event in its messages. `where` knows whether the country lists boundaries (levelOne) and whether countries are listed.
+ * event in its messages. `more` knows whether the country lists boundaries (levelOne) and whether countries are listed.
  */
 export const checkStep = (
   step,
@@ -181,11 +221,27 @@ export const checkStep = (
     if (!d.disease) e.disease = ["SHCC_AC_ERR_DISEASE"];
     if (!d.type) e.type = ["SHCC_AC_ERR_TYPE"];
   }
-  if (step === "when") {
+  if (step === "start") {
     if (!ISO.test(d.start)) e.start = ["SHCC_AC_ERR_START"];
+    else if (d.running && d.start > today)
+      e.start = ["SHCC_AC_ERR_START_AFTER"];
+    else if (!d.running && d.start < today)
+      e.start = ["SHCC_AC_ERR_START_BEFORE"];
+  }
+  if (step === "length") {
     if (!ISO.test(d.end)) e.end = ["SHCC_AC_ERR_END"];
     else if (ISO.test(d.start) && d.end < d.start)
       e.end = ["SHCC_AC_ERR_END_BEFORE"];
+    else if (endsTooEarly(d, d.end, today)) e.end = ["SHCC_AC_ERR_END_PAST"];
+  }
+  if (step === "more") {
+    if (!d.country || !String(d.country.name || "").trim())
+      e.country = [
+        countryListed ? "SHCC_AC_ERR_COUNTRY" : "SHCC_AC_ERR_COUNTRY_TYPED",
+      ];
+    else if (levelOne && !(d.picks[0] || []).length)
+      e["level-0"] = ["SHCC_AC_ERR_FIRST_LEVEL"];
+    if (!stageNow(d, today)) e.stage = ["SHCC_AC_ERR_STAGE"];
     filledEvents(d).forEach((ev) => {
       const k = `ev-${ev.id}`;
       const name = eventName(ev);
@@ -201,15 +257,6 @@ export const checkStep = (
         e[k] = ["SHCC_AC_ERR_EVENT_OUTSIDE", { name }];
     });
   }
-  if (step === "where") {
-    if (!d.country || !String(d.country.name || "").trim())
-      e.country = [
-        countryListed ? "SHCC_AC_ERR_COUNTRY" : "SHCC_AC_ERR_COUNTRY_TYPED",
-      ];
-    else if (levelOne && !(d.picks[0] || []).length)
-      e["level-0"] = ["SHCC_AC_ERR_FIRST_LEVEL"];
-  }
-  if (step === "stage" && !stageNow(d, today)) e.stage = ["SHCC_AC_ERR_STAGE"];
   return e;
 };
 
@@ -287,12 +334,16 @@ export const checkConnection = (c) => {
   }
   if (!ISO.test(c.from || "")) e.from = ["SHCC_AC_ERR_FROM"];
   if (!ISO.test(c.to || "")) e.to = ["SHCC_AC_ERR_TO"];
-  else if (ISO.test(c.from || "") && c.to < c.from) e.to = ["SHCC_AC_ERR_END_BEFORE"];
+  else if (ISO.test(c.from || "") && c.to < c.from)
+    e.to = ["SHCC_AC_ERR_END_BEFORE"];
   return e;
 };
 
 /** The window as the service takes it. The service reads each as a calendar day in its own time zone, both days included. */
-export const toWindow = (c) => ({ fromDate: dayMs(c.from), toDate: dayMs(c.to) });
+export const toWindow = (c) => ({
+  fromDate: dayMs(c.from),
+  toDate: dayMs(c.to),
+});
 
 /** The service's connector errors as messages; anything else is null (show the service's own message). */
 const CONNECTOR_ERRORS = {

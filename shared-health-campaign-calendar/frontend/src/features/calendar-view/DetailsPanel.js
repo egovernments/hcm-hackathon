@@ -9,7 +9,7 @@ import { isFollowing, rememberFollowing } from "./following";
 import { DiseaseIcon, Ico } from "./icons";
 import { boundariesCsv, diseaseOf, download, googleCalendarUrl, outlookCalendarUrl, span, statusOf, titleOf, toIcs } from "./model";
 import OverlapList from "./OverlapList";
-import { OrgBadge, SourceTag, StatusTag } from "./parts";
+import { OrgBadge, StatusTag } from "./parts";
 import { useCalendarText } from "./text";
 import { placePath, placesOf } from "./places";
 import { useCampaignAreas } from "./useCalendarData";
@@ -300,18 +300,14 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
               <dt>{t("SHCC_BOUNDARIES")}</dt>
               <dd>{boundaries}</dd>
             </div>
-            <div>
-              <dt>{t("SHCC_CAMPAIGN_PLATFORM")}</dt>
-              <dd className="hcal-dx-src">
-                <SourceTag source={c.source} />
-                {link && (
-                  <a className="hcal-link" href={link} target="_blank" rel="noopener noreferrer">
-                    {t("SHCC_OPEN_IN", { source: sourceShort(c.source) })} <Ico name="external" size={14} />
-                  </a>
-                )}
-              </dd>
-            </div>
           </dl>
+          {link && (
+            <p className="hcal-dx-src">
+              <a className="hcal-link" href={link} target="_blank" rel="noopener noreferrer">
+                {t("SHCC_OPEN_IN", { source: sourceShort(c.source) })} <Ico name="external" size={14} />
+              </a>
+            </p>
+          )}
         </section>
 
         {/* What happens during the campaign (prototype): the steps the campaign team told the calendar; else, for

@@ -22,6 +22,13 @@ public class EmailOutbox {
                 unsubscribeUrl, properties.getMail().isEnabled() ? "PENDING" : "SKIPPED", scope, System.currentTimeMillis());
     }
 
+    /** An email whose answer goes to replyTo instead of the calendar. */
+    public void writeReplyable(String kind, String recipient, String replyTo, EmailComposer.Text text, String unsubscribeUrl,
+                               String scope) {
+        repository.add(kind, EmailTokens.normalise(recipient), text.subject(), text.body(), null, null, unsubscribeUrl,
+                properties.getMail().isEnabled() ? "PENDING" : "SKIPPED", scope, System.currentTimeMillis(), replyTo);
+    }
+
     public boolean enabled() {
         return properties.getMail().isEnabled();
     }

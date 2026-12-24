@@ -190,8 +190,8 @@ public class CalendarFileService {
         int max = properties.getFeed().getMaxAreasInDescription();
         StringBuilder sb = new StringBuilder();
         sb.append("Type: ").append(c.getProjectType()).append('\n');
-        if (c.getOrganisationName() != null) {
-            sb.append("Organisation: ").append(c.getOrganisationName()).append('\n');
+        if (c.runBy() != null) {
+            sb.append("Organisation: ").append(c.runBy()).append('\n');
         }
         sb.append("Status: ").append(c.getStatus().toLowerCase(Locale.ROOT)).append('\n');
         sb.append("Source: ").append(c.getSourceSystem()).append('\n');
