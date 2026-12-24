@@ -12,6 +12,8 @@ export interface Template {
 export interface Microplan {
   id: string;
   campaign_template_id: string;
+  /** The standard figures the plan started from (Ch 9.10). Empty: a plan made before master data. */
+  master_data_id: string | null;
   tenant_id: string;
   name: string;
   boundary_code: string;
@@ -608,4 +610,96 @@ export interface WithoutPastData {
   health_area: string;
   boundary_code: string | null;
   population: number | null;
+}
+
+// ---------------------------------------------------------------- L9: master data, cost, "Try it out"
+
+/** One table of standard figures: a row per area type, vehicle or road, a number per column. */
+export interface FigureTable {
+  category: string;
+  columns: string[];
+  rows: Record<string, number[]>;
+  /** The unit of a column; "money" is the master data's currency. */
+  units: Record<string, string>;
+  /** Vehicles only: the kinds of access each one can use. */
+  roads: Record<string, string[]>;
+}
+
+export interface Figure {
+  key: string;
+  value: number;
+  category: string;
+  unit: string | null;
+  note: string | null;
+}
+
+/** One version of the organisation's standard figures. Never changed from inside a plan. */
+export interface MasterData {
+  id: string;
+  code: string;
+  version: number;
+  label: string;
+  currency: string;
+  note: string | null;
+  is_active: boolean;
+  tables: Record<string, FigureTable>;
+  rates: Figure[];
+}
+
+/** One figure to try or apply. `location_id`: only for this health area; empty: the whole plan.
+ * `value` null: back to the usual figure (the plan's), or the health area uses the plan's figure again. */
+export interface RateChange {
+  key: string;
+  location_id: string | null;
+  value: number | null;
+}
+
+/** A scenario kept with the plan (Ch 9.12): only its figures; what they give comes from `/try` each time. */
+export interface SavedScenario {
+  id: string;
+  name: string;
+  changes: RateChange[];
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  /** The last time its figures became the plan's; new figures clear it. */
+  applied_by: string | null;
+  applied_at: string | null;
+}
+
+export interface AreaTried {
+  location_id: string;
+  name: string;
+  totals: TotalChange[];
+}
+
+export interface SiteTried {
+  location_id: string;
+  name: string;
+  health_area_id: string | null;
+  changes: { field: string; before: number | string | null; after: number | string | null }[];
+}
+
+/** What other figures would give. Worked out in memory: the server stores nothing. */
+export interface Tried {
+  totals: TotalChange[];
+  areas: AreaTried[];
+  sites: SiteTried[];
+  currency: string | null;
+}
+
+/** What a change by hand would do to the totals, before it is made. */
+export interface ChangePreview {
+  totals: TotalChange[];
+}
+
+/** One vehicle for one site: allowed ones first, cheapest first. */
+export interface VehicleOption {
+  vehicle: string;
+  trips: number | null;
+  transport_cost: number | null;
+  allowed: boolean;
+  /** Why it is not allowed, e.g. "not on a dirt road". */
+  reason: string | null;
+  is_current: boolean;
 }

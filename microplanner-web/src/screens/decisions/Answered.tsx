@@ -6,6 +6,7 @@ import { ruleLabel } from "../../lib/issues";
 import { withoutAdvice } from "../../lib/questions";
 import { actionWords, headline, numberWords, topNumbers } from "../../lib/story";
 import { formatNumber, plural, when } from "../../labels";
+import { useCurrency } from "../../components/Currency";
 import { ShowMore, useShown } from "../plan/Filters";
 
 export function Answered({
@@ -33,6 +34,7 @@ export function Answered({
 
 function Entry({ entry, busy, onUndo }: { entry: StoryEntry; busy: boolean; onUndo?: (entry: StoryEntry) => void }) {
   const numbers = topNumbers(entry.numbers);
+  const currency = useCurrency();
   return (
     <li className="divided">
       <div className="row tight">
@@ -59,7 +61,7 @@ function Entry({ entry, busy, onUndo }: { entry: StoryEntry; busy: boolean; onUn
       )}
       {numbers.length > 0 && (
         <div className="small">
-          {numbers.map(numberWords).join(" · ")}
+          {numbers.map((n) => numberWords(n, currency)).join(" · ")}
           {entry.numbers_changed > numbers.length && (
             <span className="muted">
               {" "}

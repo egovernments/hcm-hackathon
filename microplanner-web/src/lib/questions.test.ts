@@ -71,6 +71,24 @@ describe("questionOf", () => {
     });
   });
 
+  it("asks about an assumed access or depot distance in their own words (L9)", () => {
+    const assumed = (field: string, value: string | number) =>
+      questionOf(
+        makeIssue({ rule: "default_value_used", field, evidence: { assumed: value, location_ids: ["loc_site_a1"] } }),
+        places,
+      );
+    expect(assumed("access", "dirt_road")).toMatchObject({
+      ask: "What road leads to these sites?",
+      found: "Your file does not say what road access Site Alpha 1 has. The plan uses dirt road until you say more.",
+      yes: "Keep dirt road for it",
+    });
+    expect(assumed("depot_distance_km", 10)).toMatchObject({
+      ask: "How far is the depot from these sites?",
+      yes: "Keep 10 km for it",
+    });
+    expect(assumed("transport_mode", "motorbike").ask).toBe("Which vehicle do these sites use?");
+  });
+
   it("falls back to the server's message for a rule it does not know, or facts that are missing", () => {
     const unknown = makeIssue({ rule: "some_new_rule", message: "Something is odd. Accept to fix it." });
     expect(questionOf(unknown, places)).toMatchObject({
@@ -175,5 +193,18 @@ describe("housesNear", () => {
   it("shows no houses when they are not the reason, or nothing is on the map", () => {
     expect(housesNear(transport, places)).toBeNull();
     expect(housesNear(makeIssue({ rule: "closer_site" }), places)).toBeNull();
+  });
+});
+
+describe("area types (L9)", () => {
+  it("asks whether the file or the buildings are right", () => {
+    const issue = makeIssue({
+      rule: "area_type_differs",
+      message: "Kalgoa 1: the file says rural, the buildings say urban (1,610 buildings/km²).",
+      suggested_fix: { command: "choose_values", slot: "computed", on_reject: "file" },
+    });
+    const q = questionOf(issue, []);
+    expect([q.yes, q.no, q.onlyNote]).toEqual(["Use what the buildings show", "Keep what the file says", false]);
+    expect(q.found).toContain("the buildings say urban");
   });
 });

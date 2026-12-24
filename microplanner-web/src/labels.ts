@@ -13,7 +13,14 @@ const FIELD_LABELS: Record<string, string> = {
   days: "Days",
   trips: "Trips",
   transport_mode: "Vehicle",
-  residence_type: "Residence type",
+  residence_type: "Area type",
+  access: "Access",
+  depot_distance_km: "Distance from the depot",
+  team_days: "Team days",
+  transport_cost: "Transport cost",
+  staff_cost: "Staff cost",
+  commodity_cost: "Cost of the nets",
+  total_cost: "Total cost",
   distance_to_site_km: "Distance to site",
   facility_type: "Facility type",
   road_condition: "Road condition",
@@ -39,10 +46,59 @@ const RATE_LABELS: Record<string, string> = {
   agents_per_team: "Distributors per team",
   site_reach_km: "How far people walk to a site (km)",
   people_per_building: "People per building",
+  teams_per_supervisor: "Teams per supervisor",
+  agent_day_cost: "A day of one distributor",
+  supervisor_day_cost: "A day of one supervisor",
+  net_cost: "One net, delivered",
+  min_cost_saved: "Smallest saving worth suggesting another vehicle",
 };
 
+/** The columns of the master data's tables, in words. */
+const COLUMN_LABELS: Record<string, string> = {
+  households_per_team_day: "Households a team covers in a day",
+  walk_km: "How far a team walks in a day (km)",
+  bales_per_trip: "bales per trip",
+  cost_per_km: "cost per km",
+  cost_per_day: "cost per day",
+  fuel_l_per_km: "fuel per km (litres)",
+  distance_factor: "distance factor",
+  cost_factor: "cost factor",
+  min_buildings_per_km2: "Buildings per km² from",
+};
+
+/** A table's row comes first ("Truck (6 t): cost per km"), except by area type ("… in a day — urban"). */
+const ROW_LAST = new Set(["area_norm", "area_class"]);
+
+/** A rate of the plan. Master data figures are `table.row.column`: "Truck (6 t): cost per km". */
 export function rateLabel(key: string): string {
-  return RATE_LABELS[key] ?? humanize(key);
+  const own = RATE_LABELS[key];
+  if (own) return own;
+  const [table, row, column, ...rest] = key.split(".");
+  if (table && row && column && !rest.length) {
+    const what = COLUMN_LABELS[column] ?? humanize(column).toLowerCase();
+    return ROW_LAST.has(table) ? `${what} — ${codeLabel(row).toLowerCase()}` : `${codeLabel(row)}: ${what}`;
+  }
+  return humanize(key);
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  workforce: "Workforce",
+  logistics: "Vehicles and roads",
+  cost: "Unit costs",
+  facts: "How a place gets its area type",
+  targets: "Targets",
+  commodities: "Nets and bales",
+};
+
+export function categoryLabel(category: string): string {
+  return CATEGORY_LABELS[category] ?? humanize(category);
+}
+
+/** A unit as the user reads it: "money" is the currency of the plan's standard figures. */
+export function unitLabel(unit: string | null | undefined, currency: string | null = null): string {
+  if (!unit) return "";
+  if (unit === "money") return currency ?? "";
+  return unit;
 }
 
 const CODE_LABELS: Record<string, string> = {
@@ -52,11 +108,22 @@ const CODE_LABELS: Record<string, string> = {
   truck_6t: "Truck (6 t)",
   cart: "Cart",
   canoe: "Canoe",
+  urban: "Urban",
+  rural: "Rural",
   rural_dense: "Rural, dense",
   rural_sparse: "Rural, sparse",
   refugee_camp: "Refugee camp",
   nomadic_camp: "Nomadic camp",
+  paved: "Paved road",
+  dirt_road: "Dirt road",
+  seasonal_only: "Road in the dry season only",
+  no_road_footpath: "No road, a footpath",
 };
+
+/** The kinds of access to a site, best first. */
+export const ACCESS_CODES = ["paved", "dirt_road", "seasonal_only", "no_road_footpath"];
+/** The area types of a village. */
+export const AREA_TYPES = ["urban", "rural_dense", "rural_sparse", "refugee_camp", "nomadic_camp"];
 
 export function codeLabel(code: string | null | undefined): string {
   if (!code) return "—";

@@ -140,7 +140,7 @@ def test_story_decisions(plan: Plan, worldpop: RasterGrid) -> None:
     plan.golden()
     plan._ok(plan.decide(plan.issues(VILLAGE_GAP)[0], "accepted", "Golden set is more recent"))
     assert plan.finals("Kalgoa 1", "population") == [1040]
-    assert plan.finals("Site Alpha 1", "population", "bales", "days") == [2471, 25, 8]
+    assert plan.finals("Site Alpha 1", "population", "bales", "days") == [2471, 25, 6]  # urban
     plan._ok(plan.decide(plan.issues(MISSING)[0], "accepted"))
     added = plan.place("Tikem Sud")
     assert (added["boundary_code"], added["numbers"]["population"]["final_value"]) == ("TST_B_V3", 470)

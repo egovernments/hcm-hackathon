@@ -69,17 +69,24 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
         matters: "A big difference can mean that a village is missing, or that one is counted twice.",
         loss: NOTHING,
       };
-    case "transport_suggestion":
+    case "transport_suggestion": {
+      // From L9 the server also weighs the cost and keeps only vehicles that can use the site's road.
+      const current = e.current as Record<string, unknown> | undefined;
+      const withCost = typeof current?.transport_cost === "number";
       return {
-        source:
-          "Worked out from the bales of this site and how many bales each vehicle carries (a rate of your plan). " +
-          "We do not know the road, or which vehicles are there.",
+        source: withCost
+          ? "Worked out from the bales of this site, how many bales each vehicle carries, what a km costs, the " +
+            "distance from the depot and the road to the site (figures and facts of your plan). Only vehicles that " +
+            "can use that road are suggested. We do not know which vehicles are there."
+          : "Worked out from the bales of this site and how many bales each vehicle carries (a rate of your plan). " +
+            "We do not know the road, or which vehicles are there.",
         estimate: true,
         matters: "Fewer trips save fuel and days. But the vehicle must be there, and the road must be good enough.",
         loss: transport
           ? `The site keeps its ${plural(transport.from.trips, "trip")} by ${codeLabel(transport.from.vehicle).toLowerCase()}.`
           : NOTHING,
       };
+    }
     case "missed_settlement": {
       const each = number(e.people_per_building);
       return {
@@ -87,8 +94,8 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
           `${roofs}: a group of houses that is in no village of your plan.` +
           (each ? ` People are estimated with ${formatNumber(each)} per house.` : ""),
         estimate: true,
-        matters: "If people live here, nobody has planned nets for them. It can also be a market, a school or a farm.",
-        loss: "Nothing is added. Say no only if nobody lives there.",
+        matters: "If people live here, no nets are planned for them. It may also be a market, a school or a farm.",
+        loss: "Nothing is added. Reject only if no one lives there.",
       };
     }
     case "village_not_in_plan":
@@ -140,7 +147,7 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
       return {
         source: "Your files and HCM have no place for many villages.",
         estimate: false,
-        matters: "With more villages on the map we can find houses that nobody has planned for.",
+        matters: "With more villages on the map we can find houses the plan does not cover.",
         loss: "",
       };
     case "coordinates_swapped":
@@ -152,6 +159,20 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
         loss: "These villages stay without the place of the file.",
       };
     case "default_value_used":
+      if (issue.field === "access")
+        return {
+          source: "Your file does not say what road leads to these sites, so the plan assumes the usual one.",
+          estimate: false,
+          matters: "The road decides which vehicles can reach a site, and what a trip costs.",
+          loss: "",
+        };
+      if (issue.field === "depot_distance_km")
+        return {
+          source: "Your file does not say how far the depot is, so the plan assumes the usual distance.",
+          estimate: false,
+          matters: "The distance from the depot decides what bringing the bales costs.",
+          loss: "",
+        };
       return {
         source: "Your file has no vehicle we know for these sites, so the plan uses the usual one of this campaign.",
         estimate: false,

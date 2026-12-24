@@ -6,6 +6,7 @@ import { api } from "../../api/client";
 import type { Microplan } from "../../api/types";
 import { ReasonForm } from "../../components/ReasonForm";
 import { Chip, ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
+import { useMasterData } from "../../components/Currency";
 import { comparisonRows, comparisonSentence } from "../../lib/comparison";
 import { planInWords } from "../../lib/planInWords";
 import { notesByPlace } from "../../lib/story";
@@ -13,6 +14,7 @@ import { stillToCheck } from "../../lib/suggestions";
 import { plural } from "../../labels";
 import { go } from "../../route";
 import { Answered } from "../decisions/Answered";
+import { CostCard } from "./CostCard";
 import { MapCard } from "../plan/Buildings";
 import { AreaTable } from "../plan/Totals";
 import { Downloads } from "./Downloads";
@@ -59,6 +61,7 @@ function Ready({ plan, onChange }: { plan: Microplan; onChange: () => Promise<vo
   const action = useAction();
   const [reopening, setReopening] = useState(false);
   const [showLog, setShowLog] = useState(false);
+  const masterData = useMasterData();
   const story = data.data?.story;
   const notes = useMemo(() => notesByPlace(story ?? []), [story]);
 
@@ -113,6 +116,13 @@ function Ready({ plan, onChange }: { plan: Microplan; onChange: () => Promise<vo
       <h2 className="gap-above-lg">First plan and final plan</h2>
       <FirstAndNow summary={summary} />
       {compared && <p className="gap-above">{compared}</p>}
+
+      {summary.totals.some((t) => t.field === "total_cost") && (
+        <>
+          <h2 className="gap-above-lg">What it costs</h2>
+          <CostCard summary={summary} note={masterData?.note ?? null} />
+        </>
+      )}
 
       <h2 className="gap-above-lg">What you changed and why</h2>
       {changes.length ? (

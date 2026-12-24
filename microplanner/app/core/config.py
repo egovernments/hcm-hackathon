@@ -112,6 +112,7 @@ class Settings(BaseSettings):
 
     # --- Paths to bundled data ---
     profiles_dir: Path = PACKAGE_DIR / "profiles"
+    master_data_dir: Path = PACKAGE_DIR / "master_data"
     context_dir: Path = PACKAGE_DIR / "context"
 
     def require_database_url(self) -> str:

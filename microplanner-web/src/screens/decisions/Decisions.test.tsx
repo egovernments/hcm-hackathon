@@ -83,20 +83,20 @@ describe("Decisions", () => {
     expect(screen.getByRole("heading", { name: "some rule" })).toBeInTheDocument();
   });
 
-  it("leaves the suggestions to the next step", async () => {
+  it("leaves the suggestions to their own step, and goes on to the final check", async () => {
     server([must, makeIssue({ id: "iss_3", rule: "closer_site", step: "suggestion" })]);
     show();
     expect(await screen.findByRole("heading", { name: "1 question for you" })).toBeInTheDocument();
     expect(screen.getByText(/cannot become final before you answer it/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Next: suggestions" }));
-    expect(window.location.hash).toBe("#/p/mp_test/suggestions");
+    await userEvent.click(screen.getByRole("button", { name: "Next: final check" }));
+    expect(window.location.hash).toBe("#/p/mp_test/check");
     window.location.hash = "";
   });
 
   it("goes on with an answer for now while the team checks it", async () => {
     server([transport]);
     show();
-    await userEvent.click(await screen.findByRole("button", { name: "I am not sure: ask the team" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Refer to the field team" }));
     await userEvent.click(screen.getByRole("button", { name: "For now: Yes, use a tricycle" }));
     expect(api.decideIssue).toHaveBeenCalledWith("mp_test", "iss_1", "accepted", { askTeam: true });
     expect(await screen.findByText(/The team is asked to check it/)).toBeInTheDocument();

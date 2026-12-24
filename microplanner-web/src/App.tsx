@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
-import type { Microplan } from "./api/types";
+import type { MasterData, Microplan } from "./api/types";
+import { PlanMasterData } from "./components/Currency";
 import { ErrorNote, Spinner } from "./components/ui";
 import { Columns } from "./screens/Columns";
 import { Files } from "./screens/Files";
@@ -13,6 +14,8 @@ import { Places } from "./screens/Places";
 import { OverviewPage } from "./screens/overview/OverviewPage";
 import { FirstPlan } from "./screens/plan/FirstPlan";
 import { Setup } from "./screens/Setup";
+import { MasterDataPage } from "./screens/masterData/MasterDataPage";
+import { TryPage } from "./screens/try/TryPage";
 import { go, readHash, STEPS, type Route, type Step } from "./route";
 
 /** Where a plan opens: the first step that still needs the user. */
@@ -27,13 +30,14 @@ function firstStep(plan: Microplan): Step {
 function openSteps(plan: Microplan): Set<Step> {
   if (plan.status === "draft") return new Set(["files"]);
   if (plan.status === "mapping_review") return new Set(["files", "columns", "places"]);
-  const built: Step[] = ["files", "columns", "places", "plan", "decisions", "suggestions", "check"];
+  const built: Step[] = ["files", "columns", "places", "plan", "suggestions", "decisions", "check"];
   return new Set(plan.status === "final" ? [...built, "final"] : built);
 }
 
 export function App() {
   const [route, setRoute] = useState<Route>(readHash);
   const [plan, setPlan] = useState<Microplan | null>(null);
+  const [masterData, setMasterData] = useState<MasterData | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
@@ -42,7 +46,7 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const planId = route.page === "plan" ? route.id : null;
+  const planId = route.page === "plan" || route.page === "try" ? route.id : null;
   const refreshPlan = useCallback(async () => {
     if (!planId) return;
     try {
@@ -58,6 +62,21 @@ export function App() {
     void refreshPlan();
   }, [refreshPlan]);
 
+  // The plan's standard figures: their currency for every amount, their note. Old plans have none.
+  const masterDataId = plan?.master_data_id ?? null;
+  useEffect(() => {
+    setMasterData(null);
+    if (!masterDataId) return;
+    let current = true;
+    api.masterData(masterDataId).then(
+      (data) => current && setMasterData(data),
+      () => undefined, // amounts are then shown without a currency; nothing else depends on it
+    );
+    return () => {
+      current = false;
+    };
+  }, [masterDataId]);
+
   const step = route.page === "plan" && plan ? (route.step ?? firstStep(plan)) : null;
   const open = plan ? openSteps(plan) : new Set<Step>();
 
@@ -69,7 +88,7 @@ export function App() {
           <button className="brand" onClick={() => go({ page: "home" })}>
             Smart Microplanner
           </button>
-          {plan && route.page === "plan" && <span className="plan">{plan.name}</span>}
+          {plan && planId && <span className="plan">{plan.name}</span>}
           <div className="grow" />
           {route.page !== "home" && (
             <button className="q" onClick={() => go({ page: "home" })}>
@@ -77,7 +96,7 @@ export function App() {
             </button>
           )}
         </div>
-        {(route.page === "new" || step) && (
+        {(route.page === "new" || step || (route.page === "try" && plan)) && (
           <nav className="steps" aria-label="Progress">
             {STEPS.map((s, index) => {
               const current = route.page === "new" ? "setup" : step;
@@ -99,25 +118,35 @@ export function App() {
           </nav>
         )}
       </header>
-      <main>
-        {route.page === "home" && <Home />}
-        {route.page === "new" && <Setup />}
-        {route.page === "overview" && <OverviewPage id={route.id} />}
-        {route.page === "plan" && (
-          <>
-            <ErrorNote error={error} />
-            {!plan && !error && <Spinner label="Opening the plan…" />}
-            {plan && step === "files" && <Files plan={plan} onChange={refreshPlan} />}
-            {plan && step === "columns" && <Columns plan={plan} onChange={refreshPlan} />}
-            {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}
-            {plan && step === "plan" && <FirstPlan plan={plan} area={route.area} onChange={refreshPlan} />}
-            {plan && step === "decisions" && <Decisions plan={plan} onChange={refreshPlan} />}
-            {plan && step === "suggestions" && <Suggestions plan={plan} onChange={refreshPlan} />}
-            {plan && step === "check" && <FinalCheck plan={plan} onChange={refreshPlan} />}
-            {plan && step === "final" && <FinalPlan plan={plan} onChange={refreshPlan} />}
-          </>
-        )}
-      </main>
+      <PlanMasterData.Provider value={masterData}>
+        <main>
+          {route.page === "home" && <Home />}
+          {route.page === "masterData" && <MasterDataPage />}
+          {route.page === "new" && <Setup />}
+          {route.page === "overview" && <OverviewPage id={route.id} />}
+          {route.page === "plan" && (
+            <>
+              <ErrorNote error={error} />
+              {!plan && !error && <Spinner label="Opening the plan…" />}
+              {plan && step === "files" && <Files plan={plan} onChange={refreshPlan} />}
+              {plan && step === "columns" && <Columns plan={plan} onChange={refreshPlan} />}
+              {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}
+              {plan && step === "plan" && <FirstPlan plan={plan} area={route.area} onChange={refreshPlan} />}
+              {plan && step === "decisions" && <Decisions plan={plan} onChange={refreshPlan} />}
+              {plan && step === "suggestions" && <Suggestions plan={plan} onChange={refreshPlan} />}
+              {plan && step === "check" && <FinalCheck plan={plan} onChange={refreshPlan} />}
+              {plan && step === "final" && <FinalPlan plan={plan} onChange={refreshPlan} />}
+            </>
+          )}
+          {route.page === "try" && (
+            <>
+              <ErrorNote error={error} />
+              {!plan && !error && <Spinner label="Opening the plan…" />}
+              {plan && <TryPage plan={plan} from={route.from} onChange={refreshPlan} />}
+            </>
+          )}
+        </main>
+      </PlanMasterData.Provider>
     </div>
   );
 }

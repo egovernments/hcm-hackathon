@@ -9,6 +9,7 @@ import { formatValue } from "../../lib/format";
 import { stillToCheck } from "../../lib/suggestions";
 import { plural, when, type Tone } from "../../labels";
 import { go, stepName } from "../../route";
+import { TryButton } from "../try/TryButton";
 
 export function FinalCheck({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
   const data = useLoad(() => api.checks(plan.id), [plan.id], plan.status);
@@ -55,6 +56,7 @@ export function FinalCheck({ plan, onChange }: { plan: Microplan; onChange: () =
           <button className="b" disabled={action.busy} onClick={() => void run()}>
             {action.busy ? "Checking…" : checks.length ? "Check again" : "Run the final check"}
           </button>
+          <TryButton plan={plan} from="check" />
           {old && (
             <span className="muted small">Below is the result of the last run, {when(checks[0]?.ran_at ?? "")}.</span>
           )}

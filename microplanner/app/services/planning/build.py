@@ -38,8 +38,10 @@ from app.services.history.change_log import record
 from app.services.integrity.source import load_source
 from app.services.integrity.subtotals import report_subtotals
 from app.services.mapping.sheets import active_sheets, columns_by_sheet, fields_by_letter, plan_profile
+from app.services.master_data import plan_master_data
 from app.services.microplans.commands import change_status, lock_microplan
 from app.services.outside_data.compare import Outside, refresh_values
+from app.services.planning.area_types import update_area_types
 from app.services.planning.fields import PlanFields
 from app.services.planning.issues import check_numbers, check_tree, report_lost_changes, report_lost_numbers
 from app.services.planning.queries import BUILD, plan_view
@@ -60,7 +62,7 @@ def build_plan(session: Session, microplan_id: str, actor: Actor, *, outside: Ou
     change_status(session, plan.id, MicroplanStatus.ENGINE_RUNNING, actor)
 
     fields = PlanFields(plan_profile(session, plan))
-    add_missing_rates(session, plan.id, fields.profile)
+    add_missing_rates(session, plan.id, fields.profile, plan_master_data(session, plan))
     outside = outside or Outside()
     switch_on_by_itself(session, plan, outside.roofs)  # before the rates are read: it brings its own
     known, before = _known_places(session, plan.id), load_values(session, plan.id)
@@ -82,7 +84,7 @@ def build_plan(session: Session, microplan_id: str, actor: Actor, *, outside: Ou
     kept = {place_id: values for place_id, values in before.items() if place_id in tree.places}
     save_changes(session, plan.id, kept, numbers.values)
     _delete_places(session, gone)
-    record(
+    built = record(
         session,
         plan.id,
         Actor.system(),
@@ -102,6 +104,7 @@ def build_plan(session: Session, microplan_id: str, actor: Actor, *, outside: Ou
     report_subtotals(session, plan.id, load_source(session, plan.id))
     refresh_values(session, plan, outside)
     refresh_buildings(session, plan, outside.roofs)
+    update_area_types(session, plan, fields, grid=outside.grid, after_seq=built.seq)
     check_numbers(session, plan.id, fields, rates)
     report_lost_numbers(session, plan.id, lost)
     report_lost_changes(session, plan.id, _lost_changes(tree, known, before))
@@ -222,6 +225,8 @@ def set_facts(
             value.set_file(None, None, None, None, has_code=True)
         if name in calculated:
             continue  # its formula decides
+        if value.formula is not None:
+            continue  # found from outside data (the area type): :mod:`.area_types` decides it again
         usable = cell is not None and cell.has_code
         value.set_computed(None if usable else column.default, None)
         if value.final_value is None:

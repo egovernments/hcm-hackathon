@@ -23,8 +23,9 @@ from app.core.errors import ConflictError
 from app.domain.actor import Actor
 from app.services.history.change_log import history
 from app.services.issues.commands import NewIssue, decide_issue, list_issues, raise_issue
+from app.services.master_data import sync_definitions
 from app.services.microplans.commands import change_status, create_microplan
-from app.services.templates.sync import active_templates, sync_templates
+from app.services.templates.sync import active_templates
 
 USER = Actor.user("u_91c2")
 ENGINE = Actor.system()
@@ -55,7 +56,7 @@ def main() -> None:
 
     title("Ch 1: templates loaded at startup")
     with transaction(factory) as db:
-        for r in sync_templates(db, get_settings().profiles_dir):
+        for r in sync_definitions(db, get_settings()):
             print(f"{r.file}: {r.code} v{r.version} {r.outcome}")
         templates = active_templates(db)
         for t in templates:

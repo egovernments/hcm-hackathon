@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import asdict
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, exists, func, literal, select
@@ -16,21 +16,33 @@ from app.adapters.db.models import (
     Location,
     LocationLevel,
     LocationValue,
+    Microplan,
 )
 from app.domain.profile import RateCheck
 from app.services.buildings.checks import check_buildings
 from app.services.calculation.numbers import NO_CODE
 from app.services.issues.commands import NOT_CALCULATED, NewIssue, raise_issue, sync_issues
 from app.services.issues.wording import finding_key, some
+from app.services.master_data import plan_master_data
 from app.services.outside_data.checks import check_sources
 from app.services.outside_data.file_positions import check_file_positions
+from app.services.planning import area_types
 from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
 from app.services.planning.last_places import close_answered
 from app.services.planning.positions import follow_villages
 from app.services.planning.rates import RateBook
-from app.services.planning.store import as_number
+from app.services.planning.store import as_number, load_values
 from app.services.planning.tree import Tree
-from app.services.suggestions.vehicles import better_vehicle
+from app.services.suggestions.vehicles import (
+    COST,
+    MODE,
+    TRIPS,
+    VehicleOption,
+    better_vehicle,
+    ranked,
+    roads_of,
+    vehicle_options,
+)
 
 DUPLICATE = "duplicate_settlement"
 SITE_VALUES = "site_values_differ"
@@ -45,11 +57,23 @@ OLD_DISTANCE = "distance_to_old_site"
 LOST = "user_numbers_lost"
 LOST_CHANGES = "user_changes_lost"
 TREE_RULES = (DUPLICATE, SITE_VALUES, BAD_POINT)
-NUMBER_RULES = (NOT_POSITIVE, NOT_CALCULATED, FILE_RATE, TRANSPORT, ASSUMED, EMPTY_SITE, OLD_DISTANCE)
+NUMBER_RULES = (
+    NOT_POSITIVE,
+    NOT_CALCULATED,
+    FILE_RATE,
+    TRANSPORT,
+    ASSUMED,
+    EMPTY_SITE,
+    OLD_DISTANCE,
+    *area_types.RULES,
+)
 
 DISTANCE = "distance_to_site_km"
 KEPT_IN_EVIDENCE = 100
 RATE_TOLERANCE = 0.02  # rounding each village explains less than this
+# A cheaper vehicle is proposed when it saves the template's ``min_trips_saved`` trips, or enough
+# transport cost: the plan's ``min_cost_saved`` (master data, its currency), else the template's, else this.
+MIN_COST_SAVED = 20
 
 
 def _warning(
@@ -192,6 +216,7 @@ def check_numbers(session: Session, microplan_id: str, fields: PlanFields, rates
         *_not_calculated(session, microplan_id, fields),
         *(i for check in fields.profile.rate_checks for i in _file_rate(session, microplan_id, check, rates)),
         *_assumed(session, microplan_id, fields),
+        *area_types.area_type_issues(session, microplan_id, fields),
         *_transport(session, microplan_id, fields, rates),
         *_empty_sites(session, microplan_id),
         *_old_distances(session, microplan_id),
@@ -425,60 +450,78 @@ def _assumed(session: Session, microplan_id: str, fields: PlanFields) -> list[Ne
 
 
 def _transport(session: Session, microplan_id: str, fields: PlanFields, rates: RateBook) -> list[NewIssue]:
+    """A vehicle that can use the site's access and needs far fewer trips or costs far less (L9, §5)."""
     rule = fields.profile.suggestion_rules.get("transport")
     if not rule:
         return []
     stmt = (
-        select(Location.id, Location.name, Location.parent_id, LocationValue.field, LocationValue.final_value)
-        .join(LocationValue, LocationValue.location_id == Location.id)
-        .where(
-            Location.microplan_id == microplan_id,
-            Location.level == LocationLevel.SITE,
-            LocationValue.field.in_(["bales", "transport_mode", "trips"]),
-        )
+        select(Location.id, Location.name, Location.parent_id)
+        .where(Location.microplan_id == microplan_id, Location.level == LocationLevel.SITE)
         .order_by(Location.name, Location.id)
     )
-    sites: dict[tuple[str, str, str | None], dict[str, Any]] = defaultdict(dict)
-    for id_, name, area_id, field, value in session.execute(stmt):
-        sites[id_, name, area_id][field] = value
+    sites = session.execute(stmt).all()
+    values = load_values(session, microplan_id, [id_ for id_, *_ in sites])
+    plan = session.get(Microplan, microplan_id)
+    roads = roads_of(plan_master_data(session, plan) if plan else None)
+    formulas = fields.formulas(LocationLevel.SITE)
     found = []
-    for (id_, name, area_id), v in sites.items():
-        if len(v) < 3:
+    for id_, name, area_id in sites:
+        site = {f: v.final_value for f, v in values.get(id_, {}).items()}
+        if any(site.get(f) is None for f in ("bales", MODE, TRIPS)):
             continue
-        own = rates.at(area_id)
+        options = vehicle_options(
+            values[id_],
+            rule["candidates"],
+            formulas=formulas,
+            rates=rates.at(area_id),
+            unit_of=fields.unit,
+            roads=roads,
+        )
         better = better_vehicle(
-            v["bales"],
-            v["transport_mode"],
-            v["trips"],
-            {vehicle: own.get(f"vehicle.{vehicle}.bales_per_trip") for vehicle in rule["candidates"]},
+            options,
+            site[TRIPS],
+            site.get(COST),
             min_trips_saved=rule["min_trips_saved"],
+            min_cost_saved=rates.at(area_id).get(
+                "min_cost_saved", rule.get("min_cost_saved", MIN_COST_SAVED)
+            ),
         )
-        if better is None:
-            continue
-        vehicle, needed = better
-        found.append(
-            NewIssue(
-                type=IssueType.SUGGESTION,
-                severity=IssueSeverity.INFO,
-                rule=TRANSPORT,
-                message=(
-                    f"{name}: {v['bales']:g} bales by {v['transport_mode']} = {v['trips']:g} trips; "
-                    f"{vehicle} needs {needed}."
-                ),
-                dedupe_key=f"{TRANSPORT}:{id_}",
-                location_id=id_,
-                field="transport_mode",
-                evidence={
-                    "bales": v["bales"],
-                    "current": {"vehicle": v["transport_mode"], "trips": v["trips"]},
-                    "proposed": {"vehicle": vehicle, "trips": needed},
-                },
-                suggested_fix={
-                    "command": "set_override",
-                    "location_id": id_,
-                    "field": "transport_mode",
-                    "value": vehicle,
-                },
-            )
-        )
+        if better is not None:
+            found.append(_transport_issue(id_, name, site, better, options))
     return found
+
+
+def _transport_issue(
+    site_id: str, name: str, site: dict[str, Any], better: VehicleOption, options: list[VehicleOption]
+) -> NewIssue:
+    message = (
+        f"{name}: {site['bales']:g} bales by {site[MODE]} = {site[TRIPS]:g} trips; "
+        f"{better.vehicle} needs {better.trips:g}"
+    )
+    if better.transport_cost is not None and site.get(COST) is not None:
+        message += f", transport cost {better.transport_cost:,.0f} instead of {site[COST]:,.0f}"
+    return NewIssue(
+        type=IssueType.SUGGESTION,
+        severity=IssueSeverity.INFO,
+        rule=TRANSPORT,
+        message=message + ".",
+        dedupe_key=f"{TRANSPORT}:{site_id}",
+        location_id=site_id,
+        field=MODE,
+        evidence={
+            "bales": site["bales"],
+            "current": {"vehicle": site[MODE], "trips": site[TRIPS], "transport_cost": site.get(COST)},
+            "proposed": {
+                "vehicle": better.vehicle,
+                "trips": better.trips,
+                "transport_cost": better.transport_cost,
+            },
+            "options": [asdict(o) for o in ranked(options)],
+        },
+        suggested_fix={
+            "command": "set_override",
+            "location_id": site_id,
+            "field": MODE,
+            "value": better.vehicle,
+        },
+    )

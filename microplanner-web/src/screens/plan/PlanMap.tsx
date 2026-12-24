@@ -27,8 +27,8 @@ export const STATUS_WORDS: Record<string, string> = {
   site_unknown: "Its site's place is not known",
   not_in_plan: "In an HCM village the plan does not have",
   outside_plan: "Outside this plan",
-  gap: "Nobody's: maybe a missed village",
-  owner_unknown: "Nobody's, but too few villages are on the map to call it a gap",
+  gap: "Outside every village: possibly a missed settlement",
+  owner_unknown: "Outside every village; too few villages are mapped to call it a gap",
 };
 
 const HEIGHT = 520;

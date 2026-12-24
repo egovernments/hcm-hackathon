@@ -12,6 +12,9 @@ describe("routes", () => {
     ["#/p/mp_1/plan?area=loc_ha_b", { page: "plan", id: "mp_1", step: "plan", area: "loc_ha_b" }],
     ["#/overview", { page: "overview", id: null }],
     ["#/overview/mp_1", { page: "overview", id: "mp_1" }],
+    ["#/master-data", { page: "masterData" }],
+    ["#/p/mp_1/try?from=decisions", { page: "try", id: "mp_1", from: "decisions" }],
+    ["#/p/mp_1/try?from=nowhere", { page: "try", id: "mp_1", from: null }],
   ])("reads %s", (hash, route) => {
     expect(readHash(hash)).toEqual(route);
   });
@@ -24,6 +27,9 @@ describe("routes", () => {
       { page: "plan", id: "mp_1", step: "plan", area: "loc_ha_b" },
       { page: "overview", id: null },
       { page: "overview", id: "mp_1" },
+      { page: "masterData" },
+      { page: "try", id: "mp_1", from: "check" },
+      { page: "try", id: "mp_1", from: null },
     ];
     for (const route of routes) expect(readHash(`#${hashOf(route)}`)).toEqual(route);
   });

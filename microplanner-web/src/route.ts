@@ -4,13 +4,17 @@
 //   #/p/<plan id>/<step>     a step of one plan; the plan step also takes ?area=<health area id>
 //   #/overview               every district next to the outside sources
 //   #/overview/<plan id>     one district, by health area
+//   #/master-data            the organisation's standard figures, to read
+//   #/p/<plan id>/try        "Try it out" with other figures; ?from=<step> is where Apply goes back to
 
-export type Step = "files" | "columns" | "places" | "plan" | "decisions" | "suggestions" | "check" | "final";
+export type Step = "files" | "columns" | "places" | "plan" | "suggestions" | "decisions" | "check" | "final";
 export type Route =
   | { page: "home" }
   | { page: "new" }
   | { page: "plan"; id: string; step: Step | null; area?: string }
-  | { page: "overview"; id: string | null };
+  | { page: "overview"; id: string | null }
+  | { page: "masterData" }
+  | { page: "try"; id: string; from: Step | null };
 
 export const STEPS: { step: Step | "setup"; name: string }[] = [
   { step: "setup", name: "Set up" },
@@ -18,8 +22,8 @@ export const STEPS: { step: Step | "setup"; name: string }[] = [
   { step: "columns", name: "Columns" },
   { step: "places", name: "Places" },
   { step: "plan", name: "First plan" },
-  { step: "decisions", name: "Decisions" },
   { step: "suggestions", name: "Suggestions" },
+  { step: "decisions", name: "Decisions" },
   { step: "check", name: "Final check" },
   { step: "final", name: "Final plan" },
 ];
@@ -31,14 +35,20 @@ export function stepName(step: Step): string {
 /** Steps that had another name: old links and bookmarks still open the right page. */
 const RENAMED: Record<string, Step> = { output: "final" };
 
+function stepOf(name: string | null | undefined): Step | null {
+  const step = RENAMED[name ?? ""] ?? name;
+  return STEPS.some((s) => s.step === step && s.step !== "setup") ? (step as Step) : null;
+}
+
 export function readHash(hash: string = window.location.hash): Route {
   const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/");
   if (parts[0] === "new") return { page: "new" };
   if (parts[0] === "overview") return { page: "overview", id: parts[1] || null };
+  if (parts[0] === "master-data") return { page: "masterData" };
   if (parts[0] === "p" && parts[1]) {
-    const name = RENAMED[parts[2] ?? ""] ?? parts[2];
-    const step = STEPS.some((s) => s.step === name && s.step !== "setup") ? (name as Step) : null;
+    if (parts[2] === "try") return { page: "try", id: parts[1], from: stepOf(new URLSearchParams(query).get("from")) };
+    const step = stepOf(parts[2]);
     const area = new URLSearchParams(query).get("area") ?? undefined;
     return { page: "plan", id: parts[1], step, ...(area ? { area } : {}) };
   }
@@ -53,6 +63,10 @@ export function hashOf(route: Route): string {
       return "/new";
     case "overview":
       return route.id ? `/overview/${route.id}` : "/overview";
+    case "masterData":
+      return "/master-data";
+    case "try":
+      return `/p/${route.id}/try${route.from ? `?${new URLSearchParams({ from: route.from })}` : ""}`;
     case "plan": {
       const step = route.step ? `/${route.step}` : "";
       const area = route.area ? `?${new URLSearchParams({ area: route.area })}` : "";

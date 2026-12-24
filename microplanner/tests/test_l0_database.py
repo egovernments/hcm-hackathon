@@ -92,7 +92,7 @@ def test_sync_loads_llin_template_once(db: Session) -> None:
     row = rows[0]
     assert row.label == "LLIN (bed net) mass distribution" and row.is_active
     assert row.definition_sha256 == fingerprint(row.definition)
-    assert template_profile(row).lookup("vehicle", "tricycle", "bales_per_trip") == 22
+    assert template_profile(row).lookups == {}  # from version 7 the tables are master data (Ch 9.10)
 
 
 def _copy_template(folder: Path, **changes: object) -> Path:

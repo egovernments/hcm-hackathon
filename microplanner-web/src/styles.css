@@ -220,15 +220,26 @@ textarea.i {
   min-height: 72px;
   padding: 10px 14px;
 }
-label.f {
+label.f,
+div.f {
   display: block;
   font-weight: 600;
   margin-bottom: 18px;
 }
-label.f .i {
+label.f .i,
+div.f .i {
   margin-top: 6px;
 }
-label.f .hint {
+div.f > .muted {
+  display: block;
+  font-weight: 400;
+}
+div.f > strong {
+  display: block;
+  margin-top: 6px;
+}
+label.f .hint,
+div.f .hint {
   display: block;
   font-weight: 400;
   font-size: 15px;
@@ -767,4 +778,136 @@ main {
   gap: 12px 32px;
   margin: 0 0 18px;
   padding-left: 20px;
+}
+
+/* L9: money, standard figures, "Try it out" */
+.tile .v.money {
+  font-size: 26px;
+}
+.cost-parts li {
+  margin-bottom: 8px;
+}
+.share {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.share > div {
+  height: 100%;
+  background: var(--blue);
+}
+.t tr.not-allowed td {
+  color: var(--muted);
+}
+.t tr.is-now td {
+  font-weight: 600;
+}
+.moved {
+  background: var(--amber-soft);
+}
+.better {
+  color: var(--green-dark);
+  font-weight: 600;
+}
+.worse {
+  color: var(--red);
+  font-weight: 600;
+}
+.figure-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+}
+.scenarios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.amber-text {
+  color: var(--amber);
+}
+.try-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .try-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.figure-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 4px 24px;
+  margin-top: 6px;
+}
+.figure-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.figure-group > summary::-webkit-details-marker {
+  display: none;
+}
+.figure-group > summary::before {
+  content: "▸";
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.figure-group[open] > summary::before {
+  transform: rotate(90deg);
+}
+.figure-group .pad-inner {
+  padding: 0 16px 12px;
+}
+.figure-group .divided {
+  padding: 6px 0;
+}
+.try-result {
+  position: sticky;
+  top: 112px;
+  max-height: calc(100vh - 124px);
+  overflow-y: auto;
+}
+@media (max-width: 900px) {
+  .try-result {
+    position: static;
+    max-height: none;
+  }
+}
+.compare th.best,
+.compare td.best {
+  background: color-mix(in srgb, var(--green) 6%, transparent);
+}
+.compare .what-changes td {
+  vertical-align: top;
+  font-weight: 400;
+}
+.compare .money-row th {
+  font-weight: 700;
+}
+.compare .good {
+  color: var(--green);
+  font-weight: 600;
+}
+.compare .bad {
+  color: var(--red);
+  font-weight: 600;
+}
+.compare .block-chip {
+  display: inline-block;
+  margin-left: 6px;
+}
+.compare .what-changes ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }

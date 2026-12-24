@@ -31,16 +31,19 @@ def test_story(plan: Plan) -> None:
     assert totals == {
         "population": 4281, "households": 856, "nets": 2141, "bales": 44,
         "teams": 2, "agents": 4, "trips": 22,
+        "transport_cost": 85800, "staff_cost": 216000, "commodity_cost": 2676250, "total_cost": 2978050,
     }  # fmt: skip
     assert [(a["name"], a["values"]["population"]) for a in summary["areas"]] == [
         ("HA Alpha", 2331),
         ("HA Beta", 1950),
     ]
 
-    assert plan.finals("Site Alpha 1", *SITE_FIELDS) == [2331, 466, 1166, 24, 1, 2, 7, 12]
+    assert plan.finals("Site Alpha 1", *SITE_FIELDS) == [2331, 466, 1166, 24, 1, 2, 6, 12]  # urban
     assert plan.finals("Site Beta 1", *SITE_FIELDS) == [1950, 390, 975, 20, 1, 2, 6, 10]
     places = plan.places()
-    assert len(places) == 11 and sum(len(p["numbers"]) for p in places) == 48
+    # 48 before L9, and 20 more: the team-days of 6 villages; the team-days, the assumed access and depot
+    # distance, and 4 costs of 2 sites
+    assert len(places) == 11 and sum(len(p["numbers"]) for p in places) == 48 + 6 + 2 * 7
     assert [p["name"] for p in plan.places(level="site")] == ["Site Alpha 1", "Site Beta 1"]
     beta = plan.place("Site Beta 1")["id"]
     assert [p["name"] for p in plan.places(served_by_id=beta)] == ["Mouroum", "New Settlement", "Tikem Nord"]
@@ -74,13 +77,13 @@ def test_the_build_is_logged(plan: Plan) -> None:
     *_, started, built, done = plan.log()
     assert (started["actor_id"], started["after"]) == ("u_91c2", "engine_running")
     assert (built["actor_type"], built["command"]) == ("system", "create_plan_from_ingest")
-    assert built["after"] == "11 places, 48 values"
+    assert built["after"] == "11 places, 68 values"
     assert (done["actor_type"], done["after"]) == ("system", "issue_review")
 
 
 def test_a_new_plan_has_the_rates_of_its_template(plan: Plan) -> None:
     rates = plan.rates()
-    assert len(rates) == 12
+    assert len(rates) == 32  # with those of the master data
     rate = rates["people_per_household", None]
     assert (rate["value"], rate["default_value"], rate["source"], rate["is_confirmed"]) == (
         5,

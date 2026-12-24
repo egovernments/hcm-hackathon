@@ -1676,6 +1676,185 @@ WHERE microplan_id = 'mp_7f3a' AND value <> default_value;
 
 **The plan is now complete:** places (Ch 7), numbers (Ch 8) and rates (Ch 9). Chapters 10–13 **check** it: against outside data, through the user's decisions, and with a final totals check.
 
+### 9.10 Master data: the standard figures a plan starts from (L9)
+
+The template is the **recipe** of a campaign type (1 net per 2 people, the formulas). What things **cost** and how
+much **work** they take where the campaign runs is the same for every campaign of a country: a truck per km, a
+distributor per day, how many households a team covers in a town or where houses are far apart. That is the
+**master data**: one file per country and version in `app/master_data/`, loaded at start-up like the templates
+(a changed file needs a new version; per code only the newest is offered; a plan keeps the version it started
+with). Design and later phases: [L9_master_data_and_cost.md](L9_master_data_and_cost.md).
+
+#### Table: `master_data`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | text PK | `md_…` |
+| `code`, `version` | text, int | unique together; `standard_figures` v1 |
+| `label`, `currency` | text | `currency` is what the unit `money` means |
+| `definition` | jsonb | the whole file: `tables` (read with `lookup`) and `rates` |
+| `definition_sha256` | text | a changed file without a new version stops start-up |
+| `is_active` | bool | offered for new plans |
+
+`microplan.master_data_id` (nullable FK): the version the plan started from. Plans made before L9 have none.
+`plan_assumption.source` gets the value `master_data`.
+
+#### How a plan uses it
+
+At creation the plan's rates are copied from the template **and** the master data; a figure or table in both
+takes the master data's value. The user changes the plan's copy as before (9.5, 9.6); "back to the default"
+goes back to the master data's figure. **The master data itself is never changed from a plan.**
+
+| key | value | default_value | source |
+|---|---|---|---|
+| `people_per_household` | 5 | 5 | template |
+| `area_norm.urban.households_per_team_day` | 90 | 90 | master_data |
+| `area_norm.rural_sparse.households_per_team_day` | 40 | 40 | master_data |
+| `vehicle.truck_6t.cost_per_km` | 1,000 | 1,000 | master_data |
+| `net_cost` | 1,250 | 1,250 | master_data |
+
+A template whose formulas need figures that neither it nor the master data has can't start a plan
+(`missing_figures`): v7 without master data lacks `agent_day_cost`, `net_cost`, … and the tables `area_norm`,
+`road`, `vehicle`.
+
+#### What changed in the numbers (template v7)
+
+* Work depends on the **area type** (`residence_type`, from the file, else `rural_dense`):
+  `team_days = households / area_norm[residence_type].households_per_team_day` per village; a site adds them
+  up; `teams = max(1, ceil(team_days / distribution_days))`, `days = ceil(team_days / teams)`.
+  In our example the file says Site Alpha 1's villages are **urban** (90 a day): 2.00 + 1.84 + 1.33 = 5.17
+  team-days, so **6 days, not 7**. Site Beta 1 is rural (70 a day): 5.58 team-days, 6 days as before.
+* Every site gets **costs**, with two new facts of the site (from the file, else a default the plan says it
+  assumed): `access` (dirt_road) and `depot_distance_km` (10).
+
+| | Site Alpha 1 | Site Beta 1 |
+|---|---|---|
+| `transport_cost` = trips × 2 × km × cost per km × road factor | 12 × 2 × 10 × 150 × 1.3 = **46,800** | 10 × 2 × 10 × 150 × 1.3 = **39,000** |
+| `staff_cost` = agents × days × 5,000 + supervisors × days × 8,000 | 2 × 6 × 5,000 + 6 × 8,000 = **108,000** | **108,000** |
+| `commodity_cost` = nets × net cost | 1,166 × 1,250 = **1,457,500** | 975 × 1,250 = **1,218,750** |
+| `total_cost` | **1,612,300** | **1,365,750** |
+
+They are measures (section `cost`), so they add up per health area and district, appear in every preview of a
+decision ("transport cost −31,200"), in the package and in the workbook.
+
+#### How a village's area type is found (phase B)
+
+`residence_type` is a fact of the village with the usual three slots (8.3). The **computed** slot is the
+density, worked out in `planning/area_types.py`:
+
+1. **Buildings** (10.9), if the plan has them: the buildings in the village's outline (all its parts), else in
+   a circle of `MP_VILLAGE_RADIUS_KM` (2 km) around its position, per km² of that area. Buildings of a
+   neighbour count too: it is about how built-up the place is, not whose roofs they are.
+2. Else **WorldPop**, if the plan uses it: its people in the same area per km², divided by the rate
+   `people_per_building` (4).
+3. The master data's table `area_class` turns the density into a type: the class with the highest
+   `min_buildings_per_km2` that is reached (example: urban from 1,500, rural dense from 150, rural sparse
+   from 0). It is read from the master data the plan is pinned to; formulas don't use it.
+
+| Village | What is known | `file_value` | `computed_value` | `formula` | Final |
+|---|---|---|---|---|---|
+| Kalgoa 1 | 64 roofs in its outline of 0.04 km² | rural | urban | `density 1,610 buildings/km² (Google Open Buildings 2023, in its outline)` | urban |
+| Mouroum | 5 roofs within 2 km | — | rural_sparse | `density 0.4 buildings/km² (Google Open Buildings 2023, within 2 km)` | rural_sparse |
+| Tikem Nord | no position, no outline | — | rural_dense | — (flag `template_default`) | rural_dense |
+
+Rules:
+
+* The density wins over the file, the user over both (`choose_value` or an own value), as for every number.
+  Without a density the computed slot holds what the build puts there: the template's default if the file has
+  no usable type, flagged `template_default`, else nothing (the file's type counts). So the default is only
+  used when nothing else is known, and the flag stays honest.
+* **No buildings in the area = no density** (a wrong position or a hole in the file is likelier than an empty
+  village); WorldPop or the default is used then.
+* **Camps** can't be told from buildings: a file that says `refugee_camp` or `nomadic_camp` keeps it.
+  `rural` in a file means `rural_dense`, also when comparing.
+* It is worked out again on every build (after the buildings are read), when buildings are switched on or off,
+  outlines or a golden set are loaded or removed, and after every change to places (a village put on the map
+  or added). WorldPop's grid is only at hand on a build and when outside data is loaded; in between a type it
+  gave stays. Teams, days and costs follow at once; the history has one `recalculate` row that says so.
+
+Two issues (rules `area_type_assumed`, `area_type_differs`), one for all villages each:
+
+* *"2 village(s) have no area type that the plan knows, so rural dense is assumed: Mouroum, Tikem Nord …"*:
+  info when no village has a type (that is how this campaign plans), else a warning. Villages a user added or
+  decided about are left out, as for sites.
+* *"1 village(s) have another area type in the file than their density shows: Kalgoa 1: the file says rural,
+  the buildings say urban (1,610 buildings/km²). …"*. Its fix is `choose_values`: **Accept** chooses the
+  computed slot for these villages, **Reject** the file's (`on_reject`); both are the user's choice from then
+  on, kept by later builds. Undo takes the choices back (`restore_value`).
+
+**Limit:** the circle of 2 km dilutes: a village of 300 roofs is 24 per km² there, so rural sparse with the
+example limits. Villages with an outline, or limits a country sets for its own circles, give truer types.
+
+### 9.11 Try it out, apply, and previews of changes by hand (L9)
+
+**Try it out is calculation only: no table, no row, no lock, no history.** `POST /microplans/{id}/try` takes up
+to 300 changes `{key, location_id, value}` (a rate of the plan; `location_id` empty = the whole plan, else a
+health area; `value` null = back to the default, for a health area back to the plan's value), loads the
+plan's numbers once, runs the formulas in memory with the plan's rates plus the changes,
+and returns totals before/after, the health areas that change, and up to 50 sites that change (biggest change of
+`total_cost` first), with the master data's `currency`. Numbers a user set by hand still win; a health area's own
+rate stays when the plan's rate is tried, as in 9.6. A scenario ("Rainy season") lives in the browser only, so it
+can't go stale. Only while the plan is reviewed (`issue_review`), otherwise 409.
+
+**Apply = rate changes.** `POST /microplans/{id}/rates/apply` with the same changes and a `reason` writes each
+one to `plan_assumption` like 9.5, one `set_assumption` row per change in `change_log` with that reason, then
+**one** `recalculate` row. The numbers after are exactly those `/try` showed for the same changes.
+
+| seq | command | field | before → after | reason |
+|---|---|---|---|---|
+| 31 | set_assumption | vehicle.motorbike.cost_per_km | 150 → 200 | Rainy season |
+| 32 | set_assumption | net_cost (HA Beta) | 1,250 → 1,300 | Rainy season |
+| 33 | recalculate | | every number that changed, once | |
+
+**Previews of changes by hand.** Like the preview of a decision (Ch 11): the change is really made in a
+savepoint, the totals are read, and everything is rolled back, so a preview can't differ from the change and is
+refused the same way. `POST …/plan/locations/{id}/values/{field}/preview` (a number or a vehicle) and
+`POST …/plan/locations/{id}/preview` (a village to another site) return `{totals: [{field, label, unit,
+before, after}]}`, cost included. Their `reason` may be left out.
+
+**Vehicles of a site.** `GET …/plan/locations/{site_id}/vehicles`: every vehicle the plan has rates for, with
+the trips and `transport_cost` the site's own formulas give with it (its bales, access, depot distance, the
+rates of its health area). `allowed = false` with a reason ("not on a dirt road") when the master data's
+`vehicle.roads` don't list the site's access. Allowed ones first, then the cheapest. For Site Alpha 1
+(24 bales, dirt road, 10 km): cart 3 trips 3,900 · tricycle 2 trips 15,600 · pickup 23,400 · truck 26,000 ·
+motorbike (now) 12 trips 46,800 · canoe: not on a dirt road.
+
+**The transport suggestion** (`transport_suggestion`) proposes, among the template's candidates, only vehicles
+allowed on the site's access, the cheapest one, when it saves `min_trips_saved` trips or `min_cost_saved` (the
+template's, else 10,000) and costs no more: *"Site Alpha 1: 24 bales by motorbike = 12 trips; tricycle needs 2,
+transport cost 15,600 instead of 46,800."* Its evidence lists the options. A template without costs (v6) keeps
+the fewest trips and its old message.
+
+
+### 9.12 Scenarios: figures kept to compare and pick later (L9)
+
+**A scenario is a name and the figures it changes, nothing more.** What they give is worked out again with
+`POST /try` whenever it is opened or compared, so a scenario never goes stale when the plan changes.
+
+#### Table: `scenario`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | text PK | `sc_…` |
+| `microplan_id` | FK, cascade | its plan; it stays when a final plan is opened again (version 2) |
+| `name` | text | unique per plan; the same name again replaces its figures |
+| `changes` | jsonb | `[{"key": "net_cost", "location_id": null, "value": 1000}]`, as `/try` takes them |
+| `created_by`, `created_at`, `updated_at` | | who kept it, and when |
+| `applied_by`, `applied_at` | nullable, both or neither | the last time its figures became the plan's; new figures clear it |
+
+#### Commands
+
+| Route | What it does | History |
+|---|---|---|
+| `GET /microplans/{id}/scenarios` | the plan's scenarios, oldest first | — |
+| `POST /microplans/{id}/scenarios` `{name, changes}` | keep figures (checked like any rate change); at most 10 a plan; while the plan is reviewed | `save_scenario` |
+| `DELETE /microplans/{id}/scenarios/{sid}` | drop one; also of a final plan, it changes nothing in the plan | `delete_scenario` |
+| `POST /microplans/{id}/scenarios/{sid}/apply` `{reason}` | its figures become the plan's, as 9.11's apply: each rate logged with the reason, one recalculation | `set_assumption` rows, `recalculate`, `apply_scenario` |
+
+Example: "Cheap nets" keeps `net_cost` 1,000. Opened, `/try` gives nets 2,141,000 instead of 2,676,250. Going
+ahead with it, the plan's `net_cost` is 1,000 (source `user`, note = the reason) and the totals are exactly what
+`/try` showed.
+
 ---
 
 ## Chapter 10: Compare with outside data

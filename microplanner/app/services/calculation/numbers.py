@@ -6,7 +6,7 @@ which of the two wrote it.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from datetime import datetime
@@ -188,3 +188,13 @@ def calculate(
             del values[formula.output]
         else:
             known[formula.output] = value.final_value
+
+
+def formulas_after(formulas: Sequence[FormulaDef], changed: str) -> list[FormulaDef]:
+    """The formulas whose result depends on ``changed``, directly or through another one, in their order."""
+    touched, found = {changed}, []
+    for formula in formulas:
+        if touched & variables(formula.expression):
+            found.append(formula)
+            touched.add(formula.output)
+    return found
