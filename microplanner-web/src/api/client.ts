@@ -4,6 +4,7 @@
 import type {
   Answer,
   AreaFound,
+  AssistantAnswer,
   BoundaryFound,
   ChangePreview,
   ChangeLogEntry,
@@ -45,6 +46,7 @@ import type {
   Timing,
   TotalChange,
   Tried,
+  Turn,
   UploadedFile,
   VehicleOption,
   WithoutPastData,
@@ -320,6 +322,9 @@ export const api = {
 
   // L5: the final check and the files
   finalise: (id: string) => request<Finalised>("POST", `${plan(id)}/finalise`),
+  /** A question in plain words. Stores nothing; `before` is the conversation so far. */
+  ask: (id: string, question: string, before: Turn[]) =>
+    request<AssistantAnswer>("POST", `${plan(id)}/ask`, { question, before }),
   timing: (id: string) => request<Timing>("GET", `${plan(id)}/timing`),
   checks: (id: string) => request<Check[]>("GET", `${plan(id)}/checks`),
   outputs: (id: string) => request<PlanOutput[]>("GET", `${plan(id)}/outputs`),

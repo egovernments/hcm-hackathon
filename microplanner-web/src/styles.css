@@ -1833,3 +1833,47 @@ body:has(.try-form[open]) {
 .legend button[aria-pressed="true"] {
   background: var(--blue-soft);
 }
+
+/* Ask about this plan */
+.chat-question {
+  width: fit-content;
+  max-width: 88%;
+  margin: 22px 0 10px auto;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--blue-soft);
+}
+.chat-answer p {
+  margin: 0 0 10px;
+}
+.chat-answer .list {
+  margin-bottom: 10px;
+}
+.chat-answer .note {
+  margin: 12px 0;
+}
+.chat-form {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+.chat-form input {
+  min-width: 0;
+}
+.chat-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+@media (max-width: 640px) {
+  .ask-button {
+    order: 1; /* next to the title: the header keeps two rows */
+    margin-left: auto;
+  }
+  .top .plan,
+  .top .grow,
+  .top .q {
+    order: 2;
+  }
+}

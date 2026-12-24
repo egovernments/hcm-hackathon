@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
 import type { DataSource, MasterData, Microplan } from "./api/types";
 import { PlanMasterData } from "./components/Currency";
 import { ErrorNote, Spinner } from "./components/ui";
+import { Ask } from "./screens/ask/Ask";
 import { Columns } from "./screens/Columns";
 import { Files } from "./screens/Files";
 import { Finish } from "./screens/finish/Finish";
@@ -48,6 +49,7 @@ export function App() {
   const [plan, setPlan] = useState<Microplan | null>(null);
   const [masterData, setMasterData] = useState<MasterData | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [changedByAsking, setChangedByAsking] = useState(0);
   const [newSource, setNewSource] = useState<DataSource>("files");
 
   useEffect(() => {
@@ -97,70 +99,82 @@ export function App() {
 
   return (
     <div>
-      <header className="top">
-        <div className="bar">
-          <Logo />
-          <button className="brand" onClick={() => go({ page: "home" })}>
-            Smart Microplanner
-          </button>
-          {plan && planId && <span className="plan">{plan.name}</span>}
-          <div className="grow" />
-          {route.page !== "home" && (
-            <button className="q" onClick={() => go({ page: "home" })}>
-              Save &amp; exit
-            </button>
-          )}
-        </div>
-        {(route.page === "new" || step || (route.page === "try" && plan)) && (
-          <nav className="steps" aria-label="Progress">
-            {steps.map((s, index) => {
-              const current = route.page === "new" ? "setup" : step;
-              const currentIndex = steps.findIndex((x) => x.step === current);
-              const usable = s.step !== "setup" && open.has(s.step) && planId;
-              return (
-                <button
-                  key={s.step}
-                  className={`p ${s.step === current ? "now" : index < currentIndex ? "done" : ""}`}
-                  disabled={!usable}
-                  aria-current={s.step === current ? "step" : undefined}
-                  onClick={() => planId && s.step !== "setup" && go({ page: "plan", id: planId, step: s.step })}
-                >
-                  <div className="line" />
-                  <span className="name">{s.name}</span>
-                </button>
-              );
-            })}
-          </nav>
-        )}
-      </header>
       <PlanMasterData.Provider value={masterData}>
+        <header className="top">
+          <div className="bar">
+            <Logo />
+            <button className="brand" onClick={() => go({ page: "home" })}>
+              Smart Microplanner
+            </button>
+            {plan && planId && <span className="plan">{plan.name}</span>}
+            <div className="grow" />
+            {plan && hasNumbers(plan) && (
+              <Ask
+                key={plan.id}
+                plan={plan}
+                onChange={async () => {
+                  await refreshPlan();
+                  setChangedByAsking((n) => n + 1); // the open page loads its numbers again
+                }}
+              />
+            )}
+            {route.page !== "home" && (
+              <button className="q" onClick={() => go({ page: "home" })}>
+                Save &amp; exit
+              </button>
+            )}
+          </div>
+          {(route.page === "new" || step || (route.page === "try" && plan)) && (
+            <nav className="steps" aria-label="Progress">
+              {steps.map((s, index) => {
+                const current = route.page === "new" ? "setup" : step;
+                const currentIndex = steps.findIndex((x) => x.step === current);
+                const usable = s.step !== "setup" && open.has(s.step) && planId;
+                return (
+                  <button
+                    key={s.step}
+                    className={`p ${s.step === current ? "now" : index < currentIndex ? "done" : ""}`}
+                    disabled={!usable}
+                    aria-current={s.step === current ? "step" : undefined}
+                    onClick={() => planId && s.step !== "setup" && go({ page: "plan", id: planId, step: s.step })}
+                  >
+                    <div className="line" />
+                    <span className="name">{s.name}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+        </header>
         <main>
-          {route.page === "home" && <Home />}
-          {route.page === "masterData" && <MasterDataPage />}
-          {route.page === "new" && <Setup source={newSource} onSource={setNewSource} />}
-          {route.page === "overview" && <OverviewPage id={route.id} />}
-          {route.page === "plan" && (
-            <>
-              <ErrorNote error={error} />
-              {!plan && !error && <Spinner label="Opening the plan…" />}
-              {plan && !step && <WhereWeAre plan={plan} />}
-              {plan && step === "form" && <FormStep plan={plan} />}
-              {plan && step === "answers" && <AnswersStep plan={plan} area={route.area} onChange={refreshPlan} />}
-              {plan && step === "files" && <Files plan={plan} onChange={refreshPlan} />}
-              {plan && step === "columns" && <Columns plan={plan} onChange={refreshPlan} />}
-              {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}
-              {plan && step === "plan" && <FirstPlan plan={plan} area={route.area} onChange={refreshPlan} />}
-              {plan && step === "review" && <Review plan={plan} onChange={refreshPlan} />}
-              {plan && step === "finish" && <Finish plan={plan} onChange={refreshPlan} />}
-            </>
-          )}
-          {route.page === "try" && (
-            <>
-              <ErrorNote error={error} />
-              {!plan && !error && <Spinner label="Opening the plan…" />}
-              {plan && <TryPage plan={plan} from={route.from} onChange={refreshPlan} />}
-            </>
-          )}
+          <Fragment key={changedByAsking}>
+            {route.page === "home" && <Home />}
+            {route.page === "masterData" && <MasterDataPage />}
+            {route.page === "new" && <Setup source={newSource} onSource={setNewSource} />}
+            {route.page === "overview" && <OverviewPage id={route.id} />}
+            {route.page === "plan" && (
+              <>
+                <ErrorNote error={error} />
+                {!plan && !error && <Spinner label="Opening the plan…" />}
+                {plan && !step && <WhereWeAre plan={plan} />}
+                {plan && step === "form" && <FormStep plan={plan} />}
+                {plan && step === "answers" && <AnswersStep plan={plan} area={route.area} onChange={refreshPlan} />}
+                {plan && step === "files" && <Files plan={plan} onChange={refreshPlan} />}
+                {plan && step === "columns" && <Columns plan={plan} onChange={refreshPlan} />}
+                {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}
+                {plan && step === "plan" && <FirstPlan plan={plan} area={route.area} onChange={refreshPlan} />}
+                {plan && step === "review" && <Review plan={plan} onChange={refreshPlan} />}
+                {plan && step === "finish" && <Finish plan={plan} onChange={refreshPlan} />}
+              </>
+            )}
+            {route.page === "try" && (
+              <>
+                <ErrorNote error={error} />
+                {!plan && !error && <Spinner label="Opening the plan…" />}
+                {plan && <TryPage plan={plan} from={route.from} onChange={refreshPlan} />}
+              </>
+            )}
+          </Fragment>
         </main>
       </PlanMasterData.Provider>
     </div>

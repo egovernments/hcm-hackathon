@@ -715,3 +715,25 @@ export interface VehicleOption {
   reason: string | null;
   is_current: boolean;
 }
+
+/** One question to the assistant and its answer. */
+export interface Turn {
+  question: string;
+  answer: string;
+}
+
+/** A change the assistant worked out. Nothing is stored until the user makes it (`applyRates`). */
+export interface Proposal {
+  what: string;
+  changes: RateChange[];
+  totals: TotalChange[];
+}
+
+export interface AssistantAnswer {
+  text: string;
+  /** In words: "the numbers of the plan". */
+  looked_at: string[];
+  proposal: Proposal | null;
+  /** False: the AI was not available, the code answered by the words of the question. */
+  by_ai: boolean;
+}
