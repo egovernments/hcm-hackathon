@@ -20,6 +20,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - "Create report" under an answer of the chat opens a window with the report's area, cycle, dates and file type, to run now or schedule. Nothing is created before the user confirms there.
 - Run again can change the cycle too. An empty cycle means all cycles.
 - Where the choices hold no rows, the window says so and does not create an empty report; it can still be scheduled.
+### Fewer failed checks
+- Each commit is checked once, not twice, and a newer commit on a pull request stops the older check.
+- Maven waits and tries again up to 10 times when its registry refuses a download, and the image build reuses what the tests downloaded.
+
 ### Pinned headers
 - The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
 
