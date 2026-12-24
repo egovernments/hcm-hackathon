@@ -110,7 +110,7 @@ Both blocks were run on 24 December at 1366 by 768 and at 360 by 740, on a servi
 ## Demo video and deck
 - Demo video (3-5 min, link): https://drive.google.com/file/d/1_hb2zcYQ4hV8Ks7Zd9eHjstIDcL5c4J0/view?usp=sharing (4 min 42 s, open to anyone with the link)
 - Slide deck (link, and/or a PDF/PPTX in `submission/`): [submission/six-pm-sharp-deck.pdf](submission/six-pm-sharp-deck.pdf), eight slides. The live deck is at https://claude.ai/artifact/96GQvADdZd391WX1U49zvG (it opens for the people it is shared with, and the video plays on its last slide).
-- Screenshots of the six journey steps, on sample data: [submission/screens/](submission/screens/)
+- Screenshots of the main sections: [submission/screens/](submission/screens/). The first is the page inside the HCM Console on the shared campaign data; the others are on sample data.
 
 ## Assumptions & gaps
 The five that matter. The full list is in [six-pm-sharp/docs/known-gaps.md](six-pm-sharp/docs/known-gaps.md), and what is mocked is under "Mocked parts, marked".
@@ -129,8 +129,6 @@ The five that matter. The full list is in [six-pm-sharp/docs/known-gaps.md](six-
 
 ## Where everything is
 
-Our work is on the branch `six-pm-sharp`, not on `main`.
-
 | What | Where |
 |---|---|
 | Branch | https://github.com/egovernments/hcm-hackathon/tree/six-pm-sharp |
@@ -143,7 +141,7 @@ Our work is on the branch `six-pm-sharp`, not on `main`.
 | Tests | [six-pm-sharp/tests/](six-pm-sharp/tests/): 235 unit tests, 25 browser scripts in [tests/browser/](six-pm-sharp/tests/browser/) |
 | Why, what and how | [intent.md](six-pm-sharp/docs/intent.md), [spec.md](six-pm-sharp/docs/spec.md), [plan.md](six-pm-sharp/docs/plan.md) |
 | Slide deck | [submission/six-pm-sharp-deck.pdf](submission/six-pm-sharp-deck.pdf) |
-| Screenshots of the journey | [submission/screens/](submission/screens/) |
+| Screenshots of the main sections | [submission/screens/](submission/screens/) |
 | Every known gap | [six-pm-sharp/docs/known-gaps.md](six-pm-sharp/docs/known-gaps.md) |
 
 ## Challenges we met, and what we did
