@@ -17,6 +17,7 @@ import { createRoot } from "react-dom/client";
 import { getJson, loadPack, PackCtx, uid } from "./lib";
 import { inDates, modern, setDates } from "./dates";
 import type { Report } from "./types";
+import { beganFrom } from "./setup/began.ts";
 import { draftOf, AppCtx, FALLBACK_ROLES, fromReport, newSpec, reportsFor, openSaved, readFormats, type App, type Format, type Role, type Saved } from "./store";
 import { AskPlace, Closed, HomePlace, Shell, type At } from "./Shell";
 import { openPlace } from "./openReport";
@@ -80,9 +81,9 @@ function Root() {
     const t = l.dates ? setDates(pack!, s, l.dates === "all" ? undefined : l.dates) : s; use(l.place ? { ...t, filters: [...t.filters, l.place] } : t);
   };
   /** An unfinished report, further on. One that changes a saved report opens with it; when that is gone, it goes on by itself. */
-  const carryOn = (id: string) => { const d = drafts.get(id), at = drafts.at(id); if (!d) return false; /* work brought over from the old app names its report in the page alone */ const of = d.saved?.id ?? (/^r_/.test(d.spec.id ?? "") ? d.spec.id : ""); if (!of) edit(d.spec, null, false, at); else { openSaved(app, of).catch(() => null).then((s) => { if (!s?.spec) toast("The report this belongs to can't be opened now. Your unfinished work is here."); edit(d.spec, s?.spec ? { ...s, version: d.saved?.version ?? s.version } : null, false, at); }); } return true; };
+  const carryOn = (id: string) => { const d = drafts.get(id), at = drafts.at(id); if (!d) return false; /* work brought over from the old app names its report in the page alone */ const of = d.saved?.id ?? (/^r_/.test(d.spec.id ?? "") ? d.spec.id : ""); if (!of) edit(d.spec, null, false, at); else { openSaved(app, of).catch(() => null).then((s) => { if (!s?.spec) toast("The report this belongs to can't be opened now. Your unfinished work is here."); edit(d.spec, s?.spec ? { ...s, version: beganFrom(d.saved?.version, s) } : null, false, at); }); } return true; };
   const came = useRef(linked()); // by such a link: if it leads nowhere, the list of reports is shown
-  const openId = (id: string, template = false, link?: Link) => openSaved(app, id, template).then((s) => { if (!s?.spec) throw new Error("That report isn't among yours, and the sharing service doesn't have it."); if (template) { const r = pack?.reports.find((x) => x.key === s.catalogueKey); return r ? link ? fromLink(r, link) : use(fromReport(pack!, r, campRef.current)) : use({ ...s.spec, id: "" }); } const d = drafts.ofSaved(s.id); d ? edit(d.spec, { ...s, version: d.saved?.version ?? s.version }, false, d.id) : edit(s.spec, s, false); }).catch((e) => { sendRef.current = false; toast(e.message); if (template || came.current || readHash() === "edit") g.go("reports"); came.current = false; });
+  const openId = (id: string, template = false, link?: Link) => openSaved(app, id, template).then((s) => { if (!s?.spec) throw new Error("That report isn't among yours, and the sharing service doesn't have it."); if (template) { const r = pack?.reports.find((x) => x.key === s.catalogueKey); return r ? link ? fromLink(r, link) : use(fromReport(pack!, r, campRef.current)) : use({ ...s.spec, id: "" }); } const d = drafts.ofSaved(s.id); d ? edit(d.spec, { ...s, version: beganFrom(d.saved?.version, s) }, false, d.id) : edit(s.spec, s, false); }).catch((e) => { sendRef.current = false; toast(e.message); if (template || came.current || readHash() === "edit") g.go("reports"); came.current = false; });
 
   const camp = g.ctx.value ? campFor(g.ctx.value, g.home.value) : g.campaign.value;
   useEffect(() => { if (!pack) return; const r = reportsFor(pack, person.role, camp || pack.campaigns[0]?.name || ""); g.ready.value = { all: r.list.length, full: r.full }; }, [pack, person.id, camp]);

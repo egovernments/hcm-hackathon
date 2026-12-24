@@ -2,8 +2,13 @@
 // Small pieces of the page that sets up a report: what each way of sending can carry, a message's preview, the titles partners see, "Save as template", and the plan of somebody who may only read.
 import { useEffect, useState } from "preact/hooks";
 import { Dialog, Loading, Problem, useRead } from "./bits.tsx";
-import { howOften, list, low, outside, post, type Channel, type Send, type Setup, type Spec, type Titles } from "./net.ts";
+import { howOften, list, low, outside, post, type Channel, type Send, type Setup, type Spec, type Titles, type When } from "./net.ts";
 
+export const HOW: [When["type"], string][] = [["daily", "Every day"], ["weekly", "Every week"], ["monthly", "Every month"], ["campaign_days", "Every campaign day"], ["end_of_cycle", "At the end of each cycle"], ["once", "Once, now"]];
+export const TIMES = Array.from({ length: 48 }, (_, i) => `${String(i >> 1).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
+export const covers = (w: When, n: number) => (n === -1 ? "These dates were chosen for this report. It always covers the same days." : w.type === "once" ? (n === 0 ? "It covers the campaign from its first day." : n === 1 ? "It covers the last day with data." : `It covers the last ${n} days with data.`) : n === 1 ? (w.type === "daily" || w.type === "campaign_days" ? "Each report covers the day before, or the last day with data if that day has none." : "Each report covers the last day with data.") : n ? `Each report covers the last ${n} days with data.` : "Each report covers the campaign from its first day.");
+const AS: Record<string, string> = { link: "a link", pdf: "a PDF", docx: "a Word file", xlsx: "an Excel file" };
+export const as = (l: string[]) => (l.some((f) => AS[f]) ? `as ${list(l.map((f) => AS[f] ?? f))}` : "");
 /** What each way of sending can carry. Only email is connected. */
 export const FORMATS: Record<string, [string, string, string?][]> = {
   email: [["link", "Interactive report (link)", "Opens in the browser. No file attached"], ["pdf", "PDF"], ["docx", "Word"], ["xlsx", "Excel"]],

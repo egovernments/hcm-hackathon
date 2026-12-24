@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Crumbs, Loading, Problem, useRead } from "./bits.tsx";
 import { type Filled, type Plan, before, filledIn, forChat, stepOf } from "./fill.ts";
 import { DAYS, Refused, cap, datesText, get, lastly, howOften, list, longDay, low, often, outside, post, unsaved, type Channel, type Dates, type Saved, type Section, type Send, type Setup, type Spec, type When } from "./net.ts";
-import { FORMATS, Message, PartnerTitles, ReadOnly, SaveAs } from "./pieces.tsx";
+import { FORMATS, HOW, Message, TIMES, as, covers, PartnerTitles, ReadOnly, SaveAs } from "./pieces.tsx";
 import { Preview } from "./preview.tsx";
 import { AddPart, Parts } from "./parts.tsx";
 import { ToSuperset } from "./superset.tsx";
@@ -16,6 +16,8 @@ import { Changed, useEditing } from "./words.tsx";
 import { Outline } from "./outline.tsx";
 import { after, between, run, type Op } from "../ops.ts";
 import { Editor as OldEditor } from "../Editor.tsx";
+import { Newer, useNewer } from "./newer.tsx";
+import { freeTitle } from "../report/keep.ts";
 import type { Saved as KeptReport } from "../store.ts";
 import "./setup.css";
 import { PartSettings } from "../edit/PartSettings.tsx";
@@ -29,13 +31,9 @@ import { usePack } from "../lib.ts";
 import { adopt } from "../adopt.ts";
 import type { Spec as AppSpec } from "../types.ts";
 
-const HOW: [When["type"], string][] = [["daily", "Every day"], ["weekly", "Every week"], ["monthly", "Every month"], ["campaign_days", "Every campaign day"], ["end_of_cycle", "At the end of each cycle"], ["once", "Once, now"]];
-const TIMES = Array.from({ length: 48 }, (_, i) => `${String(i >> 1).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 /** Which days one report is about, counted back from the last day with data at each sending. */
 const COVERS: [number, string][] = [[1, "The last day"], [7, "The last 7 days"], [30, "The last 30 days"], [0, "The whole campaign so far"]];
 const covered = (n: number, d: Setup, spec: Spec) => (n === -1 ? own.ownDays(spec, d.lastDay) : lastly(n, d.lastDay));
-const covers = (w: When, n: number) => (n === -1 ? "These dates were chosen for this report. It always covers the same days." : w.type === "once" ? (n === 0 ? "It covers the campaign from its first day." : n === 1 ? "It covers the last day with data." : `It covers the last ${n} days with data.`) : n === 1 ? (w.type === "daily" || w.type === "campaign_days" ? "Each report covers the day before, or the last day with data if that day has none." : "Each report covers the last day with data.") : n ? `Each report covers the last ${n} days with data.` : "Each report covers the campaign from its first day.");
-const AS: Record<string, string> = { link: "a link", pdf: "a PDF", docx: "a Word file", xlsx: "an Excel file" }, as = (l: string[]) => (l.some((f) => AS[f]) ? `as ${list(l.map((f) => AS[f] ?? f))}` : "");
 /** What goes to others right now is only a link: that is the sharing service's rule, and it holds for everyone in that email. */
 const LINK_NOW = "A link is sent now. Files come with scheduled reports.", linkOnly = (p: Plan, me: string) => p.when.type === "once" && !p.when.date && p.to.some((k) => k !== me);
 const planned = (d: Setup): Plan => {
@@ -124,14 +122,16 @@ function Open({ d, look, pick, anew, here }: { d: Setup; look: boolean; pick: (c
   useEffect(() => () => { openReport.value = null; }, []);
 
   const s0 = main(sends.own), mute = s0?.active && s0.channel && s0.channel !== "email" ? d.channels.find((c) => c.key === s0.channel)?.label ?? s0.channel : null, p0 = main(sends.partner), nobody = !plan.to.length && !plan.partner;
-  const body = () => ({ ...(note.trim() && { note: note.trim() }), type: d.type.real, campaign: d.campaign, spec, title: d.title, version, changed: partsChanged || plan.last !== lastSaved.current, last: plan.last, titlesForPartners: plan.yes, titleChanged: JSON.stringify(plan.yes) !== JSON.stringify((JSON.parse(was) as Plan).yes), saved, to: plan.to, partner: plan.partner, when: plan.when, format: plan.formats[0], formats: plan.formats, ...(yesTo.current.length && { typedOk: yesTo.current }), scheduleId: s0?.id, partnerSend: p0 && { id: p0.id, reportId: p0.reportId } });
+  const newer = useNewer(async (id) => (await get<Setup>(`setup?report=${encodeURIComponent(id)}`)).saved), goes = () => (newer.over.now === null ? { ...spec, title: freeTitle(spec.title, [spec.title]) } : spec);
+  useEffect(() => newer.close(), [asIs]); // the answer is about what was on the page when it was asked
+  const body = () => ({ ...(note.trim() && { note: note.trim() }), type: d.type.real, campaign: d.campaign, spec: goes(), title: d.title, version, changed: partsChanged || plan.last !== lastSaved.current, last: plan.last, titlesForPartners: plan.yes, titleChanged: JSON.stringify(plan.yes) !== JSON.stringify((JSON.parse(was) as Plan).yes), saved: newer.over.now === undefined ? saved : newer.over.now, to: plan.to, partner: plan.partner, when: plan.when, format: plan.formats[0], formats: plan.formats, ...(yesTo.current.length && { typedOk: yesTo.current }), ...(newer.over.now !== null && { scheduleId: s0?.id }), partnerSend: newer.over.now !== null && p0 && { id: p0.id, reportId: p0.reportId } });
   const newest = useRef<Saved | null>(null), fresh = async () => { const of = newest.current?.id ?? saved?.id, n = await get<Setup>(of ? `setup?report=${encodeURIComponent(of)}` : `setup?type=${encodeURIComponent(d.type.id)}&campaign=${encodeURIComponent(d.campaign)}`); setSends({ own: n.sends, partner: n.partnerSends }); setIsDraft(!!n.draft); return n; };
   async function doing(what: string, f: () => Promise<void>) {
-    setBusy(what); setMsg(null);
-    try { await f(); } catch (x) { const r = x as Refused; if (r.saved) { setSaved(r.saved); setKept(asIs); base.current = spec; await fresh().catch(() => {}); } setMsg({ kind: "error", text: r.code === "CONFLICT" || r.code === "VERSION" ? "Someone saved this report since you opened it. Reload the page to see their version." : r.message }); }
-    setBusy("");
+    setBusy(what); setMsg(null); newer.close();
+    try { await f(); } catch (x) { const r = x as Refused; if (r.code === "CHANGED_SINCE" && saved) { newer.ask(() => doing(what, f)); newer.over.now = undefined; setBusy(""); return scrollTo({ top: 0 }); } if (r.saved) { setSaved(r.saved); setKept(asIs); base.current = spec; await fresh().catch(() => {}); } setMsg({ kind: "error", text: r.code === "CONFLICT" || r.code === "VERSION" ? "Someone saved this report since you opened it. Reload the page to see their version." : r.message }); }
+    newer.over.now = undefined; setBusy("");
   }
-  const kept1 = (v: Saved) => { newest.current = v; setSaved(v); setKept(asIs); setNote(""); base.current = spec; lastSaved.current = plan.last; };
+  const kept1 = (v: Saved) => { const n = goes(); newest.current = v; setSaved(v); setKept(texts(n)); setNote(""); base.current = n; if (n !== spec) setSpec(n); lastSaved.current = plan.last; };
   /** A type of one's own is changed together with the report made from it, so they never differ. */
   const keepType = async () => { if (!d.type.own || !partsChanged) return; const r = await post<{ version: number }>("type/save", { type: d.type.real, version, campaign: d.campaign, spec }); setVersion(r.version); };
   const saveType = () => (!keepFor() ? undefined : doing("type", async () => { const r = await post<{ version: number; saved: Saved | null }>("type/save", body()); setVersion(r.version); setKept(asIs); if (r.saved) kept1(r.saved); setMsg({ kind: "success", text: "Your report type is saved." }); }));
@@ -171,6 +171,7 @@ function Open({ d, look, pick, anew, here }: { d: Setup; look: boolean; pick: (c
     <div class="head"><Crumbs at={[["Home", "#/home"], here ? ["Reports", "#/reports"] : ["Templates", "#/templates"], [d.type.title || spec.title]]} />
       <div class="dg-row su-top"><h1 class="dg-title" tabIndex={-1}>{d.type.title || spec.title}</h1><p class="q">{[d.type.answers, ...d.can.limits].join(" ")}</p></div></div>
     {!d.can.may && <div class="dg-alert"><strong>You can look, but not change</strong><p>{d.can.why}</p></div>}
+    {newer.again && saved && <Newer id={saved.id} unknown={!saved.version} busy={!!busy} own={newer.own} close={newer.close} onTop={() => newer.onTop(saved.id).catch((x: Error) => setMsg({ kind: "error", text: x.message }))} />}
     {msg && <div class="dg-alert" data-kind={msg.kind} role={msg.kind === "error" ? "alert" : "status"}><strong>{msg.text}</strong>{msg.more && <details><summary>{msg.more[0]}</summary><ul>{msg.more.slice(1).map((m) => <li>{m}</li>)}</ul></details>}{msg.link && <a class="dg-link" href={msg.link} target="_blank" rel="noreferrer">Open the test email</a>}{msg.page && <a class="dg-link" href={msg.page} target="_blank" rel="noreferrer">Open the report as a page</a>}</div>}
     {theirs && !saved && <p class="q su-theirs">Shared by {theirs.by ?? theirs.owner ?? "a colleague"}. Saving makes your own report.</p>}
     {found && (saved ? partsChanged : theirs && asIs !== texts(base.current!)) && <Unsaved at={found.at} shared={!saved} back={!saved ? here!.onOriginal : d.can.may && base.current ? () => { if (confirm("Go back to the saved version? Your unsaved changes are taken out. Undo brings them back while this page is open.")) change(base.current!); } : undefined} />}
@@ -199,7 +200,7 @@ function Open({ d, look, pick, anew, here }: { d: Setup; look: boolean; pick: (c
         {sends.own.some((s) => s.when.type === "condition" && s.active) && <><hr class="dg-rule" /><h3 class="dg-h3">Alerts</h3>{sends.own.filter((s) => s.when.type === "condition" && s.active).map((s) => <p class="q">{howOften(s)}. This stays as it is.</p>)}</>}</div></>}
       </section>
     </div></div>
-    {d.can.may && <div class="dg-actionbar"><p class="sum" role="status">{unseen && <><b>The partner version can't be shown just now, so it can't be sent.</b> </>}{here && saved && partsChanged && `Changed since version ${saved.version}. `}{sentNow && !busy ? <><b>{sentNow}</b> To send it again, change the report or who gets it.</> : mute && !changed ? <><b>This is set to {mute}, which isn't connected, so nothing is sent.</b> Save to send it by email instead.</> : nobody ? <><b>{!saved ? "Not saved yet." : now ? "Not sent yet." : "Not scheduled yet."}</b> Nothing is sent until you {now ? "send" : "schedule"} it.</> : <>{!live && !now && "Not scheduled yet. "}<b>{often(plan.when)}, by email {as(linkOnly(plan, d.me.id) ? ["link"] : plan.formats)},</b> to {list(names)}{!now && plan.when.endsOn && `, until ${longDay(plan.when.endsOn)}`}.</>}{changed || !live ? "" : upNext([...sends.own, ...sends.partner].filter((s) => s.when.type !== "once"), longDay)}{!nobody && !(sentNow && !busy) && linkOnly(plan, d.me.id) && ` ${LINK_NOW}`}{isDraft && saved && !d.quiet && <> <button type="button" class="dg-link" disabled={!!busy} onClick={dropDraft}>{busy === "drop" ? "Deleting" : "Delete Draft"}</button></>}</p>
+    {d.can.may && <div class="dg-actionbar"><p class="sum" role="status">{unseen && <><b>The partner version can't be shown just now, so it can't be sent.</b> </>}{here && !!saved?.version && partsChanged && `Changed since version ${saved.version}. `}{sentNow && !busy ? <><b>{sentNow}</b> To send it again, change the report or who gets it.</> : mute && !changed ? <><b>This is set to {mute}, which isn't connected, so nothing is sent.</b> Save to send it by email instead.</> : nobody ? <><b>{!saved ? "Not saved yet." : now ? "Not sent yet." : "Not scheduled yet."}</b> Nothing is sent until you {now ? "send" : "schedule"} it.</> : <>{!live && !now && "Not scheduled yet. "}<b>{often(plan.when)}, by email {as(linkOnly(plan, d.me.id) ? ["link"] : plan.formats)},</b> to {list(names)}{!now && plan.when.endsOn && `, until ${longDay(plan.when.endsOn)}`}.</>}{changed || !live ? "" : upNext([...sends.own, ...sends.partner].filter((s) => s.when.type !== "once"), longDay)}{!nobody && !(sentNow && !busy) && linkOnly(plan, d.me.id) && ` ${LINK_NOW}`}{isDraft && saved && !d.quiet && <> <button type="button" class="dg-link" disabled={!!busy} onClick={dropDraft}>{busy === "drop" ? "Deleting" : "Delete Draft"}</button></>}</p>
       <div class="su-acts">{pack && !d.quiet && <button class="dg-btn dg-btn-text" disabled={!!busy} onClick={() => { editing.pick(null); setDeep({ spec: own.withPlan(pack, spec as AppSpec, plan.last), saved: whole() ?? theirs }); scrollTo(0, 0); }}>More Settings</button>}{d.can.superset && !d.quiet && parts.length > 0 && <button class="dg-btn dg-btn-text" disabled={!!busy} onClick={() => (live && changed ? setMsg({ kind: "info", text: "Save your changes first. Then you can open the report in Superset." }) : keepFor() && setSup(true))}>Open in Superset</button>}{!live && !d.quiet && <button class="dg-btn" disabled={!!busy} onClick={draft}>{busy === "draft" ? "Saving" : "Save as Draft"}</button>}
         {now && sentNow && !busy ? <a class="dg-btn dg-btn-primary" href="#/reports">Back to Reports</a> : now ? <button class="dg-btn dg-btn-primary" disabled={!!busy || d.closed || unseen || (!!plan.when.date && !changed)} onClick={once}>{plan.when.date ? (busy === "save" ? "Saving" : "Schedule Report") : busy === "save" ? "Sending" : "Send Report"}</button>
           : <button class="dg-btn dg-btn-primary" disabled={!!busy || d.closed || unseen || (live && !changed && !mute)} onClick={save}>{busy === "save" ? "Saving" : live ? "Save Changes" : "Schedule Report"}</button>}</div></div>}
