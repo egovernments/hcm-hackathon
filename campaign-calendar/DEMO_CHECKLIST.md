@@ -74,13 +74,15 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - [ ] **Ask AI adds a campaign:** type "Add a polio campaign in Bellary", then "10 to 14 March 2027". It warns about a clash and offers clear dates; choose them, choose the name, check the summary, then **Create campaign**. This adds a real entry to the calendar. **Say:** "It asks only for what is missing, and warns about the clash before the campaign exists. A person presses Create."
 - [ ] **Ask AI compares:** type "Which campaigns could be combined in January?"
 - [ ] **Ask AI, several steps:** type "When is the busiest district free next?", then "Which districts have vitamin A but no polio?". The answer shows its steps. **Say:** "Claude makes the plan, and does not see the campaigns. Our rules run it and show how they got there."
+- [ ] **Ask AI, past results:** signed in, type "Which places were missed before?", then choose "What was difficult?".
 - [ ] **Ask AI counts:** choose "Which districts are busiest?", then "Show the campaigns in …".
 - [ ] **Ask AI, unusual questions:** type "Which weekday do most campaigns start on?". It takes about 5 seconds and shows a table, marked as a special search. **Say:** "No rule covers this, so Claude writes a search. It runs on a copy without private data, and Claude never sees the result."
 - [ ] **Ask AI is honest:** type "Is Bellary free 10 to 14 March 2027 for polio, avoiding school exams?". It answers and says that it could not take the exams into account. **Say:** "When it cannot use part of a question, it says so."
-- [ ] **Who to tell:** sign in as a coordinator, open an HCM campaign and choose **Who to tell**. Workers in the area who were assigned to the same type of campaign come first, then similar work, each with a reason; open the lists below to see the others. **Say:** "We don't ask for skills. Past campaigns show who has done this work. Someone from a malaria medicine round is also suggested for deworming, because both give medicine by mouth. Our rules pick, and a person decides. These are sample workers. The message is saved, and emailed to a worker who has an address."
-- [ ] **Who to tell, a new campaign type:** needs an HCM campaign of a type the calendar does not know, such as paracetamol. Nothing has to be filled in: AI works out that it means giving medicine by mouth, and the matching workers appear. **Say:** "AI understands the new medicine, our rules pick the people, and the coordinator decides who is told."
-- [ ] **Who to tell, partners:** open the same campaign as a partner. The campaign is there; the button and the names are not. **Say:** "Health workers' names stay with the HCM team."
-- [ ] **Who to tell, nearby first:** scroll to **Nearby workers**. The bar shows how many are within 50, 100 and 200 km; click 200 km and the list grows. The same type of campaign comes first, then the nearest. **Say:** "If the district has too few people, help comes from next door, not from the other end of the state." Distances are approximate and in a straight line.
+- [ ] **Report:** open a finished campaign with results and choose **Report**, then **Print or save as PDF**. **Say:** "One page to send to the funder or the ministry. They need no account."
+- [ ] **Find workers:** sign in as a coordinator, open an HCM campaign and choose **Find workers**. Workers in the area who were assigned to the same type of campaign come first, then similar work, each with a reason; open the lists below to see the others. **Say:** "We don't ask for skills. Past campaigns show who has done this work. Someone from a malaria medicine round is also suggested for deworming, because both give medicine by mouth. Our rules pick, and a person decides. These are sample workers. The message is saved, and emailed to a worker who has an address."
+- [ ] **Find workers, a new campaign type:** needs an HCM campaign of a type the calendar does not know, such as paracetamol. Nothing has to be filled in: AI works out that it means giving medicine by mouth, and the matching workers appear. **Say:** "AI understands the new medicine, our rules pick the people, and the coordinator decides who is told."
+- [ ] **Find workers, partners:** open the same campaign as a partner. The campaign is there; the button and the names are not. **Say:** "Health workers' names stay with the HCM team."
+- [ ] **Find workers, nearby first:** scroll to **Nearby workers**. The bar shows how many are within 50, 100 and 200 km; click 200 km and the list grows. The same type of campaign comes first, then the nearest. **Say:** "If the district has too few people, help comes from next door, not from the other end of the state." Distances are approximate and in a straight line.
 - [ ] **District load:** how busy each district is, week by week, and which districts have no time to recover.
 - [ ] **People affected, shared workers, shared stores, running late:** on the overlap card. They need HCM connected and campaigns launched there, so check first which ones have data.
 - [ ] **Reminder email:** a partner presses **Still correct**, or changes the dates, without signing in.
@@ -106,7 +108,7 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 
 **Real workers are told, and can report back.**
 
-- [ ] **Today:** **Who to tell** picks workers by area and past campaigns, from sample data, saves the message, and emails it to workers who have an address.
+- [ ] **Today:** **Find workers** picks workers by area and past campaigns, from sample data, saves the message, and emails it to workers who have an address.
 - [ ] **Today, for everyone else:** an officer hears about a campaign only if they follow the district.
 - [ ] **Step 1, real workers:** read employees and their past assignments (project staff) from HCM. Each employee already has a boundary there. Attendance could later show who really took part.
 - [ ] **Step 2, send it:** by text, voice or email, whichever suits the worker, with a way to opt out.
@@ -129,6 +131,6 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - That organisations are approved. Today anyone can join under a free name.
 - That it is the first campaign calendar. See the answer in [DEMO.md](DEMO.md).
 - That it works in other languages. The screens are in English only.
-- That the workers in **Who to tell** or their past campaigns are real, that they come from HCM, or that a message reached all of them. Only a worker with an email address is sent one.
+- That the workers in **Find workers** or their past campaigns are real, that they come from HCM, or that a message reached all of them. Only a worker with an email address is sent one.
 - That an assigned worker took part, or is trained. Past work only suggests experience.
 - That we do disease surveillance. It is an idea for later.
