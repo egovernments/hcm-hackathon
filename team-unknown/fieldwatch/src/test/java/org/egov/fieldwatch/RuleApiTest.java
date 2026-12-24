@@ -249,7 +249,7 @@ class RuleApiTest {
 
     @Test
     void aPreviewSaysWhatWouldChangeAndSavesNothing() throws Exception {
-        ReflectionTestUtils.setField(day, "deliveries", null);
+        ReflectionTestUtils.setField(day, "loaded", null);
         fails(call("/rule/v1/_preview", rate(25, 10, "")), 503, "NOT_READY");
         ReflectionTestUtils.invokeMethod(day, "load", threeBusyWorkers(), Instant.EPOCH);
         for (Finding f : rules.run(TestRules.real(RATE), day.context(day.now()))) findings.save(f, day.now());

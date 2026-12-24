@@ -2,6 +2,7 @@ package org.egov.fieldwatch.engine;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -22,7 +23,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Loads the day once, then runs the rules each time there may be new records or a rule has changed. */
+/** Loads the day once, then runs the rules each time there may be new records or a rule has changed. Then the next day of the replay, if there is one. */
 @Slf4j
 @Component
 public class EngineRunner {
@@ -68,12 +69,7 @@ public class EngineRunner {
         try {
             if (!day.isLoaded()) {
                 state = "loading";
-                List<Delivery> rows = source.loadDay();
-                if (rows.isEmpty()) throw new IllegalStateException("No deliveries found for FIELDWATCH_DAY");
-                log.info("Loaded {} deliveries", rows.size());
-                // Before the first flag, so it has a supervisor. An area without a single delivery needs one too.
-                demo.seed(rows.stream().map(Delivery::areaPath).toList(), hcm.areas().values());
-                day.load(rows, store.lastEvent());
+                day.load(prepared(source.loadDay(), "FIELDWATCH_DAY"), store.lastEvent());
             }
             Instant data = day.dataTime();
             List<Rule> active = rules.enabled();
@@ -84,11 +80,25 @@ public class EngineRunner {
             }
             store.checkAvailable();
             state = "ready";
+            // Every rule has seen the whole day by now. Until the next one is loaded, everybody still sees this one.
+            if (day.hasNext() && data.equals(day.end()) && !Instant.now().isBefore(nextLoad)) {
+                LocalDate next = day.next();
+                day.loadNext(prepared(source.loadDay(next), next + ", one of FIELDWATCH_TUNING_ENGINE_NEXT_DAYS"));
+                log.info("The replay goes on with {}", next);
+            }
         } catch (Exception e) {
             state = "failed";
             nextLoad = Instant.now().plus(pause);
             log.error("Engine run failed, will retry: {}", cause(e));
         }
+    }
+
+    private List<Delivery> prepared(List<Delivery> rows, String day) {
+        if (rows.isEmpty()) throw new IllegalStateException("No deliveries found for " + day);
+        log.info("Loaded {} deliveries", rows.size());
+        // Before the first flag, so it has a supervisor. An area without a single delivery needs one too.
+        demo.seed(rows.stream().map(Delivery::areaPath).toList(), hcm.areas().values());
+        return rows;
     }
 
     /** A check that cannot read its own data does not hold back the others. The run still counts as failed, so it is repeated. */

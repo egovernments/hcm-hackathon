@@ -1,6 +1,8 @@
 package org.egov.fieldwatch.config;
 
 import java.time.Duration;
+import java.time.LocalDate;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -34,8 +36,9 @@ public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, V
      * @param retryAfterFailure wait before loading the day again after a failed run
      * @param replayLength      the replay runs this long from the start of the campaign day, so late records still arrive
      * @param clockGoesOn       after the replay the clock goes on in real time, so that review deadlines pass
+     * @param nextDays          campaign days to play after the first one, in this order. Each day but the last ends at midnight
      */
-    public record Engine(Duration retryAfterFailure, Duration replayLength, boolean clockGoesOn) {}
+    public record Engine(Duration retryAfterFailure, Duration replayLength, boolean clockGoesOn, List<LocalDate> nextDays) {}
 
     /**
      * @param lookbackDays     days before the campaign day from which stock movements are read

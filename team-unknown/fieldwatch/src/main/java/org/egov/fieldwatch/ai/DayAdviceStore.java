@@ -10,6 +10,7 @@ import org.egov.fieldwatch.ai.MaskedDay.ComparedWith;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.Limits;
+import org.egov.fieldwatch.engine.CampaignDay;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,10 +30,12 @@ public class DayAdviceStore {
 
     private final JdbcClient db;
     private final FieldWatchProperties properties;
+    private final CampaignDay day;
 
-    DayAdviceStore(JdbcClient db, FieldWatchProperties properties) {
+    DayAdviceStore(JdbcClient db, FieldWatchProperties properties, CampaignDay day) {
         this.db = db;
         this.properties = properties;
+        this.day = day;
     }
 
     boolean isMade(LocalDate day) {
@@ -74,7 +77,7 @@ public class DayAdviceStore {
         record Run(long id, Day day) {}
         boolean manager = RuleLearning.mayDecide(viewer);
         return db.sql("SELECT * FROM day_advice_run WHERE tenant = ? AND campaign = ? AND for_day = ?::date")
-                .params(Arrays.asList(properties.tenant(), properties.campaign(), properties.day()))
+                .params(Arrays.asList(properties.tenant(), properties.campaign(), day.day()))
                 .query((rs, n) -> new Run(rs.getLong("id"), new Day(rs.getObject("for_day", LocalDate.class), rs.getObject("from_day", LocalDate.class),
                         rs.getString("compared_with"), manager ? rs.getString("problem") : null, manager ? rs.getString("sent") : null, List.of()))).optional()
                 .map(run -> new Day(run.day().forDay(), run.day().fromDay(), run.day().comparedWith(), run.day().problem(), run.day().sent(), items(run.id(), viewer)));

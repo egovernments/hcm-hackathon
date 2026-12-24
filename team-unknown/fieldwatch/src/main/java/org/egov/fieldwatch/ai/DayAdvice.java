@@ -137,7 +137,7 @@ public class DayAdvice {
 
     /** Makes the advice for the loaded day once. A read of HCM's database that fails is tried again at the next round. */
     void prepare() {
-        LocalDate today = properties.day();
+        LocalDate today = day.day();
         if (today == null || !day.isLoaded() || store.isMade(today)) return;
         Instant morning = today.atTime(settings.adviceAt()).atZone(properties.timezone()).toInstant();
         if (day.now().isBefore(morning)) return;

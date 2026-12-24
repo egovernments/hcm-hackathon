@@ -163,10 +163,10 @@ public class RuleLearning {
         return run.isPresent();
     }
 
-    /** With FIELDWATCH_LEARNING_RUN_AT_START: once the day has loaded, starts the analysis if this campaign has never had one. */
+    /** With FIELDWATCH_LEARNING_RUN_AT_START: once the day has loaded, or the last day of a replay, starts the analysis if this campaign has never had one. */
     @Scheduled(fixedDelayString = "${fieldwatch.run-every-ms}")
     void startAtStart() {
-        if (!settings.runAtStart() || !day.isLoaded() || !checkedAtStart.compareAndSet(false, true)) return;
+        if (!settings.runAtStart() || !day.isLoaded() || day.hasNext() || !checkedAtStart.compareAndSet(false, true)) return;
         if (store.lastRun().isPresent()) {
             log.info("This campaign was analysed before, so the engine does not start the analysis by itself");
             return;
@@ -222,7 +222,7 @@ public class RuleLearning {
     /** The loaded day, then the days before it. When HCM's database stops answering, what was read so far is used. */
     private CampaignCounts count(long run, List<Rule> active, List<String> problems) {
         CampaignCounts counts = new CampaignCounts(patterns, book, active, properties.timezone());
-        counts.add(day.arrivedBy(day.now()), properties.campaign(), properties.day());
+        counts.add(day.arrivedBy(day.now()), properties.campaign(), day.day());
         int days = 1;
         store.counted(run, days, counts.workerDays());
         for (LocalDate date : history.before(settings.days() - 1)) {

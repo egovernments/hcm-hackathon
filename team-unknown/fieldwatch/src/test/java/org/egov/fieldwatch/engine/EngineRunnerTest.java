@@ -30,6 +30,7 @@ import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.egov.fieldwatch.store.CaseStore;
 import org.egov.fieldwatch.store.DemoTeam;
 import org.egov.fieldwatch.store.FindingStore;
@@ -116,6 +117,31 @@ class EngineRunnerTest {
         when(rules.enabled()).thenReturn(List.of(changed));
         assertThat(statesAfter(2)).containsExactly("ready", "ready");
         verify(rules, times(1)).run(eq(changed), any());
+    }
+
+    /** The rules see the whole first day before the second one is loaded. A day that cannot be read is tried again. */
+    @Test
+    void theReplayGoesOnWithTheNextDay() {
+        LocalDate next = LocalDate.of(2026, 1, 16);
+        Instant midnight = Instant.parse("2026-01-15T18:30:00Z");
+        Delivery later = new Delivery("W-2", "d1/b1/a1/", midnight.plusSeconds(60), midnight.plusSeconds(90));
+        TuningProperties.Engine usual = TestSettings.TUNING.engine();
+        TuningProperties tuning = mock(TuningProperties.class);
+        when(tuning.engine()).thenReturn(new TuningProperties.Engine(Duration.ZERO, usual.replayLength(), true, List.of(next)));
+        CampaignDay days = new CampaignDay(properties, tuning);
+        EngineRunner replay = new EngineRunner(properties, source, hcm, days, rules, store, cases, demo, team, tuning);
+        when(source.loadDay(next)).thenThrow(new IllegalStateException("away")).thenReturn(List.of(later));
+
+        replay.tick();
+        assertThat(replay.state()).isEqualTo("failed");
+        assertThat(days.day()).isEqualTo(DAY);
+        replay.tick();
+        assertThat(replay.state()).isEqualTo("ready");
+        assertThat(days.day()).isEqualTo(next);
+        replay.tick();
+        verify(rules, times(1)).run(FINDING.rule(), new RunContext(List.of(DELIVERY), "CMP-1", midnight, DAY, ZONE));
+        verify(rules, times(1)).run(FINDING.rule(), new RunContext(List.of(later), "CMP-1", Instant.parse("2026-01-17T18:30:00Z"), next, ZONE));
+        verify(rules, times(2)).run(any(), any());
     }
 
     @Test
