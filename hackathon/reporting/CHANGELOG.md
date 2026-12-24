@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Usage insights on the screen
+- The findings panel shows what others ask for, and opens that report.
+
 ### Usage insights
 - `insights/_search` returns `usage`: the most requested reports for the caller's areas, and what others with the caller's role use. It names nobody and needs at least `REPORT_INSIGHTS_MIN_USERS` different people (default 3).
 ### Report Assistant in Portuguese
