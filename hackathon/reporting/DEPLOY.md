@@ -131,9 +131,13 @@ The steps above are for the Python service. The Java service runs as `api`, besi
    - `REPORT_INSIGHT_TENANTS`: the tenants that get insights and alerts.
 3. From the repository root on your laptop, each time the service changes:
    ```
-   SANDBOX_SSH=<login> hackathon/reporting/report-service/deploy.sh
+   SANDBOX_SSH=<login> hackathon/reporting/report-service/deploy.sh <commit>
    ```
-   The first build takes some minutes. `hack-logs api` shows the start.
+   `<commit>` is the full id of a commit on `unifyhack`. `hack-logs api` shows the start.
+
+The server builds nothing. The workflow "UnifyHack images" builds the images of Airflow, the report service and the
+dashboard on every push to `unifyhack` and pushes them to the GitHub registry, tagged with the commit. Wait for its
+green run, then deploy that commit. The three packages must be public, because the sandbox has no login to the registry.
 
 Limits on the sandbox:
 
@@ -150,10 +154,9 @@ The DIGIT dashboard with the Report Assistant runs as its own service, `ui`. Dep
 2. On your computer, from the repository root:
 
 ```bash
-SANDBOX_SSH=<login> hackathon/reporting/ui-sandbox/deploy.sh
+SANDBOX_SSH=<login> hackathon/reporting/ui-sandbox/deploy.sh <commit>
 ```
 
-- The build on the server takes about 10 minutes.
 - The screen is at `/dashboard-ui/employee` on the address that `hack-deploy` prints. Sign in with an HCM user.
 - The service passes `/report-service/v1/` to the report service and every other request to HCM, so the browser
   talks to one address only.
