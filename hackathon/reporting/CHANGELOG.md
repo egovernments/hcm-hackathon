@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report file values
+- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
+- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
+- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
+
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
 - A preview carries the query behind it, with placeholders and no values.
