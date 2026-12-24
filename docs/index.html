@@ -286,7 +286,6 @@ body.tv .spark{height:calc(2.2*var(--u));gap:calc(.22*var(--u))}
 body.tv .spark i{width:calc(.78*var(--u))}
 body.tv .stat{font-size:calc(1.45*var(--u))}
 body.tv footer{display:none}
-body.tv .feed{display:none}
 
 /* ticker removed on the projector: 20px is illegible across a room and
    every item it carried is already on a card */
@@ -365,8 +364,6 @@ const rubricOf = s => s.rubric ||
   Object.keys(((s.teams || []).find(t => t.areas) || {}).areas || {})
         .map(k => ({key:k, label:k.replace(/_/g, " ")}));
 
-// Runs every second. Only rewrites the clock, progress bar and status —
-// rebuilding the team rows at 1Hz would flicker and drop hover tooltips.
 /* One sound, once, when the clock reaches zero.
  *
  * Deliberately not wired to anything else. Ranks moved in sixteen of the last
@@ -416,6 +413,8 @@ function chime(){
   });
 }
 
+// Runs every second. Only rewrites the clock, progress bar and status —
+// rebuilding the team rows at 1Hz would flicker and drop hover tooltips.
 function tick(){
   if (!data) return;
   const start = new Date(data.start), end = new Date(data.end), now = Date.now();
@@ -470,9 +469,8 @@ function render(){
   // so removing code reads as no work at all, and an edited line counts once
   // because git models it as a delete plus an add. In this event that nuance
   // is academic: 99.7% of the number is lines in files the team created, and
-  // three teams have not touched a pre-existing line at all.
-  // Authored lines only: score_teams.py already strips vendored trees and
-  // lockfiles, so this counts work rather than a dependency import.
+  // three teams have not touched a pre-existing line at all. score_teams.py
+  // strips vendored trees and lockfiles, so a dependency import is not work.
   const loc = ((scores && scores.teams) || [])
     .reduce((s,t) => s + ((t.stats && t.stats.added) || 0), 0);
   // Teams whose own CI has run at all -- builds is the single largest pool of
@@ -531,12 +529,11 @@ function render(){
   const items = feed.map(c => `<div class="fi"><span class="ft">${esc(c.team)}</span>
         <span class="fm">${esc(c.msg)}</span>
         <span class="fw">${esc(ago(c.when))}</span></div>`).join("");
-  document.getElementById("feed").innerHTML = !feed.length
-    ? `<div class="empty">No commits from any team yet.</div>`
-    : TV
-      // duplicated so the -50% marquee wraps without a visible seam
-      ? `<div class="lane">${items}${items}</div>`
-      : items;
+  // No TV branch: the projector hides the feed entirely (the ticker was
+  // removed as illegible across a room), and the old branch doubled every
+  // item into a .lane that has had no stylesheet rule since.
+  document.getElementById("feed").innerHTML = feed.length ? items
+    : `<div class="empty">No commits from any team yet.</div>`;
 
   const repoUrl = `https://github.com/${esc(data.repo)}`;
   document.getElementById("foot").innerHTML =
@@ -660,16 +657,21 @@ async function load(){
     return;
   }
   render(); tick();
-  if (SOUND) {
-    ["pointerdown", "keydown"].forEach(ev =>
-      addEventListener(ev, armSound, {once: false, passive: true}));
-    // Shift+T plays it once so the room can be checked before it matters.
-    addEventListener("keydown", e => {
-      if (e.shiftKey && e.key.toLowerCase() === "t") { armSound(); chime(); }
-    });
-  }
 }
 if (TV) document.body.classList.add("tv");
+// Bound once at boot, never inside load(). load() runs every minute and on
+// every visibilitychange; armSound survived that because the DOM dedupes a
+// stable function reference, but the Shift+T arrow was a new object each
+// time and stacked up one handler per minute. A night on the wall left 720
+// of them, and one keypress started 2,160 oscillators at once.
+if (SOUND) {
+  ["pointerdown", "keydown"].forEach(ev =>
+    addEventListener(ev, armSound, {passive: true}));
+  // Shift+T plays it once so the room can be checked before it matters.
+  addEventListener("keydown", e => {
+    if (e.shiftKey && e.key.toLowerCase() === "t") { armSound(); chime(); }
+  });
+}
 load();
 if (PIN === "board") document.body.classList.add("show-board");
 if (TV && !PIN){
