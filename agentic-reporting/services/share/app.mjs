@@ -58,7 +58,7 @@ export function makeWords(base) {
 export async function makeApp(cfg = {}) {
   const { dbPath, cataloguePath, clock = () => new Date(), insideUrl = process.env.APP_URL ?? "http://127.0.0.1:8518", publicUrl = process.env.SHARE_PUBLIC_URL || insideUrl, log = console.log } = cfg;
   const db = openDb(dbPath);
-  /** The public address knows only real sign-ins, so made-up people keep the inside one: there their role opens the report. */
+  /** The public address knows only real sign-ins, so made-up people keep the inside one, where their role works. */
   const link = (id, reader) => `${reader?.tenant === DEMO ? insideUrl : publicUrl}/r/${id}`;
   let engine;
   const store = makeStore(db, { clock, link, notify(by, item, g, note, toPartners) {
@@ -131,7 +131,7 @@ export async function makeApp(cfg = {}) {
   async function areasFor(me, under) {
     if (!P.hasData(me)) return { areas: [] };
     const deepest = { partner: 2, national: 4 }[me.role] ?? 5;
-    const all = await lens.as(me).areas(), wanted = under ? under.split("|").length + 1 : deepest; // how many levels this answer needs
+    const all = await lens.as(me).areas(), wanted = under ? under.split("|").length + 1 : deepest; // levels needed
     const areas = all.filter((a) => P.reaches(me, a.code) && a.code.split("|").length <= deepest && (!under || (a.code.startsWith(`${under}|`) && a.code.split("|").length === wanted)));
     return { areas, ...(all.cut < Math.min(wanted, deepest) && { note: placesCut(all.cut) }) };
   }
@@ -139,7 +139,7 @@ export async function makeApp(cfg = {}) {
     const { measures } = await lens.as(me).meta(), listed = await areasFor(me);
     let formats = Object.keys(FORMATS).filter((f) => P.canFile(me, f)), exportReady = false;
     try { const r = await fetch(`${cfg.exportUrl ?? process.env.EXPORT_URL ?? "http://127.0.0.1:8514"}/formats`, { signal: AbortSignal.timeout(2500) }); exportReady = r.ok; } catch { /* not up */ }
-    const lines = P.linesFor(P.everyone(me.tenant).filter((p) => P.mayServe(me, p))); // names only of people they may send something
+    const lines = P.linesFor(P.everyone(me.tenant).filter((p) => P.mayServe(me, p))); // only people they may send to
     const conditions = CONDITIONS.map(({ find, needs, ...c }) => {
       const m = find.map((f) => typeof f === "string" ? measures.get(f) : [...measures.values()].find((x) => f.test(x.key) && (c.value > 1 || x.format === "percent"))).find(Boolean);
       const condition = m && { measure: m.key, per: c.per, op: c.op, value: c.value };
@@ -292,7 +292,9 @@ export async function makeApp(cfg = {}) {
       const narrow = /^\/setup(\/|$)/.test(path);
       try { me = await (narrow ? signIn.identifySetup(req.headers) : signIn.identify(req.headers)); } finally { if (req.headers["x-demo-role"] && !req.headers.authorization) noteDemo(req, path); }
       if (!narrow && me.signedIn && !/^\/(me|areas|metrics)$/.test(path)) await signIn.refresh(me.tenant);
-      if (!narrow && !P.labelsKnown() && P.hasData(me) && P.howFor(me)) await lens.as(me).meta().catch(() => {}); // once after a start: the words for titles made from a question
+      // Read before every request, so a closed mark counts at once. A partner then gets who they are and nothing else.
+      const shutOut = me.role === "partner" && lens.openToPartners?.() === false; if (shutOut && path !== "/me") throw lens.closed();
+      if (!narrow && !shutOut && !P.labelsKnown() && P.hasData(me) && P.howFor(me)) await lens.as(me).meta().catch(() => {}); // once after a start: the words for titles made from a question
       let allowed = false;
       for (const [method, re, fn] of narrow ? setupRoutes : routes) {
         const m = re.exec(path); if (!m) continue;
@@ -323,9 +325,9 @@ export async function makeApp(cfg = {}) {
     }
   }));
 
-  server.keepAliveTimeout = 65000; // longer than callers keep an idle connection, or one of them now and then meets a closing one
+  server.keepAliveTimeout = 65000; // longer than callers keep an idle connection, or they may meet a closing one
   async function refresh() {
-    const catalogue = lens.catalogue();
+    const catalogue = lens.catalogue(); if (lens.openToPartners?.() === false) return { waiting: "the catalogue is missing or broken" }; // the templates stay as they are
     for (const t of signIn.tenants()) syncTemplates(store, catalogue, t);
     return syncTemplates(store, catalogue);
   }

@@ -1,6 +1,7 @@
 // Shared by build.mjs and validate.mjs: talks to the data API.
+import { fixedNow, stopFor } from "./settings.mjs";
 export const base = process.env.LENS_URL ?? `${process.env.OPEN_DATA_URL ?? "http://127.0.0.1:8510"}/api/campaign`;
-export const NOW = process.env.LENS_NOW ?? "2026-09-01T00:00:00Z";
+export const NOW = fixedNow(new URL("../lenspack.yaml", import.meta.url), undefined, stopFor("The catalogue tool"));
 
 const get = async (url) => {
   for (let i = 0; ; i++) {

@@ -1,7 +1,7 @@
 // The only way numbers get in: the data service. Also narrows a report to an area, campaign and period.
-import { readFileSync } from "node:fs";
 import { INTERNAL_PART, TYPED, can, wordsForPartners, hidesFixed, isSensitive, mustHaveData, smallestCount, trimForPolicy, LEVELS, Refusal, headersFor, howFor, hiddenFrom, lostWords, placeLabel, setPartnerSafe, setOfferedLabels, trimForPartners } from "./policy.mjs";
 import { applyRange } from "../../app/catalogue/ranges.mjs";
+import { fixedNow, isCatalogue, lastWhole, shut, stopFor } from "../../app/catalogue/settings.mjs";
 import { coverage, withoutDays } from "./ranges.mjs";
 import { MOST, areaFilters, down, makePlaces, placesCut, refused, unread } from "./places.mjs";
 
@@ -25,21 +25,23 @@ const conditionSections = (c) => (c.per === "all" ? [null] : [PER[c.per][0]]).ma
  * There is one place to ask, and it always hears who is asking: a token, a signed ticket (scheduled runs) or a demo role. Someone we can ask for
  * in none of these ways gets no numbers here at all; they get a link instead.
  */
-export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA_URL ?? "http://127.0.0.1:8535", pack = "campaign", now = "2026-09-01T00:00:00Z", cataloguePath, fetch: f = fetch, waitForRules = 2000, keepAnswers = 60000 } = {}) {
-  let read = null, readAt = 0;
+export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA_URL ?? "http://127.0.0.1:8535", pack = "campaign", now = fixedNow(new URL("../../app/lenspack.yaml", import.meta.url), undefined, stopFor("The sharing service")), cataloguePath, fetch: f = fetch, waitForRules = 2000, keepAnswers = 60000 } = {}) {
+  let read = null; const book = lastWhole(cataloguePath, { first: { measures: [], entities: [], reports: [] }, good: isCatalogue, whileBroken: shut }); // never read yet: the pack's own labels do
   /** The catalogue file: plain words, ready-made reports and which measures are safe for partners. Holds no numbers. */
   function catalogue() {
-    if (read && Date.now() - readAt < 60000) return read;
-    read = { measures: [], entities: [], reports: [] };
-    try { read = JSON.parse(readFileSync(cataloguePath, "utf8")); } catch { /* not written yet: the pack's own labels do, and nothing counts as partner-safe */ }
-    setPartnerSafe(read); readAt = Date.now(); return read;
+    const next = book(); if (next !== read) { read = next; setPartnerSafe(book.whole() ? read : { ...read, reports: [] }); } // broken: no title or sentence of ours counts as fit for partners either
+    return read;
   }
+  /** While the catalogue can't be read, nobody can say what is open to partners, so nothing is. */
+  const openToPartners = () => { catalogue(); return book.whole(); };
+  const closed = () => Object.assign(new Refusal(503, "PARTNERS_CLOSED", "Partner versions can't be opened, made or sent just now. The report is safe. Try again in a few minutes."), { transient: true, why: "the catalogue is missing or broken" });
   const kept = new Map();
   /** Do figures for this reader come from the partners' own address? Only those who may share with partners ask there (the access policy says who); a partner's own sign-in gets the same answers anyway. */
   const asPartner = (who, spec) => spec?.audience === "partner" && can(who, "share.partner");
   /** `partner`: for a partner version, whoever reads it. Those who may share with partners then ask at the partners' own address, so a version made by them says no more than a partner may see. */
   function as(who, { partner = false } = {}) {
     if (!who?.role) throw new Error("numbers are only read for somebody");
+    if ((partner || who.role === "partner") && !openToPartners()) throw closed();
     const how = howFor(who); if (how === null) throw new Refusal(403, "AWAY", "Their figures are only read when they sign in themselves.");
     const from = partner && who.role !== "partner" ? `${pack}_partner` : pack, key = JSON.stringify([from, how, who.id, who.role, who.area, who.campaigns ?? null]);
     let x = kept.get(key); kept.delete(key);
@@ -50,7 +52,7 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
   // How much we ask the data service, by minute, for the last hour. Shown in /health.
   const minutes = new Map(), count = (n) => { const m = Math.floor(Date.now() / 60000), x = minutes.get(m) ?? { requests: 0, questions: 0 }; x.requests++; x.questions += n; minutes.set(m, x); for (const k of minutes.keys()) if (k < m - 60) minutes.delete(k); };
   const asked = () => { const m = Math.floor(Date.now() / 60000), sum = (from) => [...minutes].filter(([k]) => k > m - from).reduce((a, [, x]) => ({ requests: a.requests + x.requests, questions: a.questions + x.questions }), { requests: 0, questions: 0 }); return { last10Minutes: sum(10), lastHour: sum(60) }; };
-  return { as, asPartner, catalogue, now, conditionSections, asked };
+  return { as, asPartner, catalogue, openToPartners, closed, now, conditionSections, asked };
 
   function door({ base, pack, headers, acting, forPartner = false }) {
   const self = {};
