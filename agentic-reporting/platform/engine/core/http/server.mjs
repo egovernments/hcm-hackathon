@@ -53,6 +53,7 @@ export function makeServer(core, { session, streamEvery, hosts, pages, shared, h
     "/api/rules": async (who) => items(await gate().rules(who), "rules"),
     "/api/actions": async (who) => items(await gate().actions(who), "actions"),
     "/api/mode": () => { const m = core.modeOf(); return { mode: m.value, since: m.since }; },
+    "/api/calls": (who) => core.parts.calls ? core.parts.calls.list(who) : { on: false, calls: [] },
     "/api/parked": (who) => ({ items: core.subscriptions.parked().filter((p) => visible({ type: p.type, place: p.place }, who)) }),
   };
   const POST = {
@@ -71,6 +72,7 @@ export function makeServer(core, { session, streamEvery, hosts, pages, shared, h
     "POST unseen": (who, id, b) => { if (b.seen !== true) no(400, "form", 'Send { "seen": true }.'); return [200, gate().seen(id, who)]; },
     // "I'm looking after this": the gate decides who may, and writes it. A page may only have a stand-in id for a story that began elsewhere.
     "POST care": (who, id, b) => { if (![undefined, true, false].includes(b.instead)) no(400, "form", '"instead" is true or missing.'); if (!mayStore()) no(503, "no_room", "This can't be stored right now. Please try again later."); return [200, gate().care(view.idOf(id) ?? id, who, { instead: b.instead === true })]; },
+    "POST calls": (who, id, b) => { if (!core.parts.calls) no(404, "not_found", "There is no such call."); if (!mayStore()) no(503, "no_room", "This can't be stored right now. Please try again later."); return [200, core.parts.calls.act(who, id, b)]; },
     "POST parked": async (who, id, b) => {
       run(who); if (!["retry", "settle"].includes(b.how)) no(400, "form", '"how" is retry or settle.');
       const e = core.get(id), r = e && visible(e, who) ? await core.subscriptions.resume(String(b.handler), id, b.how, actor(who)) : null;

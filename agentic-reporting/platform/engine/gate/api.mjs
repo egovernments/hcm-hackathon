@@ -1,6 +1,6 @@
 // The gate as Core uses it (CONTRACT.md, sections 9 and 12): one gate on Core's log, and errors in the form for the pages.
 // Inside the engine and in tests, createGate() of gate.mjs gives the plain events instead.
-// Settings: ENGINE_EMAIL=test-inbox (off without it) with ENGINE_EMAIL_KEY_FILE, and ENGINE_EMAIL_AT for a trial's share service, ENGINE_STATE, ENGINE_RULES, ENGINE_ASK_EXPIRES_SECONDS, ENGINE_CONNECTOR_DELAY_MS
+// Settings: ENGINE_CALLS_AFTER (for the stage: this many callers are enough, instead of calls.yaml), ENGINE_EMAIL=test-inbox (off without it) with ENGINE_EMAIL_KEY_FILE, and ENGINE_EMAIL_AT for a trial's share service, ENGINE_STATE, ENGINE_RULES, ENGINE_ASK_EXPIRES_SECONDS, ENGINE_CONNECTOR_DELAY_MS
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import * as core from "../core/api.mjs";
@@ -19,6 +19,7 @@ export function emailFrom(env) {
   return emailConnector({ at: env.ENGINE_EMAIL_AT || undefined, keyFile: env.ENGINE_EMAIL_KEY_FILE });
 }
 const number = (env, name) => { if (!env[name]) return undefined; const n = Number(env[name]); if (!(n > 0)) throw new Error(`${name} must be a number above 0.`); return n; };
+function callersFrom(env) { const n = number(env, "ENGINE_CALLS_AFTER"); if (n !== undefined && !(Number.isInteger(n) && n <= 20)) throw new Error("ENGINE_CALLS_AFTER must be a whole number from 1 to 20."); return n; }
 /** An error the server may show: status, code, a sentence without foreign places, and the request as it is now. */
 const fail = (status, code, text, request) => { throw Object.assign(new Error(text), { status, code, ...(request && { request }) }); };
 const STATUS = { form: 400, role: 403, own: 403, area: 404 }; // everything else: 409, it changed meanwhile
@@ -26,7 +27,7 @@ const STATUS = { form: 400, role: 403, own: 403, area: 404 }; // everything else
 export function start({ env = process.env, places = core.places(), timeZone, targets } = {}) {
   const state = env.ENGINE_STATE ?? join(import.meta.dirname, "../state");
   mkdirSync(state, { recursive: true });
-  gate = createGate({ core, agents, places, timeZone, targets, rulesDir: env.ENGINE_RULES || undefined, outbox: join(state, "outbox.jsonl"), email: emailFrom(env), askExpiresSeconds: number(env, "ENGINE_ASK_EXPIRES_SECONDS"), connectorDelayMs: number(env, "ENGINE_CONNECTOR_DELAY_MS") });
+  gate = createGate({ core, agents, places, timeZone, targets, rulesDir: env.ENGINE_RULES || undefined, outbox: join(state, "outbox.jsonl"), email: emailFrom(env), calls: core.callLine?.() ?? undefined, callsAfter: callersFrom(env), askExpiresSeconds: number(env, "ENGINE_ASK_EXPIRES_SECONDS"), connectorDelayMs: number(env, "ENGINE_CONNECTOR_DELAY_MS") });
   gate.start();
 }
 export const tick = () => the().tick();
@@ -39,6 +40,8 @@ export const onFirst = (event) => the().onFirst(event);
 /** { action, input, by: { kind, id }, cause, level? } -> { level, decided_by, event } */
 export const propose = (p) => the().propose(p);
 export const fact = (name, o) => the().fact(name, o);
+/** Somebody calls and names only places outside their area: { place, say } with the sentence they hear, otherwise null. Never for words that may be about somebody's health. */
+export const callArea = (who, text) => the().callArea(who, text);
 export const idle = () => the().idle();
 /** { mode, since }. Without a gate that runs: stopped. */
 export const mode = () => (gate ? { mode: gate.mode(), since: gate.modeSince() } : { mode: "stopped", since: null });

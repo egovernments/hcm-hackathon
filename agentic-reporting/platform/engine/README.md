@@ -59,7 +59,19 @@ ENGINE_EMAIL=test-inbox ENGINE_EMAIL_KEY_FILE=../../services/share/state/keys/en
 - Before each one, the engine asks the access policy whether this person may read everything in the message. If not, or if that can't be checked, nothing is sent and the story says why.
 - Text written by a model never goes out by email, only fixed sentences.
 
+## Reports by call
+
+Off unless you set `ENGINE_CALLS=on`. Supervisors then report by phone or on a call page, and the engine puts their reports together for the officer in charge of the district:
+
+- When enough different people have called from one district within some minutes (`gate/rules/calls.yaml`), the engine rings that officer's call page, once, with all the reports. `ENGINE_CALLS_AFTER=1` rings after a single report, for showing it.
+- What the officer hears is put together by code from fixed sentences, in 20 seconds at most. No model writes it.
+- It rings only on the officer's own open page, for 30 seconds. An answer by voice or button is stored in the story, and so is a call that nobody picked up.
+- **An answer by phone never settles a question about somebody's health.** That still needs a written answer or "Seen".
+- `GET /api/calls` lists the calls for the signed-in person, and `POST /api/calls/<id>` takes what they do. No real phone rings.
+
 ## Known limits
+
+- Reports by call: the desk speaks only English, and nobody is rung whose page is closed; their report waits on the page.
 
 - The stand-in for the model knows only certain wordings. A report worded differently is treated as unsure and goes to a person.
 - A message in free words and a report sent as "stock ran out" about the same shortage lead to two requests, not one.

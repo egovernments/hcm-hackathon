@@ -7,7 +7,7 @@ const GIVEN = new Set(["count", "list"]);      // values the gate passes in; nev
 const PLACEHOLDER = /\{([^{}]*)\}/g, LOCALES = { en: "en-GB", fr: "fr-FR", hi: "hi-IN" }, NUMBERS = { en: "en-US", fr: "fr-FR", hi: "hi-IN" };
 export const TIME_ZONE = "Africa/Lagos", MAX_TEXT = 480;      // the longest text the gate takes
 
-export const { languages, units, matters, joined, patterns } = check(parse(readFileSync(join(import.meta.dirname, "patterns.yaml"), "utf8")));
+export const { languages, units, matters, joined, patterns, spoken } = check(parse(readFileSync(join(import.meta.dirname, "patterns.yaml"), "utf8")));
 const byId = new Map(patterns.map((p) => [p.id, p]));
 
 /** Every pattern in every language with the same placeholders, or the engine doesn't start. */

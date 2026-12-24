@@ -126,3 +126,8 @@ test("killed while messages come in: whatever was confirmed is there, once, and 
   await kill(); const log = openLog(join(state, "log.db")); assert.equal(log.verify().ok, true); assert.ok(done.length > 5); for (const id of done) assert.ok(log.byId(id), id);
   const fed = log.read({ limit: 5000 }).filter((e) => e.source === "feeder"); assert.equal(new Set(fed.map((e) => e.key)).size, fed.length); log.close(); await up();
 });
+test("calls are off by default: nothing rings, there is no call to answer, and a report by call comes in as before", async () => {
+  assert.deepEqual((await call("district", "/api/calls")).json, { on: false, calls: [] }); assert.equal((await call(null, "/api/calls")).status, 401); assert.equal((await call("partner", "/api/calls")).status, 403);
+  assert.equal((await call("district", "/api/calls/ev_nothing", { do: "picked_up" })).status, 404);
+  assert.equal((await call("supervisor-3", "/api/capture", { channel: "call", place: HOME, text: "no medicine in Kelodor", key: "calls-off-1", confirmed: true })).status, 202);
+});

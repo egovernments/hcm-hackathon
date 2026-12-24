@@ -5,7 +5,7 @@ import { readYaml } from "./yaml.mjs";
 
 /** Small letters, without accents and without the dot under Hindi letters, which many people leave out. "doesn't", "doesn’t" and "doesnt" are one word. */
 const plain = (t) => t.normalize("NFKD").replace(/[\u0300-\u036f\u093c\p{Cf}]/gu, "").toLowerCase().replace(/(?<=[a-z]{2})n[^\p{L}\p{M}\p{N}]t(?![\p{L}\p{M}])/gu, "nt");
-const wordsOf = (t) => plain(t).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+export const wordsOf = (t) => plain(t).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 
 // A phrase is a list of steps. A step takes the words from place `i` and gives every place where it may end; word by word, so that a long list costs nothing at the start.
 const same = (w) => { const p = plain(w), open = p.endsWith("*"), s = open ? p.slice(0, -1) : p; return open ? (x) => x.startsWith(s) : (x) => x === s; };
@@ -35,4 +35,5 @@ const LISTS = { health: read("health-words.yaml") };
 
 export const WORD_LISTS = Object.keys(LISTS);
 /** Does what somebody wrote in this event hold a word of the list? */
-export const hasWord = (list, event) => LISTS[list].test(freeText(event) ?? "");
+export const hasWord = (list, event) => textHasWord(list, freeText(event) ?? "");
+export const textHasWord = (list, text) => LISTS[list].test(text);

@@ -14,6 +14,7 @@ export function loadActions({ file = join(import.meta.dirname, "actions.yaml"), 
   for (const [id, a] of Object.entries(data.actions)) {
     const say = (t) => problems.push(`${id}: ${t}`);
     if (!LEVELS.includes(a.max_level)) say(`unknown level "${a.max_level}"`);
+    if (a.on_our_page !== undefined && !LEVELS.includes(a.on_our_page)) say(`unknown level "${a.on_our_page}"`);
     if (!AUDIENCES.includes(a.audience)) say(`unknown audience "${a.audience}"`);
     if (![...CONNECTORS, "recipient", "none"].includes(a.connector)) say(`unknown connector "${a.connector}"`);
     if (typeof a.reversible !== "boolean" || !(a.ask_expires_minutes > 0) || !a.label) say("label, reversible and ask_expires_minutes are needed");

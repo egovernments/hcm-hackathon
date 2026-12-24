@@ -10,6 +10,8 @@ The binding text is `../CONTRACT.md`, section 7, 9 and 12.
 | `api.mjs` | what Core and the gate use: `start`, `stop`, `handle`, `judge`, `render`, `matter`, `textProblems` |
 | `check.mjs` | the check of every answer, in code; it holds even if the model believes an attack |
 | `standby.mjs` | when the real model gives no answer to "SPAQ is finished here" (5.5 seconds for a question, 12 for a proposal), the stand-in's prepared answer steps in, and the story says so; for any other message a person hears that nobody could check it |
+| `kinds.mjs` | sorts a call into one of five kinds, from the judge's answers and from words |
+| `spoken.mjs` | the report by call: code puts together what the district officer hears, from the sentences under `spoken` in `patterns.yaml`; 20 seconds at most, no model, only English so far |
 | `think.mjs`, `spend.mjs` | the only way to a model: mode, waiting line, time. The budget: LiteLLM holds it (`ENGINE_MODEL_URL`, `ENGINE_MODEL_KEY`), or straight to Anthropic our own record of costs with 5 USD a day (`ENGINE_SPEND_FILE`), never both |
 | `standin.mjs` | the free stand-in for the model, also hostile, silent or talking nonsense |
 | `situations/` | made-up messages with the expected decision, `variants.mjs` with the demo call's sentence and 30 others; `run.mjs` says how to run them |

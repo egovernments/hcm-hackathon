@@ -1,11 +1,14 @@
 // What the pages say about sending. Only what the engine itself says in /api/status `sending`: { simulated, nobody_real, channels: { email: "preview" | "test_inbox" | "real", … } }.
 // While everything is simulated, or the engine says nothing about its channels, every sentence stays as it was: the top of the page already says it.
 let known = null;
+/** Calls are switched on: they ring on our own call page. Otherwise a call is only shown here, like an SMS. */
+const rings = (s) => s?.nobody_real === true && s.channels?.call === "own_page";
 export const setSending = (status) => { const s = status?.sending; known = s?.simulated === false && s.channels ? s.channels : null; };
 const way = (connector) => known?.[connector] ?? null;
 
 export const nobodyGets = (status) => {
   const s = status?.sending;
+  if (rings(s) && (s.simulated === true || s.channels.email === "test_inbox")) return `${s.simulated === true ? "SMS, WhatsApp and emails" : "SMS and WhatsApp"} are only shown here. Phone calls ring on our own call page.${s.simulated === true ? "" : " Emails go to our test inbox."} No real person gets anything.`;
   if (s?.simulated === true) return "Messages are simulated. Nobody receives anything.";
   return s?.simulated === false && s.nobody_real === true && s.channels?.email === "test_inbox" ? "SMS, WhatsApp and phone calls are only shown here. Emails go to our test inbox. No real person gets anything." : "";
 };
@@ -15,7 +18,7 @@ export const whoAnswers = (status) => ({ prepared: "The agents' answers are prep
 export const isPreview = (d) => d?.connector !== "hcm" && way(d?.connector) === "preview";
 
 /** The same before it is sent, for a proposal by hand. The engine names the kind; one this page doesn't know is not explained. */
-export const nextStep = (kind) => ({ test_inbox: "The email goes to our test inbox.", preview: "The message is only shown here. Nothing goes out by SMS, WhatsApp or phone.", simulated: "Sending is simulated. Nobody receives anything." })[kind] ?? null;
+export const nextStep = (kind) => ({ test_inbox: "The email goes to our test inbox.", own_page: "The call rings on our own call page.", preview: "The message is only shown here. Nothing goes out by SMS, WhatsApp or phone.", simulated: "Sending is simulated. Nobody receives anything." })[kind] ?? null;
 
 const ALSO = {
   done: (a) => ({ text: way(a.connector) === "test_inbox" ? "Also sent by email, to our test inbox." : "Also sent by email." }),

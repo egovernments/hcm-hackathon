@@ -1,13 +1,18 @@
 // Events in plain words. The only file that knows event types; no other page shows a type, a code or an id.
 import { moment, day, clock } from "./time.js";
 import { isPreview } from "./sending.js";
-import { UNSURE, aboutHealth, asksHealth, byAsked, careOf, healthOpen, isSeen } from "./health.js";
-export { aboutHealth, byAsked, HEALTH, healthOpen, notAnswered } from "./health.js";
+import { UNSURE, aboutHealth, asksHealth, byAsked, byPhone, careOf, healthOpen, isSeen } from "./health.js";
+export { aboutHealth, byAsked, byPhone, HEALTH, healthOpen, notAnswered } from "./health.js";
 
 /** Counts belong in "Today so far", not in the list of what is happening. */
 export const COUNTS = new Set(["delivery.recorded_batch", "visit.recorded_batch", "stock.received", "stock.level", "sync.up", "sync.down", "login",
   "clock.hour", "clock.changed", "rules.changed", "engine.started", "engine.heartbeat", "engine.mode_changed"]);
 
+/** The kinds of a report by phone, as a title. */
+export const CALL_KIND = { shortage: "Medicine running out", refusal: "People refusing", health: "Side effect or illness", data: "Phone or data problem", other: "Something else" };
+/** The same inside a sentence. "other" says nothing a reader could use, so the line stays without it. */
+const CALL_ABOUT = { shortage: " about medicine running out", refusal: " about people refusing", health: " about a side effect or illness", data: " about a phone or data problem", other: "" };
+const callAbout = (d) => (Object.hasOwn(CALL_ABOUT, d?.kind ?? "") ? CALL_ABOUT[d.kind] : "");
 const CODE = /^[\p{L}\p{N}%][\p{L}\p{M}\p{N}._%+-]{0,23}(?: [\p{L}\p{M}\p{N}._%+-]{1,23})?$/u, NAMES = new Set(["item", "unit", "channel"]), OURS = /^(core|gate|agents)$/, STEPS_OF_OURS = /^(action|agent|rule|rules|answer|engine|clock|limit|handler|follow_up)\.|^report\.(seen|taken)$/;
 /** Everything a person may have written in an event, whatever its type, or null: the same as Core's freeText (contract 58), held together by a test. A type this page doesn't expect must never hide somebody's words. */
 export function written(e) {
@@ -17,7 +22,8 @@ export function written(e) {
     else if (Array.isArray(v)) for (const x of v) look(x, name);
     else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) look(x, k);
   };
-  const { by, action_id, ...rest } = e.data ?? {}; look(e.type === "reply.received" ? rest : e.data);
+  const { by, action_id, ...rest } = e.data ?? {}, { kind, ...said } = e.data ?? {}, ours = e.source === "capture" && said.channel === "call" && Object.hasOwn(CALL_ABOUT, kind ?? ""); // the word for the kind of a call is ours, not the caller's
+  look(e.type === "reply.received" ? rest : ours ? said : e.data);
   return out.length ? out.join("\n") : null;
 }
 /** A count without a word from anybody. */
@@ -102,7 +108,7 @@ const answeredIn = (d) => (d?.joined?.waiting === false && typeof d.joined.chain
 const joinedTo = (d) => (d?.joined?.waiting === true && typeof d.joined.chain === "string" ? d.joined.chain : null);
 /** One step: { text, quote, why, facts, simulated, quiet }. quiet: only worth a line while nothing has followed yet. */
 const STEPS = {
-  "report.received": (d, e) => ({ text: d.channel === "call" ? `A phone call from ${place(e.place)} was written down` : `A message came from ${place(e.place)}${CHANNEL[d.channel] ? " by " + CHANNEL[d.channel] : ""}`, quote: d.text }),
+  "report.received": (d, e) => ({ text: d.channel === "call" ? `A phone call from ${place(e.place)}${callAbout(d)} was written down` : `A message came from ${place(e.place)}${CHANNEL[d.channel] ? " by " + CHANNEL[d.channel] : ""}`, quote: d.text }),
   "stock.reported_out": (d, e) => ({ text: `${place(e.place)} reported that ${d.item || "a medicine"} ran out`, quote: d.text }),
   "refusal.reported": (d, e) => ({ text: `${place(e.place)} reported ${d.count == null ? "refusals" : d.count === 1 ? "1 refusal" : `${d.count.toLocaleString("en-GB")} refusals`}`, quote: d.text }),
   "side_effect.reported": (d, e) => ({ text: `${place(e.place)} reported a possible side effect`, quote: d.text }),
@@ -134,6 +140,15 @@ const STEPS = {
   "action.failed": (d) => ({ text: `Didn't work: ${doing(d)}`, why: d.reason }),
   "action.unsure": (d) => ({ text: `Not sure whether this arrived: ${doing(d)}`, why: d.reason }),
   "action.settled": (d) => ({ text: `${RESULTS[d.result] ?? "Settled"}, ${verb(d.by, "says", "as")} ${who(d.by)}${verb(d.by, "", " say")}` }),
+  "call.sorted": (d) => ({ text: `Sorted as: ${lower(CALL_KIND[d.kind] ?? CALL_KIND.other)}` }),
+  "call.collected": (d) => ({ text: Array.isArray(d.reports) && d.reports.length ? `${d.reports.length === 1 ? "1 report" : `${d.reports.length} reports`} by phone put together for one call` : "Reports by phone put together for one call" }),
+  "call.ringing": (d) => ({ text: `The call page rang for ${who(d.to)}`, quote: d.text }),
+  "call.busy": (d) => ({ text: `${Who(d.to)} ${verb(d.to, "is", "are")} in another call. It keeps ringing.`, quiet: true }),
+  "call.picked_up": (d) => ({ text: `${Who(d.to)} picked up`, quiet: true }),
+  "call.answered": (d) => ({ text: `${Who(d.to)} ${{ understood: "heard the report and understood it", yes: "said yes in the call", no: "said no in the call" }[d.answer] ?? "answered the call"}${{ voice: ", by voice", button: ", with a button" }[d.by] ?? ""}` }),
+  "call.not_answered": (d) => ({ text: `${Who(d.to)} picked up but gave no answer`, why: { ended: "The call was ended before an answer.", time: "No answer came in time." }[d.reason] }),
+  "call.missed": (d) => ({ text: `${Who(d.to)} didn't pick up`, why: { time: "It rang for 30 seconds.", not_signed_in: `${Who(d.to)} didn't have the call page open.`, declined: `${Who(d.to)} pressed "Not now".` }[d.reason] }),
+  "call.refused": (d, e) => ({ text: `A report by phone from ${place(e.place)} was refused`, why: "It named a place outside the caller's area." }),
   "answer.refused": (d) => ({ text: "An answer was not accepted", why: d.reason }),
   "reply.received": (d) => ({ text: `${Who(d.by)} answered`, quote: d.text }),
   "report.seen": (d) => ({ text: `${Who(d.by)} ${verb(d.by, "has", "have")} ${d.read_only === true ? "read the answer" : "seen this report"}` }),
@@ -225,17 +240,23 @@ export function decided(events) {
 /** What the message is about, never more than is known: `urgent` stands on the proposal and says whether the sign was clear. */
 const aboutWhat = (e, events) => { const urgent = events.find((x) => x.type === "action.proposed" && x.data?.action_id === e.data.action_id)?.data?.urgent; return e.data.health !== true ? "about " + place(e.place) : `${UNSURE.has(urgent) ? "that may be " : ""}about somebody's health`; };
 /** Messages to this person that nobody has answered yet: { id, health, name }. */
-export const unanswered = (events) => events.filter((e) => e.type === "action.done" && isYou(e.data?.to) && !e.data.collected && !events.some((x) => byAsked(x) && (x.data.action_id === e.data.action_id || x.cause === e.id)))
+export const unanswered = (events) => events.filter((e) => e.type === "action.done" && isYou(e.data?.to) && !e.data.collected && !(e.data.health !== true && events.some((x) => byPhone(x) && x.data.action_id === e.data.action_id)) && !events.some((x) => byAsked(x) && (x.data.action_id === e.data.action_id || x.cause === e.id)))
   .map((e) => ({ id: e.data.action_id, health: e.data.health === true, name: `Reply to the message ${aboutWhat(e, events)}` }));
 /** When somebody last said yes or no in this story, as the engine's real time, or null. */
 export const answeredAt = (events) => events.findLast((e) => ["action.approved", "action.rejected"].includes(e.type) || (e.type === "action.refused" && typeof e.data?.yes === "boolean"))?.recorded_at ?? null;
+/** The call page rang for this action. Its "done" then only means that it rings; what became of the call stands in the steps after it. */
+const rang = (e, events) => e.type === "action.done" && e.data?.action === "call.staff" && events.some((x) => x.type === "call.ringing" && x.data?.action_id === e.data.action_id);
+/** What a report by phone is about: as the agents understood it (`call.sorted`, the last one counts), otherwise as it was written down. */
+export const kindOf = (e, events) => events.findLast((x) => x.type === "call.sorted" && x.data?.report === e.id)?.data.kind ?? e.data?.kind;
+/** The last thing that happened in each call, without what only prolongs the ringing. */
+const lastOfCalls = (events) => [...events.reduce((m, e) => (/^call\.(ringing|picked_up|answered|not_answered|missed)$/.test(e.type ?? "") ? m.set(e.data?.action_id, e) : m), new Map()).values()];
 /** The steps worth reading: quiet ones only at the end, skipped rules only if nothing took the story up. */
 export function steps(events) {
   const taken = events.some((e) => e.type === "rule.matched");
   const titles = new Set(events.filter((e) => e.type === "rule.matched").map((e) => e.data?.title)); // a reason that only repeats the rule says nothing new
   // In the story with the open request the new report stands with its own words; "a request is already waiting" would say it twice.
   const here = (e) => e.type === "rule.skipped" && joinedTo(e.data) && events.some((x) => x.id === joinedTo(e.data)), told = (e) => here(e) && events.some((x) => x.id === e.data.report || (x.id === x.chain && x.id !== joinedTo(e.data) && [e.cause, ...(e.causes ?? [])].includes(x.id)));
-  const all = events.filter((e) => !spare(e) && !told(e)).map((e) => (here(e) ? { ...e, data: { ...e.data, joined: null, again: e.data.again || 1 } } : e)).map((e) => ({ event: e, ...step(e), ...(["action.asked", "action.escalated"].includes(e.type) && startedBy(e.data?.waits_for, events) && { text: `${the(e.data.agent_name)} asks for a yes: ${doing(e.data)}`, why: `It began with ${isYou(e.data.waits_for) ? "your own message" : `a message from ${who(e.data.waits_for)}`}, so somebody else has to answer.` }) })).map((s) => (titles.has(s.why) ? { ...s, why: null } : s)).filter((s) => !(s.skipped && taken));
+  const all = events.filter((e) => !spare(e) && !told(e) && !(rang(e, events) && !e.data.also?.length)).map((e) => (here(e) ? { ...e, data: { ...e.data, joined: null, again: e.data.again || 1 } } : e)).map((e) => ({ event: e, ...step(e), ...(["action.asked", "action.escalated"].includes(e.type) && startedBy(e.data?.waits_for, events) && { text: `${the(e.data.agent_name)} asks for a yes: ${doing(e.data)}`, why: `It began with ${isYou(e.data.waits_for) ? "your own message" : `a message from ${who(e.data.waits_for)}`}, so somebody else has to answer.` }), ...(rang(e, events) && { text: `It rang for ${who(e.data.to)}`, quote: null }) })).map((s) => (titles.has(s.why) ? { ...s, why: null } : s)).filter((s) => !(s.skipped && taken));
   const again = all.findLast((s) => s.again);
   return all.filter((s, i) => (!s.quiet || i === all.length - 1) && (!s.again || s === again));
 }
@@ -252,6 +273,9 @@ export function standing(events) {
   const now = [...last.values()].map((e) => e.type.slice(7)), any = (...names) => names.some((n) => now.includes(n));
   if (any("asked", "escalated")) return S("wait", "Waiting for an answer");
   if (any("unsure")) return S("warn", "Not sure it arrived");
+  const calls = lastOfCalls(events), called = calls.at(-1), talked = calls.some(byPhone);
+  if (calls.some((e) => e.type === "call.ringing")) return S("wait", "Ringing");
+  if (calls.some((e) => e.type === "call.picked_up")) return S("wait", "In a call");
   if (any("approved", "started", "proposed")) return S("plain", "In progress");
   const end = events.findLast((e) => /^follow_up\./.test(e.type));
   if (end?.type === "follow_up.closed") return S("good", "Solved");
@@ -259,15 +283,19 @@ export function standing(events) {
   if (any("expired")) return S("warn", "Nobody answered");
   if (end) return S("wait", "Ask again");
   if (inVain(events).some((o) => o.end === "stopped")) return S("warn", "Not done"); // nobody can reply to what never went out
-  if ([...last.values()].some((e) => e.type === "action.done" && e.data.action === "followup.set") && !answered) return S("plain", "Waiting for a reply");
+  if ([...last.values()].some((e) => e.type === "action.done" && e.data.action === "followup.set") && !answered && !talked) return S("plain", "Waiting for a reply");
   if (answered) return S("good", "Answered");
   if ([...last.values()].some((e) => e.type === "action.settled" && e.data.result !== "arrived")) return S("warn", "Not confirmed");
   // A message that went out solves nothing; "Solved" stands only where a person or the records said so.
-  const done = [...last.values()].filter((e) => e.type === "action.done").map((e) => e.data);
+  const done = [...last.values()].filter((e) => e.type === "action.done" && !rang(e, events)).map((e) => e.data);
   if (done.some((d) => d.action === "stock.request")) return S("plain", "Warehouse asked");
+  if (called?.type === "call.answered") return called.data.answer === "no" ? S("plain", "Answered with no") : S("good", "Answered");
+  if (called?.type === "call.not_answered") return S("warn", "Heard, no answer");
   if (done.some((d) => d.to) && done.filter((d) => d.to).every((d) => isPreview(d) && !d.also?.some((a) => a.result === "done"))) return S("plain", "Message shown here");
   if (done.some((d) => d.connector === "call" && !isPreview(d))) return S("plain", "Phone call made");
   if (done.some((d) => d.to)) return S("plain", "Message sent");
+  if (called?.type === "call.missed") return S("warn", "Not picked up");
+  if (has("call.refused")) return S("plain", "Refused");
   if (any("done")) return S("plain", "On the to-do list");
   if (any("settled")) return S("good", "It arrived");
   if (events.some(isSeen)) return S("good", "Seen");
@@ -312,7 +340,7 @@ export function story(chain, events) {
   const state = standing(events), open = events.findLast((e) => ["action.asked", "action.escalated"].includes(e.type) && !events.some((x) => x.data?.action_id === e.data.action_id && /^action\.(approved|rejected|expired|refused)$/.test(x.type)));
   const waits = state.word === "Waiting for an answer" && open ? `${deed(open.data.action ?? "", open.data.label, open.data.to)}? ${startedBy(open.data.waits_for, events) ? "Somebody else has to answer." : `${Who(open.data.waits_for)} ${verb(open.data.waits_for, "has", "have")} to answer.`}` : "";
   const hit = first?.type === "clock.hour" ? found(events) : null;
-  const start = hit ?? (first ? step(first) : { text: "Something outside your area" });
+  const start = hit ?? (first ? step(first.type === "report.received" && kindOf(first, seen) !== first.data?.kind ? { ...first, data: { ...first.data, kind: kindOf(first, seen) } } : first) : { text: "Something outside your area" });
   return { chain, unconfirmed: events.some((e) => !e.foreign && unconfirmed(e)), title: start.text, quote: start.quote, place: first?.place ?? hit?.place, from: times[0], to: times.at(-1), again: joins(events) ? 0 : seen.findLast((e) => e.data?.again)?.data.again ?? 0,
     state, health: aboutHealth(events), healthOpen: healthOpen(events), care: careOf(events), mine: events.some((e) => e.type === "action.done" && e.data?.health === true && isYou(e.data.to)) || isYou(responsible(first?.place)), told: events.findLast((e) => e.type === "action.done" && e.data?.to && e.data.health === true)?.data.to ?? null, latest: waits ? waits : (first?.type === "report.received" || healthOpen(events)) && start.quote ? `“${start.quote}”` : list.length > 1 ? last.text : start.quote ? `“${start.quote}”` : "", size: events.length, duty: state.word === "Not looked at yet" ? responsible(first?.place) : null };
 }

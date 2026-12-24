@@ -1,16 +1,19 @@
 // What the log says about actions, matches, follow-ups and the mode, kept ready for quick questions.
 // Only a copy: it follows the log and can be thrown away at any time. Nothing here is known that the log doesn't hold.
-import { isWritten } from "./rules.mjs";
+import { isReport, isWritten } from "./rules.mjs";
 
 export const MODES = ["stopped", "log_only", "ask_first", "normal"];
 const ENDS = { "action.refused": "refused", "action.logged_only": "logged", "action.alerted": "alerted", "action.rejected": "rejected", "action.expired": "expired", "action.done": "done", "action.failed": "failed", "action.unsure": "unsure", "action.settled": "settled" };
+
+/** How a call to a person ends (core/calls.mjs). */
+const CALL_ENDS = new Set(["call.answered", "call.not_answered", "call.missed"]);
 
 /** The engine stopped itself because of trouble. That is no decision about the reports of that time: they get their turn later. */
 export const byTrouble = (e) => e.data.mode === "stopped" && e.actor.kind !== "person";
 
 export function createLedger(core) {
   let s;
-  const reset = () => { s = { seq: 0, actions: new Map(), matches: new Map(), follow: new Map(), taken: new Map(), limits: new Map(), files: new Map(), reports: new Map(), replies: new Map(), mode: null, since: null, decided: null }; };
+  const reset = () => { s = { seq: 0, actions: new Map(), matches: new Map(), follow: new Map(), taken: new Map(), limits: new Map(), files: new Map(), reports: new Map(), replies: new Map(), calls: { reports: [], collected: [] }, mode: null, since: null, decided: null }; };
   reset();
   /** Reads what is new. Called before every question. */
   function sync() {
@@ -22,10 +25,13 @@ export function createLedger(core) {
   }
   function apply(e) {
     if (e.type === "reply.received") s.replies.set(e.chain, [...(s.replies.get(e.chain) ?? []), e]);
-    if (isWritten(e)) { s.reports.set(e.id, { event: e, why: s.decided === "stopped" || s.decided === null ? "stopped" : e.data.catch_up ? "jump" : null, told: null, seen: null, seenBy: [], matches: [], repeats: [], unchecked: null, unclear: null }); return; }
+    if (isWritten(e)) { if (isReport(e) && e.type !== "reply.received" && e.data.channel === "call") s.calls.reports.push(e);
+      s.reports.set(e.id, { event: e, why: s.decided === "stopped" || s.decided === null ? "stopped" : e.data.catch_up ? "jump" : null, told: null, seen: null, seenBy: [], matches: [], repeats: [], unchecked: null, unclear: null }); return; }
+    if (e.source === "core" && CALL_ENDS.has(e.type)) { const a = s.actions.get(e.data.action_id); if (a) a.call ??= e; return; }
     if (e.source !== "gate") return; // nobody else decides about actions
     if (e.type === "engine.mode_changed") { s.mode = MODES.includes(e.data.mode) ? e.data.mode : "stopped"; s.since = e.recorded_at; if (!byTrouble(e)) s.decided = s.mode; }
     else if (e.type === "rules.changed") s.files.set(e.data.file, e.data.hash);
+    else if (e.type === "call.collected") s.calls.collected.push(e);
     else if (e.type === "report.taken") s.taken.set(e.chain, [...(s.taken.get(e.chain) ?? []), e]);
     else if (e.type === "report.seen") { const r = s.reports.get(e.data.report); if (r) { r.seen ??= e; r.seenBy.push(e); } }
     else if (e.type === "limit.reached") s.limits.set(e.id, { event: e, held: [], told: false });
@@ -78,6 +84,8 @@ export function createLedger(core) {
     matches: () => [...sync().matches.values()],
     limits: () => [...sync().limits.values()],
     followUps: () => [...sync().follow.values()],
+    /** What came in by call, and every collection of it that somebody was rung about (collect.mjs). */
+    calls: () => sync().calls,
     /** Every report.taken of a story, the present one last. */
     taken: (chain) => sync().taken.get(chain) ?? [],
     /** `hand`: a person set it for themself. It says nothing about a request for medicine, so the rules don't count it. */

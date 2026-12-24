@@ -1,6 +1,7 @@
 // The made-up world behind the mock: people, stories and requests, with awkward cases on purpose.
 import { createHash, randomUUID } from "node:crypto";
-import { LONG, TEXT } from "./texts.mjs";
+import { LONG, MAIL, TEXT, sending } from "./texts.mjs";
+import { callScene } from "./call-scene.mjs";
 
 const B = "Zemebodor/Belepim", PLACES = ["Belozu", "Triavizu", "Brueboxa", "Mavimorno"].map((p) => `${B}/${p}`);
 const who = (role, role_label, place) => ({ role, role_label, place });
@@ -8,8 +9,6 @@ const DISTRICT = who("district", "District data officer", B), STATE = who("state
 const people = [["national", "National programme manager", ""], ["state", "State programme manager", "Zemebodor"], ["district", "District data officer", B], ["supervisor", "Field supervisor", PLACES[1]], ["partner", "Partner", ""], ["admin", "Access administrator", ""]].map(([role, role_label, place]) => ({ id: `p_${role}`, role, role_label, place }));
 const hash = (x) => createHash("sha256").update(JSON.stringify(x)).digest("hex");
 
-/** Scenes with emails to the test inbox; "model" is the same with the real model reading. */
-const MAIL = new Set(["mail", "model"]);
 export function makeWorld({ scene = "day", pace = 500, soonMs = 20000 } = {}) {
   let mails = 0, log = [], requests = new Map(), unseen = [], parked = [], held = new Map(), run = randomUUID(), at = Date.parse("2026-07-14T09:12:00Z"), speed = 60, mode = scene === "stopped" ? "stopped" : "ask_first", since = new Date().toISOString();
   const more = new Map(), keys = new Map(), listeners = new Set(), timers = new Set(), cursors = new Map();
@@ -62,7 +61,7 @@ export function makeWorld({ scene = "day", pace = 500, soonMs = 20000 } = {}) {
     const e = put("report.received", { text: "Something is not right here since the morning", channel: "sms" }, { place: PLACES[0], trust: "untrusted", actor: { kind: "person" } }), d = { ...doing("message.staff", "Send a message to a colleague", DISTRICT, "A message from Belozu may be about somebody's health. Please read it now.", "whatsapp"), rule: "message-about-health", health: true };
     const go = (type, data, more) => put(type, data, { place: PLACES[0], cause: last(e.chain), ...more }); go("rule.matched", { rule: d.rule }); go("agent.answered", { purpose: "judge", rule: d.rule, answer: "unsure" }); go("action.proposed", d); go("action.done", d, { stand_in: true });
   }
-  const answered = (r, answer) => { r.answer = { ...answer, at: new Date(at).toISOString() }; };
+  const calls = callScene({ put, doing, B, PLACES, DISTRICT }), answered = (r, answer) => { r.answer = { ...answer, at: new Date(at).toISOString() }; };
 
   function fill() {
     const wait = pace; pace = 0;
@@ -98,6 +97,7 @@ export function makeWorld({ scene = "day", pace = 500, soonMs = 20000 } = {}) {
       const msg = put("action.done", { ...doing("message.staff", "Send a message to a colleague", DISTRICT, "One person gets at most 6 messages in an hour. Held back: 5 x Families refuse the medicine (Belozu), and 18 more. Open Campaign live to see all of them.", "whatsapp"), collected: ["a"] }, { cause: full.id, stand_in: true });
       held.set(msg.data.action_id, all);
     }
+    if (scene === "calls") calls.rung();
     if (scene === "crowd") for (let i = 0; i < 34; i++) shortage(i % 7 ? `Shortage number ${i + 1}` : LONG, PLACES[i % 4], "sms", i % 5 ? {} : { text: LONG });
     const solved = put("stock.reported_out", { item: "SPAQ 1", text: "SPAQ 1 was finished yesterday, the new packs came this morning" }, { place: PLACES[1], trust: "untrusted" });
     put("rule.matched", { rule: "stock-out-reported" }, { ...at1, cause: solved.id });
@@ -127,9 +127,9 @@ export function makeWorld({ scene = "day", pace = 500, soonMs = 20000 } = {}) {
         today: { from: "2026-07-13T23:00:00Z", to: new Date(at).toISOString(), records: sad ? dark("The data service hasn't answered since 09:00.") : value(1284 + log.length), workers_sent: sad ? dark("The data service hasn't answered since 09:00.") : value(37), phones_fetched: sad ? dark("The replay has no figure for this.", true) : value(29, true), sign_ins: sad ? { value: null, under: 5, as_of: null, stand_in: true } : value(41, true), last_data: sad ? dark("Nothing has arrived yet.") : value("2026-07-14T08:55:00Z") },
         records_total: sad ? dark("The data service hasn't answered since 09:00.") : value(9870 + log.length), last_data_by_place: PLACES.map((place, i) => ({ place, ...(i === 3 ? dark("Nothing has arrived yet.") : value(`2026-07-14T0${8 - i}:55:00Z`)) })),
         parts: ["feeder", "rules", "agents", "connectors", "approvals"].map((part, i) => ({ part, state: sad ? (i === 2 ? "late" : i === 3 ? "not_known" : "ok") : "ok", last_at: sad && i === 2 ? real(-7) : new Date().toISOString() })),
-        waiting_for_me: sad ? null : waits().filter((r) => can(r, w)).length, unseen_reports: unseen.filter((u) => mine(u, w)).length, ...(MAIL.has(scene) && { answers: scene === "model" ? "model" : "prepared" }), ...(!sad && { sending: MAIL.has(scene) ? { simulated: false, nobody_real: true, channels: { whatsapp: "preview", sms: "preview", call: "preview", email: "test_inbox", hcm: "preview" } } : { simulated: true }, demo_rules: [{ rule: "stock-out-reported", after_answer_minutes: 2 }] }) };
+        waiting_for_me: sad ? null : waits().filter((r) => can(r, w)).length, unseen_reports: unseen.filter((u) => mine(u, w)).length, ...(MAIL.has(scene) && { answers: scene === "model" ? "model" : "prepared" }), ...(!sad && { sending: sending(scene), demo_rules: [{ rule: "stock-out-reported", after_answer_minutes: 2 }] }) };
     },
-    unclear,
+    unclear, call: calls.became, get rung() { return calls.chain; },
     side() { const e = put("side_effect.reported", { text: "A child has a rash since the second dose." }, { place: PLACES[2], trust: "untrusted" }); put("action.done", { ...doing("message.staff", "Send a message to a colleague", DISTRICT, "A side effect was reported at Brueboxa. A health worker should look at this.", "whatsapp"), rule: "side-effect-reported", health: true, ...(MAIL.has(scene) && { also: [{ connector: "email", result: mails++ % 2 ? "done" : "failed", reason: "The test inbox didn't answer." }] }) }, { place: PLACES[2], cause: e.id, stand_in: true }); },
     arrive() { shortage("We have no medicine left since this morning", PLACES[log.length % 4], "whatsapp"); },
     newRun() { log = []; requests = new Map(); unseen = []; run = randomUUID(); at = Date.parse("2026-07-14T09:12:00Z"); fill(); },

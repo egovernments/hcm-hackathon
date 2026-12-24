@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import * as api from "./api.mjs";
+import { callsOn, makeCalls } from "./calls.mjs";
 import { makeFeeder } from "./feed/feeder.mjs";
 import { loadFeed } from "./feed/file.mjs";
 import { makeServer } from "./http/server.mjs";
@@ -41,6 +42,7 @@ export async function start({ host = "127.0.0.1", port = 8580, state = join(HOME
   // 3. The other parts. The gate settles what was open when the engine ended.
   const gate = core.parts.gate = await part("gate/api.mjs"), agents = core.parts.agents = await part("agents/api.mjs");
   if (!gate) say("There is no gate yet: nothing is decided or done.");
+  if (callsOn()) core.parts.calls = makeCalls(core); // before the gate starts: it asks for the line
   await agents?.start?.({ mode: () => core.modeOf().value ?? "stopped" });
   await gate?.start({ places: feed.places, timeZone: feed.time_zone, targets: feed.targets, env: { ...process.env, ENGINE_STATE: state } });
   function checkGround() {
@@ -67,6 +69,7 @@ export async function start({ host = "127.0.0.1", port = 8580, state = join(HOME
     ticking = true;
     try { await gate.tick(); core.ticks.gate_at = new Date().toISOString(); core.ticks.gate_error = null; } catch (e) { if (core.ticks.gate_error !== e.message) say(`gate: ${e.message}`); core.ticks.gate_error = e.message; } finally { ticking = false; }
   });
+  if (core.parts.calls) every(1000, () => guarded("calls", core.parts.calls.tick));
   every(30_000, () => guarded("heartbeat", () => tell("engine.heartbeat", `beat:${Date.now()}`, { parts: Object.fromEntries(core.partsOf().map((p) => [p.part, p.state])) })));
 
   const rules = watchRules({ restart: onNewRules, say }); await rules.look();

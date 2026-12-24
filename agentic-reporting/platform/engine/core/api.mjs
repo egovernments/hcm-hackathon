@@ -32,5 +32,9 @@ export const trustworthy = () => the().trustworthy();
 export const workDays = () => the().parts.feeder?.feed.work_days ?? null;
 /** { title } if the silence of this place at that time comes from an example added for the demo (ENGINE_SCENARIO), otherwise null. */
 export const example = (place, at) => { const x = the().parts.feeder?.feed.example, t = Date.parse(at); return x && x.place === place && t >= Date.parse(x.from) && t < Date.parse(x.until) ? { title: x.title } : null; };
+/** What was reported by call, as data (calls.mjs): { place, from?, to?, open?, ids? } -> count, kinds, places, reports. null while ENGINE_CALLS isn't on. */
+export const callReport = (o) => the().parts.calls?.report(o) ?? null;
+/** The connector that makes the call page ring, or null while ENGINE_CALLS isn't on. */
+export const callLine = () => the().parts.calls?.line ?? null;
 /** Every place the prepared data knows, as paths; empty while there is no prepared data. */
 export const places = () => the().parts.feeder?.feed.places ?? [];

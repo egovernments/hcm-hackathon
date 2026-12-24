@@ -2,6 +2,8 @@
 export const UNSURE = new Set(["unclear", "not_checked"]);
 export const isSeen = (e) => e.type === "report.seen" && e.data?.read_only !== true;
 export const byAsked = (e) => e.type === "reply.received" && e.data?.asked === true;
+/** Somebody answered the call itself, by voice or button. It settles no question about health: that still needs a written answer or "Seen". */
+export const byPhone = (e) => e.type === "call.answered";
 const HEALTH_SKIPS = { unchecked: "unchecked", unclear: "maybe" };
 /** The judge's question about health: marked `urgent`; events stored before that mark existed only show it in the id of the rule. */
 export const asksHealth = (e) => e.data?.purpose === "judge" && (e.data.urgent === true || /health/.test(e.data.rule ?? ""));
@@ -36,6 +38,7 @@ export const notAnswered = (events) => {
   const answer = events.findLastIndex(byAsked), left = events.findLastIndex((e) => /^action\.(proposed|done)$/.test(e.type ?? "") && e.data?.health === true && !e.data.own_answer && !events.some((x) => byAsked(x) && x.data.action_id === e.data.action_id));
   const report = events.findLastIndex((e) => /^(report\.received|[a-z_]+\.reported(_out)?)$/.test(e.type ?? ""));
   if (answer >= 0) return left > answer ? "The last message about it has no answer yet." : report > answer ? "There is an answer below, but a later report has none yet." : left >= 0 ? "There is an answer below, but the message about health has none yet." : "There is an answer below.";
+  if (events.some(byPhone)) return "There is an answer by phone, but the question about health is still open.";
   return events.some((e) => e.type === "reply.received") ? "The person who was asked hasn't answered yet." : "Nobody has answered this yet.";
 };
 /** Who said "I'm looking after this" last. It closes nothing. */

@@ -7,7 +7,7 @@ export const MODE_CAP = { stopped: "never", log_only: "log", ask_first: "ask", n
 export const rank = (level) => LEVELS.indexOf(level); // an unknown level is -1 and so the lowest
 
 /**
- * p: { byHand (a person proposes it: their own rights, no rule), closed (why this can't be proposed by hand), upward (to the next boss up, CONTRACT.md 57), action, input, strange, to, performer, entry, place, campaign, untrusted, facts, facts_used, ownText, freeText, callerLevel }
+ * p: { ourPage (rings only on our own call page, for the officer in charge), byHand (a person proposes it: their own rights, no rule), closed (why this can't be proposed by hand), upward (to the next boss up, CONTRACT.md 57), action, input, strange, to, performer, entry, place, campaign, untrusted, facts, facts_used, ownText, freeText, callerLevel }
  * -> { level, decided_by, why, levels: [{ by, level, why }] }
  */
 export function decide(ctx, p) {
@@ -16,7 +16,8 @@ export function decide(ctx, p) {
   const mode = ctx.mode(), def = ctx.actions.get(p.action);
   add("mode", MODE_CAP[mode], `The engine's mode is "${mode}".`);
   if (!def) { add("action_list", "never", "There is no such action."); return done(); }
-  add("action_list", def.max_level, `The action list allows at most "${def.max_level}".`);
+  const top = p.ourPage && ctx.connectorKind(def.connector) === "own_page" ? def.on_our_page ?? def.max_level : def.max_level; // ringing the officer in charge on our own page (collect.mjs)
+  add("action_list", top, `The action list allows at most "${top}".`);
   if (def.max_level === "never") return done();
   const wrong = def.problems(p.input);
   if (wrong.length) { add("action_list", "never", `The request doesn't have the right form: ${wrong.slice(0, 3).join("; ")}.`); return done(); }

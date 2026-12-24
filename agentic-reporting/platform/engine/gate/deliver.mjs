@@ -3,8 +3,8 @@
 import { notReadable } from "./readable.mjs";
 
 const LIMIT_MS = 5000, NOT_SENT = "The connector said that it wasn't sent.", LATE = "The connector didn't answer in time. It may or may not have been sent.", BROKE = "The connection broke. It may or may not have been sent.";
-/** The same message by email as well, where the directory says so (`also`) and email really goes to the test inbox. Part of the same action: it is asked, counted and written down once. */
-const copyTo = async (ctx, connector, to) => (connector !== "email" && ctx.connectors.email?.test_inbox === true && ctx.directory.find(to.role, to.place)?.also === "email" ? ctx.connectors.email : null);
+/** The same message by email as well, where the directory says so (`also`) and email really goes to the test inbox. Part of the same action: it is asked, counted and written down once. Not for a call that rings on our page: its words follow as a message only if nobody picks up (collect.mjs). */
+const copyTo = async (ctx, connector, to) => (connector !== "email" && ctx.connectors[connector]?.own_page !== true && ctx.connectors.email?.test_inbox === true && ctx.directory.find(to.role, to.place)?.also === "email" ? ctx.connectors.email : null);
 
 /** Inside a transaction: writes action.started and lines the call up for after the commit. Actions on our own list are done at once. */
 export function startInside(ctx, id, data, causes) {

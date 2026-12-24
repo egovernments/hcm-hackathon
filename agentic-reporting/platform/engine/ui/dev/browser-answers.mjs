@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { check, finish } from "./browser.mjs";
 
+const text = (p, sel) => p.locator(sel).first().innerText();
+
 for (const width of [390, 1366]) await check(`by hand at ${width}: the page says what will happen, a double click counts once, the story names the person, and the next one up can say yes`, { width }, async ({ p, go, c, base }) => {
   let posts = 0; p.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/api/proposals")) posts++; });
   await go("live"); await p.getByRole("link", { name: "Propose an action" }).click(); await p.locator("#action").waitFor(); const send = p.locator("form button[type=submit]"); assert.equal(await send.isDisabled(), true); await p.getByText("Write a text. Then it says here what will happen.").waitFor();
@@ -64,5 +66,21 @@ for (const width of [1366, 360]) for (const model of [true, false]) await check(
   await go("live"); await p.reload(); await known(); await dev("side");
   await go("send"); await p.locator("#text").waitFor(); await fits("send", "form.form"); await go("propose"); await p.locator("#text").waitFor(); assert.equal(await p.getByText(/No AI is involved|without the AI/).count(), 0); await fits("propose", "form.form");
   await go("live"); await p.locator(".urgent a.row").first().click(); await p.locator(".reply summary").first().click(); await p.locator(".reply[open] input").first().waitFor(); await fits("answer", ".reply[open] form"); if (model) assert.ok((await p.locator(".reply[open] [data-typed]").boundingBox()).y < (await p.locator(".reply[open] input").boundingBox()).y, "read before writing");
+});
+for (const width of [1366, 390]) await check(`a call on the call page: it rings, all reports open, and what became of it moves the story (${width})`, { scene: "calls", width }, async ({ p, go, dev, s }) => {
+  await go("live"); assert.match(await p.locator("body").innerText(), /Phone calls ring on our own call page/); assert.doesNotMatch(await p.locator("body").innerText(), /phone calls are only shown/);
+  await p.getByRole("link", { name: /medicine running out was written down/ }).first().click(); await p.waitForSelector(".steps-line"); const line = p.locator(".steps-line");
+  assert.match(await line.innerText(), /4 reports by phone put together for one call/); assert.match(await line.innerText(), /The call page rang for/); assert.doesNotMatch(await line.innerText(), /got a phone call|Preview only/); assert.match(await text(p, ".stand"), /Ringing/);
+  await p.getByText("See all 4 reports").click(); const list = p.locator(".collected .rows"); await list.waitFor(); const all = await list.innerText(); assert.equal(await list.locator("li").count(), 4);
+  assert.match(all, /People refusing, Triavizu/); assert.match(all, /Phone or data problem, Mavimorno/); assert.equal(all.match(/Not confirmed by the caller/g).length, 1); assert.doesNotMatch(all, /own words/);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "wider than the page"); if (process.env.PICTURES) await p.screenshot({ path: `${process.env.PICTURES}/calls-${width}.png`, fullPage: true });
+  await dev("call?what=picked_up"); await p.waitForFunction(() => /In a call/.test(document.querySelector(".stand").innerText)); assert.ok(await list.isVisible(), "the open list stays open");
+  await dev("call?what=answered&answer=understood&by=voice"); await p.waitForFunction(() => /Answered/.test(document.querySelector(".stand").innerText)); assert.match(await line.innerText(), /heard the report and understood it, by voice/);
+  if (process.env.PICTURES) await p.screenshot({ path: `${process.env.PICTURES}/calls-over-${width}.png`, fullPage: true });
+});
+await check("a request answered in the call shows on its own card, without its buttons", {}, async ({ p, go, c, base }) => {
+  await go("waiting"); const { items } = await (await c.request.get(`${base}/api/approvals`)).json(), r = items.find((x) => x.kind === "ask" && x.can_answer), n = await p.locator(".request .choices").count(); assert.ok(n >= 1);
+  await c.request.post(`${base}/api/approvals/${r.id}`, { data: { yes: true, contents_hash: r.contents_hash }, headers: { origin: base } });
+  await p.waitForFunction((k) => document.querySelectorAll(".request .choices").length === k - 1, n); assert.equal((await p.locator(".request .answer").allTextContents()).filter((t) => /You said yes/.test(t)).length, 1);
 });
 await finish();

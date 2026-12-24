@@ -2,8 +2,9 @@
 import { h, set, say, card, quote, alertBox, state, icon, newKey } from "./dom.js";
 import { typedHint } from "./typed.js";
 import { get, post } from "./api.js";
-import { steps, story as summary, place, longPlace, who, startedBy, busy, decided, inVain, unanswered, HEALTH, cameIn, minor, LEVELS, DECIDED, notAnswered, stateFor, byAsked } from "./words.js";
+import { steps, story as summary, place, longPlace, who, startedBy, busy, decided, inVain, unanswered, HEALTH, cameIn, minor, LEVELS, DECIDED, notAnswered, stateFor, byAsked, byPhone } from "./words.js";
 import { facts } from "./facts.js";
+import { collected } from "./calls.js";
 import { ways } from "./sending.js";
 import { caring } from "./care.js";
 import { proposeLink } from "./propose.js";
@@ -78,8 +79,9 @@ export function story(root, { feed, me, draft }, chain) {
     return h("li", { "data-id": e.id, class: s.foreign ? "foreign" : null }, isNew && h("p", { class: "step-day" }, today),
       h("div", { class: "step" }, h("span", { class: "meta step-time" }, e.at ? clock(e.at) : ""), h("div", { class: "stack" },
         h("p", { class: "step-text" }, e.id === chain && s.quote ? (e.type === "proposal.made" ? "What was proposed" : "What was reported") : e.id === e.chain && e.chain !== chain && s.quote ? "Reported again" : s.text), s.quote && quote(s.quote, d), s.note && h("p", { class: "caution" }, icon("warning"), s.note), s.why && h("p", { class: "why" }, s.why), ways(e).map((w) => h("p", { class: w.bad ? "caution" : "meta" }, w.bad && icon("warning"), w.text)), s.link && s.link.chain !== chain && h("p", null, h("a", { class: "dg-link", href: "#/story/" + encodeURIComponent(s.link.chain) }, s.link.words)), s.facts?.length > 0 && facts(s.facts),
+        e.type === "call.collected" && d.reports?.length > 0 && collected(d.reports, () => drawn),
         e.type === "action.done" && d.collected && heldBack(d.action_id, same(d.to)),
-        ["action.done", "action.alerted"].includes(e.type) && replies.has(d.action_id) && d.to && reply(d.action_id, d.to))));
+        ["action.done", "action.alerted", "call.ringing"].includes(e.type) && replies.has(d.action_id) && d.to && reply(d.action_id, d.to))));
   }
   const myReply = () => line.querySelector(":scope > li:not(.folded) .reply[data-mine]") ?? line.querySelector(".reply[data-mine]");
   const replyTo = (id) => line.querySelector(`.reply[data-reply="${CSS.escape(id)}"]`);
@@ -97,7 +99,7 @@ export function story(root, { feed, me, draft }, chain) {
     // Keep what is there; only a line that no longer belongs goes, and only at the end.
     lastDay = null; sync(line, fold(list, events));
     for (const li of line.children) li.classList.toggle("open-ask", list.find((x) => x.event.id === li.dataset.id)?.open === true);
-    const ask = list.find((x) => x.open && same(x.event.data.waits_for) && !startedBy(x.event.data.waits_for, events)), mine = myReply(), said = ask ? [] : decided(events), vain = inVain(events), wants = ask ? "ask" : said.length ? `said ${JSON.stringify(said)}` : mine && !events.some(byAsked) ? "reply" : "", others = events.some((e) => e.type === "reply.received" && !byAsked(e));
+    const ask = list.find((x) => x.open && same(x.event.data.waits_for) && !startedBy(x.event.data.waits_for, events)), mine = myReply(), said = ask ? [] : decided(events), vain = inVain(events), wants = ask ? "ask" : said.length ? `said ${JSON.stringify(said)}` : mine && !events.some((e) => byAsked(e) || byPhone(e)) ? "reply" : "", others = events.some((e) => e.type === "reply.received" && !byAsked(e));
     // Without a yes and without anything to answer here, the head still says that a story may be about health: its message may have failed.
     // After a yes or no the head says so. What else is open is a small link with its own name; only a health message nobody has dealt with stays large.
     const left = said.length || !wants ? unanswered(events).filter((m) => replyTo(m.id)) : [], alarm = s.healthOpen && (said.length || !wants || others) ? HEALTH[s.health] : null, open = alarm && notAnswered(events), sign2 = JSON.stringify([left, alarm, open, vain]);

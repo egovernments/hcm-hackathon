@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { busy, written, counts, setViewer, areaLine, amount, step, steps, standing, story, joined, setLabels, factLabel, notForYou } from "../public/js/words.js";
+import { busy, notAnswered, unanswered, written, counts, setViewer, areaLine, amount, step, steps, standing, story, joined, setLabels, factLabel, notForYou } from "../public/js/words.js";
 
 let n = 0;
 const ev = (type, data = {}, more = {}) => ({ id: "e" + ++n, chain: "c", type, at: "2026-07-14T09:00:00Z", place: "Z/Belepim/Belozu", data, ...more });
@@ -99,7 +99,7 @@ test("what a person wrote is shown whatever the type, and read as Core reads it"
   const { freeText } = await import("../../core/event.mjs");
   const all = [
     ["stock.received", { item: "SPAQ 1", doses: 200, unit: "doses" }, "feeder"], ["stock.received", { item: "SPAQ 1", doses: 200, note: "A child does not wake up" }, "capture"], ["visit.recorded_batch", { count: 4, remarks: ["fine", "one child vomited"] }, "connector"],
-    ["stock.level", { item: "the child is sick", doses: 3 }, "feeder"], ["report.received", { text: "No medicine", channel: "sms" }, "capture"], ["reply.received", { text: "Yes", by: { role: "district", role_label: "District data officer" }, action_id: "a" }, "capture"], ["something.new", { comment: "vomiting" }, "connector"], ["sync.up", {}, "feeder"],
+    ["stock.level", { item: "the child is sick", doses: 3 }, "feeder"], ["report.received", { text: "No medicine", channel: "sms" }, "capture"], ["reply.received", { text: "Yes", by: { role: "district", role_label: "District data officer" }, action_id: "a" }, "capture"], ["something.new", { comment: "vomiting" }, "connector"], ...["capture", "connector"].flatMap((s) => ["shortage", "vomiting"].map((kind) => ["report.received", { text: "Nothing left", channel: "call", kind }, s])), ["report.received", { text: "Nothing left", channel: "sms", kind: "shortage" }, "capture"], ["sync.up", {}, "feeder"],
   ];
   for (const [type, data, source] of all) assert.equal(written(ev(type, data, { source })), freeText({ type, data, source }), type);
   assert.equal(written(ev("action.done", { text: "ours" }, { source: "gate" })), null);
@@ -193,4 +193,43 @@ test("nobody reads the engine's own name for whoever judges a message", () => {
   const d = { purpose: "judge", agent_name: "Judge", answer: "no" };
   for (const e of [ev("agent.called", d), ev("agent.answered", d), ev("agent.failed", { ...d, result: "budget" }), ev("agent.failed", { ...d, last: false }), ev("agent.failed", { ...d, result: "no_pattern" })]) assert.match(step(e).text, /^An agent /);
   assert.match(step(ev("agent.failed", { ...d, agent_name: "Stock agent, Belepim", result: "budget" })).text, /^Stock agent, Belepim couldn't check it$/);
+});
+
+const DISTRICT = { role: "district", role_label: "District officer", place: "Z/Belepim" };
+const call = (what, data = {}) => ev("call." + what, { action_id: "k", to: DISTRICT, ...data }, { source: "core" });
+const rung = (...after) => [act("started", "k", { action: "call.staff", to: DISTRICT }), call("ringing", { text: "Three reports from Belepim." }), act("done", "k", { action: "call.staff", connector: "call", to: DISTRICT, text: "Three reports from Belepim." }), ...after];
+test("a call that rings isn't a call that was made: what became of it decides", () => {
+  const word = (...after) => standing(rung(...after)).word, texts = (...after) => steps(rung(...after)).map((s) => s.text);
+  assert.deepEqual(texts(), ["The call page rang for the district officer in Belepim"]); assert.equal(steps(rung())[0].quote, "Three reports from Belepim.");
+  assert.equal(word(), "Ringing"); assert.equal(word(call("busy")), "Ringing"); assert.equal(word(call("picked_up")), "In a call");
+  assert.equal(word(call("picked_up"), call("answered", { answer: "understood", by: "voice" })), "Answered");
+  assert.equal(word(call("picked_up"), call("answered", { answer: "no", by: "button" })), "Answered with no");
+  assert.equal(word(call("picked_up"), call("not_answered", { reason: "ended" })), "Heard, no answer"); assert.equal(word(call("missed", { reason: "time" })), "Not picked up");
+  assert.equal(word(call("missed", { reason: "time" }), act("done", "m", { action: "message.staff", connector: "email", to: DISTRICT })), "Message sent");
+  assert.equal(word(act("asked", "s")), "Waiting for an answer"); assert.equal(word(call("answered", { answer: "yes", by: "voice" }), act("done", "s")), "Warehouse asked");
+  assert.equal(texts(call("picked_up"), call("answered", { answer: "yes", by: "voice" })).at(-1), "The district officer in Belepim said yes in the call, by voice");
+  // Without the call page nothing changes: a call that was only shown or made some other way keeps its words.
+  assert.match(step(rung()[2]).text, /got a phone call/); assert.equal(standing([rung()[2]]).word, "Phone call made");
+  // An email that went out beside the call keeps its line.
+  const also = rung(); also[2].data.also = [{ connector: "email", result: "done" }]; assert.equal(steps(also).at(-1).text, "It rang for the district officer in Belepim"); assert.equal(steps(also).at(-1).quote, null);
+});
+test("every step of a call has words, also with a reason or a person this page doesn't know", () => {
+  for (const t of ["sorted", "collected", "ringing", "busy", "picked_up", "answered", "not_answered", "missed", "refused"]) for (const d of [{}, { to: null, answer: "x", by: "x", reason: "x", kind: "x" }])
+    assert.doesNotMatch(JSON.stringify(step(call(t, d))), /can't explain|undefined|NaN|\[object/, t);
+  assert.equal(step(call("missed", { reason: "not_signed_in" })).why, "The district officer in Belepim didn't have the call page open.");
+  assert.equal(standing([call("refused")]).word, "Refused");
+});
+test("the kind of a report by phone is our word, never the caller's", () => {
+  const e = ev("report.received", { channel: "call", kind: "shortage", text: "We have none left" }, { source: "capture" });
+  assert.equal(step(e).text, "A phone call from Belozu about medicine running out was written down"); assert.equal(written(e), "We have none left");
+  assert.equal(step(ev("report.received", { channel: "call", kind: "other", text: "x" })).text, "A phone call from Belozu was written down");
+  assert.equal(written(ev("report.received", { channel: "call", kind: "vomiting" }, { source: "capture" })), "vomiting");
+});
+test("a report the agents understood better says so, and its title follows", () => {
+  const e = ev("report.received", { channel: "call", kind: "other", text: "x" }), s = ev("call.sorted", { report: e.id, kind: "shortage", before: "other" }, { source: "core" });
+  assert.equal(step(s).text, "Sorted as: medicine running out"); assert.equal(story(e.chain, [e]).title, "A phone call from Belozu was written down"); assert.equal(story(e.chain, [e, s]).title, "A phone call from Belozu about medicine running out was written down");
+});
+test("an answer by phone needs no second one, except about somebody's health", () => {
+  setViewer(DISTRICT); const answered = call("answered", { answer: "understood", by: "button" }), health = rung(answered); health[2].data.health = true;
+  try { assert.equal(unanswered(rung()).length, 1); assert.equal(unanswered(rung(answered)).length, 0); assert.equal(unanswered(health).length, 1); assert.match(notAnswered(health), /by phone, but/); } finally { setViewer(null); }
 });

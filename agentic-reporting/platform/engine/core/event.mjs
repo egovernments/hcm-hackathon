@@ -6,6 +6,7 @@ export const TYPES = new Set([
   "sync.up", "sync.down", "login",
   "rule.matched", "rule.skipped", "agent.called", "agent.answered", "agent.failed",
   "action.proposed", "action.refused", "action.logged_only", "action.alerted", "action.asked", "action.approved", "action.rejected", "action.expired", "action.escalated", "action.started", "action.done", "action.failed", "action.unsure", "action.settled", "answer.refused",
+  "call.sorted", "call.collected", "call.ringing", "call.busy", "call.picked_up", "call.answered", "call.not_answered", "call.missed", "call.refused",
   "reply.received", "follow_up.due", "follow_up.closed",
   "engine.started", "engine.heartbeat", "engine.mode_changed", "clock.changed", "clock.hour", "rules.changed", "limit.reached", "handler.parked", "handler.resumed",
 ]);
@@ -14,6 +15,8 @@ export const FREE_TEXT = new Set(["report.received", "proposal.made", "stock.rep
 const OURS = new Set(["core", "gate", "agents"]); // what the engine writes itself is never a person's report, although it may quote one
 // The only fields that may hold a word without being free text, and only while the value looks like a name or a code: no sentence, not long.
 const CODE = /^[\p{L}\p{N}%][\p{L}\p{M}\p{N}._%+-]{0,23}(?: [\p{L}\p{M}\p{N}._%+-]{1,23})?$/u, KNOWN = new Set(["item", "unit", "channel"]);
+/** The kinds of a report by call (calls.mjs). The word for the kind is ours, not the caller's: it must not count as something they said. */
+export const CALL_KINDS = ["shortage", "refusal", "health", "data", "other"];
 /**
  * Everything in the event that a person may have written, as one string, or null. Whoever delivered it: a feeder or a connector as actor, or `trust: "trusted"`,
  * doesn't make a sentence harmless. A field we don't know counts, also with a single word in it: "vomiting" is one.
@@ -26,6 +29,7 @@ export function freeText(event) {
     else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) look(x, k);
   };
   const { by, action_id, ...reply } = event.data ?? {}, { proposed_by, ...proposal } = event.data ?? {}; // what the engine itself wrote beside the person's words, from the sign-in
+  if (event.source === "capture" && event.data?.channel === "call" && CALL_KINDS.includes(event.data.kind)) { const { kind, ...said } = event.data; look(said); return found.length ? found.join("\n") : null; }
   look(event.source === "capture" && event.type === "reply.received" ? reply : event.source === "by-hand" && event.type === "proposal.made" ? proposal : event.data);
   return found.length ? found.join("\n") : null;
 }

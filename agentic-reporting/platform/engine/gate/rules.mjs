@@ -43,15 +43,18 @@ const rule = object(["id", "title", "when", "actions"], {
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true }), check = ajv.compile({ type: "array", items: rule });
 /** limits.yaml, if the folder has one: how much may happen in an hour, instead of the usual limits. There is no setting for messages about somebody's health. */
 const LIMITS = "limits.yaml", checkLimits = ajv.compile(object([], { messages_per_person: { type: "integer", minimum: 1, maximum: 20 }, actions_per_agent: { type: "integer", minimum: 1, maximum: 60 } }));
+/** calls.yaml: how many different people must have called from a district within how many minutes, before its officer is rung (collect.mjs). Read only while the engine has a call line. */
+const CALLS = "calls.yaml", checkCalls = ajv.compile(object(["callers", "minutes"], { callers: { type: "integer", minimum: 1, maximum: 20 }, minutes: { type: "integer", minimum: 1, maximum: 30 } }));
 export const placeholders = (t) => [...String(t ?? "").matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]);
 
 /** -> { list, get(id), files: [{ file, hash }] }, or an error that names every mistake. */
-export function loadRules({ dir = join(import.meta.dirname, "rules"), actions, directory, factNames, agents }) {
-  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort().map((f) => readYaml(join(dir, f)));
+export function loadRules({ dir = join(import.meta.dirname, "rules"), actions, directory, factNames, agents, withCalls = false }) {
+  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f) && (withCalls || f !== CALLS)).sort().map((f) => readYaml(join(dir, f)));
   const problems = [], byId = new Map();
-  const faultsOf = (file, errors) => errors.map((e) => `${file}: ${e.instancePath.slice(1).replaceAll("/", " > ") || "the file"} ${e.message}${e.params.additionalProperty ? ` (${e.params.additionalProperty})` : ""}`); let limits = {};
+  const faultsOf = (file, errors) => errors.map((e) => `${file}: ${e.instancePath.slice(1).replaceAll("/", " > ") || "the file"} ${e.message}${e.params.additionalProperty ? ` (${e.params.additionalProperty})` : ""}`); let limits = {}, calls = null;
   for (const { file, data } of files) {
     if (file === LIMITS) { if (checkLimits(data)) limits = data; else problems.push(...faultsOf(file, checkLimits.errors)); continue; }
+    if (file === CALLS) { if (checkCalls(data)) calls = data; else problems.push(...faultsOf(file, checkCalls.errors)); continue; }
     if (!check(data)) { problems.push(...faultsOf(file, check.errors)); continue; }
     for (const r of data) {
       problems.push(...faults(r, { actions, directory, factNames, agents }).map((t) => `${file}: ${r.id}: ${t}`));
@@ -60,7 +63,7 @@ export function loadRules({ dir = join(import.meta.dirname, "rules"), actions, d
     }
   }
   if (problems.length) throw new Error(`The rules can't be used:\n- ${problems.join("\n- ")}`);
-  return { limits, list: [...byId.values()], get: (id) => byId.get(id), files: files.map(({ file, hash }) => ({ file, hash })) };
+  return { limits, calls, list: [...byId.values()], get: (id) => byId.get(id), files: files.map(({ file, hash }) => ({ file, hash })) };
 }
 
 function faults(r, { actions, directory, factNames, agents }) {

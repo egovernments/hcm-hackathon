@@ -28,7 +28,7 @@ export function notReadable(ctx, id) {
       if (!Object.hasOwn(MEASURES, fact)) return NO.figure;
       if (!(MEASURES[fact] === null ? ctx.rights.may(claims, "view", where, campaign) : ctx.rights.maySee(claims, MEASURES[fact], where, campaign)).ok) return NO.figure;
     }
-    if ((p.health || p.urgent || p.flood) && !ctx.rights.maySee(claims, HEALTH, place, campaign).ok) return NO.figure;
+    if ((p.health || p.about_health || p.urgent || p.flood) && !ctx.rights.maySee(claims, HEALTH, place, campaign).ok) return NO.figure;
     return null;
   } catch (e) { ctx.say(`email ${id}: the check of what the recipient may read failed: ${e.message}`); return NO.policy; }
 }

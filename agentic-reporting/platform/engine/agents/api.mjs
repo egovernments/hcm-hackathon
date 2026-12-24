@@ -39,3 +39,7 @@ export const agents = () => all.agents();
 export { textProblems } from "./check.mjs";
 /** matter(id, language): what a message was about, in a few words. render({ pattern, parts, place, facts, language, values: { count, list } }) -> { text, language, native_read }: the finished message in the recipient's language. */
 export { languages, matter, render } from "./patterns.mjs";
+/** The report by call: spokenReport({ area, reports, step, now }) -> { text, report, question, seconds, language, translated }; spokenReply(which, { step }): the sentence after the answer. */
+export { spokenReply, spokenReport } from "./spoken.mjs";
+/** kindOfCall(text, { health, shortage }) -> "health", "shortage", "refusal", "data" or "other", for that report. */
+export { kindOfCall } from "./kinds.mjs";

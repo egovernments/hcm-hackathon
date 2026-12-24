@@ -45,6 +45,7 @@ actions:
   call.staff:
     label: Call a colleague
     max_level: ask
+    on_our_page: act                                   # only the collected reports by call, only to the officer in charge, only while it rings on our own call page (collect.mjs)
     audience: area_staff
     recipients: [supervisor, district, state, national, warehouse]
     hcm: none

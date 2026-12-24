@@ -41,6 +41,7 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 | `ENGINE_STATE` | Folder for the engine's log and its simulated messages, `platform/engine/state` unless set |
 | `ENGINE_RULES` | Folder with the engine's rules, `gate/rules` unless set |
 | `ENGINE_SIGNIN_URL`, `ENGINE_SIGNIN_PORT` | The engine's entrance with Keycloak: its address for people, and its port |
+| `ENGINE_CALLS`, `ENGINE_CALLS_AFTER` | `on` lets the engine collect reports by call and ring the officer's call page; off unless set. How many callers are enough, instead of the rule in `gate/rules/calls.yaml` |
 | `ENGINE_THINK` | The engine's stand-in for a model: `stand-in` unless set, or `off` |
 | `ENGINE_EMAIL`, `ENGINE_EMAIL_KEY_FILE`, `ENGINE_EMAIL_AT` | `test-inbox` sends the engine's emails to the test inbox; off unless set. The file with its key for the share service, and that service's address on this machine, `http://127.0.0.1:8515` unless set |
 | `ENGINE_REAL_MODEL` | The model the engine asks instead of its stand-in. It costs money, and needs one of the next two lines |

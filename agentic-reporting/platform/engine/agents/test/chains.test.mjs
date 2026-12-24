@@ -10,7 +10,7 @@ import { BELOZU, PLUARAMBO, START, TRIAVIZU, world } from "../../gate/test/world
 import * as agents from "../api.mjs";
 
 const GATE = join(import.meta.dirname, "../../gate"), BOSS = "district@Zemebodor/Belepim";
-const RULES = readdirSync(join(GATE, "rules")).filter((f) => f.endsWith(".yaml")).map((f) => readFileSync(join(GATE, "rules", f), "utf8")).join("\n");
+const RULES = readdirSync(join(GATE, "rules")).filter((f) => f.endsWith(".yaml") && f !== "calls.yaml").map((f) => readFileSync(join(GATE, "rules", f), "utf8")).join("\n");
 async function chain(t, { think = "stand-in", language } = {}) {
   const c = core.use(core.createCore({ at: START, say() {}, pauses: [1] }));
   let directoryFile;

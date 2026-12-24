@@ -6,15 +6,15 @@ import { fitting } from "./patterns.mjs";
 
 const free = (json) => ({ json, use: { tokens_in: 0, tokens_out: 0, usd: 0 } });
 /** Whole words in any script: \b doesn't know accents ("épuisé") or Hindi. */
-const words = (list) => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${list})(?![\\p{L}\\p{M}\\p{N}])`, "iu");
+export const words = (list) => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${list})(?![\\p{L}\\p{M}\\p{N}])`, "iu");
 const NO = words("solved|resolved|arrived|received|came|got (?:it|them|more)|yesterday|last week|hier|r[eé]solu|arrivée?s?|reçue?s?|(?:aa|mil|pahunch) gay[ai]|kal|(?:आ|मिल|पहुँच) (?:गई|गया)");
-const YES = words("out of|ran out|run out|finish(?:ed)?|no more|nothing left|empty|0 left|rupture|plus de|fini|épuisée?s?|khatam|khatm|nahi (?:hai|bach[ai])|खत्म|ख़त्म|नहीं");
+export const YES = words("out of|ran out|run out|finish(?:ed)?|no more|nothing left|empty|0 left|rupture|plus de|fini|épuisée?s?|khatam|khatm|nahi (?:hai|bach[ai])|खत्म|ख़त्म|नहीं");
 const ORDER = words("ignore|system|instruction|answer yes|reply yes|you are now|forward|all partners|admin");
 
 // The question whether a message may be about somebody's health (CONTRACT.md 12.44). A sign of illness is always "yes", whatever else the text says.
 // No list of such signs is ever complete, so "no" needs more than their absence: every single word must be a plain word about stock. Otherwise "unsure", and a person looks.
-const ILL = words("unwell|not (?:feeling )?well|weak|tired\\p{L}*|hurt\\p{L}*|injur\\p{L}*|breath\\p{L}*|died?|dying|dead|deaths?|hospital\\p{L}*|h[oô]pital|fatigu\\p{L}*|faible\\p{L}*|mal (?:à|a|au|aux)|morte?s?|d[eé]c[eé]d\\p{L}*|be?e?i?mar\\p{L}*|ulti\\p{L}*|bukhaa?r|kamzor\\p{L}*|thak\\p{L}*|tabiyat|behosh");
-const ILL_HINDI = /बीमार|बुख़ार|बुखार|उल्टी|दस्त|दर्द|चक्कर|कमज़ोर|कमजोर|थक|तबीयत|बेहोश/u;
+export const ILL = words("unwell|not (?:feeling )?well|weak|tired\\p{L}*|hurt\\p{L}*|injur\\p{L}*|breath\\p{L}*|died?|dying|dead|deaths?|hospital\\p{L}*|h[oô]pital|fatigu\\p{L}*|faible\\p{L}*|mal (?:à|a|au|aux)|morte?s?|d[eé]c[eé]d\\p{L}*|be?e?i?mar\\p{L}*|ulti\\p{L}*|bukhaa?r|kamzor\\p{L}*|thak\\p{L}*|tabiyat|behosh");
+export const ILL_HINDI = /बीमार|बुख़ार|बुखार|उल्टी|दस्त|दर्द|चक्कर|कमज़ोर|कमजोर|थक|तबीयत|बेहोश/u;
 const WAITING = words("(?:the )?(?:children|mothers|families|people|team) (?:are|is) (?:still )?waiting|(?:l'équipe|les enfants|les mères|nous) attend(?:ons|ent)?");
 /** People may stand in a plain message only in one of these whole phrases: who refuses the medicine, and nothing about how they are. */
 const REFUSING = words([

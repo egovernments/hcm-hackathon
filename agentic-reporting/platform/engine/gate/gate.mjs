@@ -14,6 +14,8 @@ import { placeAt } from "./places.mjs";
 import { tellWaiting } from "./waits.mjs";
 import { propose } from "./propose.mjs";
 import { care, markSeen, requestOf, unseen, waiting } from "./requests.mjs";
+import { callArea } from "./calls.mjs";
+import { collectCalls } from "./collect.mjs";
 import { createRights, personId } from "./rights.mjs";
 import { isWritten, loadRules } from "./rules.mjs";
 import { allowsMore } from "./limits.mjs";
@@ -25,15 +27,16 @@ const problem = (code, text) => Object.assign(new Error(text), { code });
  * core: Core's functions. agents: { handle, judge, agents, textProblems, render }. places: every place of the campaign.
  * connectors: only for tests and later for real ones; without it they are stand-ins that write to `outbox`.
  */
-export function createGate({ core, agents, places, targets, timeZone = "Africa/Lagos", rulesDir, outbox, connectors, email, tenant, policyFile, actionsFile, directoryFile, askExpiresSeconds, connectorDelayMs, sendLimitMs, agentLimitMs, realNow = Date.now, say = console.error }) {
-  const lines = { ...(connectors ?? standIns({ outbox, delayMs: connectorDelayMs })), ...(email && { email }) };
-  if ((askExpiresSeconds || connectorDelayMs) && Object.values(lines).some((c) => !c.stand_in)) throw problem("TEST_SETTINGS", "The test settings are only possible while every connector is a stand-in.");
+export function createGate({ core, agents, places, targets, timeZone = "Africa/Lagos", rulesDir, outbox, connectors, email, calls, callsAfter, tenant, policyFile, actionsFile, directoryFile, askExpiresSeconds, connectorDelayMs, sendLimitMs, agentLimitMs, realNow = Date.now, say = console.error }) {
+  const lines = { ...(connectors ?? standIns({ outbox, delayMs: connectorDelayMs })), ...(email && { email }), ...(calls && { call: calls }) };
+  if ((askExpiresSeconds || connectorDelayMs) && Object.values(lines).some((c) => !c.stand_in && c !== calls)) throw problem("TEST_SETTINGS", "The test settings are only possible while every connector is a stand-in.");
   const rights = createRights({ tenant, file: policyFile, own: () => actions.rights }), actions = loadActions({ file: actionsFile, knows: rights.knows }), directory = loadDirectory({ file: directoryFile, places }), ledger = createLedger(core);
   const facts = createFacts({ core, ledger, rights, targets, timeZone });
-  const rules = loadRules({ dir: rulesDir, actions, directory, factNames: facts.names, agents: agents.agents() });
-  const simulated = Object.values(lines).every((c) => c.stand_in === true); // nothing really goes out
+  const rules = loadRules({ dir: rulesDir, actions, directory, factNames: facts.names, agents: agents.agents(), withCalls: Boolean(calls) });
+  const simulated = Object.values(lines).every((c) => c.stand_in === true || c === calls); // nothing really goes out; a call only rings on our own page
   /** Nobody real can get anything: each channel is a stand-in, or it is email to our own test inbox, which proves that itself (email.mjs). */
-  const nobodyReal = Object.entries(lines).every(([name, c]) => c.stand_in === true || (name === "email" && c.test_inbox === true && c === email));
+  if (calls && calls.own_page !== true) throw problem("CALL_LINE", "A call may only ring on our own call page.");
+  const nobodyReal = Object.entries(lines).every(([name, c]) => c.stand_in === true || (name === "email" && c.test_inbox === true && c === email) || (name === "call" && c.own_page === true && c === calls));
   if (allowsMore(rules) && !nobodyReal) throw problem("DEMO_LIMITS", "The rules in use allow more messages than usual. That is only possible for a demo, while every connector is a stand-in or our test inbox. Use the normal rules (gate/rules), or stand-in connectors.");
   email?.check();
   /** Rules with a short time for a demo, so that the pages can say so. */
@@ -41,11 +44,13 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
   const busy = new Set(), queue = []; let depth = 0, halted = null, working = 0, lastProblem = null;
 
   /** What becomes of a message on this way: only shown here, in our test inbox, or really sent. */
-  const kindOf = (c) => (c.stand_in === true ? "preview" : c.test_inbox === true ? "test_inbox" : "real");
+  const kindOf = (c) => (c.stand_in === true ? "preview" : c.test_inbox === true ? "test_inbox" : c.own_page === true ? "own_page" : "real");
 
   const ctx = {
     connectorKind: (name) => (lines[name] ? kindOf(lines[name]) : undefined),
     core, ledger, rights, directory, actions, rules, facts, connectors: lines, agents: agents.agents(), timeZone, askExpiresSeconds, sendLimitMs, agentLimitMs, realNow, say, outgoing: [], toHandle: [], unstored: [], lookedAt: 0, asked: new Map(), track: (p) => track(p),
+    /** Who is rung about reports by call, and when (collect.mjs); null: nobody. */
+    collecting: calls && rules.calls ? { ...rules.calls, ...(callsAfter && { callers: callsAfter }) } : null, spokenReport: (x) => agents.spokenReport(x),
     askAgent: (...a) => agents.handle(...a), askJudge: (...a) => agents.judge(...a), render: (x) => agents.render({ ...x, timeZone }),
     agentTextProblems(text, { performer, facts: known, facts_used }) {
       const used = Object.fromEntries(known.filter((f) => !facts_used || facts_used.includes(f.fact)).map((f) => [f.fact, f]));
@@ -137,7 +142,7 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
     propose: (p) => propose(ctx, p),
     canPropose: (who, o) => canPropose(ctx, who, o), checkByHand: (who, body, o) => checkByHand(ctx, who, body, o), proposeByHand: (who, body, o) => proposeByHand(ctx, who, body, o),
     answer: (a) => answer(ctx, a), settle: (a) => settle(ctx, a), askAgain: (a) => askAgain(ctx, a),
-    fact: facts.fact, mode: ctx.mode, modeSince: () => ledger.mode().since,
+    callArea: (who, text) => callArea(ctx, who, text), fact: facts.fact, mode: ctx.mode, modeSince: () => ledger.mode().since,
     /** A person changes the mode. The answer comes once it is stored, and names what is already with a connector. */
     setMode(mode, who) {
       if (!MODES.includes(mode)) throw problem("MODE", `The mode is one of ${MODES.join(", ")}.`);
@@ -163,7 +168,7 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
       firstSeq = core.read({ latest: true, limit: 1 })[0]?.seq ?? 0;
     },
     /** About once a second. */
-    tick() { makeUp(); if (halted) return; tellUnchecked(ctx); tellWaiting(ctx); tellFloods(ctx); watchTime(ctx); followUps(); tellHeldBack(ctx); },
+    tick() { makeUp(); if (halted) return; tellUnchecked(ctx); tellWaiting(ctx); tellFloods(ctx); watchTime(ctx); followUps(); tellHeldBack(ctx); collectCalls(ctx); },
     stop(reason) {
       halted = String(reason ?? "The engine was stopped.");
       try { ctx.tx(() => ctx.emit("engine.mode_changed", { key: `mode:${randomUUID()}`, data: { mode: "stopped", reason: halted } })); } catch (e) { ctx.problem(`The stop couldn't be written: ${e.message}`); }
@@ -176,7 +181,7 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
     held: (id, who) => heldIn(ctx, id, who),
     rules: () => rules.list, actions: () => ({ actions: actions.list(), facts: facts.list(), roles: directory.roles() }),
     mayEngine: rights.mayEngine, personId,
-    status: () => ({ handling: working + queue.length, delivering: busy.size, last_problem: lastProblem, halted, policy_problem: rights.trouble(), simulated, nobody_real: nobodyReal, channels: Object.fromEntries(Object.entries(lines).map(([name, c]) => [name, kindOf(c)])), ...(demoRules.length && { demo_rules: demoRules }), ...(Object.keys(rules.limits).length && { demo_limits: rules.limits }), test_settings: { ...(askExpiresSeconds && { ENGINE_ASK_EXPIRES_SECONDS: askExpiresSeconds }), ...(connectorDelayMs && { ENGINE_CONNECTOR_DELAY_MS: connectorDelayMs }) } }),
+    status: () => ({ handling: working + queue.length, delivering: busy.size, last_problem: lastProblem, halted, policy_problem: rights.trouble(), simulated, nobody_real: nobodyReal, channels: Object.fromEntries(Object.entries(lines).map(([name, c]) => [name, kindOf(c)])), ...(ctx.collecting && { collecting_calls: ctx.collecting }), ...(demoRules.length && { demo_rules: demoRules }), ...(Object.keys(rules.limits).length && { demo_limits: rules.limits }), test_settings: { ...(askExpiresSeconds && { ENGINE_ASK_EXPIRES_SECONDS: askExpiresSeconds }), ...(connectorDelayMs && { ENGINE_CONNECTOR_DELAY_MS: connectorDelayMs }) } }),
     /** Until nothing of ours is under way. For tests and for a clean end. */
     async idle() { while (busy.size) await Promise.allSettled([...busy]); },
   };

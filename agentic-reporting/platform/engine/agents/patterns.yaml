@@ -418,3 +418,40 @@ patterns:
       en: "Some of this was not confirmed by the caller."
       fr: "Une partie de ces informations n'a pas été confirmée par la personne qui a appelé."
       hi: "इनमें से कुछ बातों की पुष्टि कॉल करने वाले व्यक्ति ने नहीं की है।"
+
+# The report a district officer hears on the phone, and the sentences after their answer. spoken.mjs puts them together from the log; no model writes or changes them.
+# For the ear: short sentences, the most important thing first, 20 seconds at most, no full stop inside a sentence. No time: campaign time would sound wrong in the room, the page shows it. No symptom, no name, and never the caller's own words.
+# STILL TO BE TRANSLATED: only English so far. Add fr and hi below each line; code notices when a language is complete.
+spoken:
+  opening: { en: "This is the campaign desk with a report for {area}." }
+  opening_short: { en: "Campaign desk, report for {area}." }      # when there is a lot to say
+  callers_one: { en: "One supervisor has called." }
+  callers_many: { en: "{count} supervisors have called." }
+  calls_many: { en: "{count} calls have come in." }  # somebody called more than once
+  calls_short_one: { en: "One call." }
+  calls_short_many: { en: "{count} calls." }
+  health_one: { en: "A message from {places} may be about somebody's health. Please read it now." }
+  health_many: { en: "Messages from {places} may be about somebody's health. Please read them now." }
+  confirmed: { en: "In {places}, {what}." }
+  unconfirmed: { en: "Not confirmed: in {places}, {what}." }
+  among: { en: "{count} places, among them {places}" }
+  number_of_places: { en: "{count} places" }
+  and: { en: " and " }
+  shortage: { en: "medicine is running out" }
+  refusal: { en: "families are refusing" }
+  data: { en: "there is a problem with phones or data" }
+  other: { en: "there is something else to read" }
+  more: { en: "There is more on your page." }
+  ask_stock: { en: "Shall I ask the warehouse for more medicine for {place}?" }
+  ask_nothing: { en: "Nothing needs your yes. Please say: understood." }
+  # After the answer. "yes" is for when the answer is stored, "failed" for when the step didn't work after it.
+  reply_yes: { en: "Thank you. I'm asking the warehouse for more medicine for {place} now. Goodbye." }
+  reply_no: { en: "All right. I won't ask the warehouse. The reports stay on your page. Goodbye." }
+  reply_understood: { en: "Thank you. I have noted that. Goodbye." }
+  reply_again: { en: "I'll say it again." }
+  reply_unclear: { en: "I didn't understand that. Please say yes, no, or say it again." }
+  reply_unclear_plain: { en: "I didn't understand that. Please say understood, or say it again." }
+  reply_silent: { en: "I didn't hear an answer. The question stays on your page. Goodbye." }
+  reply_silent_plain: { en: "I didn't hear an answer. The report stays on your page. Goodbye." }
+  reply_already: { en: "Somebody has already answered this. You can read it on your page. Goodbye." }
+  reply_failed: { en: "Your yes is noted, but I couldn't ask the warehouse. Please look at your page. Goodbye." }

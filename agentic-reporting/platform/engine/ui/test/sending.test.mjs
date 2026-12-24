@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import { typedWords } from "../public/js/typed.js";
-import { nobodyGets, whoAnswers, setSending, ways } from "../public/js/sending.js";
+import { nextStep, nobodyGets, whoAnswers, setSending, ways } from "../public/js/sending.js";
 import { standing, step } from "../public/js/words.js";
 
 const MAIL = { sending: { simulated: false, nobody_real: true, channels: { whatsapp: "preview", sms: "preview", call: "preview", email: "test_inbox", hcm: "preview" } } }, TODAY = { sending: { simulated: true } };
@@ -50,4 +50,12 @@ test("at every field for a person's words stands whether a model reads them, and
   const { readdir, readFile } = await import("node:fs/promises"), dir = new URL("../public/js/", import.meta.url); let fields = 0;
   for (const f of await readdir(dir)) { const js = await readFile(new URL(f, dir), "utf8"), here = (js.match(/h\("textarea"|h\("input", \{ class: "dg-input", name: "reply"/g) ?? []).length; fields += here; assert.equal((js.match(/typedHint\((?!id)/g) ?? []).length, here, f); }
   assert.equal(fields, 3);
+});
+test("while calls ring on our call page, nothing says that they are only shown here; with the setting off every sentence stays", () => {
+  const on = (s, more) => ({ sending: { ...s, nobody_real: true, channels: { ...MAIL.sending.channels, call: "own_page", ...more } } });
+  assert.equal(nobodyGets(on({ simulated: false })), "SMS and WhatsApp are only shown here. Phone calls ring on our own call page. Emails go to our test inbox. No real person gets anything.");
+  assert.equal(nobodyGets(on({ simulated: true }, { email: "preview" })), "SMS, WhatsApp and emails are only shown here. Phone calls ring on our own call page. No real person gets anything.");
+  assert.equal(nobodyGets({ sending: { ...on({ simulated: false }).sending, nobody_real: false } }), ""); assert.match(nextStep("own_page"), /our own call page/);
+  assert.equal(nobodyGets({ sending: { simulated: true, nobody_real: true, channels: { ...MAIL.sending.channels, email: "preview" } } }), "Messages are simulated. Nobody receives anything.");
+  setSending(on({ simulated: false })); assert.deepEqual(ways(done({ connector: "call", action: "call.staff" })), []);
 });
