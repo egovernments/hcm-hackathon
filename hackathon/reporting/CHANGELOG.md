@@ -4,6 +4,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Test questions
+- `evaluation/`: 24 questions with the expected reply, a script that scores the chat for each kind of user, and queries for the time to share a report and the number of people by role.
 ### Create screen
 - No file type is chosen for the user any more: a report is created or scheduled only after they pick one.
 - My reports shows each report's file type.
