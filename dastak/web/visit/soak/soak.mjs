@@ -147,6 +147,8 @@ const report = {
   utterancesStarted: soak.asked,
   sentencesPlayed: soak.heard.length,
   stalls: soak.stalls,
+  sounds: soak.sounds,
+  soundsOverSpeech: soak.soundsOverSpeech,
 };
 console.log(JSON.stringify(report, null, 2));
 ws.close();
@@ -154,4 +156,4 @@ chrome.kill();
 server.close();
 await sleep(500);
 rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
-process.exit(lost.length === 0 && soak.runs.length === visits ? 0 : 1);
+process.exit(lost.length === 0 && soak.runs.length === visits && soak.soundsOverSpeech === 0 ? 0 : 1);

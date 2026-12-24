@@ -1,4 +1,4 @@
-/* global window, setTimeout, clearTimeout, setInterval, clearInterval, MediaRecorder, Response, URL */
+/* global window, setTimeout, clearTimeout, setInterval, clearInterval, MediaRecorder, OscillatorNode, Response, URL */
 // Injected into the visit page by soak.mjs before any of its scripts run.
 // Fakes the speech service, the server's routes, the evidence logger and an
 // Android-like speechSynthesis. Nothing leaves the machine.
@@ -9,6 +9,8 @@
     stalls: { drop: 0, hang: 0, focus: 0 },
     runs: [], // test-log uploads: said and unheard lines only
     socket: null,
+    sounds: 0, // #445 sounds started (tick, saved, failed); the older tones are not counted
+    soundsOverSpeech: 0, // of those, started while an utterance was current
   });
   const random = (() => {
     let seed = 214;
@@ -76,6 +78,18 @@
     return start.apply(this, args);
   };
 
+  // --- #445: no sound may start while a line is being said --------------------
+  // Told apart from the older tones by pitch (see web/voice/sounds.ts).
+  const SOUND_HZ = new Set([1400, 523, 784, 196, 147]);
+  const oscillatorStart = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (...args) {
+    if (SOUND_HZ.has(this.frequency.value)) {
+      soak.sounds++;
+      if (S.current) soak.soundsOverSpeech++;
+    }
+    return oscillatorStart.apply(this, args);
+  };
+
   // --- the speech service ----------------------------------------------------
   class FakeSocket {
     static OPEN = 1;
@@ -112,10 +126,14 @@
   });
   window.fetch = async (input, init = {}) => {
     const path = new URL(String(input), window.location.href).pathname;
-    if (path === '/api/voice/config') return json({ lang: 'en-IN' });
+    if (path === '/api/voice/config') {
+      return json({ lang: 'en-IN', sounds: { enabled: true, processing: true, saved: true, failed: true } });
+    }
     if (path === '/api/voice/token') return json({ token: 'soak', keyTerms: [] });
     if (path === '/api/duplicate/check') return json({ status: 'clear', spoken: 'Clear, go ahead.' });
     if (path === '/api/visit/analyse') {
+      // Longer than 1 s, so the processing tick plays.
+      await new Promise((resolve) => setTimeout(resolve, 2200));
       return json(result(rounds++ % 2 ? [] : ['Ask whether any child has fever.', 'Check the pack colour.']));
     }
     if (path === '/api/visit/confirm') return json({ dastakRecordSaved: true });
