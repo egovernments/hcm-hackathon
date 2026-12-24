@@ -515,6 +515,22 @@ is refused with 422 and "name a node in `within`", never answered in part. Memor
 however many places are compared: a pair keeps counts, and the cells for a picture or a group
 are made again.
 
+**Handing `villages` to project-factory.** `fixtures/match-three-maps-villages.json` is the
+`villages` block this call answers for `three-maps` with ADMIN, HEALTH and CENSUS. A test here
+fails when the answer no longer equals the file, and project-factory's
+`integratedCampaignMatchChain` test merges three campaigns with the same file, so a change on
+either side that breaks the handover is caught. The file is never edited by hand; after a
+change that is meant to alter it, write it again and run both suites:
+
+```bash
+.venv/bin/python -m tests.match_fixture
+```
+
+project-factory reads `hierarchyType`, `boundaryCode` and `confidence` of each entry and
+drops `band` when it saves the block. Only the best partner per side is in `villages`, so of
+a village split in two the other half has no entry: a campaign that covers that half is
+refused there as having no similar village.
+
 `seed-villages/` is made up like the rest, and separate so that `demo` stays as it is. Its
 tenant `villages` has two maps, and `three-maps` the same two with a third, `CENSUS`.
 
