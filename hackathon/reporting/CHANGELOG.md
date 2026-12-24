@@ -4,6 +4,12 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report notifications across the dashboard
+- A new notification shows by itself on every dashboard page, and as a desktop message where the user allowed it. Several at once are one summary; none names a report or a figure.
+- Desktop messages are asked for only after a click: once under "report started", and in the notification list.
+- What was there on the first load is not announced. The list is asked for at the interval the service gives, and more often while a report just asked for is being made.
+- "Open" on a notification leads to its report.
+
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
 - The context answer carries `campaignNumber`, so a page can open the right campaign.

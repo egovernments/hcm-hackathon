@@ -12,6 +12,7 @@ import ReportDetailPage from "./ReportDetailPage";
 import ReportAssistant from "./ReportAssistant";
 import { RA } from "../../configs/reportAssistant/keys";
 import { registerTranslations } from "../../configs/reportAssistant/translations";
+import ReportAlerts from "../../components/ReportAssistant/ReportAlerts";
 import UserActivity from "../../components/UserActivityTracking/UserActivity";
 
 const ProjectBreadCrumb = ({ location }) => {
@@ -118,6 +119,7 @@ const App = ({ stateCode, userType, tenants }) => {
 
   return (
     <div className="ground-container">
+      <ReportAlerts />
       <ProjectBreadCrumb location={location} />
       <Routes>
         <Route path="my-campaigns" element={<Inbox />} />
