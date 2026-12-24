@@ -117,7 +117,7 @@ public class AnalysisRunner implements EngineState {
     }
 
     public Instant latest() {
-        return day.startOf(properties.day()).plus(day.replayLength());
+        return CampaignDay.notAhead(day.startOf(properties.day()).plus(day.replayLength()));
     }
 
     /**

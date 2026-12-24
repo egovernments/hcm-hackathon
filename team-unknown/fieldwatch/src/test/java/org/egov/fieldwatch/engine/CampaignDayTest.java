@@ -186,4 +186,19 @@ class CampaignDayTest {
         day.onDemand(last);
         assertThat(day.now()).isBetween(last, last.plusSeconds(5));
     }
+
+    /** On the day itself records are still coming. A clock ahead of the real one would set the bookmark into the future, and they would never be read. */
+    @ParameterizedTest
+    @ValueSource(doubles = {0, 1, 1e10})
+    void onDemandTheClockNeverRunsAheadOfTheRealOne(double speed) {
+        TuningProperties tuning = mock(TuningProperties.class);
+        when(tuning.engine()).thenReturn(new TuningProperties.Engine(Duration.ZERO, Duration.between(START, END), true, List.of()));
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+        CampaignDay day = new CampaignDay(new FieldWatchProperties("", ZoneId.of("Asia/Kolkata"), "aa", "CMP-1", today, List.of(), List.of(), speed, 0, ""), tuning);
+        day.onDemand(null);
+        assertThat(day.now()).isBeforeOrEqualTo(Instant.now());
+        if (speed == 0) {
+            assertThat(day.now()).isAfter(Instant.now().minusSeconds(5));
+        }
+    }
 }
