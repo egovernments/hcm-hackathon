@@ -4,6 +4,15 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report names and columns in the user's language
+- Fixed: the screen showed report names, column headings and "How this was calculated" in English words made from the codes. It now carries the service's English, French and Portuguese wording, and a test fails when the two differ. Wording from HCM still comes first.
+
+### Browser pop-ups
+- Every dashboard page offers to turn on notifications until the user answers; "Not now" is remembered in the browser. A desktop message now has an icon and stays until it is clicked, closed or dealt with on the page.
+
+### The chosen campaign stays after a reload
+- Fixed: reloading the Report Assistant went back to another campaign. The choice is now kept in the page address.
+
 ### Opening a shared report
 - Fixed: "Open" on a "shared with you" notification did not show the report. It now opens in its own campaign, listed and ready to download, or the screen says that the user cannot open it.
 

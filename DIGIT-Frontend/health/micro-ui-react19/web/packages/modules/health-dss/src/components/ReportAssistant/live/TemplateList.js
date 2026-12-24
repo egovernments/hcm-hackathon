@@ -22,7 +22,7 @@ const TemplateList = ({ client, context, onChoose }) => {
   const describe = (template) => {
     const code = template.extends || template.code;
     if (template.descriptionCode && t(template.descriptionCode) !== template.descriptionCode) return t(template.descriptionCode);
-    return TEMPLATE_DESCRIPTIONS[code] ? t(TEMPLATE_DESCRIPTIONS[code]) : labelOf(t, template.descriptionCode || code);
+    return TEMPLATE_DESCRIPTIONS[code] ? t(TEMPLATE_DESCRIPTIONS[code]) : labelOf(t, template.descriptionCode || code, templateName(t, template));
   };
 
   const groups = [

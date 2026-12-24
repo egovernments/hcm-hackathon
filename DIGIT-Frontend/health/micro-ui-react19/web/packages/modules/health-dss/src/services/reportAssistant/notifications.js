@@ -3,6 +3,7 @@
  * sample list can be replaced by the API's. A notification never carries figures or personal data.
  */
 import { RA } from "../../configs/reportAssistant/keys";
+import { NOTIFICATION_ICON } from "./notificationIcon";
 import { labelOf } from "./reportSpec";
 
 const EVENTS = {
@@ -67,18 +68,21 @@ export const pollDelay = (notifications, expected, seconds, now) => {
   return waiting ? Math.min(SOON_MS, seconds * 1000) : seconds * 1000;
 };
 
-/** A desktop message; false when the user has not allowed them or the browser cannot show one from a page. */
+/** Whether to offer desktop messages: not answered in the browser yet, and not put off with "Not now". */
+export const offersDesktop = (permission, declined) => permission === "default" && !declined;
+
+/** A desktop message that stays until clicked or closed; null when the user has not allowed them or the browser cannot show one from a page. */
 export const raiseDesktop = (Desktop, message, onOpen) => {
-  if (!message || Desktop?.permission !== "granted") return false;
+  if (!message || Desktop?.permission !== "granted") return null;
   try {
     // The tag keeps two open tabs from showing the same message twice.
-    const shown = new Desktop(message.title, { body: message.text, tag: message.tag });
+    const shown = new Desktop(message.title, { body: message.text, tag: message.tag, icon: NOTIFICATION_ICON, requireInteraction: true });
     shown.onclick = () => {
       shown.close();
       onOpen();
     };
-    return true;
+    return shown;
   } catch {
-    return false;
+    return null;
   }
 };
