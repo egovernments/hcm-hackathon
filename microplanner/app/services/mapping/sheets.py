@@ -17,6 +17,7 @@ from app.adapters.db.models import (
     NOT_A_FIELD,
     CampaignTemplate,
     ColumnMapping,
+    DataSource,
     FileSheet,
     FileStatus,
     Microplan,
@@ -54,6 +55,8 @@ def lock_for_mapping(session: Session, microplan_id: str) -> Microplan:
 
 
 def check_mapping_open(plan: Microplan) -> None:
+    if plan.data_source is DataSource.COLLECT:
+        raise ConflictError("the data of this plan comes from its form, so there is nothing to map")
     if plan.status is not MicroplanStatus.MAPPING_REVIEW:
         raise ConflictError(f"the mapping and the places cannot change while the plan is {plan.status.value}")
 

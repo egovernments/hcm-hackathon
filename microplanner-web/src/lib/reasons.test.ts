@@ -29,7 +29,7 @@ describe("reasonOf", () => {
 
   it("does not say that a village is not in the file when its row only has no number", () => {
     const reason = (evidence: object) => reasonOf(makeIssue({ rule: "missing_from_file", evidence: { ...evidence } }));
-    expect(reason({}).source).toContain("not in your file");
+    expect(reason({}).source).toContain("not in your data");
     expect(reason({ row_in_file: 11 }).source).toMatch(/next to row 11 of your file\.$/);
   });
 

@@ -2,14 +2,16 @@
 
 Only SELECT statements: the tables belong to HCM. ``scripts/hcm_tables.sql`` has their columns, and
 ``scripts/load_hcm_tables.py`` makes a copy for a computer without HCM. Of a household only the village, the
-number of people, the position and the date are read (D8).
+number of people, the position and the date are read, and of a user the id, the name and the roles (D8).
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from logging import getLogger
 from typing import Any, Protocol
 
 from sqlalchemy import text
@@ -35,6 +37,10 @@ NEEDED = (
     "address",
     "facility",
 )
+# Who works where. The tool also works without them: then the planner types the names.
+STAFF = ("eg_hrms_jurisdiction", "eg_hrms_employee", "eg_user", "eg_userrole_v1")
+_ENCRYPTED = re.compile(r"\d+\|")  # how HCM's encryption service writes a value: "<number of the key>|<text>"
+log = getLogger(__name__)
 
 # The path of a boundary has every code above it, from the top down: "COD|COD_11". A root has none.
 _NODES = """
@@ -70,6 +76,14 @@ class Facility:
     is_permanent: bool
 
 
+@dataclass(frozen=True)
+class StaffMember:
+    user_id: str
+    name: str
+    roles: tuple[str, ...]
+    boundary_code: str
+
+
 class HcmData(Protocol):
     """What HCM knows about an area besides its boundaries. ``codes``: the boundaries of the area."""
 
@@ -80,6 +94,9 @@ class HcmData(Protocol):
         """Boundary code -> GeoJSON geometry. HCM knows many boundaries without an outline."""
 
     def facilities(self, codes: Collection[str]) -> list[Facility]: ...
+
+    def staff(self, codes: Collection[str]) -> list[StaffMember]:
+        """Who works in exactly these boundaries, by name. Empty if this server may not read that."""
 
 
 class HcmTables:
@@ -186,6 +203,37 @@ class HcmTables:
                 query, tenant=self._tenant, codes=list(codes)
             )
         ]
+
+    def staff(self, codes: Collection[str]) -> list[StaffMember]:
+        """Reads only the columns named here: the table of the users also has passwords and phones."""
+        if not self._may_read_staff():
+            return []
+        # A code is there once for each tenant, so the name of the hierarchy is not needed to find it.
+        query = """
+            SELECT DISTINCT j.boundary, trim(u.uuid), u.name,
+                   ARRAY(SELECT DISTINCT r.role_code FROM hcm.eg_userrole_v1 r
+                         WHERE r.user_id = u.id AND r.user_tenantid = u.tenantid ORDER BY 1)
+            FROM hcm.eg_hrms_jurisdiction j
+            JOIN hcm.eg_hrms_employee e ON e.uuid = j.employeeid
+            JOIN hcm.eg_user u ON u.uuid = CAST(e.uuid AS char(36))
+            WHERE j.tenantid = :tenant AND j.boundary = ANY (:codes) AND j.isactive IS NOT FALSE
+              AND e.active IS NOT FALSE AND u.active AND u.name IS NOT NULL
+            ORDER BY j.boundary, u.name, trim(u.uuid)"""
+        rows = self._rows(query, tenant=self._tenant, codes=list(codes))
+        readable = [row for row in rows if not _ENCRYPTED.match(row[2])]
+        if len(readable) < len(rows):
+            log.warning(
+                "HCM keeps the names of its staff encrypted, so %d were left out", len(rows) - len(readable)
+            )
+        return [StaffMember(user, name, tuple(roles), code) for code, user, name, roles in readable]
+
+    def _may_read_staff(self) -> bool:
+        """The rights can be on single columns only, which is better: see SECURITY.md."""
+        may = (
+            f"coalesce(has_any_column_privilege(to_regclass('hcm.{name}')::oid, 'SELECT'), false)"
+            for name in STAFF
+        )
+        return bool(self._rows("SELECT " + " AND ".join(may))[0][0])
 
     def _rows(self, query: str, **values: Any) -> list[Any]:
         with self._sessions() as session:

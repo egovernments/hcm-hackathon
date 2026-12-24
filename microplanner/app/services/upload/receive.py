@@ -15,6 +15,7 @@ from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 from app.adapters.db.models import (
+    DataSource,
     FileSheet,
     FileStatus,
     FileType,
@@ -61,6 +62,8 @@ def receive_file(
 ) -> UploadedFile:
     check_size(data, settings)
     plan = lock_microplan(session, microplan_id)
+    if plan.data_source is DataSource.COLLECT:
+        raise ConflictError("this plan collects its data with a form; make another plan for files")
     if plan.status not in ACCEPTS_FILES:
         raise ConflictError(f"files cannot be added while the plan is {plan.status.value}")
     if replaces_file_id is not None:
@@ -88,7 +91,7 @@ def receive_file(
     )
     session.add(file)
     session.flush()
-    saved = [(_save_sheet(session, file, index, sheet), sheet) for index, sheet in enumerate(sheets)]
+    saved = [(save_sheet(session, file, index, sheet), sheet) for index, sheet in enumerate(sheets)]
     _report_formulas(session, file, saved)
     record(
         session,
@@ -151,7 +154,8 @@ def _open(file_id: str, name: str, data: bytes, limits: ReadLimits) -> tuple[lis
     return sheets, None
 
 
-def _save_sheet(session: Session, file: UploadedFile, index: int, raw: RawSheet) -> FileSheet:
+def save_sheet(session: Session, file: UploadedFile, index: int, raw: RawSheet) -> FileSheet:
+    """Every row exactly as it is; nothing is interpreted."""
     sheet = FileSheet(
         microplan_id=file.microplan_id,
         uploaded_file_id=file.id,

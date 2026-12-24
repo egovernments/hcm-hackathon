@@ -23,6 +23,7 @@ from app.core.config import ConfigurationError, get_settings
 from app.services.outside_data.from_hcm import HOUSEHOLDS_LABEL, OUTLINES_LABEL, last_campaign
 from app.services.outside_data.households import UNREADABLE
 from tests.api import ME
+from tests.collecting import Collecting
 from tests.conftest import FIXTURES
 from tests.plans import Plan
 from tests.shapes import squares
@@ -264,3 +265,21 @@ def test_households_of_an_earlier_campaign_do_not_count_twice() -> None:
 
 def test_no_households() -> None:
     assert last_campaign([])[0].used == []
+
+
+# ---------------------------------------------------------------- collecting data
+def test_the_field_sees_last_campaign_and_the_planner_a_map(
+    app_client: TestClient, connection: Connection, link_secret: None
+) -> None:
+    copy = "(SELECT geometry FROM hcm.boundary WHERE code = 'TST_A_V1')"
+    connection.execute(text(f"UPDATE hcm.boundary SET geometry = {copy} WHERE code = 'TST_HA_A'"))
+    collecting = Collecting.start(app_client).ready()
+    villages = {v["name"]: v["last_people"] for v in collecting.field("HA Alpha").open()["villages"]}
+    assert villages == {"Dembé": 590, "Kalgoa 1": 1040, "Kalgoa 2": 845}
+    facts = {f.pop("boundary_code"): f for f in collecting.call("GET", "collection/facts").json()}
+    assert facts["TST_HA_A"] == {"villages": 3, "last_people": 590 + 1040 + 845}
+    assert facts["TST_HA_B"]["villages"] == 3
+    [outline] = collecting.done("GET", "collection/map")["features"]
+    assert (outline["properties"], outline["geometry"]["type"]) == ({"code": "TST_HA_A"}, "Polygon")
+    assert collecting.field("HA Alpha").open()["outline"] == outline["geometry"]  # only their own area
+    assert collecting.field("HA Beta").open()["outline"] is None

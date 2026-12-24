@@ -40,7 +40,7 @@ const TITLES: Record<string, [one: string, many: string]> = {
   coordinates_swapped: ["Positions are turned around", "# positions are turned around"],
   default_value_used: ["A value is assumed", "# values are assumed"],
   duplicate_settlement: ["A village is listed twice", "# villages are listed twice"],
-  file_rate_differs: ["Your file uses another rate", "Your file uses # other rates"],
+  file_rate_differs: ["Your data uses another rate", "Your data uses # other rates"],
   last_site_place: ["One site: same place as last time?", "# sites: same place as last time?"],
   low_site_coverage: ["A site many people cannot reach", "# sites many people cannot reach"],
   missed_settlement: ["Houses that are in no village", "# groups of houses are in no village"],

@@ -26,6 +26,7 @@ from app.services.mapping.matching import HEADER_SCAN_ROWS, GridRow, match_heade
 _EMAIL = re.compile(r"\S+@\S+\.\S+")
 _PHONE = re.compile(r"\+?[\d\s().-]+")
 _PHONE_MIN_DIGITS = 9
+_DIGITS = re.compile(r"\d[\d\s().-]*")
 _DECIMAL = re.compile(r"-?\d{1,3}\.\d+")  # a coordinate, not a phone number
 
 
@@ -38,6 +39,13 @@ def looks_like_contact(value: Any) -> bool:
         return False
     digits = sum(c.isdigit() for c in text)
     return bool(_EMAIL.search(text) or (digits >= _PHONE_MIN_DIGITS and _PHONE.fullmatch(text)))
+
+
+def mentions_contact(text: str) -> bool:
+    """A sentence with a phone number or an e-mail address in it: "ask Abc on 0800 000 0000"."""
+    return looks_like_contact(text) or any(
+        sum(c.isdigit() for c in run) >= _PHONE_MIN_DIGITS for run in _DIGITS.findall(text)
+    )
 
 
 def without_personal_cells(

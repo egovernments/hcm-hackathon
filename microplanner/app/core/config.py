@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # Asked from every caller when set (app/api/access.py). Required with env = "prod".
     access_password: SecretStr | None = Field(default=None, min_length=16)
 
+    # Signs the personal links of a collection (Ch 14). Unset: plans can't collect their data with forms.
+    link_secret: SecretStr | None = Field(default=None, min_length=32)
+
     # --- LLM (Claude via the official Anthropic SDK) ---
     llm_provider: Literal["claude", "fake"] = "fake"
     # Standard name, no MP_ prefix. If unset, the SDK falls back to an `ant auth login` profile.
@@ -88,6 +91,10 @@ class Settings(BaseSettings):
     min_share_on_map: float = Field(default=0.7, ge=0, le=1)
     source_gap_percent: float = Field(default=15, gt=0)  # a larger difference becomes an issue
     max_household_rows: int = Field(default=500_000, gt=0)
+
+    # --- Collecting data with forms (Ch 14) ---
+    # A person in the field sees a note when their number is further from the last campaign than this.
+    fill_warning_percent: float = Field(default=50, gt=0)
 
     # --- Buildings (Ch 10.9) ---
     # Google Open Buildings: a CSV of the area on this server, cut out with scripts/cut_buildings.py.

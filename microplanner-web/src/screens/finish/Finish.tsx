@@ -157,7 +157,7 @@ export function Finish({ plan, onChange }: { plan: Microplan; onChange: () => Pr
 
       <div className="no-print">
         <Checks plan={plan} checks={ranNow ?? checks} isNew={isFinal || ranNow !== null} />
-        <div className="tabs" role="tablist" aria-label="Parts of the plan">
+        <div className="part-tabs" role="tablist" aria-label="Parts of the plan">
           {TABS.map(([key, name]) => (
             <button key={key} role="tab" id={`tab-${key}`} aria-selected={tab === key} onClick={() => setTab(key)}>
               {name}
@@ -217,7 +217,7 @@ function Part({ tab, plan, data, printing }: { tab: Tab; plan: Microplan; data: 
           {changes.length ? (
             <Answered story={changes} />
           ) : (
-            <p className="muted flush">Nothing changed: the plan is as your files gave it.</p>
+            <p className="muted flush">Nothing changed: the plan is as your data gave it.</p>
           )}
           {kept > 0 && (
             <p className="muted small flush">{plural(kept, "other question")} answered without a change of the plan.</p>

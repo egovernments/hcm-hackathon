@@ -16,7 +16,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.adapters.db.models import Slot
+from app.adapters.db.models import DataSource, Slot
 from app.services.boundary_matching.queries import PlacesView, PlaceView
 from app.services.export.hcm_export import HcmExport
 from app.services.export.hcm_targets import PlanVillage
@@ -95,6 +95,7 @@ class CreateMicroplan(BaseModel):
     master_data_id: str | None = Field(
         default=None, max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["md_3f9a1c2b7d4e"]
     )
+    data_source: DataSource = DataSource.FILES
 
 
 class MicroplanOut(_FromRow):
@@ -107,6 +108,7 @@ class MicroplanOut(_FromRow):
     boundary_type: str
     boundary_name: str
     status: str
+    data_source: str
     level_map: dict[str, Any] | None
     reference_sources: list[str]
     created_by: str

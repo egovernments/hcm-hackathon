@@ -48,7 +48,7 @@ export function TryPage({
           </p>
         </div>
         <button className="q" onClick={leave}>
-          Back to {stepName(back).toLowerCase()}
+          Back to {stepName(back, plan.data_source).toLowerCase()}
         </button>
       </div>
       {open ? (
@@ -63,7 +63,7 @@ export function TryPage({
         <p className="note">
           {plan.status === "final"
             ? "This plan is final. To try other figures, open it again on the Finish page."
-            : "Figures can be tried once the plan is built: finish the files and places first."}
+            : "Figures can be tried once the plan is built."}
         </p>
       )}
     </>

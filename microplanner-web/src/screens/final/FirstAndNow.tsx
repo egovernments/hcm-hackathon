@@ -14,7 +14,7 @@ export function FirstAndNow({ summary, isFinal }: { summary: PlanSummary; isFina
         <thead>
           <tr>
             <th>Total</th>
-            {first && <th className="r">First plan (from your files)</th>}
+            {first && <th className="r">First plan (from your data)</th>}
             <th className="r">{isFinal ? "Final plan" : "Now"}</th>
             {first && <th className="r">Change</th>}
           </tr>

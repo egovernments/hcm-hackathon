@@ -6,7 +6,7 @@ import { codeLabel, formatNumber, plural } from "../labels";
 import { readEvidence, readFix } from "./issues";
 
 export interface Reason {
-  /** The data and the rule: "HCM's households of 2025, compared with your file". */
+  /** The data and the rule: "HCM's households of 2025, compared with your data". */
   source: string;
   /** Seen from space or worked out with averages: somebody should look before it is used. */
   estimate: boolean;
@@ -40,7 +40,7 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
       const limit = number(e.threshold_percent);
       const more = outside && outside.ours !== null ? outside.value - outside.ours : 0;
       return {
-        source: `${campaign}, next to the number in your file.${limit ? ` We ask when they are more than ${limit}% apart.` : ""}`,
+        source: `${campaign}, next to the number in your data.${limit ? ` We ask when they are more than ${limit}% apart.` : ""}`,
         estimate: false,
         matters: PEOPLE_DECIDE,
         loss:
@@ -53,7 +53,7 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
       return {
         source: rowInFile
           ? `${campaign}, next to row ${rowInFile} of your file.`
-          : `${campaign}. The name or code of this village is not in your file.`,
+          : `${campaign}. The name or code of this village is not in your data.`,
         estimate: false,
         matters: NO_NETS,
         loss: outside ? `If the village exists, ${people(outside.value)} get no net.` : NO_NETS,
@@ -138,14 +138,14 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
       };
     case "site_without_position":
       return {
-        source: "Your files say no place for these sites.",
+        source: "Your data says no place for these sites.",
         estimate: false,
         matters: POSITION_MATTERS,
         loss: "",
       };
     case "too_few_villages_on_map":
       return {
-        source: "Your files and HCM have no place for many villages.",
+        source: "Your data and HCM have no place for many villages.",
         estimate: false,
         matters: "With more villages on the map we can find houses the plan does not cover.",
         loss: "",
@@ -153,7 +153,7 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
     case "coordinates_swapped":
     case "coordinates_far_away":
       return {
-        source: "The latitude and longitude in your file, next to the place HCM knows for each village.",
+        source: "The latitude and longitude in your data, next to the place HCM knows for each village.",
         estimate: false,
         matters: POSITION_MATTERS,
         loss: "These villages stay without the place of the file.",
@@ -161,7 +161,7 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
     case "depot_distance_zero":
       return {
         source:
-          "Your file says these sites are 0 km from the depot. Files often keep the real distance on a total row " +
+          "Your data says these sites are 0 km from the depot. Files often keep the real distance on a total row " +
           "of the site, and 0 on the rows of its villages.",
         estimate: false,
         matters: "At 0 km bringing the bales costs nothing, so the plan's transport cost is too low.",
@@ -170,48 +170,48 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
     case "default_value_used":
       if (issue.field === "access")
         return {
-          source: "Your file does not say what road leads to these sites, so the plan assumes the usual one.",
+          source: "Your data does not say what road leads to these sites, so the plan assumes the usual one.",
           estimate: false,
           matters: "The road decides which vehicles can reach a site, and what a trip costs.",
           loss: "",
         };
       if (issue.field === "depot_distance_km")
         return {
-          source: "Your file does not say how far the depot is, so the plan assumes the usual distance.",
+          source: "Your data does not say how far the depot is, so the plan assumes the usual distance.",
           estimate: false,
           matters: "The distance from the depot decides what bringing the bales costs.",
           loss: "",
         };
       return {
-        source: "Your file has no vehicle we know for these sites, so the plan uses the usual one of this campaign.",
+        source: "Your data has no vehicle we know for these sites, so the plan uses the usual one of this campaign.",
         estimate: false,
         matters: VEHICLE_MATTERS,
         loss: "",
       };
     case "distance_to_old_site":
       return {
-        source: "Your file has the distance to the old site. You moved these villages to another one.",
+        source: "Your data has the distance to the old site. You moved these villages to another one.",
         estimate: false,
         matters: DISTANCE_MATTERS,
         loss: "",
       };
     case "file_rate_differs":
       return {
-        source: "The people and households of all villages in your own file, divided by each other.",
+        source: "The people and households of all villages in your own data, divided by each other.",
         estimate: false,
         matters: "This rate is used for every village, so it changes the whole plan.",
         loss: "The plan keeps its own rate.",
       };
     case "village_without_population":
       return {
-        source: "Your own file: the cell for the people is empty.",
+        source: "Your own data: the cell for the people is empty.",
         estimate: false,
         matters: NO_NETS,
         loss: "",
       };
   }
   return {
-    source: "Our check of your own files.",
+    source: "Our check of your own data.",
     estimate: false,
     matters: readFix(issue) || issue.severity !== "info" ? "It can change numbers of the plan." : "Good to know.",
     loss: NOTHING,

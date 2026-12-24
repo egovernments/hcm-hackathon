@@ -51,7 +51,9 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
   const count = (level: string) => places.filter((p) => p.level === level).length;
   const pick = (id: string) => setPicked(id === picked ? null : id);
 
-  const backToFiles = async () => {
+  const collects = plan.data_source === "collect";
+  const backToSource = async () => {
+    if (collects) return go({ page: "plan", id: plan.id, step: "answers" }); // more answers can join at any time
     const done = await action.run(() => api.reopenPlan(plan.id));
     if (!done) return;
     await onChange();
@@ -71,8 +73,8 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
         </div>
         <div className="row tight">
           {summary.status === "issue_review" && (
-            <button className="s" disabled={action.busy} onClick={() => void backToFiles()}>
-              Change the files
+            <button className="s" disabled={action.busy} onClick={() => void backToSource()}>
+              {collects ? "Back to the answers" : "Change the files"}
             </button>
           )}
           <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "review" })}>
@@ -82,7 +84,7 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
       </div>
       {!summary.is_current && (
         <div className="note spaced">
-          <strong>The files changed since this plan was made.</strong>{" "}
+          <strong>{collects ? "The answers" : "The files"} changed since this plan was made.</strong>{" "}
           <button className="q" onClick={() => go({ page: "plan", id: plan.id, step: "places" })}>
             Make it again
           </button>

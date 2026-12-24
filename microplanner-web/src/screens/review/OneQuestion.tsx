@@ -102,7 +102,7 @@ function Advice({ issue, assumed }: { issue: Issue; assumed: string[] }) {
     <>
       {words.length > 0 && (
         <p className="note">
-          Worked out with the default value for {words.join(" and ")}, not with values from your file. Answer the topic
+          Worked out with the default value for {words.join(" and ")}, not with values from your data. Answer the topic
           about assumed values to make this exact.
         </p>
       )}
