@@ -7,9 +7,11 @@ import { ROLES, ROLE_SUMMARY } from "../../utils/constants.js";
 import { MOCK_PROFILE, USE_MOCK, sessionEnded } from "../../services/http.js";
 import { initials } from "../../utils/format.js";
 
+/* --focus is how far down each picture its flagged spot is: on a phone the banner shows that part. */
+
 /** Areas on a map with field activity in them, and one spot worth checking. */
 const AreaMap = () => (
-  <svg className="map" viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <svg className="map" style={{ "--focus": 0.41 }} viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <g className="areas">
       <path d="M-20-20H290L330 150 210 290-20 240Z" />
       <path d="M290-20H600L570 170 430 230 330 150Z" />
@@ -34,7 +36,7 @@ const AreaMap = () => (
 
 /** Counts against a fixed limit: only the one above it is marked. */
 const LimitChart = () => (
-  <svg className="map" viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <svg className="map" style={{ "--focus": 0.25 }} viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <g className="grid">
       {[130, 210, 290, 370, 450].map((y) => <path key={y} d={`M-400 ${y}H1200`} />)}
     </g>
@@ -53,7 +55,7 @@ const LimitChart = () => (
 
 /** A flag's record: each step ticked in order, the last one still open. */
 const StepTrail = () => (
-  <svg className="map" viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <svg className="map" style={{ "--focus": 0.567 }} viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <path className="route" d="M190 110V510" />
     {[[110, 250, 330], [210, 190, 380], [310, 280, 300], [410, 210, 350]].map(([y, a, b]) => (
       <g key={y}>
