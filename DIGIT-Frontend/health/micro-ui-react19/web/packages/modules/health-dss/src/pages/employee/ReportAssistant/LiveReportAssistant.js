@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import PropTypes from "prop-types";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
+import { HeaderComponent } from "@egovernments/digit-ui-components";
+import AssistantTabs, { focusTab } from "../../../components/ReportAssistant/AssistantTabs";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
 import ErrorNote from "../../../components/ReportAssistant/live/ErrorNote";
 import Greeting from "../../../components/ReportAssistant/live/Greeting";
@@ -216,17 +217,7 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
         onReport={(area) => setChoice({ code: COVERAGE, name: names[COVERAGE] || COVERAGE, answers: { area } })}
         onOpen={choose}
       />
-      <Tab
-        showNav
-        configNavItems={[
-          { code: "reports", name: t(RA.TAB_MY_REPORTS) },
-          { code: "create", name: t(RA.TAB_CREATE) },
-        ]}
-        configItemKey="code"
-        configDisplayKey="name"
-        activeLink={tab}
-        setActiveLink={open}
-      />
+      <AssistantTabs active={tab} onOpen={open} />
       {tab === "reports" && (
         <>
           <ErrorNote error={reports.error} onRetry={reports.reload} />
@@ -245,7 +236,10 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
             highlight={highlight}
             jobs={jobs}
             onAction={onAction}
-            onCreate={() => open("create")}
+            onCreate={() => {
+              focusTab("create");
+              open("create");
+            }}
             suggestions={chatChoices.slice(0, 3)}
             onPick={(item) => choose(item.code)}
           />
@@ -390,7 +384,11 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
         {loading && <p role="status">{t(RA.CAMPAIGNS_LOADING)}</p>}
         <ErrorNote error={error} onRetry={reload} />
         <ErrorNote error={failure} />
-        {older[0] && <Link to={campaignLink("campaign-reports", ...older)}>{t(RA.OLDER_REPORTS)}</Link>}
+        {older[0] && (
+          <Link className="ra-link" to={campaignLink("campaign-reports", ...older)}>
+            {t(RA.OLDER_REPORTS)}
+          </Link>
+        )}
         {data && !contexts.length && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
         {contexts.length > 0 && !context && (
           <section className="ra-panel" aria-label={t(RA.CAMPAIGN)}>

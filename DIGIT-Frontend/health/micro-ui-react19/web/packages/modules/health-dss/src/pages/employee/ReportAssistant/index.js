@@ -1,8 +1,9 @@
 import React, { useCallback, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
+import { HeaderComponent } from "@egovernments/digit-ui-components";
 import AssistantPopup from "../../../components/ReportAssistant/AssistantPopup";
+import AssistantTabs, { focusTab } from "../../../components/ReportAssistant/AssistantTabs";
 import Catalogue from "../../../components/ReportAssistant/Catalogue";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
 import NotificationBell from "../../../components/ReportAssistant/NotificationBell";
@@ -156,16 +157,9 @@ const SampleReportAssistant = () => {
         )}
         {campaign && (
           <>
-            <Tab
-              showNav
-              configNavItems={[
-                { code: "reports", name: t(RA.TAB_MY_REPORTS) },
-                { code: "create", name: t(RA.TAB_CREATE) },
-              ]}
-              configItemKey="code"
-              configDisplayKey="name"
-              activeLink={tab}
-              setActiveLink={(code) => {
+            <AssistantTabs
+              active={tab}
+              onOpen={(code) => {
                 setTab(code);
                 setNotice("");
               }}
@@ -178,6 +172,7 @@ const SampleReportAssistant = () => {
                 jobs={jobs.filter((job) => !job.campaign || job.campaign === campaignNumber)}
                 onAction={onAction}
                 onCreate={() => {
+                  focusTab("create");
                   setTab("create");
                   setNotice("");
                 }}

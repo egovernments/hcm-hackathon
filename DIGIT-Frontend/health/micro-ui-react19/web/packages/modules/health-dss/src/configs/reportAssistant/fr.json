@@ -237,6 +237,8 @@
   "HCM_RA_INSIGHTS_CAPTION_FORECAST": "prévu",
   "HCM_RA_INSIGHTS_BEHIND": "{area} : {behindCount} zones sur {areaCount} sont sous {expectedPct} % de couverture",
   "HCM_RA_INSIGHTS_FORECAST": "{area} : couverture de {coveragePct} %, vers {forecastPct} %, {daysLeft} jours restants",
+  "HCM_RA_INSIGHTS_STOCK": "{area} : sur {balanceCount} soldes de stock, {lowCount} couvrent moins de {minDays} jours au rythme habituel et {negativeCount} sont négatifs",
+  "HCM_RA_INSIGHTS_CAPTION_STOCK": "soldes à risque",
   "HCM_RA_CHOOSE_REPORT": "Choisissez un rapport",
   "HCM_RA_CHOOSE_QUESTION": "Choisissez une question",
   "HCM_RA_CHOOSE_OPTION": "Choisissez une option",
