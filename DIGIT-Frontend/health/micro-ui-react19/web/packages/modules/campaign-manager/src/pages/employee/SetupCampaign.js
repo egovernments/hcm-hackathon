@@ -21,6 +21,7 @@ import { CONSOLE_MDMS_MODULENAME } from "../../Module";
 import { I18N_KEYS } from "../../utils/i18nKeyConstants";
 import { srOnlyStyle } from "../../utils";
 import useCampaignStore from "../../hooks/useCampaignStore";
+import useCalendarEditSync from "../../hooks/useCalendarEditSync";
 import CampaignSubmitContext from "../../components/CampaignSubmitContext";
 import { useDispatch } from "react-redux";
 import {
@@ -92,6 +93,7 @@ const SetupCampaign = () => {
   const [isDataCreating, setIsDataCreating] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const { mutate: updateCampaign } = Digit.Hooks.campaign.useUpdateCampaign(tenantId);
+  const { syncAfterEdit, isSyncing: isCalendarSyncing, retryPopUp: calendarRetryPopUp } = useCalendarEditSync();
   const { mutate: updateMapping } = Digit.Hooks.campaign.useUpdateAndUploadExcel(tenantId);
   const [loader, setLoader] = useState(null);
   const searchParams = new URLSearchParams(location.search);
@@ -403,11 +405,16 @@ const SetupCampaign = () => {
                   updateUrlParams({ id: data?.CampaignDetails?.id });
 
                   draftRefetch();
-                  if (currentKey == 6) {
-                    setCurrentKey(16);
-                  } else {
-                    setCurrentKey(currentKey + 1);
-                  }
+                  const goOn = () => {
+                    if (currentKey == 6) {
+                      setCurrentKey(16);
+                    } else {
+                      setCurrentKey(currentKey + 1);
+                    }
+                  };
+                  // A shared campaign's calendar copy takes the new dates; a draft is never shared
+                  const saved = data?.CampaignDetails;
+                  await syncAfterEdit({ tenantId, campaignId: saved?.id || id, campaign: saved, changes: saved }, goOn);
                 },
               });
             } else {
@@ -670,11 +677,16 @@ const SetupCampaign = () => {
                   updateUrlParams({ id: data?.CampaignDetails?.id });
                   draftRefetch();
                   queryClient.invalidateQueries({ queryKey: ["SEARCH_CAMPAIGN"] });
-                  if (filteredConfig?.[0]?.form?.[0]?.isLast) {
-                    setCurrentKey(currentKey + 1);
-                  } else if (filteredConfig?.[0]?.form?.[0]?.body?.[0]?.mandatoryOnAPI) {
-                    setCurrentKey(currentKey + 1);
-                  }
+                  const goOn = () => {
+                    if (filteredConfig?.[0]?.form?.[0]?.isLast) {
+                      setCurrentKey(currentKey + 1);
+                    } else if (filteredConfig?.[0]?.form?.[0]?.body?.[0]?.mandatoryOnAPI) {
+                      setCurrentKey(currentKey + 1);
+                    }
+                  };
+                  // A shared campaign's calendar copy takes the name, dates and boundaries saved here
+                  const saved = data?.CampaignDetails;
+                  await syncAfterEdit({ tenantId, campaignId: saved?.id || id, campaign: saved, changes: saved }, goOn);
                 },
                 onSettled: () => {
                   // This will always run after the mutation completes
@@ -1332,7 +1344,7 @@ const SetupCampaign = () => {
       {/* The stepper carries the step name, not the page name, so the page has no visible
           heading of its own. Expose one to screen readers only (axe page-has-heading-one). */}
       <h1 style={srOnlyStyle}>{t(I18N_KEYS.COMPONENTS.HCM_CAMPAIGN_SETUP_DETAILS)}</h1>
-      {(loader || isUpdating) && <Loader page={true} variant={"OverlayLoader"} loaderText={currentKey == 6 ? t(I18N_KEYS.COMMON.PLEASE_WAIT_WHILE_ADDING_BOUNDARIES) : t(I18N_KEYS.COMMON.PLEASE_WAIT_WHILE_UPDATING)} />}
+      {(loader || isUpdating || isCalendarSyncing) && <Loader page={true} variant={"OverlayLoader"} loaderText={currentKey == 6 ? t(I18N_KEYS.COMMON.PLEASE_WAIT_WHILE_ADDING_BOUNDARIES) : t(I18N_KEYS.COMMON.PLEASE_WAIT_WHILE_UPDATING)} />}
       {/* {noAction !== "false" && (
         <Stepper
           customSteps={["HCM_CAMPAIGN_SETUP_DETAILS", "HCM_BOUNDARY_DETAILS", "HCM_DELIVERY_DETAILS", "HCM_UPLOAD_DATA", "HCM_REVIEW_DETAILS"]}
@@ -1408,6 +1420,7 @@ const SetupCampaign = () => {
           className={"new-actionbar"}
         />
       )}
+      {calendarRetryPopUp}
       {showToast && (
         <Toast
           type={showToast?.key === "error" ? "error" : showToast?.key === "info" ? "info" : showToast?.key === "warning" ? "warning" : "success"}

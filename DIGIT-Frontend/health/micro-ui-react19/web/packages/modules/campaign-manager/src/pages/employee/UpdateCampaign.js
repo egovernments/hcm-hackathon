@@ -9,6 +9,7 @@ import { CONSOLE_MDMS_MODULENAME } from "../../Module";
 import { compareIdentical, groupByTypeRemap, resourceData, updateUrlParams } from "../../utils/setupCampaignHelpers";
 import { I18N_KEYS } from "../../utils/i18nKeyConstants";
 import useCampaignStore from "../../hooks/useCampaignStore";
+import useCalendarEditSync from "../../hooks/useCalendarEditSync";
 import { useDispatch } from "react-redux";
 import { clearUnifiedUploadData, resetAllCampaignData, campaignStore } from "../../store/campaignStore";
 
@@ -45,6 +46,7 @@ const UpdateCampaign = () => {
   const [summaryErrors, setSummaryErrors] = useState({});
   const { mutate } = Digit.Hooks.campaign.useCreateCampaign(tenantId);
   const { mutate: updateCampaign } = Digit.Hooks.campaign.useUpdateCampaign(tenantId);
+  const { syncAfterEdit, isSyncing: isCalendarSyncing, retryPopUp: calendarRetryPopUp } = useCalendarEditSync();
   const id = searchParams.get("id");
   const parentId = searchParams.get("parentId");
   const isPreview = searchParams.get("preview");
@@ -391,19 +393,32 @@ const UpdateCampaign = () => {
                 onSuccess: async (data) => {
                   // Clear campaign store state before navigating away
                   campaignStore.dispatch(resetAllCampaignData());
-                  navigate(
-                    `/${window.contextPath}/employee/campaign/response?campaignId=${
-                      data?.CampaignDetails?.campaignNumber
-                    }&isSuccess=${true}`,
+                  const goToResponse = () =>
+                    navigate(
+                      `/${window.contextPath}/employee/campaign/response?campaignId=${
+                        data?.CampaignDetails?.campaignNumber
+                      }&isSuccess=${true}`,
+                      {
+                        state: {
+                          message: t(I18N_KEYS.COMMON.ES_CAMPAIGN_CREATE_SUCCESS_RESPONSE),
+                          text: t(I18N_KEYS.COMMON.ES_CAMPAIGN_CREATE_SUCCESS_RESPONSE_TEXT),
+                          info: t(I18N_KEYS.COMMON.ES_CAMPAIGN_SUCCESS_INFO_TEXT),
+                          actionLabel: t(I18N_KEYS.PAGES.HCM_CAMPAIGN_SUCCESS_RESPONSE_ACTION),
+                          actionLink: `/${window.contextPath}/employee/campaign/my-campaign-new`,
+                        },
+                      }
+                    );
+                  // The update is saved as a new campaign that a search may not find yet, so the sync
+                  // starts from the campaign it replaces, with the new boundaries. Either way it reaches
+                  // the first campaign of the family, the one the calendar knows.
+                  await syncAfterEdit(
                     {
-                      state: {
-                        message: t(I18N_KEYS.COMMON.ES_CAMPAIGN_CREATE_SUCCESS_RESPONSE),
-                        text: t(I18N_KEYS.COMMON.ES_CAMPAIGN_CREATE_SUCCESS_RESPONSE_TEXT),
-                        info: t(I18N_KEYS.COMMON.ES_CAMPAIGN_SUCCESS_INFO_TEXT),
-                        actionLabel: t(I18N_KEYS.PAGES.HCM_CAMPAIGN_SUCCESS_RESPONSE_ACTION),
-                        actionLink: `/${window.contextPath}/employee/campaign/my-campaign-new`,
-                      },
-                    }
+                      tenantId,
+                      campaignId: parentId,
+                      campaign: CampaignData?.CampaignDetails?.[0],
+                      changes: { boundaries: payloadData.boundaries },
+                    },
+                    goToResponse
                   );
                 },
                 onSettled: () => {
@@ -1057,7 +1072,7 @@ const UpdateCampaign = () => {
           };
         })}
         onSubmit={onSubmit}
-        isDisabled={isDataCreating}
+        isDisabled={isDataCreating || isCalendarSyncing}
         showSecondaryLabel={true}
         secondaryLabel={isChangeDates === "true" && currentKey == 6 ? t(I18N_KEYS.COMMON.HCM_BACK) : noAction === "false" ? null : t(I18N_KEYS.COMMON.HCM_BACK)}
         actionClassName={"actionBarClass setup-campaign-action-bar"}
@@ -1070,6 +1085,7 @@ const UpdateCampaign = () => {
         primaryActionIconAsSuffix={true}
         primaryActionIcon={"ArrowForward"}
       />
+      {calendarRetryPopUp}
       {showToast && (
         <Toast
           type={

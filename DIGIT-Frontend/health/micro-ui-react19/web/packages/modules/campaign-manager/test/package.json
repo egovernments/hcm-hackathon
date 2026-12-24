@@ -3,7 +3,7 @@
   "private": true,
   "description": "Isolated lint and unit tests for the campaign-manager shared-calendar code. Kept apart so the module's package.json and the workspace yarn.lock stay unchanged.",
   "scripts": {
-    "lint": "eslint --no-eslintrc -c .eslintrc.json --ext .js ../src/utils/campaignCalendar.js ../src/components/CalendarSharePopUps.js .",
+    "lint": "eslint --no-eslintrc -c .eslintrc.json --ext .js ../src/utils/campaignCalendar.js ../src/components/CalendarSharePopUps.js ../src/hooks/useCalendarEditSync.js .",
     "test": "jest --config jest.config.js --coverage"
   },
   "devDependencies": {

@@ -95,3 +95,96 @@ export const syncCampaignToCalendar = async (campaignDetails) => {
     return { ok: false, errorCode: getErrorCode(error) };
   }
 };
+
+// The owner's answer to the share popup, kept on the campaign when it was created. Only a yes
+// counts: a campaign created before the popup existed, or one whose owner said no, stays off the
+// calendar.
+export const isSharedWithCalendar = (campaign) => campaign?.additionalDetails?.shareToCalendar === true;
+
+// A campaign updated in Console is saved as a new campaign pointing at the one it replaces
+// (parentId). The calendar knows the family by the first campaign, the only one the share popup is
+// shown for, so edits walk up to it. The limit only guards against a parentId loop.
+const MAX_PARENT_HOPS = 20;
+
+// What an edit may change that the calendar shows.
+const CALENDAR_FIELDS = ["campaignName", "projectType", "hierarchyType", "startDate", "endDate", "status"];
+
+const pickCalendarFields = (changes = {}) => {
+  const picked = {};
+  CALENDAR_FIELDS.forEach((field) => {
+    const value = changes?.[field];
+    if (value !== undefined && value !== null && value !== "") picked[field] = value;
+  });
+  if (Array.isArray(changes?.boundaries)) picked.boundaries = changes.boundaries;
+  return picked;
+};
+
+// The date screens change projects, not the campaign. When the campaign's own project is among
+// those just saved, its dates are the campaign's new dates.
+const datesFromProjects = (projects, projectId) => {
+  const project = (projects || []).find((item) => item?.id && item.id === projectId);
+  return project ? pickCalendarFields({ startDate: project.startDate, endDate: project.endDate }) : {};
+};
+
+// isOverrideDatesFromProject: a created campaign's dates live on its project, which is what the
+// date screens change. A search for one id also returns the campaign's boundaries. useCache is
+// off because CustomService otherwise keeps the first answer for the whole page session, and a
+// second edit of the same campaign would then sync the first edit's data.
+const searchCampaign = async (tenantId, campaignId) => {
+  const response = await withTimeout(
+    Digit.CustomService.getResponse({
+      url: "/project-factory/v1/project-type/search",
+      body: { CampaignDetails: { tenantId, ids: [campaignId], isOverrideDatesFromProject: true } },
+      useCache: false,
+    })
+  );
+  const campaign = response?.CampaignDetails?.[0];
+  if (!campaign) throw new Error("CAMPAIGN_NOT_FOUND");
+  return campaign;
+};
+
+const findSharedCampaign = async (tenantId, campaign) => {
+  let first = campaign;
+  for (let hops = 0; first?.parentId; hops += 1) {
+    if (hops >= MAX_PARENT_HOPS) throw new Error("CAMPAIGN_NOT_FOUND");
+    first = await searchCampaign(tenantId, first.parentId);
+  }
+  return first;
+};
+
+// Brings the calendar's copy of a campaign up to date after it is edited or cancelled in Console.
+//
+// - campaignId: the campaign that was edited.
+// - campaign: the campaign as the screen already holds it after the save, if it does. A campaign
+//   with no parent that was never shared is then left alone without a search, so editing a draft
+//   costs nothing and cannot fail here.
+// - changes: what the edit saved (name, type, hierarchy, dates, boundaries, status). It is laid
+//   over the search, which can miss a save for a moment: project-factory and the project service
+//   write in the background.
+// - projects: projects the edit saved in the project service.
+//
+// The details are sent as the first create sent them: action "create", so a campaign edited back
+// to drafted in HCM stays planned on the calendar, and the id the calendar knows it by.
+// Returns { ok: true, skipped: true } when the campaign is not shared, { ok: true, response } once
+// the calendar has it, or { ok: false, errorCode }; it never throws.
+export const syncCampaignEditToCalendar = async ({ tenantId, campaignId, campaign, changes, projects } = {}) => {
+  if (campaign?.additionalDetails && !campaign.parentId && !isSharedWithCalendar(campaign)) {
+    return { ok: true, skipped: true };
+  }
+  try {
+    const current = await searchCampaign(tenantId, campaignId);
+    const shared = await findSharedCampaign(tenantId, current);
+    if (!isSharedWithCalendar(shared)) return { ok: true, skipped: true };
+    const details = buildCalendarCampaignDetails({
+      ...current,
+      ...pickCalendarFields(changes),
+      ...datesFromProjects(projects, current.projectId),
+      id: shared.id,
+      campaignNumber: current.campaignNumber || shared.campaignNumber,
+      action: "create",
+    });
+    return syncCampaignToCalendar(details);
+  } catch (error) {
+    return { ok: false, errorCode: getErrorCode(error) };
+  }
+};

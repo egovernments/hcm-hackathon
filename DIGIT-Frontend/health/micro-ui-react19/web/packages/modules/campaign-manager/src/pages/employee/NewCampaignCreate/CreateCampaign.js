@@ -10,6 +10,7 @@ import { handleCreateValidate } from "../../../utils/handleCreateValidate";
 import { I18N_KEYS } from "../../../utils/i18nKeyConstants";
 import { srOnlyStyle } from "../../../utils";
 import useCampaignStore from "../../../hooks/useCampaignStore";
+import useCalendarEditSync from "../../../hooks/useCalendarEditSync";
 import { resetAllCampaignData, resetCreateCampaignData, clearSelectedHierarchy, clearSelectedHierarchyCode, campaignStore } from "../../../store/campaignStore";
 import { useLocation } from "react-router-dom";
 const CreateCampaign = () => {
@@ -45,6 +46,7 @@ const CreateCampaign = () => {
   const hasLoadedDraft = useRef(false);
   const pendingHierarchySubmitRef = useRef(null);
   const queryClient = useQueryClient();
+  const { syncAfterEdit, retryPopUp: calendarRetryPopUp } = useCalendarEditSync();
 
   // Live boundary loading state for the selected hierarchy — shares React Query cache with SelectHierarchy
   const { data: boundaryDataForHierarchy, isLoading: isBoundaryLoadingDirect } = Digit.Hooks.campaign.useBoundaryRelationshipSearch({
@@ -306,10 +308,22 @@ const CreateCampaign = () => {
             label: t(editName ? I18N_KEYS.PAGES.HCM_UPDATE_SUCCESS : I18N_KEYS.PAGES.HCM_DRAFT_SUCCESS),
           });
           queryClient.invalidateQueries({ queryKey: ["SEARCH_CAMPAIGN"] });
-          setTimeout(() => {
-            cleanupSessionAndNavigate(result?.CampaignDetails?.campaignNumber, result?.CampaignDetails?.tenantId);
-            setLoader(false);
-          }, 2000);
+          // The loader stays on until the details screen opens, also after the calendar popup
+          const goToDetails = () => {
+            setLoader(true);
+            setTimeout(() => {
+              cleanupSessionAndNavigate(result?.CampaignDetails?.campaignNumber, result?.CampaignDetails?.tenantId);
+              setLoader(false);
+            }, 2000);
+          };
+          if (!isEdit) {
+            goToDetails();
+            return;
+          }
+          // A shared campaign's calendar copy follows the edit; a draft is never shared, so it goes on at once
+          const saved = result?.CampaignDetails;
+          const calendar = await syncAfterEdit({ tenantId, campaignId: saved?.id || id, campaign: saved, changes: saved }, goToDetails);
+          if (!calendar.ok) setLoader(false);
         },
         onError: (error) => {
           const errorCode = error?.response?.data?.Errors?.[0]?.code;
@@ -406,9 +420,16 @@ const CreateCampaign = () => {
             const restructuredData = transformDraftDataToFormData(updatedCampaign);
             setParams({ ...restructuredData });
           }
-          setLoader(false);
-          setPendingFormData(null);
-          setCurrentKey(currentKey + 1);
+          const goToNextStep = () => {
+            setLoader(false);
+            setPendingFormData(null);
+            setCurrentKey(currentKey + 1);
+          };
+          const calendar = await syncAfterEdit(
+            { tenantId, campaignId: updatedCampaign?.id || id, campaign: updatedCampaign, changes: updatedCampaign },
+            goToNextStep
+          );
+          if (!calendar.ok) setLoader(false);
         },
         onError: (error) => {
           const errorCode = error?.response?.data?.Errors?.[0]?.code;
@@ -676,6 +697,7 @@ const CreateCampaign = () => {
           sortFooterChildren={true}
         ></PopUp>
       )}
+      {calendarRetryPopUp}
       {showToast && (
         <Toast
           style={{ zIndex: 10001 }}
