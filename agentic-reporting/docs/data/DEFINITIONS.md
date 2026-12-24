@@ -81,6 +81,9 @@ Check in this order; the first that fits wins. SMC uses treated ÷ target, bed n
 | Synced by 17:00, by end of day | phones with a sync by then ÷ phones expected | Never "synced" alone: say which, with the count and the number expected |
 | Stopped syncing | no sync for 3 campaign days or more (**ours**) | "Low sync" is under half the days (**ours**) |
 | Duplicates | records after the first for the same person or household and cycle | Shown apart. Say whether coverage includes them |
+| Calls (`calls`) | calls in which staff reported something, one per call, whether confirmed or not | **Not live yet**. Empty, not 0, when no calls have arrived. A call from outside the caller's area is refused and isn't counted; neither are the desk's own calls to staff |
+| Calls confirmed; not confirmed; confirmation not recorded | the caller said yes when it was read back; didn't say yes; the log doesn't say | **Not live yet.** The three add up to all calls. Never put the last two together |
+| What became of a call | nothing yet, told, asked for or answered: the furthest step counts | **Not live yet.** The four add up to all calls. A phone that only rang has told nobody |
 
 ### Procedure checks
 

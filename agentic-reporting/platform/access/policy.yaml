@@ -117,28 +117,28 @@ roles:
     covers: all
     lowest: facility
     version: internal
-    hidden: [distributors, exact_places, visit_numbers]
+    hidden: [distributors, exact_places, visit_numbers, callers]
   state:
     label: State programme manager
     plain: Sees one state. Publishes for the state and may share with partners.
     covers: state
     lowest: community
     version: internal
-    hidden: [exact_places, visit_numbers]
+    hidden: [exact_places, visit_numbers, callers]
   district:
     label: District data officer
     plain: Sees one district. Builds, shares and schedules inside the campaign team.
     covers: lga
     lowest: community
     version: internal
-    hidden: [exact_places, visit_numbers]
+    hidden: [exact_places, visit_numbers, callers]
   supervisor:
     label: Field supervisor
     plain: Sees one ward, with its teams. Shares inside their own district.
     covers: ward          # follows OPEN 7
     lowest: community
     version: internal
-    hidden: [whole_lga_results, whole_lga_gaps, exact_places, visit_numbers]     # the first two open again if OPEN 7 becomes the whole LGA
+    hidden: [whole_lga_results, whole_lga_gaps, exact_places, visit_numbers, callers]     # the first two open again if OPEN 7 becomes the whole LGA
   partner:
     label: Partner
     plain: Sees partner versions only, as totals by district, for the states they support.
@@ -152,7 +152,7 @@ roles:
     covers: state         # follows OPEN 2
     lowest: community
     version: internal
-    hidden: [exact_places, visit_numbers]
+    hidden: [exact_places, visit_numbers, callers]
   admin:
     label: Access administrator
     plain: Looks after people and access. Sees no campaign numbers.
@@ -380,6 +380,10 @@ measures:
       typical_accuracy, distributor_rounds, distributors_to_check, distributors_not_live, distributor_days_to_check, procedure_results,
       distributor_days_checked, days_to_check_share, days_too_fast, days_one_spot, days_no_location, days_outside_hours, rounds_to_check_share,
       rounds_too_fast, rounds_one_spot, rounds_no_location, rounds_outside_hours]
+  call_reports:                      # what the campaign's own staff told by phone. From the engine's event log, one row per call, without a word of what was said
+    label: What people called in
+    partners: never
+    keys: [calls, calls_confirmed, calls_not_confirmed, calls_confirmation_unknown, calls_open, calls_told, calls_asked, calls_answered]
   work_times:
     label: How long visits took
     partners: never
@@ -453,6 +457,14 @@ splits:
     label: Whether two cycles can be compared
     partners: never
     keys: [cycles_compared, children_cycles_compared]
+  call_report_details:               # no name and no word of the call. It isn't anonymous all the same: who knows a ward's supervisor can guess who called
+    label: What a call was about, and what came of it
+    partners: never
+    keys: [call_kind, call_confirmed, call_outcome]   # by day, never by the hour
+  callers:                           # closed to every role: a ward usually has one supervisor, so ward and role together are one person
+    label: The role of the caller
+    partners: never
+    keys: [caller_role]
   earlier_campaign_name:
     label: Which earlier campaign
     partners: never
@@ -504,6 +516,7 @@ tables:
   fact_sync_cycle:      { label: Phone sync per cycle, needs: [sync], superset: true }
   fact_stock_movement:  { label: Stock movements, needs: [stock], superset: true }
   fact_stock_day:       { label: Stock per day, needs: [stock], superset: true }
+  fact_call_report:     { label: What people called in, needs: [call_reports], superset: false }
   fact_stock_balance:   { label: Stock balances, needs: [stock], superset: true }
 
 # The one table partners get: totals per campaign, cycle and LGA. If a count is from 1 to 9 anywhere in a state, that column is
@@ -525,8 +538,9 @@ partner_table:
 columns:
   # fast_at: the clock times when a distributor recorded too fast. They still count visits whose time is hidden; the new data (visits with a shown time only)
   # may open it again. How fast, and how often, stays open.
+  # called_at, called_hour, caller_role: with the ward they point to one member of staff, so no role gets them. The day stays open.
   # createdtime, dateofregistration: a household may be registered during the visit itself, so this would be the visit's time.
-  nobody: [mobilenumber, dateofbirth, doorno, landmark, first_login, createdtime, dateofregistration, fast_at]         # personal. No role gets these. first_login: see start_of_places above
+  nobody: [mobilenumber, dateofbirth, doorno, landmark, first_login, createdtime, dateofregistration, fast_at, called_at, called_hour, caller_role]         # personal. No role gets these. first_login: see start_of_places above
   exact_places: [latitude, longitude, locationaccuracy, coordinates, spot_rounded]                      # where a home is
   facility_positions_in: [fact_facility_cycle]                               # here a position is a health facility, not a home, so it is open
   # A death never stands beside a community and an exact time, and its reason is never on the row of one visit. Table tools (Superset, ClickHouse, SQL,

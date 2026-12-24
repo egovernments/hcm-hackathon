@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TABLE as CALLS, create } from "./calls.mjs";
 /** Loaded when needed: it reads the password. */
 const ch = async (...a) => (await import("./ch.mjs")).ch(...a);
 
@@ -59,6 +60,8 @@ async function load(file) {
       const got = Number(await ch(`SELECT count() FROM ${DB}_next.${t}`)), want = Number((await all(`SELECT count(*) AS n FROM ${t}`))[0].n); if (got !== want) throw new Error(`${t}: ${got} rows arrived, not ${want}. The old data is still in place.`); total += got;
     }
     await ch(`CREATE TABLE ${DB}_next.loaded ENGINE = MergeTree ORDER BY tuple() AS SELECT toInt64(${Math.trunc(statSync(file).mtimeMs)}) AS stamp, '${sha(readFileSync(file))}' AS sha256`);
+    // The table of calls isn't in the file: it comes from the engine's log (calls.mjs). It comes along, or stands there empty, so that no service starts without it.
+    await ch(Number(await ch(`SELECT count() FROM system.tables WHERE database = '${DB}' AND name = '${CALLS}'`)) ? `CREATE TABLE ${DB}_next.${CALLS} ENGINE = MergeTree ORDER BY tuple() AS SELECT * FROM ${DB}.${CALLS}` : create(`${DB}_next.${CALLS}`));
     await accounts(); // before the data is in its place: a load that was broken off is then done again at the next start
     if (await has(DB)) { await ch(`DROP DATABASE IF EXISTS ${DB}_before`); await ch(`RENAME DATABASE ${DB} TO ${DB}_before`); }
     await ch(`RENAME DATABASE ${DB}_next TO ${DB}`); console.log(`${Object.keys(tables).length} tables, ${total.toLocaleString("en")} rows are in place`);

@@ -700,6 +700,38 @@
    "name": "Serious problems",
    "format": "number"
   },
+  "calls": {
+   "name": "Calls",
+   "format": "number"
+  },
+  "calls_confirmed": {
+   "name": "Calls confirmed",
+   "format": "number"
+  },
+  "calls_not_confirmed": {
+   "name": "Calls not confirmed",
+   "format": "number"
+  },
+  "calls_confirmation_unknown": {
+   "name": "Calls, confirmation not recorded",
+   "format": "number"
+  },
+  "calls_open": {
+   "name": "Calls, nothing done yet",
+   "format": "number"
+  },
+  "calls_told": {
+   "name": "Calls told, not answered yet",
+   "format": "number"
+  },
+  "calls_asked": {
+   "name": "Calls, help asked for",
+   "format": "number"
+  },
+  "calls_answered": {
+   "name": "Calls answered",
+   "format": "number"
+  },
   "areas_flagged": {
    "name": "Areas that need a look",
    "format": "number"

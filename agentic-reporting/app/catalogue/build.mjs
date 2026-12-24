@@ -5,18 +5,21 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { asText, base, campaignFilterOf, explain, getPack, NOW, pool, runFor } from "./lib.mjs";
 import { addRanges, readPeriods } from "./ranges.mjs";
+import callsReport from "./source/calls-report.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const load = async (f) => (await import(`./source/${f}.mjs`)).default;
-const [entitiesBase, dimensionsBase, linksBase, measuresBase, questionsBase, reportsBase, hidden, daily, checks, anomalies, more] = await Promise.all(
-  ["entities", "dimensions", "links", "measures", "questions", "reports", "not-for-partners", "daily-report", "procedure-checks", "anomalies", "starts-and-past"].map(load));
+const [entitiesBase, dimensionsBase, linksBase, measuresBase, questionsBase, reportsBase, hidden, daily, checks, anomalies, past, calls] = await Promise.all(
+  ["entities", "dimensions", "links", "measures", "questions", "reports", "not-for-partners", "daily-report", "procedure-checks", "anomalies", "starts-and-past", "calls"].map(load));
 const pack = await getPack();
+const more = Object.fromEntries(["entities", "measures", "dimensions"].map((k) => [k, [...past[k], ...calls[k]]])); // both are shown once the pack has their keys
 const LATER = "needs-hackathon-data";
+const calledIn = callsReport(pack); if (calledIn.missing.length) console.log(`"What people called in" waits for: ${calledIn.missing.join(", ")}`);
 const entitiesSrc = [...entitiesBase, ...checks.entities, ...more.entities.filter((e) => pack.entities.has(e.key))], links = [...linksBase, ...checks.links];
 const measuresSrc = [...measuresBase.map((m) => (daily.measureNotes[m.key] ? { ...m, note: [m.note, daily.measureNotes[m.key]].filter(Boolean).join(" ") } : m)), ...daily.measures, ...checks.measures, ...[...anomalies.measures, ...more.measures].filter((m) => pack.measures.has(m.key)).map(({ internal, ...m }) => m)];
 const dimensionsSrc = [...dimensionsBase, ...daily.dimensions, ...checks.dimensions, ...anomalies.dimensions, ...more.dimensions];
-const questions = [...questionsBase, ...daily.questions, ...checks.questions, ...anomalies.questions];
-const reportsSrc = [...reportsBase.map((r) => daily.reports.find((d) => d.key === r.key) ?? r), ...daily.reports.filter((d) => !reportsBase.some((r) => r.key === d.key)), ...checks.reports];
+const questions = [...questionsBase, ...daily.questions, ...checks.questions, ...anomalies.questions, ...calledIn.questions];
+const reportsSrc = [...reportsBase.map((r) => daily.reports.find((d) => d.key === r.key) ?? r), ...daily.reports.filter((d) => !reportsBase.some((r) => r.key === d.key)), ...checks.reports, ...calledIn.reports];
 // The Anomalies part goes before the closing words of the two progress reports. Some sections wait for keys the pack may not have yet.
 const inPack = (k) => pack.measures.has(k) || pack.dimensions.has(k);
 for (const r of reportsSrc) {
