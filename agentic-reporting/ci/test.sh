@@ -54,7 +54,7 @@ export)
     $T.SignIn.test_who_opened_what_is_noted_as_a_claim_until_accepted $T.SignIn.test_without_the_made_up_headers \
     $T.SmallNumbers.test_every_answer_stays_possible $T.SmallNumbers.test_words_match_the_share_service $T.Supplied.test_random_lists_survive_a_known_total \
     $T.CodeNames $T.DateRanges.test_hours_that_were_taken_out_are_not_midnight $T.FromADashboard.test_the_line $T.FromADashboard.test_same_words_as_the_page $T.Safety.test_a_stop_while_drawing_leaves_nothing \
-    $T.WholeNumbers.test_pdf $T.WholeNumbers.test_word $T.WholeNumbers.test_the_writers_word_tables $T.WholeNumbers.test_the_check_sees_a_broken_number tests.test_rules tests.test_last_data tests.test_figure_notes tests.test_shares tests.test_label tests.test_nothing tests.test_onevalue.Pairing ;;
+    $T.WholeNumbers.test_pdf $T.WholeNumbers.test_word $T.WholeNumbers.test_the_writers_word_tables $T.WholeNumbers.test_the_check_sees_a_broken_number tests.test_rules tests.test_last_data tests.test_figure_notes tests.test_shares tests.test_label tests.test_nothing tests.test_onevalue.Pairing tests.test_axis ;;
 app)
   npm ci --prefix ui/app
   npm ci --prefix platform/identity/lib/node     # the app's server checks sign-ins with it

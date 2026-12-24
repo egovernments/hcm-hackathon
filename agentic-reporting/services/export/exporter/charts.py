@@ -7,6 +7,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
 from . import policy
+from .axis import nice, whole
 from .fmt import label_value, number, status_word
 from .model import chart_data, chartable, low, tone
 
@@ -65,20 +66,6 @@ def fit(s, font, size, w):
     while s and width(s + "…", font, size) > w:
         s = s[:-1]
     return s.rstrip() + "…"
-
-
-def nice(lo, hi, n=4):
-    """Round axis steps."""
-    if hi <= lo:
-        hi = lo + 1
-    raw = (hi - lo) / n
-    p = 10 ** math.floor(math.log10(raw))
-    step = next(m * p for m in (1, 2, 2.5, 5, 10) if m * p >= raw * 0.999)
-    a = math.floor(lo / step) * step
-    out = [a]
-    while out[-1] < hi - step * 1e-6:
-        out.append(out[-1] + step)
-    return out
 
 
 def tick(v, f):
@@ -147,7 +134,7 @@ def draw_bars(c, x, y, w, h, d):
     stack = multi and d["format"] != "percent" and all((v or 0) >= 0 for _, vs in d["series"] for v in vs)
     sums = [sum((vs[i] or 0) for _, vs in d["series"]) if stack or not multi else max((vs[i] or 0) for _, vs in d["series"]) for i in range(n)]
     lo = min(0, *(v or 0 for _, vs in d["series"] for v in vs), 0)
-    ticks = nice(lo, max(max(sums), 0) or 1)
+    ticks = nice(lo, max(max(sums), 0) or 1, whole=whole(d))
     if d["coverage"] and not multi and ticks[-1] < 1:
         ticks = nice(0, 1)
     gx, gw = x + lw, w - lw - 46
@@ -212,7 +199,7 @@ def draw_time(c, x, y, w, h, d, kind):
         top -= legend(c, x, top + 2, w, [s[0] for s in d["series"]])
     top -= 6
     vals = [v for _, vs in d["series"] for v in vs if v is not None] or [0]
-    ticks = nice(min(0, min(vals)), max(vals) or 1)
+    ticks = nice(min(0, min(vals)), max(vals) or 1, whole=whole(d))
     if d["coverage"]:
         ticks = nice(0, max(1, max(vals)))
     lw = max(width(tick(t, d["format"]), "NS", 7) for t in ticks) + 6

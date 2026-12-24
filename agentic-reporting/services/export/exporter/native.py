@@ -4,6 +4,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
 from pptx.util import Pt
 
+from .axis import office_step
 from .charts import SERIES, bar_fill
 from .model import chart_data, chartable
 from .silent import SILENT
@@ -41,6 +42,8 @@ def style(chart, sec, d, size=11):
     va.format.line.fill.background()
     va.tick_labels.font.color.rgb = RGB("#505A5F"); va.tick_labels.font.size = Pt(size - 1)
     va.tick_labels.number_format, va.tick_labels.number_format_is_linked = ("0%" if d["format"] == "percent" else "#,##0"), False
+    if step := office_step(d, ck == "bar" and multi):
+        va.major_unit = step
     ca.format.line.color.rgb = RGB("#B9C1C9")
     ca.tick_labels.font.size = Pt(size - 1)
     ca.has_major_gridlines = False

@@ -28,7 +28,7 @@
  "services/share/app.mjs": 474,
  "ui/app/src/Blocks.tsx": 456,
  "ui/app/server/guide-model.ts": 454,
- "services/export/exporter/charts.py": 453,
+ "services/export/exporter/charts.py": 442,
  "services/export/exporter/small.py": 451,
  "ui/app/server/server.mjs": 443,
  "services/export/exporter/docx_out.py": 439,
@@ -36,5 +36,5 @@
  "ui/app/src/lib.ts": 433,
  "platform/access/console/ui/app.js": 433,
  "platform/writer/writer/outline.py": 424,
- "services/export/exporter/xlsx_out.py": 420
+ "services/export/exporter/xlsx_out.py": 422
 }

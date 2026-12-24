@@ -6,6 +6,7 @@ import xlsxwriter
 from xlsxwriter.utility import xl_col_to_name
 
 from . import charts, nothing
+from .axis import office_step
 from .charts import BLUE, NAVY, PALE, SERIES, TONE, bar_fill, TONE_FILL
 from .fmt import cell, held, local, number, plain, status_cell, status_word, verdict
 from .model import below, chart_data, chartable, footline, meta, table_of, tone, totals
@@ -204,7 +205,7 @@ def render(doc):
                 ch.add_series(o)
             ch.set_title({"name": sec["title"] + (f" (first {n})" if d["left_out_groups"] else ""), "name_font": {"size": 12, "color": NAVY}, "overlay": False})
             ch.set_legend({"position": "top"} if multi else {"none": True})
-            axis = {"major_gridlines": {"visible": True, "line": {"color": "#DDE2E5"}}, "num_format": "0%" if d["format"] == "percent" else "#,##0", "line": {"none": True}, "num_font": {"color": "#505A5F"}}
+            axis = {"major_gridlines": {"visible": True, "line": {"color": "#DDE2E5"}}, "num_format": "0%" if d["format"] == "percent" else "#,##0", "line": {"none": True}, "num_font": {"color": "#505A5F"}, **({"major_unit": step} if (step := office_step(d, stack)) else {})}
             cat = {"line": {"color": "#B9C1C9"}, "num_font": {"size": 9}, **({"reverse": True} if bar else {})}
             if q["kind"] == "series":
                 g = q.get("grain", "day")
