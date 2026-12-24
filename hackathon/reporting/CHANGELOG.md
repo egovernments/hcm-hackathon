@@ -73,6 +73,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.
 
+### Query test
+- A test checks that a preview's query holds no tenant, campaign, area code or filter value.
+
 ### Reporting marts by root project
 - Marts fill empty level codes from the project tree (views `rpt_src_*` in 15a).
 - New `ddl/19a_reporting_campaign_label.sql`: writes a root's `reference_id` as `campaign_number` on its rows. Only for a service without the `rootColumn` filter.
