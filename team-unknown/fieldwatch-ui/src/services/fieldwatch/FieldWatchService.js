@@ -58,6 +58,10 @@ export const FieldWatchService = {
     (await digit("/flag/v1/_update", { Flag: { ...flagKey(flag), ...(context ? { context } : {}) }, workflow })).Flag,
   updateContext: async (flag, context) => (await digit("/flag/v1/_update", { Flag: { ...flagKey(flag), context } })).Flag,
 
+  /** A penalty for the field supervisor who did not handle a reported flag in time. The engine finds who that is. */
+  penalize: async (flag, comments) =>
+    (await digit("/penalty/v1/_create", { Penalty: { flagId: flag.id, tenantId: flag.tenantId, ...(comments ? { comments } : {}) } })).Penalty,
+
   // Groups: flags that belong together, decided at once. The engine calls them cases. `areaPath` narrows the list.
   groups: (areaPath) => digit("/case/v1/_search", { Case: areaPath ? { areaPath } : {} }, { limit: 200, offset: 0 }),
   /** One group with its flags and a sample to look at. */

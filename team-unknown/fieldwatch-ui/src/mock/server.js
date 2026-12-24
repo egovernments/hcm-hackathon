@@ -438,6 +438,25 @@ function saveContext(f, user, key) {
   }
 }
 
+/** A penalty for the field supervisor who did not handle the flag in time. The flag itself stays as it is. */
+function penalize(user, body) {
+  if (user.level === 1) fail(403, "NOT_AUTHORIZED", "Only a district supervisor or campaign manager can give a penalty.");
+  if (body?.flagId == null) fail(400, "MISSING_FIELD", MISSING, { fields: ["Penalty.flagId"] });
+  const f = visibleFlag(user, body.flagId);
+  if (f.level < 2) fail(400, "NOT_REPORTED", "This flag was not reported, so there is no penalty to give.");
+  if (f.penalty) fail(400, "DUPLICATE_PENALTY", "This flag already has a penalty.");
+  const comments = body.comments?.trim() || null;
+  if (comments?.length > 500) fail(400, "INVALID_ENTITY", "Use at most 500 characters.", { fields: ["Penalty.comments"] });
+  const supervisor = supervisorOf(f.areaPath) || fail(400, "NO_SUPERVISOR", "This area has no field supervisor.");
+  f.penalty = {
+    flagId: f.id, tenantId: TENANT, supervisorId: supervisor.userId, supervisorName: supervisor.displayName,
+    givenBy: user.userId, givenByName: user.displayName, givenAt: db.now, comments,
+  };
+  f.trail.push({ at: db.now, actor: actorOf(user), action: "PENALIZED", comments });
+  markChanged(f, "updated");
+  return { Penalty: clone(f.penalty) };
+}
+
 /** A dismissal's comment check: which warnings were shown, and whether it was saved anyway. The full mock only. */
 function validCommentCheck(c, action) {
   return (
@@ -599,7 +618,7 @@ function detail(f, user) {
   };
   if (ENGINE) return flag;
   return {
-    ...flag, aiExplanation: aiExplanation(f), readOnlyReason: canAct(user, f) ? null : readOnlyReason(user, f),
+    ...flag, penalty: clone(f.penalty) ?? null, aiExplanation: aiExplanation(f), readOnlyReason: canAct(user, f) ? null : readOnlyReason(user, f),
   };
 }
 
@@ -1192,6 +1211,7 @@ call("/supervisor/v1/_search", () => ({ Supervisor: supervisor(requireUser()) })
 call("/flag/v1/_search", (_, q, body) => searchFlags(requireUser(), body.Flag, q));
 call("/flag/v1/_update", (_, __, body) => updateFlag(requireUser(), body));
 if (!ENGINE) {
+  call("/penalty/v1/_create", (_, __, body) => penalize(requireUser(), body.Penalty));
   call("/case/v1/_search", (_, q, body) => searchGroups(groupContext(requireUser()), body.Case, q));
   call("/case/v1/_update", (_, __, body) => decideGroup(groupContext(requireUser()), body));
   const manager = () => {

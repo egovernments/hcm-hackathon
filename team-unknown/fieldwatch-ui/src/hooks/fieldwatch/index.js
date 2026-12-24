@@ -237,6 +237,19 @@ export function useTransition(id) {
   });
 }
 
+/** Give the field supervisor a penalty for a reported flag: mutate({ flag, comments }). */
+export function usePenalize(id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ flag, comments }) => S.penalize(flag, comments),
+    onSuccess: (penalty) => {
+      qc.setQueryData(keys.flag(id), (flag) => flag && { ...flag, penalty });
+      qc.invalidateQueries({ queryKey: keys.flag(id) }); // for the new line in its history
+    },
+    onError: (e) => { if (isCode(e, "DUPLICATE_PENALTY")) qc.invalidateQueries({ queryKey: keys.flag(id) }); },
+  });
+}
+
 /** Save notes without moving the flag: mutate({ flag, context }). */
 export function useUpdateContext(id) {
   const qc = useQueryClient();
@@ -267,6 +280,13 @@ export function useReplayControl() {
 
 /** Campaign "now" in epoch ms, from the replay clock (full mock only). */
 export const useCampaignNow = () => useReplay().data?.now || null;
+
+/** Campaign time (ms), also where there is no replay to ask: then the time on the engine's metrics, read again each minute. */
+export function useCampaignTime(enabled) {
+  const now = useCampaignNow();
+  const metrics = useQuery({ queryKey: keys.metrics, queryFn: optional(() => S.metrics()), ...missingStays, enabled: enabled && !now, refetchInterval: 60_000 });
+  return now || metrics.data?.asOf || null;
+}
 
 /**
  * Today in the campaign (YYYY-MM-DD), whose clock may differ from the real one: by the replay, or else by the

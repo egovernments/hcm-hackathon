@@ -475,6 +475,11 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-next .due { margin: 6px 0 0; font-size: 14px; font-weight: 700; color: var(--fw-warn-ink); }
 .fw-next .due.late { color: var(--fw-error); }
 .fw-next .help { margin: 8px 0 14px; font-size: 14px; }
+.fw-penalty { margin-top: 14px; font-size: 14px; }
+.fw-penalty h3 { font-size: 16px; margin: 0 0 4px; }
+.fw-penalty p { margin: 0; }
+.fw-penalty .note { margin-top: 6px; overflow-wrap: anywhere; }
+.fw-penalty-why { margin: 0 0 14px; font-size: 14px; }
 .fw-next-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .fw-recorded { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--fw-line-2); font-size: 14px; }
 .fw-recorded h3 { font-size: 15px; }

@@ -76,7 +76,7 @@ export function Trail({ trail = [], tz, limit = 6 }) {
     <>
     <ol className="fw-trail">
       {items.map((e, i) => {
-        const cls = MOVES.has(e.action) ? "move" : e.action === "EMAIL_FAILED" ? "failed" : ["EMAIL_SENT", "ESCALATED"].includes(e.action) ? "alert" : "";
+        const cls = MOVES.has(e.action) ? "move" : e.action === "EMAIL_FAILED" ? "failed" : ["EMAIL_SENT", "ESCALATED", "PENALIZED"].includes(e.action) ? "alert" : "";
         const step = !MOVES.has(e.action) && e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus ? ` · ${STATUS[e.fromStatus]?.label} → ${STATUS[e.toStatus]?.label}` : "";
         const changes = e.changes ? Object.keys(e.changes) : [];
         return (

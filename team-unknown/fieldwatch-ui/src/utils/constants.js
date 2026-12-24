@@ -61,6 +61,7 @@ export const TRAIL_ACTION = {
   EMAIL_SENT: "Email sent",
   EMAIL_FAILED: "Email failed",
   ESCALATED: "Reported",
+  PENALIZED: "Penalty given",
   START_REVIEW: "Review started",
   CONFIRM: "Validated",
   RECORD_ACTION: "Action recorded",

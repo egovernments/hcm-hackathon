@@ -8,9 +8,10 @@ import { Link } from "react-router-dom";
 import { AiTag, Button, Notice, SeverityTag, StatusTag, useToast } from "./ui.jsx";
 import { FlagComparison } from "./FlagComparison.jsx";
 import { noteText } from "./FlagParts.jsx";
+import { Penalty } from "./Penalty.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
 import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, STATUS_ORDER, STATUS } from "../utils/constants.js";
-import { isReported } from "../utils/rights.js";
+import { isReported, lateness } from "../utils/rights.js";
 import { areaShort, formatDateTime, formatHappened, timerFor } from "../utils/format.js";
 import { useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, isCode } from "../services/errors.js";
@@ -93,8 +94,11 @@ function Recorded({ flag }) {
  * With autoStart, a new flag the user may review starts by itself, once: the first
  * time autoStart is true decides. A flag the user may start only later, while
  * the page is open, waits for the button. So does one that could not start.
+ *
+ * `time` is the campaign time a reported flag's delay is counted to.
+ * With canPenalize, a reported flag offers a penalty for the field supervisor.
  */
-export function NextStep({ flag, tz, now, autoStart = false }) {
+export function NextStep({ flag, tz, now, time = now, autoStart = false, canPenalize = false }) {
   const [open, setOpen] = useState(null); // the action whose dialog is open
   const heading = useRef(null);
   const toast = useToast();
@@ -125,6 +129,7 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
     ? "You can read this flag, but not change it." : null);
   const timer = timerFor(flag, now, tz);
   const late = timer?.tone === "overdue";
+  const lateBy = isReported(flag) ? lateness(flag, time) : null;
   const due = flag.status === "NEW" && flag.ackDueAt ? ["Start by", flag.ackDueAt] : ["Close by", flag.closeDueAt];
   const deadline = timer && (late ? timer.text : `${due[0]} ${formatDateTime(due[1], tz)}`);
 
@@ -132,8 +137,10 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
     <div className={`fw-next ${final ? "done" : ""}`}>
       <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : isReported(flag) ? "Reported" : "Nothing for you to do yet"}</h2>
       {deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
+      {lateBy && <p className="due late">{lateBy}</p>}
       {action && <p className="help">{ACTIONS[action].askHelp}{action !== "DISMISS" && actions.includes("DISMISS") && " Dismiss it if there is an innocent reason."}</p>}
       {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}
+      {isReported(flag) && <Penalty flag={flag} tz={tz} lateBy={lateBy} canGive={canPenalize} />}
       {startError && <Notice tone="error">{startError}</Notice>}
       {actions.length > 0 && (
         <div className="fw-next-foot">
