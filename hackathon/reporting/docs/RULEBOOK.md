@@ -71,6 +71,7 @@ A rule here wins over older text in `../plan.md` and `../plan/`.
 | L-6 | There is no general-purpose tool. Off-topic requests can only be refused. |
 | L-7 | Model, effort, token limit, timeout and fallback come from the task profile. |
 | L-8 | Every turn is appended to the audit store. |
+| L-9 | Every model call goes through `MeteredLlm` and writes one `llm_call` row per model attempt. Prompt and chat text are never stored there. |
 
 ## 6. Mocks and test data
 

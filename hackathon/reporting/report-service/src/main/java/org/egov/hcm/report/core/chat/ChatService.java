@@ -18,6 +18,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.egov.hcm.report.adapter.projecttree.BoundaryChildren;
@@ -40,6 +43,9 @@ import org.egov.hcm.report.core.scope.ScopeResolver;
 import org.egov.hcm.report.core.scope.ScopeService;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
 import org.egov.hcm.report.core.spec.SpecResolver;
+import org.egov.hcm.report.core.usage.AiBudget;
+import org.egov.hcm.report.core.usage.MeteredLlm;
+import org.egov.hcm.report.core.usage.MeteredLlm.Caller;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.Action;
 import org.egov.hcm.report.model.AuditAction;
@@ -70,7 +76,6 @@ import org.egov.hcm.report.model.RunStatus;
 import org.egov.hcm.report.model.RunnableSpec;
 import org.egov.hcm.report.model.SuggestedQuestion;
 import org.egov.hcm.report.port.ConfigPort;
-import org.egov.hcm.report.port.LlmPort;
 import org.egov.hcm.report.port.LlmPort.Tool;
 import org.egov.hcm.report.port.LlmPort.LlmException;
 import org.egov.hcm.report.port.LlmPort.Reply;
@@ -149,7 +154,9 @@ public class ChatService {
     private final BoundaryChildren areas;
     private final LocalizationPort labels;
     private final ConfigPort config;
-    private final LlmPort llm;
+    private final MeteredLlm llm;
+    private final AiBudget budget;
+    private final Map<String, ReentrantLock> inFlight = new ConcurrentHashMap<>();
     private final ChatRepository chats;
     private final SpecStore stored;
     private final Idempotency idempotency;
@@ -162,8 +169,8 @@ public class ChatService {
     private final RunService runs;
 
     public ChatService(ScopeService scopes, ScopeResolver resolver, SpecResolver specs, PreviewService previews, ChatTools tools,
-            ChatAnswers answers, InsightService insights, BoundaryChildren areas, LocalizationPort labels, ConfigPort config, LlmPort llm,
-            ChatRepository chats, SpecStore stored, Idempotency idempotency, Audit audit, TransactionTemplate transaction,
+            ChatAnswers answers, InsightService insights, BoundaryChildren areas, LocalizationPort labels, ConfigPort config, MeteredLlm llm,
+            AiBudget budget, ChatRepository chats, SpecStore stored, Idempotency idempotency, Audit audit, TransactionTemplate transaction,
             ChatSettings settings, Clock clock, JsonMapper json, TemplateService saved, RunService runs) {
         this.runs = runs;
         this.saved = saved;
@@ -178,6 +185,7 @@ public class ChatService {
         this.labels = labels;
         this.config = config;
         this.llm = llm;
+        this.budget = budget;
         this.chats = chats;
         this.stored = stored;
         this.idempotency = idempotency;
@@ -290,7 +298,10 @@ public class ChatService {
         return new History(session, messages.subList(Math.max(0, messages.size() - limit), messages.size()));
     }
 
-    public ChatMessage send(ChatMessageCreateRequest request) {
+    public record Sent(ChatMessage message, org.egov.hcm.report.model.AiBudget budget) {
+    }
+
+    public Sent send(ChatMessageCreateRequest request) {
         Identity identity = Identity.of(request.getRequestInfo(), request.getTenantId());
         boolean typed = request.getText() != null && !request.getText().isBlank();
         if (typed == (request.getReply() != null)) {
@@ -298,11 +309,34 @@ public class ChatService {
         }
         Session session = session(identity, request.getSessionId());
         ResolvedScope scope = scope(identity, session);
+        // ponytail: per-replica lock and one entry per user, a Postgres lease if the service runs on several replicas
+        ReentrantLock lock = inFlight.computeIfAbsent(scope.tenantId() + "|" + identity.uuid(), key -> new ReentrantLock());
+        if (!held(lock)) {
+            throw new ReportException(ErrorCode.CHAT_TURN_IN_PROGRESS, "The assistant is still answering your last message.",
+                    "Try again in a moment.", Map.of("retryAfterSeconds", String.valueOf(Math.max(1, (settings.turnWait().toMillis() + 999) / 1000))));
+        }
+        try {
+            return turn(request, typed, identity, session, scope);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private boolean held(ReentrantLock lock) {
+        try {
+            return lock.tryLock(settings.turnWait().toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private Sent turn(ChatMessageCreateRequest request, boolean typed, Identity identity, Session session, ResolvedScope scope) {
         String hash = idempotency.hash(json.valueToTree(new ChatMessageCreateRequest().text(request.getText()).spec(request.getSpec())
                 .reply(request.getReply())));
         var first = chats.turn(session.id(), request.getIdempotencyKey());
         if (first.isPresent()) {
-            return replayed(first.get(), hash);
+            return sent(scope, session, replayed(first.get(), hash));
         }
         if (closed(session)) {
             throw new ReportException(ErrorCode.SESSION_CLOSED, "This chat was closed because it was not used for a while.",
@@ -322,13 +356,19 @@ public class ChatService {
             Optional<Step> step = typed ? Optional.empty() : step(request.getReply(), history);
             outcome = step.map(s -> follow(identity, scope, session, history, s)).orElse(null);
             if (outcome == null) {
-                outcome = converse(identity, scope, session, history, onScreen, said, replies);
+                outcome = converse(identity, scope, session, history, onScreen, said, replies, request.getIdempotencyKey());
             }
         } catch (LlmException e) {
             audit.record(scope, AuditAction.CHAT_TURN, ObjectTypeEnum.CHAT_SESSION, session.id().toString(), OutcomeEnum.FAILED,
                     ErrorCode.ASSISTANT_UNAVAILABLE, List.of(), Map.of("cause", e.getMessage()));
             throw new ReportException(ErrorCode.ASSISTANT_UNAVAILABLE, "The assistant is not available right now.",
                     "You can still use the report catalogue.", Map.of());
+        } catch (ReportException e) {
+            if (e.code() == ErrorCode.AI_QUOTA_EXCEEDED) {
+                audit.record(scope, AuditAction.CHAT_TURN, ObjectTypeEnum.CHAT_SESSION, session.id().toString(), OutcomeEnum.FAILED,
+                        ErrorCode.AI_QUOTA_EXCEEDED, List.of(), Map.of("limit", e.params().get("limit")));
+            }
+            throw e;
         }
         Outcome reached = outcome;
         String tool = replies.isEmpty() ? ChatTools.ANSWER : String.valueOf(replies.getLast().tool());
@@ -347,10 +387,19 @@ public class ChatService {
             return true;
         }));
         if (!added) {
-            return replayed(chats.turn(session.id(), request.getIdempotencyKey()).orElseThrow(), hash);
+            return sent(scope, session, replayed(chats.turn(session.id(), request.getIdempotencyKey()).orElseThrow(), hash));
         }
         record(scope, session, turn);
-        return outcome.message();
+        return sent(scope, session, outcome.message());
+    }
+
+    private Sent sent(ResolvedScope scope, Session session, ChatMessage message) {
+        return new Sent(message, budget.today(caller(scope, session, null)));
+    }
+
+    private static Caller caller(ResolvedScope scope, Session session, String turnKey) {
+        return new Caller(scope.tenantId(), scope.contextId(), UUID.fromString(scope.userUuid()), scope.role().role(), scope.scopeKey(),
+                session.id(), turnKey, 0, null);
     }
 
     public Instant expiresAt(Session session) {
@@ -374,7 +423,7 @@ public class ChatService {
     }
 
     private Outcome converse(Identity identity, ResolvedScope scope, Session session, List<Turn> history, ReportSpec onScreen, String said,
-            List<Reply> replies) {
+            List<Reply> replies, String turnKey) {
         List<Template> templates = tools.templates(scope);
         if (templates.isEmpty()) {
             throw new ReportException(ErrorCode.FEATURE_NOT_ALLOWED, "Your role may not run any report.",
@@ -391,11 +440,12 @@ public class ChatService {
         facts.put("pastReports", described(scope, session, past));
         List<Map<String, Object>> found = new ArrayList<>();
         List<String> problems = new ArrayList<>();
+        Caller caller = caller(scope, session, turnKey);
         for (int round = 0; round < settings.rounds(); round++) {
             facts.put("areasFound", found);
             facts.put("problems", problems);
             String sent = json.writeValueAsString(facts);
-            Reply reply = llm.ask(Task.CHAT, system, sent, offered);
+            Reply reply = llm.ask(caller.atRound(round), Task.CHAT, system, sent, offered);
             replies.add(reply);
             try {
                 switch (reply.tool()) {

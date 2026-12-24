@@ -81,6 +81,10 @@ public class ChatRepository {
                 .param("session", sessionId).param("key", key).query(this::turn).optional();
     }
 
+    public long turns(UUID sessionId) {
+        return jdbc.sql("SELECT count(*) FROM chat_turn WHERE session_id = :session").param("session", sessionId).query(Long.class).single();
+    }
+
     public List<Turn> recent(UUID sessionId, int limit) {
         return jdbc.sql("SELECT * FROM (SELECT * FROM chat_turn WHERE session_id = :session ORDER BY seq DESC LIMIT :limit) t ORDER BY seq")
                 .param("session", sessionId).param("limit", limit).query(this::turn).list();

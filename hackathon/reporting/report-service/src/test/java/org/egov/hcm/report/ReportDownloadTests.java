@@ -58,7 +58,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ReportDownloadTests {
 
     static final UUID USER = UUID.fromString("00000000-0000-4000-8000-000000000000");
-    static final RoleAccess ROLE = new RoleAccess("ROLE_A", "DISTRICT", List.of("*"), false, HistoryVisibility.SCOPE, List.of());
+    static final RoleAccess ROLE = new RoleAccess("ROLE_A", "DISTRICT", List.of("*"), false, HistoryVisibility.SCOPE, List.of(), null);
     static final List<StoredFile> FILES = List.of(
             new StoredFile(1, "report_part1.csv", "text/csv", 1L, null, 0.5, "ref-1"),
             new StoredFile(2, "r\"é\r\n2.csv", "text/csv", 1L, null, null, "ref-2"));

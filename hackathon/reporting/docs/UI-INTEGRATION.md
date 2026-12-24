@@ -183,6 +183,7 @@ Shape, on every error: `{ResponseInfo, Errors: [{code, message, description, par
 | `NOT_FOUND` | 404 | No | Remove the item from the list |
 | `IDEMPOTENCY_KEY_CONFLICT` | 409 | No | Use a new key; a UI bug if seen by a user |
 | `SESSION_CLOSED` | 409 | No | Open a new chat session and send once more (section 8) |
+| `CHAT_TURN_IN_PROGRESS` | 409 | Yes | The last message is still being answered; send again after `retryAfterSeconds` |
 | `RUN_NOT_READY` | 409 | No | Keep polling |
 | `RUN_NOT_CANCELLABLE` | 409 | No | Refresh the run |
 | `FILE_EXPIRED` | 410 | No | Files are gone: offer "Generate again" |

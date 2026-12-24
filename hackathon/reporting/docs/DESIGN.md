@@ -16,7 +16,7 @@ Requirements: `hackathon/PROMPT.md` and `hackathon/PLOBLEM-STATEMENT.md`.
 | Scale | 2 million rows now, a defined path to 5 billion |
 | Resilient | Every failure has a defined code, retry rule and user-visible outcome |
 
-Not built here: the UI, the gateway, authentication, rate limits, localization service, MDMS.
+Not built here: the UI, the gateway, authentication, request rate limits (gateway), localization service, MDMS.
 
 ## 2. Decisions
 
@@ -252,6 +252,7 @@ DIGIT has no standard master that maps a role to a boundary level, so this mappi
 | `report_schedule` | Template, owner, scope key, type, parameters, timezone, next run, recipients, channels, status |
 | `chat_session` | User, tenant, campaign, scope key |
 | `chat_turn` | Append-only: input, tool calls, spec, outcome, refusal reason, model, latency |
+| `llm_call` | Append-only, one per model attempt (a fallback is its own row): tenant, campaign, user, scope key, task, session, turn key, round, run id, model requested and used, fallback flag, token counts, cost estimate, price version, latency, status, error code, prompt part sizes |
 | `audit_event` | Append-only: actor, action, object, scope key, recipients, time |
 | `insight` | Scope key, rule, values, rank, computed at, acknowledged by |
 | `notification` | Recipient, event type, title code, text, object reference, channels and their send status, read at |
@@ -342,6 +343,38 @@ What is sent to the model: the user's chat text and earlier turns, report, colum
 - There is no general-purpose tool, so off-topic requests can only be refused.
 - No second "guard" model: enforcement is on the server.
 
+### Usage, limits and cost
+
+Every model call (chat rounds, summary wording, retries and fallback) goes through one gate, `MeteredLlm`, and writes one append-only `llm_call` row per model attempt, priced at that attempt's model.
+
+| Limit | Setting | Where | Demo default |
+|---|---|---|---|
+| Tokens per user per UTC day | `aiDailyTokens` | `limits.json`; a role entry may override it | 2,000,000 |
+| Turns per chat session | `aiSessionTurns` | `limits.json` | 200 |
+| Model cost per tenant per month | `aiTenantMonthlyCostUsd` | `limits.json` | 200 USD |
+
+- 0 means no limit.
+- Limits are checked before each model call and charged after it, so a user may overshoot by one call.
+- Tokens counted: input + output + cache read + cache write.
+- A reached limit answers 429 `AI_QUOTA_EXCEEDED` with `limit` and `retryAfterSeconds`.
+- When the tenant cap is reached, chat is off. Reports still work and summaries keep the template text.
+- One chat turn in flight per user (in-service lock, per replica). A second turn waits up to `report.chat.turn-wait` (default 2 s), then answers 409 `CHAT_TURN_IN_PROGRESS` with `retryAfterSeconds`.
+- Request rate limits stay with the gateway. Token budgets are ours, because the gateway cannot see tokens.
+
+| Topic | Position |
+|---|---|
+| Logged | Who and where (tenant, campaign, user, scope key), task, session, turn key, round, run id, model requested and used, fallback flag, input, output, cache read and cache write tokens, cost, price version, latency, status, error code, character counts of system, tools and user text |
+| Never logged | Prompt or chat text |
+| Cost | Tokens times the price of the model (`report.llm.prices`, `price-version`), in millionths of a US dollar, fixed when the row is written |
+| Usage search | `meta/usage/_search`, `AUDIT` feature only: totals for the caller's scope, grouped by user, session, day, model or task |
+| Own budget | A chat answer carries `budget`: `usedTokensToday` and `dailyTokens` |
+
+Deferred:
+
+- Micrometer or OpenTelemetry metrics, with names following the OpenTelemetry GenAI convention (`gen_ai.client.token.usage`).
+- Redis counters, when several instances run.
+- A daily rollup and retention job.
+
 ## 10. Insights without asking
 
 - Rules are configuration: type, dataset, metric, threshold, roles, priority.
@@ -412,6 +445,8 @@ Output formats are a registry of writers. A new format is one entry.
 | Export part fails | That part is retried; partial files removed on final failure |
 | File store upload fails | Retry with backoff; run ends `FAILED` with a code |
 | Model timeout, refusal or invalid output | One retry, then the fallback model; chat reports "assistant unavailable"; summaries use a template |
+| AI usage limit reached | 429 `AI_QUOTA_EXCEEDED` with the limit; reports outside the chat still work; summaries keep the template text |
+| Second chat turn while the user's first still runs | 409 `CHAT_TURN_IN_PROGRESS` after `report.chat.turn-wait`; retryable after `retryAfterSeconds`; no model call |
 | Scope, config or label source down | Serve from cache; no cache means deny for scope, codes for labels |
 | Scope source fails again and again | That user's scope is not asked for again within the configured backoff; one request per user asks at a time |
 | Notification fails | Share status `FAILED`, visible and re-sendable |
@@ -449,6 +484,7 @@ Output formats are a registry of writers. A new format is one entry.
 
 - The eGov Java libraries are not used: they target an older Java, Spring Boot and JSON library. The service has its own thin HTTP clients.
 - The service needs its own Docker image on a Java 25 base.
+- No new runtime dependency or container without need.
 
 ## 16. Ambiguities resolved
 
@@ -479,5 +515,5 @@ Output formats are a registry of writers. A new format is one entry.
 | A-8 | A user with no mapped role may see coverage without personal data | Remove the default entry from the role mapping; those users are then refused |
 | O-1 | Address of the DIGIT sandbox | Needed only for integration |
 | O-2 | Demo campaign with district-level rows | Chosen at build step 2.3 |
-| O-3 | Audit retention and storing chat text | Product decision |
+| O-3 | Decided for model calls: `llm_call` stores only the sizes of prompt parts; `chat_turn` keeps the visible messages. Still open: how long audit rows are kept | Product decision on retention |
 | O-4 | Which notification channels the deployment has | Integration phase |

@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HeaderComponent } from "@egovernments/digit-ui-components";
+import AiUsageButton from "../../../components/ReportAssistant/AiUsageButton";
 import AssistantTabs, { focusTab } from "../../../components/ReportAssistant/AssistantTabs";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
 import ErrorNote from "../../../components/ReportAssistant/live/ErrorNote";
@@ -248,6 +249,7 @@ const Campaign = ({ client: service, context, contexts, heading, onCampaign, ope
         <p className="ra-note">
           {context.campaignStartDate} → {context.campaignEndDate}
         </p>
+        <AiUsageButton client={client} context={context} me={session().user.uuid} />
         <NotificationBell
           notifications={notifications}
           subjectOf={(item) => jobs.find((job) => job.id === item.objectRef.id)?.name || item.text}
