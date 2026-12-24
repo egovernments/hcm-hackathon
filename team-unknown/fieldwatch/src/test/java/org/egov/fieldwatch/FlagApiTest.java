@@ -207,6 +207,15 @@ class FlagApiTest {
     }
 
     @Test
+    void whatCanStillBeDecidedComesBeforeReportedFlags() throws Exception {
+        raise("R-LOAD-01", "W-3", "d1/b1/a1/", "2026-01-17", NOW); // low, but still with the field supervisor
+        db.sql("UPDATE flag SET level = 2 WHERE id = ?").param(id).update();
+        for (String sort : new String[] {"", "?sort=suggested"}) {
+            call(get("/api/flags" + sort)).andExpect(jsonPath("$.items[0].severity").value("low")).andExpect(jsonPath("$.items[1].id").value(id));
+        }
+    }
+
+    @Test
     void eachFilterNarrowsTheList() throws Exception {
         raise("R-HOURS-01", "W-2", "d1/b1/a1/", "2026-01-16", NOW);
         raise("R-LOAD-01", "W-3", "d1/b1/a1/", "2026-01-17", NOW);

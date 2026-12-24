@@ -1,6 +1,6 @@
 -- Sets up one demo team, from the country down to the distributors, and keeps only the flags about that team:
 --   national_1                      level 4  country          sees every flag of the team
---   provincial_1                    level 3  state            the same, and the last step of an escalation
+--   provincial_1                    level 3  state            the same
 --   district_1, district_2          level 2  LGA              three health facilities each
 --   facility_1 ... facility_6       level 1  health facility  four distributors each
 --   distributor_01 ... _24          no sign-in. The dashboard shows this name

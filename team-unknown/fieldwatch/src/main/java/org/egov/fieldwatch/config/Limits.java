@@ -151,7 +151,7 @@ public record Limits(Ai ai, Advice advice, Checks checks, Cases cases, Escalatio
      * @param highMaxLevel   highest level a high flag waiting for review reaches
      * @param mediumMaxLevel highest level a medium flag waiting for review reaches
      * @param lowMaxLevel    highest level a low flag waiting for review reaches
-     * @param closeMaxLevel  highest level a flag not closed in time reaches. Low flags are never raised for this
+     * @param closeMaxLevel  highest level a flag not closed in time reaches. Low flags have no time to close
      */
     public record Escalation(int highMaxLevel, int mediumMaxLevel, int lowMaxLevel, int closeMaxLevel) {}
 }

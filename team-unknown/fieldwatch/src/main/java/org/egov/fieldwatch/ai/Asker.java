@@ -213,7 +213,7 @@ public class Asker {
         if (s.show().by != null) parts.add(s.show().by);
         s.rules().forEach(p -> parts.add("Problem: " + p.title()));
         if (s.severity() != Severity.ANY) parts.add("Severity: " + s.severity().name().toLowerCase(Locale.ROOT));
-        if (s.escalated()) parts.add("Escalated only");
+        if (s.escalated()) parts.add("Reported only");
         if (s.overdue()) parts.add("Overdue only");
         LocalDate from = s.period().from(), to = s.period().to();
         if (from != null) parts.add(from.equals(to) ? "Only " + to : from.equals(LocalDate.EPOCH) ? "Until " + to : from + " to " + to);
@@ -246,7 +246,7 @@ public class Asker {
 
     /** Such as "3 overdue high open flags" or "1 flag in review". */
     private static String flags(Search s, long n) {
-        String kind = (s.escalated() ? "escalated " : "") + (s.overdue() ? "overdue " : "")
+        String kind = (s.escalated() ? "reported " : "") + (s.overdue() ? "overdue " : "")
                 + (s.severity() == Severity.ANY ? "" : s.severity().name().toLowerCase(Locale.ROOT) + " ");
         return switch (s.state()) {
             case ANY -> count(n, kind + "flag");

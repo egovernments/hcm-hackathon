@@ -144,8 +144,7 @@ public class LiveUpdates {
         }
 
         synchronized void tell(List<FlagChanges.Change> news) {
-            List<String> areas = viewer.areas();
-            news.stream().filter(c -> areas.stream().anyMatch(c.areaPath()::startsWith))
+            news.stream().filter(c -> viewer.canRead(c.areaPath(), c.level()))
                     .forEach(c -> waiting.merge(c.message().id(), c.message(), FlagChanges.Message::then));
             if (!waiting.isEmpty()) wake();
         }

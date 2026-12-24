@@ -32,7 +32,7 @@ public class SummarySender {
             SELECT count(*) FILTER (WHERE new) AS raised, count(*) FILTER (WHERE new AND severity = 'high') AS high,
                    count(*) FILTER (WHERE new AND severity = 'medium') AS medium, count(*) FILTER (WHERE new AND severity = 'low') AS low,
                    count(*) FILTER (WHERE open) AS open, count(*) FILTER (WHERE mine) AS mine, count(*) FILTER (WHERE mine AND due <= :now) AS late,
-                   count(*) FILTER (WHERE mine AND due > :now AND due <= :next) AS soon, count(*) FILTER (WHERE mine AND level > 1) AS escalated,
+                   count(*) FILTER (WHERE mine AND due > :now AND due <= :next) AS soon, count(*) FILTER (WHERE open AND level > 1) AS reported,
                    count(*) FILTER (WHERE handled AND status = 'CLOSED') AS closed, count(*) FILTER (WHERE handled AND status = 'DISMISSED') AS dismissed
             FROM (SELECT f.severity, f.level, f.status, EXISTS (SELECT 1 FROM flag_event e WHERE e.flag_id = f.id
                          AND e.to_status IN ('CLOSED', 'DISMISSED') AND e.at > :since AND e.at <= :now) AS handled,
@@ -152,7 +152,7 @@ public class SummarySender {
         Map<String, Object> period = Map.of("since", utc(person.since()), "now", utc(now));
         SummaryMail.Counts counts = scope.query(COUNTS, viewer).params(period).param("next", utc(next))
                 .query((rs, n) -> new SummaryMail.Counts(rs.getLong("raised"), rs.getLong("high"), rs.getLong("medium"), rs.getLong("low"),
-                        rs.getLong("open"), rs.getLong("mine"), rs.getLong("late"), rs.getLong("soon"), rs.getLong("escalated"),
+                        rs.getLong("open"), rs.getLong("mine"), rs.getLong("late"), rs.getLong("soon"), rs.getLong("reported"),
                         rs.getLong("closed"), rs.getLong("dismissed"))).single();
         List<SummaryMail.Kind> kinds = scope.query(KINDS, viewer).params(period).param("most", settings.rules())
                 .query((rs, n) -> new SummaryMail.Kind(rs.getString("title"), rs.getLong("flags"))).list();

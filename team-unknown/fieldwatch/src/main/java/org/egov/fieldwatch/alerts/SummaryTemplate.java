@@ -54,20 +54,21 @@ class SummaryTemplate {
         String areas = areas(summary);
         if (counts.mine() > 0) return flags(counts.mine(), "flag") + " in " + areas + (counts.mine() == 1 ? " is" : " are") + " waiting for your review.";
         if (counts.open() == 0) return "Every flag in " + areas + " has been handled.";
-        return "Nothing is waiting for your review. The supervisors below you have " + flags(counts.open(), "open flag") + " in " + areas + ".";
+        if (counts.reported() > 0) return flags(counts.reported(), "flag") + " in " + areas + (counts.reported() == 1 ? " was" : " were") + " not handled in time.";
+        return "Nothing was reported to you. The supervisors below you have " + flags(counts.below(), "open flag") + " in " + areas + ".";
     }
 
     private static List<Line> first(SummaryMail summary) {
         SummaryMail.Counts counts = summary.counts();
         return Stream.of(line("Past the deadline", counts.late()), line("Due before the next summary", counts.soon()),
-                        line(summary.supervises() ? "Moved up to you, not handled in time" : "Moved up to the next supervisor, not handled in time", counts.escalated()))
+                        line(summary.supervises() ? "Reported to you, not handled in time" : "Reported to your district supervisor, not handled in time", counts.reported()))
                 .filter(line -> !line.value().equals("0")).toList();
     }
 
     private List<Line> rows(SummaryMail summary) {
         SummaryMail.Counts counts = summary.counts();
         return Stream.of(new Line(summary.areas().size() == 1 ? "Your area" : "Your areas", areas(summary), ""),
-                line("Waiting for your review", counts.mine()),
+                summary.supervises() && counts.mine() == 0 ? null : line("Waiting for your review", counts.mine()),
                 summary.supervises() ? line("With the supervisors below you", counts.below()) : null,
                 new Line("New since " + format("d MMM, HH:mm", summary.since()), String.valueOf(counts.raised()),
                         detail(line("High", counts.high()), line("Medium", counts.medium()), line("Low", counts.low()))),

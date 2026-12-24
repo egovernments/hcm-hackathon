@@ -47,6 +47,7 @@ class CaseApiTest {
         registry.add("fieldwatch.auth.users", TestUsers::all);
         registry.add("fieldwatch.tenant", () -> "aa");
         registry.add("fieldwatch.cases.sample-from", () -> "6");
+        registry.add("fieldwatch.cases.review", () -> "1d"); // a day more for grouped flags, as a programme can set it
     }
 
     @Autowired MockMvc mvc;
@@ -132,15 +133,15 @@ class CaseApiTest {
     }
 
     @Test
-    void aCaseHasADayAndAFarFlagKeepsItsHalfHour() {
+    void aCaseCanGetADayAndAFarFlagKeepsItsOwnTime() {
         areaCase(5, A1);
         long far = raise(RATE, "W-far", A1, 60);
         assertThat(cases.group(NOW)).isZero();
         assertThat(count("SELECT count(*) FROM flag WHERE id <> " + far + " AND ack_due_at = detected_at + interval '1 day' AND close_due_at = detected_at + interval '2 days'"))
                 .isEqualTo(5);
-        assertThat(count("SELECT count(*) FROM flag WHERE id = " + far + " AND ack_due_at = detected_at + interval '30 minutes'")).isOne();
+        assertThat(count("SELECT count(*) FROM flag WHERE id = " + far + " AND ack_due_at = detected_at + interval '30 seconds'")).isOne();
         assertThat(findings.escalate(NOW.plus(1, ChronoUnit.HOURS))).isOne();
-        assertThat(findings.escalate(NOW.plus(25, ChronoUnit.HOURS))).isEqualTo(6);
+        assertThat(findings.escalate(NOW.plus(25, ChronoUnit.HOURS))).isEqualTo(5);
     }
 
     /** What supervisors dismissed before goes under its own heading. */
@@ -179,6 +180,19 @@ class CaseApiTest {
         search("").andExpect(jsonPath("$.Cases[?(@.flagId == " + flags.get(2) + ")]", hasSize(1)));
     }
 
+    /** A reported flag stays in its case, but only the others can be decided, and what can be decided comes first. */
+    @Test
+    void aReportedFlagInACaseIsReadOnly() throws Exception {
+        long id = areaCase(5, A1);
+        List<Long> flags = flagsOf(id);
+        long alone = raise(HOURS, "W-alone", A1, 30);
+        db.sql("UPDATE flag SET level = 2, ack_due_at = detected_at WHERE id IN (:ids)").param("ids", List.of(flags.get(0), alone)).update();
+        search("").andExpect(jsonPath("$.Cases[0].id").value(id)).andExpect(jsonPath("$.Cases[0].canAct").value(true))
+                .andExpect(jsonPath("$.Cases[0].ackDueAt").value(NOW.plus(1, ChronoUnit.DAYS).toEpochMilli())).andExpect(jsonPath("$.Cases[1].canAct").value(false));
+        decide(id, flags, "", START).andExpect(jsonPath("$.Decided", hasSize(4))).andExpect(jsonPath("$.Skipped[0].id").value(flags.get(0)))
+                .andExpect(jsonPath("$.Skipped[0].reason").value("NOT_ESCALATED"));
+    }
+
     /** Nothing is half done: a missing reason or note leaves every flag as it was. */
     @Test
     void aWrongDecisionChangesNothing() throws Exception {
@@ -200,12 +214,14 @@ class CaseApiTest {
     void othersNeitherSeeNorDecide() throws Exception {
         long id = areaCase(5, A1);
         List<Long> flags = flagsOf(id);
-        token = TestUsers.signIn(mvc, "d"); // sees the area, but nothing was escalated
-        search("").andExpect(jsonPath("$.Cases[0].canAct").value(false)).andExpect(jsonPath("$.Cases[0].allowedActions").isEmpty());
-        decide(id, flags, ",'takeOut':[" + flags.get(0) + "]", START).andExpect(jsonPath("$.Decided").isEmpty()).andExpect(jsonPath("$.TakenOut").isEmpty())
-                .andExpect(jsonPath("$.Skipped[0].reason").value("NOT_ESCALATED"));
+        token = TestUsers.signIn(mvc, "d"); // looks after the area, but nothing was reported
+        search("").andExpect(jsonPath("$.TotalCount").value(0));
+        decide(id, flags, "", START).andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].code").value("NON_EXISTENT_ENTITY"));
         db.sql("UPDATE flag SET level = 2 WHERE id = ?").param(flags.get(3)).update();
-        decide(id, flags, "", START).andExpect(jsonPath("$.Decided").value(contains(flags.get(3).intValue())));
+        search("").andExpect(jsonPath("$.Cases[0].openFlags").value(1)).andExpect(jsonPath("$.Cases[0].escalated").value(true))
+                .andExpect(jsonPath("$.Cases[0].canAct").value(false)).andExpect(jsonPath("$.Cases[0].allowedActions").isEmpty());
+        decide(id, flags, ",'takeOut':[" + flags.get(3) + "]", START).andExpect(jsonPath("$.Decided").isEmpty()).andExpect(jsonPath("$.TakenOut").isEmpty())
+                .andExpect(jsonPath("$.Skipped[0].reason").value("NOT_ESCALATED"));
         token = TestUsers.signIn(mvc, "s10");
         search("").andExpect(jsonPath("$.TotalCount").value(0));
         search("'id':[" + id + "]").andExpect(jsonPath("$.Cases").isEmpty());

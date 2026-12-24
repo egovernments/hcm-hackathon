@@ -16,15 +16,20 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Map;
 import org.egov.fieldwatch.alerts.AlertSender;
 import org.egov.fieldwatch.alerts.EmailChannel;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.store.CaseStore;
 import org.egov.fieldwatch.store.FindingStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,10 +39,9 @@ import org.springframework.kafka.KafkaException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** With the daily summary and the email about overdue flags off, so medium, low and escalated flags get their own emails. */
-@SpringBootTest(properties = {"fieldwatch.summary.enabled=false", "fieldwatch.overdue.enabled=false"})
+/** With the time limits as they are set: 30 seconds, 1 minute and 2 minutes. */
+@SpringBootTest
 class AlertTest {
-    /** 11:40 in India, so the next full hour is 20 minutes away. */
     private static final Instant NOW = Instant.parse("2026-01-15T06:10:00Z");
 
     @DynamicPropertySource
@@ -47,6 +51,7 @@ class AlertTest {
     }
 
     @Autowired FindingStore store;
+    @Autowired CaseStore cases;
     @Autowired AlertSender sender;
     @Autowired RuleBook rules;
     @Autowired JdbcClient db;
@@ -54,7 +59,7 @@ class AlertTest {
 
     @BeforeEach
     void people() {
-        db.sql("TRUNCATE outbox, flag_event, flag, assignment").update();
+        db.sql("TRUNCATE outbox, flag_event, flag, assignment, flag_case, flag_case_item").update();
         db.sql("INSERT INTO assignment VALUES ('s','d1/b1/',1,'s@example.org'), ('d','d1/',2,'d@example.org'), ('m','d1/',3,'m@example.org')").update();
         when(email.isReady()).thenReturn(true);
     }
@@ -93,32 +98,24 @@ class AlertTest {
         assertThat(body.getValue()).contains("Measured: 21, limit: 20", "d1/b1/a1/", "/flags/").doesNotContain("W-1");
     }
 
-    @Test
-    void mediumFlagsWaitForTheHourAndShareOneEmail() {
-        raise("medium", "W-1");
-        raise("medium", "W-2");
-        assertThat(sendAt(Duration.ofMinutes(19))).isZero();
-        assertThat(sendAt(Duration.ofMinutes(20))).isEqualTo(1);
-        verify(email).send(eq("s@example.org"), eq("2 medium flags to check"), any());
+    @ParameterizedTest
+    @ValueSource(strings = {"medium", "low"})
+    void otherFlagsShareOneEmailBeforeTheirTimeIsUp(String severity) {
+        raise(severity, "W-1");
+        raise(severity, "W-2");
+        assertThat(sendAt(Duration.ZERO)).isEqualTo(1);
+        verify(email).send(eq("s@example.org"), eq("2 " + severity + " flags to check"), any());
     }
 
     @Test
     void aLongDigestListsFiftyFlagsAndLinksToTheRest() {
         for (int i = 0; i < 51; i++) raise("medium", "W-" + i);
-        assertThat(sendAt(Duration.ofMinutes(20))).isEqualTo(1);
+        assertThat(sendAt(Duration.ZERO)).isEqualTo(1);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(email).send(any(), eq("51 medium flags to check"), body.capture());
         assertThat(body.getValue().split("Measured:")).hasSize(51); // the text before the first flag, then 50 flags
         assertThat(body.getValue()).contains("And 1 more: http://localhost:5173/\n", "A flag is just a heads-up.");
         assertThat(db.sql("SELECT DISTINCT state FROM outbox").query(String.class).list()).containsExactly("SENT");
-    }
-
-    @Test
-    void lowFlagsWaitForMidnightAndNeverEscalate() {
-        raise("low", "W-1");
-        assertThat(sendAt(Duration.ofHours(12))).isZero();
-        assertThat(sendAt(Duration.ofMinutes(740))).isEqualTo(1);
-        assertThat(store.escalate(NOW.plus(Duration.ofDays(9)))).isZero();
     }
 
     @Test
@@ -141,19 +138,58 @@ class AlertTest {
         assertThat(sender.send(NOW, NOW.plusSeconds(60))).isEqualTo(1);
     }
 
-    @Test
-    void unopenedHighFlagGoesUpOncePerLevel() {
-        raise("high", "W-1");
-        assertThat(store.escalate(NOW.plus(Duration.ofMinutes(29)))).isZero();
-        assertThat(store.escalate(NOW.plus(Duration.ofMinutes(30)))).isEqualTo(1);
-        assertThat(store.escalate(NOW.plus(Duration.ofMinutes(59)))).isZero();
-        assertThat(store.escalate(NOW.plus(Duration.ofMinutes(60)))).isEqualTo(1);
-        assertThat(store.escalate(NOW.plus(Duration.ofDays(2)))).isZero();
-        assertThat(level()).isEqualTo(3);
-        assertThat(db.sql("SELECT recipient FROM outbox ORDER BY level").query(String.class).list())
-                .containsExactly("s@example.org", "d@example.org", "m@example.org");
-        assertThat(db.sql("SELECT count(*) FROM flag_event WHERE action = 'ESCALATED'").query(Integer.class).single()).isEqualTo(2);
+    @ParameterizedTest
+    @CsvSource({"high,30", "medium,60", "low,120"})
+    void anUnopenedFlagIsReportedOnceToEveryoneAboveTogether(String severity, int seconds) {
+        raise(severity, "W-1");
+        Instant due = NOW.plusSeconds(seconds);
+        assertThat(store.escalate(due.minusSeconds(1))).isZero();
+        assertThat(store.escalate(due)).isEqualTo(1);
+        assertThat(store.escalate(due.plus(Duration.ofDays(9)))).isZero();
+        assertThat(level()).isEqualTo(2);
+        assertThat(db.sql("SELECT recipient FROM outbox WHERE level = 2 AND next_try_at = ? ORDER BY recipient").param(due.atOffset(ZoneOffset.UTC))
+                .query(String.class).list()).containsExactly("d@example.org", "m@example.org");
+        assertThat(db.sql("SELECT actor || ' ' || from_status || ' ' || to_status || ' ' || note || ' ' || changes FROM flag_event WHERE action = 'ESCALATED' AND at = ?")
+                .param(due.atOffset(ZoneOffset.UTC)).query(String.class).list()).containsExactly("engine NEW NEW Review not started in time {\"level\": 2}");
         assertThat(db.sql("SELECT row_version FROM flag").query(Integer.class).single()).isEqualTo(1);
+    }
+
+    /** A whole day of flags can be late at once. */
+    @Test
+    void whatIsReportedTogetherIsOneEmailForEachPerson() {
+        raise("high", "W-1");
+        raise("low", "W-2");
+        db.sql("UPDATE outbox SET state = 'SENT'").update();
+        assertThat(store.escalate(NOW.plusSeconds(120))).isEqualTo(2);
+        assertThat(sendAt(Duration.ofSeconds(120))).isEqualTo(2);
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(email).send(eq("d@example.org"), eq("2 flags were reported to you"), body.capture());
+        verify(email).send(eq("m@example.org"), eq("2 flags were reported to you"), any());
+        assertThat(body.getValue()).startsWith("These flags were not handled in time and can only be read now.").doesNotContain("W-1", "W-2");
+    }
+
+    /** Flags of a group had a day more. Now each one keeps its own time. */
+    @Test
+    void aGroupedFlagHasNoMoreTimeThanOthers() {
+        for (int i = 0; i < 5; i++) raise("high", "W-" + i);
+        assertThat(cases.group(NOW)).isEqualTo(5);
+        assertThat(store.escalate(NOW.plusSeconds(29))).isZero();
+        assertThat(store.escalate(NOW.plusSeconds(30))).isEqualTo(5);
+    }
+
+    /** Low flags had no deadline before 24 December 2026. */
+    @Test
+    void anOlderFlagWithoutADeadlineGetsOneAtTheNextRun() {
+        raise("low", "W-1");
+        db.sql("UPDATE flag SET ack_due_at = NULL").update();
+        db.sql("DELETE FROM outbox").update();
+        assertThat(store.escalate(NOW.plus(Duration.ofDays(1)))).isZero();
+        Rule rule = rules.rules().stream().filter(r -> r.severity().equals("low")).findFirst().orElseThrow();
+        Instant later = NOW.plus(Duration.ofDays(1));
+        store.save(new Finding(rule, "c1", "W-1", "d1/b1/a1/", LocalDate.of(2026, 1, 15), BigDecimal.valueOf(21), BigDecimal.valueOf(20), NOW, Map.of()), later);
+        assertThat(db.sql("SELECT recipient FROM outbox").query(String.class).list()).containsExactly("s@example.org");
+        assertThat(store.escalate(later.plusSeconds(119))).isZero();
+        assertThat(store.escalate(later.plusSeconds(120))).isEqualTo(1);
     }
 
     @Test
@@ -167,30 +203,22 @@ class AlertTest {
     }
 
     @Test
-    void mediumStopsAtTheDistrictAndEscalatedAlertsGoAtOnce() {
-        raise("medium", "W-1");
-        assertThat(store.escalate(NOW.plus(Duration.ofHours(4)))).isEqualTo(1);
-        assertThat(store.escalate(NOW.plus(Duration.ofDays(3)))).isZero();
-        sendAt(Duration.ofHours(4));
-        verify(email).send(eq("d@example.org"), contains("Escalated"), any());
-    }
-
-    @Test
     void anUnopenedFlagTakesTheNewSeverityWithItsDeadlinesAndAlert() {
         raise("low", "W-1");
         Instant later = NOW.plus(Duration.ofHours(1));
         raiseAgain("low", "high", "W-1", later);
         raiseAgain("low", "high", "W-1", later.plusSeconds(60)); // the next run changes nothing more
         assertThat(db.sql("SELECT severity FROM flag").query(String.class).single()).isEqualTo("high");
-        assertThat(store.escalate(later.plus(Duration.ofMinutes(29)))).isZero();
-        assertThat(store.escalate(later.plus(Duration.ofMinutes(30)))).isEqualTo(1);
+        assertThat(store.escalate(later.plusSeconds(29))).isZero();
+        assertThat(store.escalate(later.plusSeconds(30))).isEqualTo(1);
     }
 
     @Test
-    void aFlagThatIsLowNowNeverMovesUp() {
+    void aFlagThatIsLowNowHasTheTimeOfALowOne() {
         raise("high", "W-1");
-        raiseAgain("high", "low", "W-1", NOW.plusSeconds(60));
-        assertThat(store.escalate(NOW.plus(Duration.ofDays(9)))).isZero();
+        raiseAgain("high", "low", "W-1", NOW.plusSeconds(20));
+        assertThat(store.escalate(NOW.plusSeconds(139))).isZero();
+        assertThat(store.escalate(NOW.plusSeconds(140))).isEqualTo(1);
         assertThat(db.sql("SELECT severity FROM flag").query(String.class).single()).isEqualTo("low");
     }
 

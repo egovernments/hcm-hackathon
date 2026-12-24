@@ -22,9 +22,9 @@ class FlagChangesTest {
     void aChangeThatIsSavedLateIsNotMissed() throws Exception {
         try (EmbeddedPostgres postgres = EmbeddedPostgres.start()) {
             JdbcClient db = JdbcClient.create(postgres.getPostgresDatabase());
-            db.sql("CREATE TABLE flag (id bigint, area_path text, status text, row_version int); "
+            db.sql("CREATE TABLE flag (id bigint, area_path text, level int, status text, row_version int); "
                     + "CREATE TABLE flag_event (id bigserial, flag_id bigint, action text); "
-                    + "INSERT INTO flag VALUES (1, 'd1/', 'NEW', 1), (2, 'd1/', 'NEW', 1), (3, 'd1/', 'NEW', 1); "
+                    + "INSERT INTO flag VALUES (1, 'd1/', 1, 'NEW', 1), (2, 'd1/', 2, 'NEW', 1), (3, 'd1/', 1, 'NEW', 1); "
                     + "INSERT INTO flag_event (flag_id, action) VALUES (3, 'RAISED')").update();
             FlagChanges changes = new FlagChanges(db, TestSettings.get("fieldwatch.live.look-back", Integer.class));
             changes.startFromNow();

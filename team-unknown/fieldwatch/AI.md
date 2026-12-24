@@ -170,7 +170,7 @@ change of the instructions or the model.
 
 | A question about | Answer |
 |---|---|
-| Their own areas, and the areas and workers below | Yes |
+| Their own areas, and the areas and workers below | Yes. District supervisors and campaign managers get only the flags that were reported to them |
 | Supervisors below them, for district supervisors and campaign managers | Yes: the next level, or everyone below in an area that the question names |
 | Numbers of the last campaign, in their own areas | Yes |
 | Supervisors at their own level or above, other areas, flags of other campaigns | No, and the answer says so. A code that is not in their areas stops before the AI is asked |

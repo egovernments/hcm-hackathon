@@ -71,6 +71,9 @@ public class Flag {
     @JsonInclude
     private Long closeDueAt;
     private List<Move> allowedActions;
+    /** Null when there is none, and always null in a list. */
+    @JsonInclude
+    private Penalty penalty;
     private List<TrailEntry> trail;
     private AuditDetails auditDetails;
 

@@ -18,12 +18,18 @@ public class FlagScope {
      */
     public static final String VISIBLE = "(f.tenant IS NULL OR f.tenant = :tenant) AND (:campaign = '' OR f.campaign = :campaign)"
             + " AND EXISTS (SELECT 1 FROM unnest(CAST(:areas AS text[])) AS mine(path) WHERE starts_with(f.area_path, mine.path))";
-    /** The flag has come up to the user's own level, so they may decide on it. The same check as {@link Viewer#canAct}. */
-    public static final String MINE = "EXISTS (SELECT 1 FROM unnest(CAST(:ownPaths AS text[]), CAST(:ownLevels AS int[])) AS own(path, level)"
-            + " WHERE starts_with(f.area_path, own.path) AND own.level <= f.level)";
+    private static final String FIELD_SUPERVISOR = "EXISTS (SELECT 1 FROM unnest(CAST(:ownPaths AS text[]), CAST(:ownLevels AS int[])) AS own(path, level)"
+            + " WHERE starts_with(f.area_path, own.path) AND own.level = 1)";
+    /**
+     * The flags a user can open: a field supervisor all of their own, everyone above them only those that were reported. The same check as
+     * {@link Viewer#canRead}. Counts of the whole area, as on the scoreboard and in the daily summary, use {@link #VISIBLE}.
+     */
+    public static final String READABLE = VISIBLE + " AND (f.level > 1 OR " + FIELD_SUPERVISOR + ")";
+    /** The flag is not reported yet and the user is its field supervisor, so they may decide on it. The same check as {@link Viewer#canAct}. */
+    public static final String MINE = "(f.level = 1 AND " + FIELD_SUPERVISOR + ")";
     public static final String OPEN = "f.status NOT IN ('CLOSED', 'DISMISSED')";
-    /** The order of the flag list, so "check first" means the same everywhere. */
-    public static final String MOST_URGENT = "array_position(ARRAY['high','medium','low'], f.severity), f.ack_due_at NULLS LAST, f.id";
+    /** The order of the flag list, so "check first" means the same everywhere. What the user can still decide on comes first. */
+    public static final String MOST_URGENT = MINE + " DESC, array_position(ARRAY['high','medium','low'], f.severity), f.ack_due_at NULLS LAST, f.id";
     /** The rule as it was when it raised the flag. */
     public static final String WITH_RULE = " JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version";
     /** Null when the flag was never dismissed. */

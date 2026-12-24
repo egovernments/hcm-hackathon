@@ -58,8 +58,9 @@ public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, V
     /**
      * @param high            time to start the review of a high flag
      * @param medium          time to start the review of a medium flag
+     * @param low             time to start the review of a low flag. Null: it is never reported
      * @param highClose       time to close a high flag
      * @param mediumCloseDays a medium flag is due at midnight this many days after the day it was raised
      */
-    public record Review(Duration high, Duration medium, Duration highClose, int mediumCloseDays) {}
+    public record Review(Duration high, Duration medium, Duration low, Duration highClose, int mediumCloseDays) {}
 }

@@ -23,9 +23,10 @@ import org.springframework.stereotype.Component;
 public class AlertSender {
     private record Alert(long id, long flagId, String recipient, int level, int attempts, String severity,
                          String title, String area, BigDecimal measured, BigDecimal threshold) {
-        /** High and escalated alerts go alone. The rest are grouped by person and severity. */
+        /** A new high flag goes alone. The rest are grouped: what was reported by person, new flags by person and severity. */
         String group() {
-            return severity.equals("high") || level > 1 ? "alert " + id : recipient + " " + severity;
+            if (level > 1) return recipient + " reported";
+            return severity.equals("high") ? "alert " + id : recipient + " " + severity;
         }
     }
 
@@ -77,8 +78,8 @@ public class AlertSender {
                 log.warn("Alert email was not handed over: {}", e.getClass().getSimpleName());
                 break;
             }
-            db.sql("UPDATE outbox SET state = 'SENT', attempts = attempts + 1, sent_at = :at WHERE id IN (:ids)")
-                    .param("at", realNow.atOffset(ZoneOffset.UTC)).param("ids", ids).update();
+            db.sql("UPDATE outbox SET state = 'SENT', attempts = attempts + 1, sent_at = :at WHERE id = ANY(CAST(:ids AS bigint[]))")
+                    .param("at", realNow.atOffset(ZoneOffset.UTC)).param("ids", ids.toArray(Long[]::new)).update();
             sent++;
         }
         if (sent > 0) log.info("Handed {} alert emails to the mail service", sent);
@@ -94,15 +95,15 @@ public class AlertSender {
 
     private void retryLater(List<Long> ids, int failedBefore, Instant realNow) {
         boolean giveUp = failedBefore >= retry.size();
-        db.sql("UPDATE outbox SET state = :state, attempts = :attempts, retry_at = :retry::timestamptz WHERE id IN (:ids)")
+        db.sql("UPDATE outbox SET state = :state, attempts = :attempts, retry_at = :retry::timestamptz WHERE id = ANY(CAST(:ids AS bigint[]))")
                 .param("state", giveUp ? "FAILED" : "PENDING").param("attempts", failedBefore + 1)
                 .param("retry", giveUp ? null : realNow.plus(retry.get(failedBefore)).atOffset(ZoneOffset.UTC))
-                .param("ids", ids).update();
+                .param("ids", ids.toArray(Long[]::new)).update();
     }
 
     private static String subject(List<Alert> group) {
         Alert first = group.get(0);
-        if (first.level() > 1) return "Escalated: " + first.title();
+        if (first.level() > 1) return group.size() == 1 ? "Reported: " + first.title() : group.size() + " flags were reported to you";
         if (group.size() == 1) return "Please check: " + first.title();
         return group.size() + " " + first.severity() + " flags to check";
     }
@@ -112,7 +113,8 @@ public class AlertSender {
                 + "\nMeasured: " + plain(a.measured()) + ", limit: " + plain(a.threshold())
                 + "\n" + dashboard + "/flags/" + a.flagId()).collect(Collectors.joining("\n\n"));
         int more = group.size() - linesPerDigest;
-        return (group.get(0).level() > 1 ? "This flag was not handled in time and now needs you.\n\n" : "") + flags
+        String reported = group.size() == 1 ? "This flag was" : "These flags were";
+        return (group.get(0).level() > 1 ? reported + " not handled in time and can only be read now.\n\n" : "") + flags
                 + (more > 0 ? "\n\nAnd " + more + " more: " + dashboard + "/" : "")
                 + (note.isEmpty() ? "" : "\n\n" + note);
     }

@@ -7,6 +7,8 @@
 /flag/v1/_stream: *everyone
 /flag/summary/v1/_search: *everyone
 /flag/activity/v1/_search: *everyone
+# A penalty for the field supervisor who let a flag pass its time limit.
+/penalty/v1/_create: [DISTRICT_SUPERVISOR, CAMPAIGN_MANAGER]
 # Flags that belong together. Each flag is still checked on its own.
 /case/v1/_search: *everyone
 /case/v1/_update: *everyone
