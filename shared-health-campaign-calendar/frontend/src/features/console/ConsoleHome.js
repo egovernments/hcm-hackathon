@@ -6,16 +6,17 @@
  * "Updates" are the changes the calendar service records on the partner's own campaigns (and overlaps it found):
  * following other campaigns one by one is not in the service. What was read is kept in this browser (profileStore).
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { Button, Dropdown, Loader } from "@egovernments/digit-ui-components";
 import { AssistantPlace } from "../../components/Assistant";
 import { masterData } from "../../config/masterData";
 import { countryPath, ROUTES } from "../../config/routes";
-import { fmtRange, todayDay } from "../calendar-view/dates";
+import { fmtRange } from "../calendar-view/dates";
 import { DiseaseIcon } from "../calendar-view/icons";
 import { diseaseOf } from "../calendar-view/model";
 import { useCampaigns, useCountries } from "../calendar-view/useCalendarData";
+import { useToday } from "../calendar-view/useToday";
 import CampaignCard, { titleOf } from "./CampaignCard";
 import { clearDraft } from "./draftStore";
 import FindArt from "./FindArt";
@@ -57,7 +58,7 @@ const ConsoleHome = () => {
   const location = useLocation();
   const { me, profile } = useOutletContext() || {};
   const h1 = useRef(null);
-  const today = useMemo(() => todayDay(), []);
+  const today = useToday();
   const { mine, isLoading: mineLoading } = useMyCampaigns();
   const { campaigns } = useCampaigns();
   const { resolve } = useCountries(campaigns);

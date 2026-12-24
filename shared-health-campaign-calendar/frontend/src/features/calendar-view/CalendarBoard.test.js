@@ -11,10 +11,11 @@ jest.mock("./useCalendarData", () => ({ useCampaignAreas: () => ({ areas: [], is
 // Today is fixed so the month shown is known.
 jest.mock("./dates", () => {
   const actual = jest.requireActual("./dates");
-  return { ...actual, todayDay: () => actual.mk(2027, 1, 3) };
+  return { ...actual, todayDay: jest.fn(() => actual.mk(2027, 1, 3)) };
 });
 
 const { track, EVENTS } = require("../../telemetry");
+const { todayDay } = require("./dates");
 const CalendarBoard = require("./CalendarBoard").default;
 
 const campaigns = [
@@ -207,5 +208,22 @@ describe("CalendarBoard", () => {
     pickView("SHCC_VIEW_MONTH");
     fireEvent.click(screen.getAllByRole("button", { name: "SHCC_OPEN_WEEK_OF" })[1]);
     expect(screen.getByRole("radio", { name: "SHCC_VIEW_WEEK" })).toBeChecked();
+  });
+
+  it("moves to the new day past midnight, but leaves a day the reader chose", () => {
+    const nextDay = (n) => {
+      todayDay.mockReturnValue(day("2027-02-03") + n);
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+    };
+    const before = todayDay();
+    show();
+    pickView("SHCC_VIEW_DAY");
+    nextDay(1);
+    expect(dateField()).toHaveTextContent("Thu, 4 Feb 2027");
+    act(() => key("ArrowRight"));
+    act(() => key("ArrowRight"));
+    nextDay(2);
+    expect(dateField()).toHaveTextContent("Sat, 6 Feb 2027");
+    todayDay.mockReturnValue(before);
   });
 });

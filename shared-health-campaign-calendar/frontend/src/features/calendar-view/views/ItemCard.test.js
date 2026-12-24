@@ -17,8 +17,8 @@ describe("ItemCard", () => {
 
   it("marks a finished campaign without the live dot, and names an unknown organisation", () => {
     render(<ItemCard c={campaign({ organisation: "", source: "dhis2" })} title="nOPV2" meta="" tone="done" onOpen={jest.fn()} />);
-    const card = screen.getByRole("button", { name: /SHCC_ORG_UNKNOWN, , SHCC_TONE_DONE$/ });
-    expect(card.querySelector(".hcal-ic-tag.is-done")).toHaveTextContent("SHCC_TONE_DONE");
+    const card = screen.getByRole("button", { name: /SHCC_ORG_UNKNOWN, , SHCC_STATUS_COMPLETED$/ });
+    expect(card.querySelector(".hcal-ic-tag.is-done")).toHaveTextContent("SHCC_STATUS_COMPLETED");
     expect(card.querySelector(".hcal-ic-tag i")).not.toBeInTheDocument();
     expect(card.querySelector(".hcal-logo")).toHaveTextContent("?");
   });

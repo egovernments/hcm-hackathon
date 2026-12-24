@@ -19,10 +19,12 @@ describe("WeekView", () => {
       campaign({ id: "b", name: "One day", rounds: [{ s: day("2027-02-06"), e: day("2027-02-06") }] }),
     ];
     render(<WeekView cursor={today} today={today} list={list} countryName={countryName} onOpen={jest.fn()} />);
-    expect(within(row("Monday 1")).getByRole("button")).toHaveTextContent("SHCC_STARTS_TODAY");
+    expect(within(row("Monday 1")).getByRole("button")).toHaveTextContent("SHCC_STARTS_THIS_DAY");
     expect(within(row("Tuesday 2")).getByRole("button")).toHaveTextContent("SHCC_DAY_N_OF");
     expect(within(row("Wednesday 3")).getByRole("button")).toHaveTextContent("SHCC_STATUS_ONGOING");
-    expect(within(row("Friday 5")).getByRole("button")).toHaveTextContent("SHCC_ENDS_TODAY");
+    expect(within(row("Friday 5")).getByRole("button")).toHaveTextContent("SHCC_ENDS_THIS_DAY");
+    // Ongoing on every one of its days, not only on today's.
+    ["Monday 1", "Tuesday 2", "Friday 5"].forEach((name) => expect(within(row(name)).getByRole("button")).toHaveTextContent("SHCC_STATUS_ONGOING"));
     expect(within(row("Saturday 6")).getByRole("button")).toHaveTextContent("SHCC_ONE_DAY");
     expect(row("Saturday 6")).toHaveClass("is-wkend");
   });
@@ -43,7 +45,7 @@ describe("WeekView", () => {
       }),
     ];
     render(<WeekView cursor={today} today={today} list={list} countryName={countryName} onOpen={onOpen} />);
-    expect(within(row("Monday 1")).getByRole("button")).toHaveTextContent("SHCC_TONE_DONE");
+    expect(within(row("Monday 1")).getByRole("button")).toHaveTextContent("SHCC_STATUS_COMPLETED");
     const later = within(row("Thursday 4")).getByRole("button");
     expect(later).toHaveTextContent("SHCC_STATUS_PLANNED");
     expect(later).not.toHaveTextContent("SHCC_ROUND_N");

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCard, Button, Loader, Toast, Toggle } from "@egovernments/digit-ui-components";
 import { track, EVENTS } from "../../telemetry";
 import DatePick from "./DatePick";
-import { fmtField, fmtLong, fmtMonth, fmtRange, mk, parts, todayDay, weekStart } from "./dates";
+import { fmtField, fmtLong, fmtMonth, fmtRange, mk, parts, weekStart } from "./dates";
 import DetailsPanel from "./DetailsPanel";
 import FilterPanel from "./FilterPanel";
 import HoverCard from "./HoverCard";
@@ -19,6 +19,7 @@ import DayView from "./views/DayView";
 import MonthView from "./views/MonthView";
 import WeekView from "./views/WeekView";
 import YearView from "./views/YearView";
+import { useToday } from "./useToday";
 
 export const VIEWS = [
   { key: "day", label: "SHCC_VIEW_DAY", shortcut: "d" },
@@ -40,9 +41,16 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, pickedCou
   const { t, n, locale } = useCalendarText();
   const { isLoading, isError, refetch, sample, empty } = status;
 
-  const [today] = useState(() => todayDay());
+  const today = useToday();
   const [view, setViewState] = useState("month");
   const [cursor, setCursor] = useState(today);
+  // Past midnight, a calendar still on yesterday's "today" moves with it; one moved to another day stays there.
+  const lastToday = useRef(today);
+  useEffect(() => {
+    const before = lastToday.current;
+    lastToday.current = today;
+    if (before !== today) setCursor((day) => (day === before ? today : day));
+  }, [today]);
   const [picked, setPicked] = useState(null);
   const [pickOpen, setPickOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);

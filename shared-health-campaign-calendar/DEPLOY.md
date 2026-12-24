@@ -9,21 +9,22 @@ Each service's public address is `https://<service>-exceptionhandlers.hack.digit
 | `console` | `console/` | `/console/`, the shared calendar view at `/shared-calendar/`, Kalenda (the chat) at `/kalenda/` and its usage dashboard at `/kalenda/dashboard/` | `http://console:8080` |
 | `calendar` | `Backend/campaign-calendar-service/` | `/campaign-calendar/` (health: `/campaign-calendar/actuator/health`) | `http://calendar:8080` |
 | `assistant` | `assistant/` | `/assistant/` (health: `/assistant/v1/health`) and the usage page `/assistant/usage/` | `http://assistant:8080` |
-| `calendar-db` | stock image `postgres:15-alpine` | none (database only) | `calendar-db:5432` |
+| `teamdb` (holds `shared_calendar_db`) | set up by the organisers (Postgres 16, permanent 5 GB disk) | none (database only) | `teamdb:5432/shared_calendar_db` |
 
-**Calendar backend** (`calendar`, Ritik's Java service) and its database (`calendar-db`):
+**Calendar backend** (`calendar`, Ritik's Java service) and its database (`shared_calendar_db`):
 
 ```bash
 ./deploy.sh Backend/campaign-calendar-service calendar --cpu 2     # builds what is pushed; Maven takes a few minutes
-ssh hcm-sandbox 'hack-deploy calendar-db --image postgres:15-alpine --port 5432 --mem 512Mi --env-file secrets/calendar-db.env'
+ssh hcm-sandbox hack-teamdb                                         # SQL prompt; then type: \c shared_calendar_db
 ```
 
-- Their settings are on the server in `~/secrets/calendar.env` and `~/secrets/calendar-db.env` (made there, readable only by the team user; the database password and `CALENDAR_ADMIN_KEY` are generated, so read them with `./deploy.sh ssh`, never copy them into git or chat). It runs with `SPRING_PROFILES_ACTIVE=demo`, and `CALENDAR_TIMEZONE=Asia/Kolkata`. Claude suggestions are on (`CALENDAR_AI_ENABLED=true` with `ANTHROPIC_API_KEY`) for clash checks sent with `?explain=true`: campaign names, types, organisations and dates go to the Claude API, and usage is billed to the key's account. To turn them off, set `CALENDAR_AI_ENABLED=false` and redeploy `calendar`. `MANAGEMENT_HEALTH_MAIL_ENABLED=false` keeps the mail server out of `/actuator/health`, so a mail problem does not make the service report DOWN.
+- Its settings are on the server in `~/secrets/calendar.env` (made there, readable only by the team user; the database password comes from the organisers and `CALENDAR_ADMIN_KEY` is generated, so read them with `./deploy.sh ssh`, never copy them into git or chat). It runs with `SPRING_PROFILES_ACTIVE=demo`, and `CALENDAR_TIMEZONE=Asia/Kolkata`. Claude suggestions are on (`CALENDAR_AI_ENABLED=true` with `ANTHROPIC_API_KEY`) for clash checks sent with `?explain=true`: campaign names, types, organisations and dates go to the Claude API, and usage is billed to the key's account. To turn them off, set `CALENDAR_AI_ENABLED=false` and redeploy `calendar`. `MANAGEMENT_HEALTH_MAIL_ENABLED=false` keeps the mail server out of `/actuator/health`, so a mail problem does not make the service report DOWN.
 - **Email is on and real** (`CALENDAR_MAIL_ENABLED=true`, Gmail SMTP on port 587, the `MAIL_*` settings). Use only your own or made-up addresses in demos, and do not run the Postman collection against the sandbox: it creates campaigns and sign-ups that send emails. Links in emails use `CALENDAR_PUBLIC_BASE_URL`. To stop emails, set `CALENDAR_MAIL_ENABLED=false` and redeploy `calendar`.
 - **Google sign-in for partners is on.** `GOOGLE_CLIENT_IDS` in `calendar.env` and `GOOGLE_CLIENT_ID` in `console/shared-calendar/globalConfigs.js` must be the same client id (it is public; no client secret is needed). In Google Cloud Console, the OAuth client's **Authorized JavaScript origins** must include `https://console-exceptionhandlers.hack.digit.org`, or Google refuses the sign-in.
 - `CALENDAR_AUTH_TOKEN_SECRET` and `CALENDAR_MAIL_TOKEN_SECRET` were generated on the server. Keep them: changing the first signs partners out, and changing the second breaks the links in emails already sent.
-- The database has no permanent disk: a restart of `calendar-db` empties it, and the next start of `calendar` creates the tables and demo data again (Flyway). After restarting `calendar-db`, redeploy `calendar`.
-- Deploy `calendar-db` before `calendar`.
+- The data is in `shared_calendar_db`, on the organisers' permanent database server `teamdb` (they chose the server's name). It survives restarts, redeploys and `hack-remove`. **Never deploy anything named `teamdb`**: it would take the database offline.
+- `teamdb` allows 60 connections; keep each service to 10 or fewer (the calendar's default).
+- The old `calendar-db` (no permanent disk) was removed on 24 Dec 2026, after its data was copied to `shared_calendar_db`. The `exceptionhandlers` database on `teamdb` is an unused copy from that day; keep the database itself, because `hack-teamdb` opens it first.
 
 **Assistant** (`assistant`, Shivam's service: Kalenda, the chat on the calendar page, and its usage dashboard). People reach it through the console's address, at `/kalenda/` and `/kalenda/dashboard/`:
 

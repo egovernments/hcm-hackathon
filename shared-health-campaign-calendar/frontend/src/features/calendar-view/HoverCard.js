@@ -13,7 +13,7 @@ const HoverCard = ({ c, x, y, today, countryName }) => {
   const sp = span(c);
   const left = Math.min(window.innerWidth - WIDTH - 12, Math.max(12, x - WIDTH / 2));
   const below = y + 220 < window.innerHeight;
-  const when = sp.e < today ? t("SHCC_FINISHED") : sp.s <= today ? t("SHCC_STATUS_ONGOING") : n(sp.s - today, "SHCC_STARTS_IN_N_DAYS");
+  const when = sp.e < today ? t("SHCC_STATUS_COMPLETED") : sp.s <= today ? t("SHCC_STATUS_ONGOING") : n(sp.s - today, "SHCC_STARTS_IN_N_DAYS");
   const title = titleOf(c);
   const shared = sharedDaysCount(c);
   return (

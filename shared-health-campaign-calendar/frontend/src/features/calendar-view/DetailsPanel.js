@@ -131,7 +131,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
   // The "What happens" section: what the team reported; else HCM's dates with a note, or a note for non-digital ones.
   const inside = c.reported?.length ? "reported" : c.source === "hcm" ? "hcm" : c.source === "paper" ? "untold" : null;
   const rowState = (s, e) => (e < today ? "is-done" : s <= today ? "is-live" : "");
-  const whenText = (s, e) => (e < today ? t("SHCC_TONE_DONE") : s <= today ? t("SHCC_STATUS_ONGOING") : n(s - today, "SHCC_IN_N_DAYS_CAP"));
+  const whenText = (s, e) => (e < today ? t("SHCC_STATUS_COMPLETED") : s <= today ? t("SHCC_STATUS_ONGOING") : n(s - today, "SHCC_IN_N_DAYS_CAP"));
 
   const boundaries = areasLoading ? (
     t("SHCC_LOADING")
@@ -220,20 +220,23 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
                 />
               )
             )}
-            {/* showBottom: DIGIT's action-button menu opens upward unless told to open below. */}
-            <Button
-              type="actionButton"
-              variation="secondary"
-              size={actionSize}
-              icon="CalendarToday"
-              label={t("SHCC_ADD_TO_CALENDAR")}
-              options={calendarOptions}
-              optionsKey="name"
-              onOptionSelect={addToCalendar}
-              showBottom
-            />
+            {/* Nothing to put in a calendar once the campaign is over.
+                showBottom: DIGIT's action-button menu opens upward unless told to open below. */}
+            {status !== "completed" && (
+              <Button
+                type="actionButton"
+                variation="secondary"
+                size={actionSize}
+                icon="CalendarToday"
+                label={t("SHCC_ADD_TO_CALENDAR")}
+                options={calendarOptions}
+                optionsKey="name"
+                onOptionSelect={addToCalendar}
+                showBottom
+              />
+            )}
           </div>
-          {multi && (
+          {multi && status !== "completed" && (
             <p className="hcal-menu-note">
               {t("SHCC_ADD_ONE_ROUND_NOTE", { n: nextIdx + 1, dates: fmtRange(c.rounds[nextIdx].s, c.rounds[nextIdx].e, locale) })}
             </p>

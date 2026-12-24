@@ -124,8 +124,6 @@ const fr = {
   SHCC_STATUS_CONFIRMED: "Confirmée",
   SHCC_STATUS_ONGOING: "En cours",
   SHCC_STATUS_COMPLETED: "Terminée",
-  SHCC_TONE_DONE: "Terminé",
-  SHCC_FINISHED: "Terminée",
 
   SHCC_LOADING: "Chargement…",
   SHCC_LOADING_CAMPAIGNS: "Chargement des campagnes…",
@@ -149,8 +147,8 @@ const fr = {
   SHCC_N_CAMPAIGNS_ONE: "{{count}} campagne",
   SHCC_N_CAMPAIGNS_MANY: "{{count}} campagnes",
   SHCC_ONE_DAY: "Une journée",
-  SHCC_STARTS_TODAY: "Commence aujourd'hui",
-  SHCC_ENDS_TODAY: "Se termine aujourd'hui",
+  SHCC_STARTS_THIS_DAY: "Commence ce jour-là",
+  SHCC_ENDS_THIS_DAY: "Se termine ce jour-là",
   SHCC_DAY_N_OF: "Jour {{n}} sur {{total}}",
   SHCC_CYCLE_N: "Cycle {{n}}",
   SHCC_ROUND_N: "Tour {{n}}",
@@ -315,7 +313,6 @@ const fr = {
 
   // Campaign cards and timing
   SHCC_CS_RUNNING_NOW: "En cours",
-  SHCC_CS_FINISHED: "Terminée",
   SHCC_CS_STARTS_IN_DAYS_ONE: "Commence dans {{count}} jour",
   SHCC_CS_STARTS_IN_DAYS_MANY: "Commence dans {{count}} jours",
   SHCC_CS_STARTS_IN_WEEKS_ONE: "Commence dans {{count}} semaine",

@@ -64,6 +64,14 @@ describe("DetailsPanel", () => {
     expect(within(dialog).getByText("SHCC_OPEN_IN").closest("a")).toHaveAttribute("target", "_blank");
   });
 
+  it("does not offer Add to my calendar once the campaign is over", () => {
+    const rounds = [{ s: day("2027-01-01"), e: day("2027-01-04") }];
+    const { dialog } = renderPanel(campaign({ rounds }));
+    expect(dialog).toHaveTextContent("SHCC_STATUS_COMPLETED");
+    expect(within(dialog).queryByText("SHCC_ADD_TO_CALENDAR")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("SHCC_FOLLOW")).toBeInTheDocument();
+  });
+
   it("does not repeat the name when it is the title, and counts the rounds", () => {
     const rounds = [
       { s: day("2027-02-01"), e: day("2027-02-02") },
@@ -122,7 +130,7 @@ describe("DetailsPanel", () => {
     expect(dialog).toHaveTextContent("SHCC_INSIDE_FROM_TEAM");
     const items = within(dialog).getAllByRole("listitem");
     expect(items.map((li) => li.className)).toEqual(["is-done", "is-live", ""]);
-    expect(items[0]).toHaveTextContent("SHCC_TONE_DONE");
+    expect(items[0]).toHaveTextContent("SHCC_STATUS_COMPLETED");
     expect(items[1]).toHaveTextContent("SHCC_STATUS_ONGOING");
     expect(items[2]).toHaveTextContent("SHCC_IN_N_DAYS_CAP_MANY");
   });
