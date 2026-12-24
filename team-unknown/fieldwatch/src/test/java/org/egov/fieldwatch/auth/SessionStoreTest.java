@@ -31,6 +31,18 @@ class SessionStoreTest {
         assertThat(sessions.find(token)).isEmpty();
     }
 
+    /** Otherwise a manager who goes from one campaign to another would never have to sign in again. */
+    @Test
+    void goingOnToAnotherCampaignDoesNotMakeTheSignInLonger() {
+        Instant until = sessions.open("cm").expiresAt();
+        now = now.plus(Duration.ofHours(11));
+        String token = sessions.open("cm", until).token();
+        now = now.plus(Duration.ofMinutes(59));
+        assertThat(sessions.find(token)).isPresent();
+        now = now.plus(Duration.ofMinutes(1));
+        assertThat(sessions.find(token)).isEmpty();
+    }
+
     @Test
     void signingOutEndsOnlyThatToken() {
         String phone = sessions.open("s1").token();

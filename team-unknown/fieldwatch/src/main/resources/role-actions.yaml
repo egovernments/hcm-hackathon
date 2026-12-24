@@ -23,6 +23,9 @@
 /rule/v1/_create: &manager [CAMPAIGN_MANAGER]
 /rule/v1/_preview: *manager
 /rule/v1/_update: *manager
+# A campaign manager goes from one of their campaigns to another.
+/campaign/v1/_search: *manager
+/campaign/v1/_open: *manager
 # Everybody sees how fresh the flags are. Only the campaign manager starts an analysis.
 /analysis/v1/_search: *everyone
 /analysis/v1/_create: *manager

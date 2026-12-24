@@ -1,6 +1,10 @@
 package org.egov.fieldwatch.campaigns;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -38,7 +42,7 @@ class MoreCampaignsTest {
     static void database(DynamicPropertyRegistry registry) throws IOException {
         EmbeddedPostgres postgres = EmbeddedPostgres.start();
         registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
-        registry.add("fieldwatch.auth.users", TestUsers::all);
+        registry.add("fieldwatch.auth.users", () -> TestUsers.all() + ",cm:" + TestUsers.hash() + ",s2:" + TestUsers.hash());
         registry.add("fieldwatch.tenant", () -> "aa");
         registry.add("fieldwatch.campaign", () -> "CMP-1");
         registry.add("fieldwatch.campaigns.more", () -> "bb:CMP-2:2026-01-15:Africa/Lagos,aa:CMP-3:2026-01-16");
@@ -53,9 +57,15 @@ class MoreCampaignsTest {
             String[] at = row.split(":");
             db.sql("INSERT INTO " + at[0] + ".assignment (user_id, area_path, level, email) VALUES (?, 'd1/', 2, 'x@example.invalid')").param(at[1]).update();
         }
+        for (String schema : List.of("public", BB, AA_TOO)) manages(db, schema, "cm");
+        manages(db, "public", "s2");
         flag(db, "public", "aa", "CMP-1", "W-ONE");
         flag(db, BB, "bb", "CMP-2", "W-TWO");
         flag(db, AA_TOO, "aa", "CMP-3", "W-THREE");
+    }
+
+    private static void manages(JdbcClient db, String schema, String user) {
+        db.sql("INSERT INTO " + schema + ".assignment (user_id, area_path, level, email) VALUES (?, 'd1/', 3, 'x@example.invalid')").param(user).update();
     }
 
     private static void flag(JdbcClient db, String schema, String tenant, String campaign, String worker) {
@@ -132,6 +142,47 @@ class MoreCampaignsTest {
         mvc.perform(get("/api/flags").header("Authorization", "Bearer " + token)).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].worker_ref").value("W-TWO"));
         call(token, "bb", "/user/_logout").andExpect(status().isOk());
         call(token, "bb", "/supervisor/v1/_search").andExpect(status().isUnauthorized());
+    }
+
+    /** cm manages all three campaigns, s2 only the first one. The list never shows another state, and not what a manager does not look after. */
+    @ParameterizedTest
+    @CsvSource({"cm, aa, CMP-1 CMP-3", "cm@CMP-3, aa, CMP-1 CMP-3", "cm@bb, bb, CMP-2", "s2, aa, CMP-1"})
+    void aManagerSeesTheirCampaignsOfTheState(String typed, String tenant, String numbers) throws Exception {
+        call(token(typed), tenant, "/campaign/v1/_search").andExpect(status().isOk())
+                .andExpect(jsonPath("$.TotalCount").value(numbers.split(" ").length))
+                .andExpect(jsonPath("$.Campaigns[*].campaignNumber", contains(numbers.split(" "))))
+                .andExpect(jsonPath("$.Campaigns[*].tenantId", everyItem(is(tenant)))).andExpect(jsonPath("$.Campaigns[*].running", everyItem(is(true))));
+    }
+
+    private ResultActions open(String token, String tenant, String campaign) throws Exception {
+        return mvc.perform(post("/campaign/v1/_open").queryParam("tenantId", tenant).contentType("application/json")
+                .content("{\"RequestInfo\":{\"authToken\":\"" + token + "\"},\"Campaign\":{\"campaignNumber\":\"" + campaign + "\"}}"));
+    }
+
+    @Test
+    void aManagerGoesToAnotherCampaignAndBackWithoutThePassword() throws Exception {
+        String token = token("cm");
+        for (String at : List.of("CMP-3 W-THREE", "CMP-1 W-ONE")) {
+            String[] to = at.split(" ");
+            token = JsonPath.read(open(token, "aa", to[0]).andExpect(status().isOk()).andExpect(jsonPath("$.UserRequest.userName").value("cm"))
+                    .andExpect(jsonPath("$.UserRequest.tenantId").value("aa")).andExpect(jsonPath("$.expires_in", lessThanOrEqualTo(43200)))
+                    .andReturn().getResponse().getContentAsString(), "$.access_token");
+            call(token, "aa", "/flag/v1/_search").andExpect(status().isOk()).andExpect(jsonPath("$.Flags[0].workerRef").value(to[1]));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"s2, CMP-3", "cm, CMP-2", "cm, CMP-9"}) // not their campaign, another state, not there at all
+    void aCampaignThatIsNotTheirsDoesNotOpen(String user, String campaign) throws Exception {
+        open(token(user), "aa", campaign).andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].code").value("NON_EXISTENT_ENTITY"));
+    }
+
+    @Test
+    void onlyACampaignManagerChoosesACampaign() throws Exception {
+        call(token("s1"), "aa", "/campaign/v1/_search").andExpect(status().isForbidden());
+        open(token("s1"), "aa", "CMP-3").andExpect(status().isForbidden());
+        open(token("cm"), "aa", " ").andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].params[0]").value("Campaign.campaignNumber"));
+        open("made-up", "aa", "CMP-3").andExpect(status().isUnauthorized());
     }
 
     @Test

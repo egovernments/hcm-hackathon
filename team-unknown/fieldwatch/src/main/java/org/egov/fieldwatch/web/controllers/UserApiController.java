@@ -15,7 +15,6 @@ import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.AreaNames;
 import org.egov.fieldwatch.engine.CampaignDates;
 import org.egov.fieldwatch.engine.CampaignDay;
-import org.egov.fieldwatch.web.access.HcmUsers;
 import org.egov.fieldwatch.web.access.RequestAccess;
 import org.egov.fieldwatch.web.models.EmptyResponse;
 import org.egov.fieldwatch.web.models.LogoutRequest;
@@ -24,7 +23,6 @@ import org.egov.fieldwatch.web.models.SupervisorResponse;
 import org.egov.fieldwatch.web.models.SupervisorResponse.Assignment;
 import org.egov.fieldwatch.web.models.SupervisorResponse.Campaign;
 import org.egov.fieldwatch.web.models.SupervisorResponse.Supervisor;
-import org.egov.fieldwatch.web.models.TokenResponse;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -52,8 +50,7 @@ class UserApiController {
     ResponseEntity<?> token(@RequestParam String username, @RequestParam String password) {
         try {
             SignIn.Opened opened = signIn.open(username, password);
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TokenResponse.builder().accessToken(opened.token()).tokenType("bearer")
-                    .expiresIn(auth.sessionTtl().toSeconds()).scope("read").userRequest(HcmUsers.of(opened.viewer(), properties.tenant(), auth)).build());
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(CampaignMapper.token(opened, auth.sessionTtl(), properties.tenant(), auth));
         } catch (SignIn.Refused e) {
             if (e.lockedOut) throw new ApiException(429, "TOO_MANY_ATTEMPTS", e.getMessage());
             return ResponseEntity.badRequest().cacheControl(CacheControl.noStore())

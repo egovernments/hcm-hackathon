@@ -33,6 +33,10 @@ public record Viewer(String userId, List<Area> assignments) {
         return assignments.stream().anyMatch(a -> a.level() > 1);
     }
 
+    public boolean isCampaignManager() {
+        return assignments.stream().anyMatch(a -> a.level() >= 3);
+    }
+
     /** Only the field supervisor of the area, and only until the flag is reported. */
     public boolean canAct(String flagAreaPath, int flagLevel) {
         return flagLevel == 1 && covers(flagAreaPath, true);

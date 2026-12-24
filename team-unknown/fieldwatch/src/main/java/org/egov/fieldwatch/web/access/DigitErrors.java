@@ -33,7 +33,7 @@ class DigitErrors {
     private static final Map<String, String> FIELDS = Map.of("reason_code", "workflow.reasonCode", "note", "workflow.comments",
             "area", "areaPath", "cursor", "offset", "from", "Metrics.fromDay", "to", "Metrics.toDay");
     /** Objects have a capital letter in the body. */
-    private static final Pattern OBJECTS = Pattern.compile("^(flag|activity|rule|insight|suggestion|question|case|penalty)\\b");
+    private static final Pattern OBJECTS = Pattern.compile("^(flag|activity|rule|insight|suggestion|question|case|penalty|campaign)\\b");
 
     @ExceptionHandler
     ResponseEntity<ErrorRes> known(ApiException e) {

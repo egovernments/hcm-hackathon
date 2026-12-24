@@ -17,7 +17,6 @@ import org.springframework.stereotype.Service;
 /** The Analyse button: starts an analysis and tells how far it is. */
 @Service
 public class AnalysisService {
-    private static final int MANAGER_LEVEL = 3;
 
     private final FieldWatchProperties properties;
     private final CampaignDay day;
@@ -68,7 +67,7 @@ public class AnalysisService {
 
     /** The counts cover the whole campaign, and a supervisor sees only their own areas. */
     public boolean seesCounts(Viewer viewer) {
-        return viewer.assignments().stream().anyMatch(a -> a.level() >= MANAGER_LEVEL);
+        return viewer.isCampaignManager();
     }
 
     private void checkCampaign(String campaign) {

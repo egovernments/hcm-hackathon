@@ -51,7 +51,7 @@ final class CampaignEngine {
     }
 
     /** Makes its tables when they are missing, and starts its timers. All settings that are not about the campaign are those of the service. */
-    static CampaignEngine start(Campaign campaign, String schema, int connections, ConfigurableEnvironment service, ServletContext web)
+    static CampaignEngine start(Campaign campaign, String schema, int connections, ConfigurableEnvironment service, ServletContext web, MoreCampaigns all)
             throws ServletException {
         ConfigurableApplicationContext context = new SpringApplicationBuilder(FieldWatchApplication.class)
                 .environment(environment(service, settings(campaign, schema, connections, service)))
@@ -61,6 +61,7 @@ final class CampaignEngine {
                     return own;
                 })
                 .bannerMode(Banner.Mode.OFF).registerShutdownHook(false).run();
+        context.getBean(MoreCampaigns.class).startedBy(all);
         return new CampaignEngine(campaign, context, web);
     }
 
@@ -103,6 +104,10 @@ final class CampaignEngine {
     /** Whether this is the campaign, or the state, somebody named at sign-in. */
     boolean isAt(String place) {
         return campaign.tenant().equalsIgnoreCase(place) || campaign.id().equalsIgnoreCase(place);
+    }
+
+    RunningCampaign running() {
+        return context.getBean(RunningCampaign.class);
     }
 
     boolean hasUser(String userId) {

@@ -2,10 +2,12 @@ package org.egov.fieldwatch.engine;
 
 import java.util.List;
 import java.util.Optional;
+import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -15,17 +17,20 @@ import org.springframework.stereotype.Component;
 @Component
 public class CampaignType {
     private static final Logger log = LoggerFactory.getLogger(CampaignType.class);
+    // As JSON, so a state without that column has no type instead of a failed read, which would make every check rest.
     private static final String SQL = """
-            SELECT projecttype FROM eg_cm_campaign_details
-            WHERE tenantid = :tenant AND campaignnumber = :campaign AND coalesce(projecttype, '') <> '' LIMIT 1""";
+            SELECT to_jsonb(c) ->> 'projecttype' FROM eg_cm_campaign_details c
+            WHERE c.tenantid = :tenant AND c.campaignnumber = :campaign AND coalesce(to_jsonb(c) ->> 'projecttype', '') <> '' LIMIT 1""";
     /** Longer is not a type HCM saves. Kept short, as it is shown and stored. */
     static final int MAX_LENGTH = 64;
 
+    private final FieldWatchProperties properties;
     private final HcmDatabase hcm;
     private final String setting;
     private volatile String found;
 
-    CampaignType(HcmDatabase hcm, @Value("${fieldwatch.campaign-type:}") String setting) {
+    CampaignType(FieldWatchProperties properties, HcmDatabase hcm, @Value("${fieldwatch.campaign-type:}") String setting) {
+        this.properties = properties;
         this.hcm = hcm;
         this.setting = setting == null ? "" : setting.strip();
     }
@@ -33,6 +38,18 @@ public class CampaignType {
     /** FIELDWATCH_CAMPAIGN_TYPE when it is set, else HCM's. Empty when neither is known, so it matches only other campaigns of no known type. */
     public String get() {
         return find().orElse("");
+    }
+
+    /** In the background, so the list of campaigns does not wait for HCM's database. */
+    @Scheduled(fixedDelayString = "${fieldwatch.campaign-dates.refresh}")
+    void refresh() {
+        if (properties.hasSource()) find();
+    }
+
+    /** Without asking HCM. Null when it is not known yet, or when HCM has none. */
+    public String known() {
+        String type = setting.isEmpty() ? found : clean(setting);
+        return type == null || type.isEmpty() ? null : type;
     }
 
     /** Empty while HCM's database cannot be read. Then the next call asks again. */

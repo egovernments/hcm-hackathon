@@ -40,6 +40,8 @@ Each entry is `tenant:campaign:day`, with its time zone at the end when it diffe
 - **The calls stay the same.** The token decides which campaign answers. A `tenantId` of another state is refused with `TENANT_ID_INVALID`, as before.
 - **Signing in.** It is the first campaign that has the user. When a name exists in more than one, type `cm@bb` (state) or
   `cm@CMP-2026-01-10-000002` (campaign). HCM's own sign-in field `tenantId` works too.
+- **Changing the campaign.** `campaign/v1/_search` lists the campaigns of the same state where the signed-in user is a campaign manager, and `campaign/v1/_open`
+  gives a token for one of them without the password, because a user id has the same password in every campaign. That token ends when the first sign-in would.
 - **Our database.** The engine makes a missing schema when its login may. Otherwise an admin adds it first:
   `CREATE SCHEMA fieldwatch_bb_cmp_2026_01_10_000002 AUTHORIZATION fieldwatch`. Until then that campaign is left out with an error in the log, and the others run.
 - **Cost.** Each one takes up to `FIELDWATCH_CAMPAIGNS_CONNECTIONS` (3) connections to our database and holds its campaign day in memory.
@@ -77,6 +79,7 @@ has moved, and both use the same `FlagService`, so they can be mixed. `/api`, `/
 |---|---|
 | `/user/oauth/token`, `/user/_logout` | Sign in and out |
 | `/supervisor/v1/_search` | The signed-in user, roles and areas, and the campaign with its `startDate` and `endDate` from HCM |
+| `/campaign/v1/_search`, `/campaign/v1/_open` | The campaigns this campaign manager looks after; go to another one without the password. See [many campaigns](#many-campaigns-and-states-in-one-service) |
 | `/flag/v1/_search` | List flags. With `id`, each flag comes in full. `lastChangedSince` brings only what changed |
 | `/flag/v1/_update` | Move a flag with `workflow.action`, or save its `context` |
 | `/flag/summary/v1/_search`, `/flag/activity/v1/_search` | Open flags per area, of those the user can read; the worker's day by hour |
