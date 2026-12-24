@@ -194,7 +194,7 @@ cd microplanner-web && npm ci && npm test
 - HCM's tables about individuals are never read. Of the staff, only the id, name and role are read, to say who can answer for a health area.
 - Columns with names or phone numbers are recognised and their cells removed. The AI never sees them, nor village names or numbers.
 - A link of the field opens one health area and can be switched off. Answers with a phone number or an e-mail address are refused.
-- Everything in this repository and in the demo is invented. The households and buildings are drawn by a random generator,
+- The data in this repository and in the demo is invented; the video and the deck also show open data of a real place, and [no real person](#demo-video-and-deck). The households and buildings are drawn by a random generator,
   [invented_points.py](microplanner/scripts/invented_points.py), so the repository has no list of them. More, with the known gaps: [SECURITY.md](microplanner/SECURITY.md).
 
 ## What is real and what is not
@@ -217,8 +217,17 @@ tool with data, use [How to run](#how-to-run). How it is deployed: [microplanner
 
 ## Demo video and deck
 
-- Demo video (3 to 5 minutes, link): to be added
-- Slide deck (link): to be added
+- **Demo video** (3:29, captions, no sound): [demo_video.mp4](microplanner/docs/submission/demo_video.mp4). Three messy files become a final plan.
+- **Slide deck** (25 slides): [slide_deck.pdf](microplanner/docs/submission/slide_deck.pdf)
+
+Both show Kimpangu, a health zone in DR Congo, and not the invented district of the demo in this repository. What is real in them and what is not:
+
+| Part | State |
+|---|---|
+| Names and positions of health areas, villages and health facilities; population estimate; buildings | Real open data: GRID3, WorldPop, Google Open Buildings, Microsoft |
+| Households of "the last campaign (2023)" | **Invented.** Their number follows WorldPop, so how well the sources agree says nothing about the real zone |
+| The messy files, with their mistakes, contact names and phone numbers | **Invented** |
+| Amani, the planner of the story | **Invented** |
 
 ## Assumptions and gaps
 
