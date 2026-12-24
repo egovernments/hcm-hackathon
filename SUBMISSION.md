@@ -169,4 +169,5 @@ Tests: `anomaly-flags/tests/test_malformed_records.py`, `test_resent_records.py`
 ## Video and slides
 
 - Demo video (3 to 5 minutes): to be added
-- Slide deck: to be added
+- Slides, anomaly flags: [the story of one campaign day](anomaly-flags/docs/anomaly-flags-story.pdf) (23 slides)
+- Slides, Microplanner: to be added

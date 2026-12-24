@@ -13,6 +13,7 @@ and follows every flag to a recorded closure.
 
 | Document | Contents |
 |---|---|
+| [docs/anomaly-flags-story.pdf](docs/anomaly-flags-story.pdf) | the slides: problem, approach, solution, impact (simulated day) |
 | [docs/architecture.md](docs/architecture.md) | components, data flow, rules, database, what is planned |
 | [docs/setup-and-operations.md](docs/setup-and-operations.md) | install, configure, run, Docker, data and reset, tests, troubleshooting |
 | [docs/deploy.md](docs/deploy.md) | the hackathon sandbox, and merging into `niramaya` |
