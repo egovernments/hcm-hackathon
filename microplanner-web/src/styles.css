@@ -768,3 +768,11 @@ main {
   margin: 0 0 18px;
   padding-left: 20px;
 }
+@media (pointer: coarse) {
+  .with-a-mouse {
+    display: none;
+  }
+}
+.drawer:focus {
+  outline: none; /* the panel itself; everything in it shows its focus */
+}
