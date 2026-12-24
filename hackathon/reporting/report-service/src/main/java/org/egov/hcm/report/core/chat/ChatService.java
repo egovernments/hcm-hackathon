@@ -155,8 +155,9 @@ public class ChatService {
         Identity identity = Identity.of(request.getRequestInfo(), request.getTenantId());
         ResolvedScope scope = scope(identity, request.getContextId());
         String hash = idempotency.hash(scope.scopeKey(), String.valueOf(request.getLocale()), String.valueOf(request.getTimezone()));
+        Instant started = clock.instant();
         Session session = chats.insertOrGet(new Session(UUID.randomUUID(), scope.tenantId(), scope.contextId(), UUID.fromString(identity.uuid()),
-                scope.scopeKey(), request.getLocale(), request.getTimezone(), request.getIdempotencyKey(), hash, clock.instant()));
+                scope.scopeKey(), request.getLocale(), request.getTimezone(), request.getIdempotencyKey(), hash, started, started));
         if (!session.requestHash().equals(hash)) {
             throw Idempotency.conflict(request.getIdempotencyKey());
         }
@@ -186,6 +187,10 @@ public class ChatService {
         var first = chats.turn(session.id(), request.getIdempotencyKey());
         if (first.isPresent()) {
             return replayed(first.get(), hash);
+        }
+        if (closed(session)) {
+            throw new ReportException(ErrorCode.SESSION_CLOSED, "This chat was closed because it was not used for a while.",
+                    "Open a new session and send the message again.", Map.of("sessionId", session.id().toString()));
         }
         List<Turn> history = chats.recent(session.id(), settings.historyTurns());
         String said = typed ? Grounding.plain(request.getText(), 2000) : said(request.getReply(), history);
@@ -224,6 +229,14 @@ public class ChatService {
         }
         record(scope, session, turn);
         return outcome.message();
+    }
+
+    public Instant expiresAt(Session session) {
+        return session.lastActivityAt().plus(settings.idleTimeout());
+    }
+
+    public boolean closed(Session session) {
+        return !clock.instant().isBefore(expiresAt(session));
     }
 
     private void record(ResolvedScope scope, Session session, Turn turn) {
