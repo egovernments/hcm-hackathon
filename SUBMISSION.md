@@ -104,8 +104,8 @@ steps:
 Both blocks were run on 24 December at 1366 by 768 and at 360 by 740, on a service started as above. The longer walk of 16 steps, by hand, is under "The full walk".
 
 ## Deployed URL (optional)
-- The service: https://spare1.hack.digit.org (no sign-in needed; it shows counts from the shared HCM data for one campaign, Day 3 of 4)
-- The same screen inside our build of the HCM Console: https://console-spare1.hack.digit.org/console/employee/dss/next-best-action (it asks for an HCM sign-in on tenant `kb`; the page was walked there on 23 December)
+- **In HCM:** https://console-spare1.hack.digit.org/console/employee/dss/next-best-action is the page "Supervisor Next Best Action" inside our build of the HCM Console, on the shared HCM campaign data (Day 3 of 4). It asks for an HCM sign-in on tenant `kb`. On 24 December we signed in there and the screen opened inside the console.
+- **The service behind it:** https://spare1.hack.digit.org (no sign-in needed; the same screen and the same counts)
 
 ## Demo video and deck
 - Demo video (3-5 min, link): https://drive.google.com/file/d/1_hb2zcYQ4hV8Ks7Zd9eHjstIDcL5c4J0/view?usp=sharing (4 min 42 s, open to anyone with the link)
@@ -126,6 +126,37 @@ The five that matter. The full list is in [six-pm-sharp/docs/known-gaps.md](six-
 - A licence is at the repo root, the two made-up values in the test fixtures no longer look like secrets, the video and deck are linked, and all three members have commits.
 - New since the report: a plan that was not made in the evening can be made the next morning.
 - Not acted on yet: a scheduled run with a readiness log, and risks keyed by boundary code. Both are in the full list of gaps.
+
+## Where everything is
+
+Our work is on the branch `six-pm-sharp`, not on `main`.
+
+| What | Where |
+|---|---|
+| Branch | https://github.com/egovernments/hcm-hackathon/tree/six-pm-sharp |
+| Our folder | [six-pm-sharp/](six-pm-sharp/) |
+| Pull request | https://github.com/egovernments/hcm-hackathon/pull/63 |
+| The service | [six-pm-sharp/service/](six-pm-sharp/service/), with every route and setting in its [README](six-pm-sharp/service/README.md) |
+| The rules | [six-pm-sharp/service/rules.json](six-pm-sharp/service/rules.json), explained in [rules-catalogue.md](six-pm-sharp/docs/rules-catalogue.md) |
+| The screens | [six-pm-sharp/mock/](six-pm-sharp/mock/) |
+| The page inside the HCM Console | [six-pm-sharp/docs/hcm-integration.md](six-pm-sharp/docs/hcm-integration.md) |
+| Tests | [six-pm-sharp/tests/](six-pm-sharp/tests/): 235 unit tests, 25 browser scripts in [tests/browser/](six-pm-sharp/tests/browser/) |
+| Why, what and how | [intent.md](six-pm-sharp/docs/intent.md), [spec.md](six-pm-sharp/docs/spec.md), [plan.md](six-pm-sharp/docs/plan.md) |
+| Slide deck | [submission/six-pm-sharp-deck.pdf](submission/six-pm-sharp-deck.pdf) |
+| Screenshots of the journey | [submission/screens/](submission/screens/) |
+| Every known gap | [six-pm-sharp/docs/known-gaps.md](six-pm-sharp/docs/known-gaps.md) |
+
+## Challenges we met, and what we did
+
+- **No product person in the team.** We spent the first day on requirements with the whole team, wrote them down as intent, spec and plan, and reviewed the screens together each day.
+- **At 18:00 the data is never complete.** A team that sent nothing is shown as unknown, not zero, and the plan can still be confirmed.
+- **Records arrive late.** They are counted under the day of the work, and a confirmed plan is compared with the new figures, never changed silently.
+- **The evening is not always finished.** The plan can be made the next morning from yesterday's figures.
+- **A plan can be wrong.** The plan check stops a target no team can do and offers to move the extra work to teams with room.
+- **The sandbox campaign is over.** Today comes from the campaign's dates, and a demonstration box moves the day without changing any data.
+- **Two rules have no data in the sandbox.** A practice campaign, marked as simulated, lets us show them.
+- **It had to live in HCM.** The screen opens as a page in the HCM Console, with HCM sign-in and roles.
+- **Too much on one screen.** We redesigned it around one verdict line, a left menu and a short ranked list.
 
 ## What this submission is today (24 December)
 
