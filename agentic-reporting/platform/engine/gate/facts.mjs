@@ -1,6 +1,7 @@
 // The fixed list of facts. Each is worked out from the events of the present run in the log, never from the live data service.
 // A fact is null, with a reason, when nobody has told us or when it is too old. Never 0.
 import { percentValue } from "../../../app/catalogue/figures.mjs";
+import { inside } from "./places.mjs";
 const HOUR = 3600_000, DAY = 24 * HOUR;
 
 const latest = (type) => (x) => { const e = x.last(type); return e && { value: e.data.value, unit: e.data.unit, event: e }; };
@@ -26,7 +27,13 @@ export const FACTS = {
 };
 
 /** targets: { [place]: { day, campaign } }, if the prepared data has them. */
-export function createFacts({ core, ledger, rights, targets = {}, timeZone = "Africa/Lagos" }) {
+/** What stands instead of a figure that a district or state doesn't have itself. The engine counts who has a current one (an older figure doesn't count, but its place did report) and never adds up: a total comes only from the data service. */
+export const noneAbove = (place, below) => { const name = place.split("/").at(-1);
+  return !below ? `No figure for ${name} itself.` : below.reported === 0 ? `No figure for ${name} itself, and no current one from the places below it.`
+    : `No figure for ${name} itself. ${below.reported} of the ${below.of} ${below.of === 1 ? "place" : "places"} directly below it ${below.reported === 1 ? "has" : "have"} a current one.`; };
+/** The same facts for somebody whose area may be smaller: how many places have reported is only for people who may see those places. */
+export const factsFor = (area, facts) => facts.map((f) => { if (!f.below || inside(area, f.place)) return f; const { below, ...rest } = f; return { ...rest, reason: noneAbove(f.place) }; });
+export function createFacts({ core, ledger, rights, targets = {}, places = [], timeZone = "Africa/Lagos" }) {
   // The days on which the campaign works, or null when no plan says so: then every day counts.
   const planned = () => { const d = core.workDays?.(); return d ? new Set(d) : null; };
   const dayOf = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" }).format(ms);
@@ -56,16 +63,23 @@ export function createFacts({ core, ledger, rights, targets = {}, timeZone = "Af
     };
   }
   /** -> { fact, label, value, unit, as_of, source, stand_in, place, reason? }. `who` (sign-in claims), if given, must cover the place. */
-  function fact(name, { place, at = core.now().at, who, chain = null, item = null } = {}) {
+  function fact(name, { place, at = core.now().at, who, chain = null, item = null, kept_at = place } = {}) {
     if (!Object.hasOwn(FACTS, name)) return { fact: String(name), label: "Unknown fact", value: null, unit: null, as_of: null, source: null, stand_in: false, place, reason: "There is no such fact." };
     const f = FACTS[name], base = { fact: name, label: f.label, unit: f.unit, source: f.source, stand_in: false, place };
     const none = (reason, as_of = null) => ({ ...base, value: null, as_of, reason });
     if (who && !rights.covers(who, place)) return none("The place is outside the area.");
     const now = Date.parse(at), got = f.get(view(place, now, chain, item));
-    if (!got || got.value === undefined || got.value === null || Number.isNaN(got.value)) return none("Nobody has told us.");
+    if (!got || got.value === undefined || got.value === null || Number.isNaN(got.value)) return nobody(name, none, { place, at, chain, item, kept_at });
     const as_of = got.as_of ?? got.event.at;
     if (now - Date.parse(as_of) > f.max_age) return none("The last value is too old.", as_of);
     return { ...base, label: got.label ?? f.label, value: got.value, unit: got.unit ?? f.unit, as_of, stand_in: got.event?.stand_in ?? false };
+  }
+  /** No value: at a place with places below, how many of those directly below have one, themselves or further down. `kept_at`: the place of the event that will hold it; whoever may see only that place doesn't get the count. */
+  function nobody(name, none, { place, kept_at, ...o }) {
+    const under = places.filter((p) => p !== place && inside(place, p)); if (!under.length) return none("Nobody has told us.");
+    const has = (p) => fact(name, { ...o, place: p }).value !== null, next = under.filter((p) => p.split("/").length === place.split("/").length + 1);
+    const below = { reported: next.filter((n) => under.some((p) => inside(n, p) && has(p))).length, of: next.length };
+    return factsFor(kept_at, [{ ...none(noneAbove(place, below)), below }])[0];
   }
   return { fact, label: (name) => (Object.hasOwn(FACTS, name) ? FACTS[name].label : name), names: Object.keys(FACTS), list: () => Object.entries(FACTS).map(([id, { label, unit }]) => ({ id, label, unit })) };
 }

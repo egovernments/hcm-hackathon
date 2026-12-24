@@ -50,8 +50,10 @@ ${OUTSIDE_RULE}
 
 /** What a figure can't tell. The stock is one total (CONTRACT.md 12.47). */
 const LIMITS = { "stock.balance": " (all medicines together; one of them can be gone although others are left, so this never speaks against a reported shortage)" };
+/** In words only: how many have reported is for people who may see those places, and the number check would refuse the numbers. */
+const unknown = (f) => (f?.below?.reported > 0 ? "no figure for this place itself, but places below it have a current one" : "not known");
 /** One line for each fact, with the value as it may stand in a text. */
-export const factLines = (facts) => Object.entries(facts).map(([k, f]) => `- ${k}: ${shown(f) === null ? "not known" : `${timeText(f.value) ?? shown(f)}${f.unit ? ` ${f.unit === "percent" ? "percent" : f.unit}` : ""}`}${f?.as_of && timeText(f.as_of) && timeOf(f) === f.as_of ? `, as of ${timeText(f.as_of)}` : ""}${f?.place ? `, for ${f.place}` : ""}${LIMITS[k] ?? ""}`).join("\n") || "- none";
+export const factLines = (facts) => Object.entries(facts).map(([k, f]) => `- ${k}: ${shown(f) === null ? unknown(f) : `${timeText(f.value) ?? shown(f)}${f.unit ? ` ${f.unit === "percent" ? "percent" : f.unit}` : ""}`}${f?.as_of && timeText(f.as_of) && timeOf(f) === f.as_of ? `, as of ${timeText(f.as_of)}` : ""}${f?.place ? `, for ${f.place}` : ""}${LIMITS[k] ?? ""}`).join("\n") || "- none";
 
 /** What Core itself writes beside a text it captured (core/http/writing.mjs). Nobody typed it, so it isn't text from outside. In any other form it stays in,
  *  and so it does from any other source, except for the channel: any connector may name it, and one of these words can't hide anything. */

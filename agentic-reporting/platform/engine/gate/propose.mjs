@@ -6,6 +6,8 @@ import { decide } from "./levels.mjs";
 import { REASONS, URGENT, hourOf, reached } from "./limits.mjs";
 import { limitText } from "./byhand.mjs";
 import { tellFlood } from "./held.mjs";
+import { factsFor } from "./facts.mjs";
+import { EVERYWHERE } from "./places.mjs";
 import { fill } from "./texts.mjs";
 import { startInside } from "./deliver.mjs";
 import { waitingFor } from "./waits.mjs";
@@ -43,7 +45,7 @@ export function propose(ctx, { action, input, by, cause, level, position, patter
 /** The finished message of a sentence pattern, in the recipient's language: { text, language, native_read, pattern }. Throws when a fact is missing. */
 export function renderFor(ctx, { pattern, parts, action, to, place, facts }) {
   const known = ctx.actions.get(action)?.reaches && recipient(ctx, to);
-  return { ...ctx.render({ pattern, parts, place, facts, language: known?.language }), pattern };
+  return { ...ctx.render({ pattern, parts, place, facts: to ? factsFor(to.place ?? EVERYWHERE, facts) : facts, language: known?.language }), pattern };
 }
 
 /** The first of a rule's sentences whose facts are known. */
@@ -72,7 +74,7 @@ export function proposeInside(ctx, { action, input, by, match, callerLevel, posi
   // Only recipient, place and text can come from outside. Everything else, such as an amount, is set by the rule.
   const strange = Object.keys(given).filter((k) => !["to", "place", "text"].includes(k) && given[k] !== own[k]);
   const ours = performer?.kind === "rule" || list !== "actions";
-  const full = { ...(given.to !== undefined && { to: given.to }), ...own, place: given.place ?? place, text: rendered ? rendered.text : ours ? (ownText ? fill(ownText, { place, at: m.data.event_at, facts, timeZone: ctx.timeZone }) : undefined) : given.text };
+  const full = { ...(given.to !== undefined && { to: given.to }), ...own, place: given.place ?? place, text: rendered ? rendered.text : ours ? (ownText ? fill(ownText, { place, at: m.data.event_at, facts: wanted ? factsFor(wanted.place ?? EVERYWHERE, facts) : facts, timeZone: ctx.timeZone }) : undefined) : given.text };
   // Of an urgent message: a clear sign, not clear, or not checked for it. They are counted apart, so that no message claims more than is known, and an unclear one never takes the place of a clear one.
   const kind = rule && rule.urgent && wanted ? (rule.words && list === "if_unsure" ? "not_checked" : unclear ? "unclear" : "health") : undefined;
   const unchecked = saysUnchecked(ctx, rule, m, def, wanted, performer) && typeof full.text === "string";

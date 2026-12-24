@@ -16,9 +16,10 @@ export function findingsAbout({ read, run }, { place, at, notBy }) {
 export const alreadyJoined = ({ read, run }, { agent, place, ids }) => read({ type: "agent.answered", place, run, latest: true, limit: 200 })
   .some((e) => e.data.agent === agent.id && Array.isArray(e.data.joined) && ids.every((id) => e.data.joined.includes(id)));
 
-/** The facts behind the findings, the latest value of each. Unknown ones stay out. */
+/** The facts behind the findings, the latest value of each. Unknown ones stay out, unless they say how many places below have reported. */
 export function factsOf(findings) {
   const out = {};
   for (const e of findings) for (const { fact, ...f } of e.data.facts ?? []) if (f.value !== null && (!out[fact] || String(f.as_of ?? "") >= String(out[fact].as_of ?? ""))) out[fact] = f;
+  for (const e of findings) for (const { fact, ...f } of e.data.facts ?? []) if (f.value === null && f.below && (!out[fact] || out[fact].value === null)) out[fact] = f;
   return out;
 }

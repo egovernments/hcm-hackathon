@@ -4,6 +4,7 @@
 #   use      finding (what the agent found, shown on the pages) and the actions it fits
 #   when     tells the model when it fits; people don't see it
 #   unknown  facts that were looked up and are not known. If one of them is known, the pattern would be false and can't be chosen
+#   below_says  the words instead of `says` when the unknown fact is missing only for the place itself and places below it have it (CONTRACT.md 12.70). The code chooses, not the model
 #   not_with facts that contradict the pattern: if one of them is known, it can't be chosen
 #   says     the finding, and the first part of a message
 #   asks     the second part of a message: what we ask for
@@ -87,6 +88,10 @@ patterns:
       en: "{place} reports that medicine ran out. The balance there is not known."
       fr: "{place} signale une rupture de médicaments. Le stock sur place n'est pas connu."
       hi: "{place} से सूचना है कि दवा ख़त्म हो गई है। वहाँ का स्टॉक मालूम नहीं है।"
+    below_says:
+      en: "{place} reports that medicine ran out. There is no stock figure for {place} itself. Places directly below it with a current one: {below:reported} of {below:of}."
+      fr: "{place} signale une rupture de médicaments. Il n'y a pas de chiffre de stock pour {place} même. Zones juste en dessous qui en ont un récent : {below:reported} sur {below:of}."
+      hi: "{place} से सूचना है कि दवा ख़त्म हो गई है। ख़ुद {place} के स्टॉक का आँकड़ा नहीं है। ठीक इसके नीचे की जगहें जिनका ताज़ा आँकड़ा है: {below:of} में से {below:reported}।"
     asks:
       en: "Please check there."
       fr: "Merci de vérifier sur place."
@@ -158,6 +163,10 @@ patterns:
       en: "Families at {place} refuse the medicine. How many is not known."
       fr: "Des familles de {place} refusent le médicament. On ne sait pas combien."
       hi: "{place} में परिवार दवा लेने से मना कर रहे हैं। कितने, यह मालूम नहीं है।"
+    below_says:
+      en: "Families at {place} refuse the medicine. There is no number from {place} itself for today. Places directly below it with one: {below:reported} of {below:of}."
+      fr: "Des familles de {place} refusent le médicament. Il n'y a pas de chiffre du jour pour {place} même. Zones juste en dessous qui en ont un : {below:reported} sur {below:of}."
+      hi: "{place} में परिवार दवा लेने से मना कर रहे हैं। ख़ुद {place} का आज का आँकड़ा नहीं है। ठीक इसके नीचे की जगहें जिनका आज का आँकड़ा है: {below:of} में से {below:reported}।"
     asks:
       en: "Please ask the team for the reasons."
       fr: "Merci de demander les raisons à l'équipe."
@@ -186,6 +195,10 @@ patterns:
       en: "It is not known when records last arrived from {place}."
       fr: "On ne sait pas quand les dernières données de {place} sont arrivées."
       hi: "{place} से आख़िरी रिकॉर्ड कब आए, यह मालूम नहीं है।"
+    below_says:
+      en: "There are no records from {place} itself. Places directly below it with records from the last 30 days: {below:reported} of {below:of}."
+      fr: "Il n'y a pas de données de {place} même. Zones juste en dessous avec des données des 30 derniers jours : {below:reported} sur {below:of}."
+      hi: "ख़ुद {place} से कोई रिकॉर्ड नहीं है। ठीक इसके नीचे की जगहें जिनके पिछले 30 दिनों के रिकॉर्ड हैं: {below:of} में से {below:reported}।"
     asks:
       en: "Please ask the team there."
       fr: "Merci de demander à l'équipe sur place."
@@ -408,6 +421,10 @@ patterns:
       en: "{place} reports that a medicine ran out. The stock there is not known. Please ask which medicine is missing, and send it."
       fr: "{place} signale qu'un médicament est en rupture. Le stock sur place n'est pas connu. Merci de demander quel médicament manque et de l'envoyer."
       hi: "{place} से सूचना है कि एक दवा ख़त्म हो गई है। वहाँ का स्टॉक मालूम नहीं है। कृपया पूछें कि कौन-सी दवा नहीं है, और उसे भेजें।"
+    below_says:
+      en: "{place} reports that a medicine ran out. There is no stock figure for {place} itself. Places directly below it with a current one: {below:reported} of {below:of}. Please ask which medicine is missing, and send it."
+      fr: "{place} signale qu'un médicament est en rupture. Il n'y a pas de chiffre de stock pour {place} même. Zones juste en dessous qui en ont un récent : {below:reported} sur {below:of}. Merci de demander quel médicament manque et de l'envoyer."
+      hi: "{place} से सूचना है कि एक दवा ख़त्म हो गई है। ख़ुद {place} के स्टॉक का आँकड़ा नहीं है। ठीक इसके नीचे की जगहें जिनका ताज़ा आँकड़ा है: {below:of} में से {below:reported}। कृपया पूछें कि कौन-सी दवा नहीं है, और उसे भेजें।"
   - id: desk-medicine                # the desk asks because the officer in charge wants it (gate/warehouse.mjs)
     kinds: []
     use: [stock.request]

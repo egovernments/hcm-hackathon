@@ -29,7 +29,7 @@ function stopped(ctx, event) {
 
 /** Do the rule's exact checks hold? { verdict: yes | no | unknown | skip, facts }. Missing or too old is never yes. skip: a check with `otherwise: skip` doesn't hold, so the rule isn't about this event at all. */
 export function verdict(ctx, rule, { place, event, extra = [] }) {
-  const of = (name, at) => ctx.facts.fact(name, { place: at, chain: event.chain, item: event.data.item ?? null });
+  const of = (name, at) => ctx.facts.fact(name, { place: at, chain: event.chain, item: event.data.item ?? null, kept_at: place ?? at });
   const facts = new Map(); let result = "yes", skip = false;
   for (const c of rule.check ?? []) {
     const f = of(c.fact, c.for === "event.chain" ? place : ctx.placeOf(c.for, place)); facts.set(c.fact, f);

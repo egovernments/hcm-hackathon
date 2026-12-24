@@ -1,7 +1,8 @@
 // Finished texts: filled in from the rule, or checked when an agent wrote them.
+import { percent } from "../../../app/catalogue/figures.mjs";
 import { inside } from "./places.mjs";
 
-export const shown = (f) => (f?.value === null || f?.value === undefined ? "not known" : typeof f.value === "boolean" ? (f.value ? "yes" : "no") : typeof f.value === "number" ? `${f.value.toLocaleString("en-US")}${f.unit ? ` ${f.unit}` : ""}` : String(f.value));
+export const shown = (f) => (f?.value === null || f?.value === undefined ? `not known${f?.below?.reported ? ` (${f.below.reported} of the ${f.below.of} places directly below ${f.below.reported === 1 ? "has" : "have"} a current one)` : ""}` : f.unit === "percent" && typeof f.value === "number" ? percent(f.value / 100) : typeof f.value === "boolean" ? (f.value ? "yes" : "no") : typeof f.value === "number" ? `${f.value.toLocaleString("en-US")}${f.unit ? ` ${f.unit}` : ""}` : String(f.value));
 export const dateText = (at, timeZone) => new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(Date.parse(at)).replace(" at ", ", ");
 
 /** As people say it: "Belozu, Belepim", never a path. */

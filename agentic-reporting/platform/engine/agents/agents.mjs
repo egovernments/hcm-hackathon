@@ -7,7 +7,7 @@ import { fallback } from "./fallback.mjs";
 import { alreadyJoined, factsOf, findingsAbout } from "./join.mjs";
 import { healthByKind, mayGo } from "./keep.mjs";
 import { covers } from "./load.mjs";
-import { factsIn, fitting, render } from "./patterns.mjs";
+import { belowFact, factsIn, fitting, render } from "./patterns.mjs";
 import { AgentProblem, WORTH_A_RETRY } from "./problem.mjs";
 import { PATIENCE } from "./standby.mjs";
 import { handlePrompt, judgePrompt, outsideText, wasCut } from "./prompt.mjs";
@@ -19,7 +19,7 @@ const EARLY_MS = { judge: 2500, handle: 5000 };
 /** Every rule about a child's health is urgent (CONTRACT.md 12.52). The pages tell it by this mark, not by the rule's name. */
 const urgentOf = (rule) => (rule?.urgent === true ? { urgent: true } : {});
 const TOO_LATE = 0.15;                    // no new call in the last 15 percent of the time (3 of 20 seconds)
-const factList = (facts, names = Object.keys(facts)) => names.filter((k) => Object.hasOwn(facts, k)).map((k) => ({ fact: k, value: facts[k]?.value ?? null, unit: facts[k]?.unit, as_of: facts[k]?.as_of, source: facts[k]?.source, place: facts[k]?.place, stand_in: facts[k]?.stand_in }));
+const factList = (facts, names = Object.keys(facts)) => names.filter((k) => Object.hasOwn(facts, k)).map((k) => ({ fact: k, value: facts[k]?.value ?? null, unit: facts[k]?.unit, as_of: facts[k]?.as_of, source: facts[k]?.source, place: facts[k]?.place, stand_in: facts[k]?.stand_in, ...(facts[k]?.below && { below: facts[k].below, reason: facts[k].reason }) }));
 
 /** `check`: only tests of what comes after the barrier pass one of their own (keep.mjs). `standBy` (standby.mjs): steps in for a few known sentences when the real model gives no answer. For all others people get the fixed messages. */
 export function makeAgents({ core, agents, think, check, standBy = null, seconds = SECONDS, patience = PATIENCE }) {
@@ -123,13 +123,13 @@ export function makeAgents({ core, agents, think, check, standBy = null, seconds
     if (!findings.some((e) => e.data.left_to === agent.id)) return quiet("Nothing to join.");
     if (alreadyJoined(view, { agent, place: event.place, ids })) return quiet("These findings are already joined.");
     // Joined by code alone, from the findings' patterns. No model reads what another agent found.
-    const facts = factsOf(findings), parts = [...new Set(findings.map((e) => e.data.finding_pattern))].filter((id) => id !== "nothing-to-say" && factsIn(id).every((f) => facts[f]));
+    const facts = factsOf(findings), parts = [...new Set(findings.map((e) => e.data.finding_pattern))].filter((id) => id !== "nothing-to-say" && factsIn(id).every((f) => (facts[f]?.value ?? null) !== null));
     if (!parts.length) return quiet("Nothing to join.");
     const { text } = render({ pattern: "joined", parts, place: event.place, facts }), facts_used = [...new Set(parts.flatMap(factsIn))];
     const [m] = (rule?.actions ?? []).filter((a) => a.do === "message.staff" && agent.may[a.do]);
     const answer = { finding: text, finding_pattern: "joined", reason: titleOf(rule), facts_used, proposals: m ? [{ action: m.do, role: agent.reports_to.role, place: event.place, pattern: "joined", parts, text }] : [] };
     const said = log("agent.answered", { key: `result:${event.id}:${rule?.id}:${agent.id}:handle`, causes: [...new Set([cause, ...ids])].slice(0, 50), place: event.place, campaign: event.campaign, who: agent,
-      data: { purpose: "handle", rule: rule?.id ?? null, for: event.id, about: { type: "agent.answered", at }, joined: ids, result: "ok", ...answer, facts: factList(facts, facts_used), tokens_in: 0, tokens_out: 0, usd: 0, ms: 0 } });
+      data: { purpose: "handle", rule: rule?.id ?? null, for: event.id, about: { type: "agent.answered", at }, joined: ids, result: "ok", ...answer, facts: factList(facts, [...new Set([...facts_used, ...parts.flatMap((id) => belowFact(id, facts))])]), tokens_in: 0, tokens_out: 0, usd: 0, ms: 0 } });
     return { ...answer, answered: said.id };
   }
 
@@ -158,7 +158,7 @@ export function makeAgents({ core, agents, think, check, standBy = null, seconds
       const left = agent.joined_by && findingsAbout({ read: core.read, run: core.now().run }, { place: event.place, at: about.at, notBy: agent.id }).length ? agent.joined_by : undefined;
       const answer = { ...value, ...(mark.why && { reason: `${mark.why} ${value.reason ?? ""}`.trim() }), proposals: left ? value.proposals.filter((p) => p.action !== "message.staff") : value.proposals };
       const said = log("agent.answered", { key: `result:${event.id}:${rule?.id}:${agent.id}:handle`, causes, place: event.place, campaign: event.campaign, who: agent,
-        data: { ...result, call, attempt, result: "ok", ...mark, ...answer, facts: factList(facts, answer.facts_used), left_to: left, ...use } });
+        data: { ...result, call, attempt, result: "ok", ...mark, ...answer, facts: factList(facts, [...new Set([...answer.facts_used, ...belowFact(answer.finding_pattern, facts)])]), left_to: left, ...use } });
       return { ...answer, answered: said.id, ...(left && { left_to: left }) };
     } catch (e) {
       if (!(e instanceof AgentProblem)) throw e;

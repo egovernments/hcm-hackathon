@@ -32,7 +32,7 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
   const lines = { ...(connectors ?? standIns({ outbox, delayMs: connectorDelayMs })), ...(email && { email }), ...(calls && { call: calls }) };
   if ((askExpiresSeconds || connectorDelayMs) && Object.values(lines).some((c) => !c.stand_in && c !== calls)) throw problem("TEST_SETTINGS", "The test settings are only possible while every connector is a stand-in.");
   const rights = createRights({ tenant, file: policyFile, own: () => actions.rights }), actions = loadActions({ file: actionsFile, knows: rights.knows }), directory = loadDirectory({ file: directoryFile, places }), ledger = createLedger(core);
-  const facts = createFacts({ core, ledger, rights, targets, timeZone });
+  const facts = createFacts({ core, ledger, rights, targets, places, timeZone });
   const rules = loadRules({ dir: rulesDir, actions, directory, factNames: facts.names, agents: agents.agents(), withCalls: Boolean(calls) });
   const simulated = Object.values(lines).every((c) => c.stand_in === true || c === calls); // nothing really goes out; a call only rings on our own page
   /** Nobody real can get anything: each channel is a stand-in, or it is email to our own test inbox, which proves that itself (email.mjs). */
