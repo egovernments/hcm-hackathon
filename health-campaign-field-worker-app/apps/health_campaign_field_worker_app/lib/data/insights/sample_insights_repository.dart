@@ -27,13 +27,6 @@ class SampleInsightsRepository implements InsightsRepository {
     String? reason,
   }) async =>
       _decisions[insightId] = decision;
-
-  @override
-  Future<void> suggest({
-    required String id,
-    required String insightId,
-    required String suggestion,
-  }) async {}
 }
 
 const _cards = [

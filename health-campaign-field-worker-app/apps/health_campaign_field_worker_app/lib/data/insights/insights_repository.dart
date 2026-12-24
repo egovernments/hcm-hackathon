@@ -31,12 +31,4 @@ abstract class InsightsRepository {
     InsightRejectReason? reasonCode,
     String? reason,
   });
-
-  /// Any time after the answer, as often as wanted. [id] is a new UUID per
-  /// suggestion; sending the same one again saves it once.
-  Future<void> suggest({
-    required String id,
-    required String insightId,
-    required String suggestion,
-  });
 }

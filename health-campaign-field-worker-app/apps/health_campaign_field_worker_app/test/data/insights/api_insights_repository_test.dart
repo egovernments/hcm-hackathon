@@ -100,8 +100,17 @@ void main() {
         'http://api.test/nba/insights/v1/_search');
     expect(server.requests.single.data,
         {'campaignNumber': 'CMP-SAMPLE', 'boundaryCode': 'CS1'});
-    expect((brief.campaignDay, brief.isReady, brief.isSample, brief.unanswered),
-        (3, true, false, 1));
+    expect((
+      brief.campaignDay,
+      brief.isReady,
+      brief.isSample,
+      brief.rules.where((rule) => rule.decision == null).length
+    ), (
+      3,
+      true,
+      false,
+      1
+    ));
     final card = brief.cards.single;
     expect((card.severity, card.daysFlagged), (InsightSeverity.high, 2));
     expect(card.rules.map((r) => (r.action, r.ruleVersion, r.decision)), [
@@ -117,15 +126,13 @@ void main() {
     expect((await repository().fetchBrief()).isReady, isTrue);
   });
 
-  test('sends answers and suggestions as the API expects them', () async {
+  test('sends answers as the API expects them', () async {
     await repository().decide('a', InsightDecision.accepted);
     await repository().decide('b', InsightDecision.rejected,
         reasonCode: InsightRejectReason.noResources, reason: '');
-    await repository().suggest(id: 'u', insightId: 'a', suggestion: 'Go early');
     expect(server.requests.map((r) => r.uri.path), [
       '/nba/insights/v1/decision/_create',
       '/nba/insights/v1/decision/_create',
-      '/nba/insights/v1/suggestion/_create',
     ]);
     expect(server.requests.map((r) => r.data), [
       {'insightId': 'a', 'decision': 'ACCEPTED'},
@@ -134,7 +141,6 @@ void main() {
         'decision': 'REJECTED',
         'reasonCode': 'NO_RESOURCES',
       },
-      {'id': 'u', 'insightId': 'a', 'suggestion': 'Go early'},
     ]);
   });
 

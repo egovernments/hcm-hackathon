@@ -168,11 +168,6 @@ class InsightsBrief {
 
   bool get isReady => campaignDay != null;
 
-  int get unanswered => cards
-      .expand((card) => card.rules)
-      .where((rule) => rule.decision == null)
-      .length;
-
   Iterable<InsightRule> get rules => cards.expand((card) => card.rules);
 
   InsightsBrief answered(String insightId, InsightDecision decision) =>

@@ -1829,24 +1829,6 @@ class Insights {
 
   String get leave => 'INSIGHTS_LEAVE';
 
-  String get toAnswer => 'INSIGHTS_TO_ANSWER';
-
-  String get ruleLabel => 'INSIGHTS_RULE_LABEL';
-
-  String get suggest => 'INSIGHTS_SUGGEST';
-
-  String get suggestTitle => 'INSIGHTS_SUGGEST_TITLE';
-
-  String get suggestLabel => 'INSIGHTS_SUGGEST_LABEL';
-
-  String get submit => 'INSIGHTS_SUBMIT';
-
-  String get acceptedToast => 'INSIGHTS_ACCEPTED_TOAST';
-
-  String get rejectedToast => 'INSIGHTS_REJECTED_TOAST';
-
-  String get suggestedToast => 'INSIGHTS_SUGGESTED_TOAST';
-
   String get accept => 'INSIGHTS_ACCEPT';
 
   String get reject => 'INSIGHTS_REJECT';

@@ -51,18 +51,6 @@ class ApiInsightsRepository implements InsightsRepository {
         if (reason != null && reason.isNotEmpty) 'reason': reason,
       });
 
-  @override
-  Future<void> suggest({
-    required String id,
-    required String insightId,
-    required String suggestion,
-  }) =>
-      _post('suggestion/_create', {
-        'id': id,
-        'insightId': insightId,
-        'suggestion': suggestion,
-      });
-
   Future<dynamic> _post(String path, Map<String, dynamic> body) async {
     final base = url.endsWith('/') ? url.substring(0, url.length - 1) : url;
     try {
