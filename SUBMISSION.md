@@ -127,6 +127,16 @@ The five that matter. The full list is in [six-pm-sharp/docs/known-gaps.md](six-
 - New since the report: a plan that was not made in the evening can be made the next morning.
 - Not acted on yet: a scheduled run with a readiness log, and risks keyed by boundary code. Both are in the full list of gaps.
 
+## What makes our approach different
+
+We designed for how field work really goes, not for perfect data or a perfect evening.
+
+- **Incomplete data is not treated as zero.** A team that has sent nothing is shown as unknown, and its target stays as planned.
+- **Late records do not silently rewrite a confirmed plan.** They are counted under the day the work was done, and the plan is compared with the new figures as a new version.
+- **Planning does not depend on a perfect end of day.** If the evening was not finished, the plan can be made the next morning from yesterday's figures.
+- **A plan is checked before it is confirmed.** A target no team can do is stopped, with an offer to move the extra work to teams with room.
+- **The supervisor stays in control.** The system suggests; the supervisor accepts, picks another action or writes their own.
+
 ## Where everything is
 
 | What | Where |
