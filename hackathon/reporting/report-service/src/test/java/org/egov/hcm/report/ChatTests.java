@@ -171,7 +171,18 @@ class ChatTests {
         JsonNode opened = body(call("chat/sessions/_create", national, Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north",
                 "contextId", "n0")).andExpect(status().isOk()));
         assertThat(opened.at("/insights/0/boundaryCode").asString()).isEqualTo("N_P1");
-        assertThat(opened.get("suggestedQuestions").findValuesAsString("text")).contains("Which area has the lowest coverage?");
+        assertThat(opened.at("/suggestedQuestions/0/text").asString()).isEqualTo("Which areas are furthest behind their target?");
+        assertThat(opened.get("suggestedQuestions").findValuesAsString("text")).doesNotContain("Which area has the lowest coverage?");
+
+        jdbc.sql("""
+                INSERT INTO insight (id, tenant_id, context_id, boundary_code, rule, template_code, priority, score, text, figures, stale, computed_at)
+                VALUES (gen_random_uuid(), 'north', 'n0', 'N_P1', 'STOCK_RISK', 'STOCK_RECONCILIATION', 0, 1, 'Made-up card.', '{}',
+                    false, '2026-01-20T05:00:00Z')""").update();
+        opened = body(call("chat/sessions/_create", national, Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north",
+                "contextId", "n0")).andExpect(status().isOk()));
+        jdbc.sql("DELETE FROM insight").update();
+        assertThat(opened.get("suggestedQuestions").findValuesAsString("text")).hasSizeLessThanOrEqualTo(3)
+                .startsWith("List the facilities with the least stock left.", "Which areas are furthest behind their target?");
     }
 
     @Test

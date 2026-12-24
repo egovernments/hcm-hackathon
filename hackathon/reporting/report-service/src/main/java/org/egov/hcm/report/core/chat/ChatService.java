@@ -30,6 +30,7 @@ import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
 import org.egov.hcm.report.core.config.TemplateCatalog.Output;
 import org.egov.hcm.report.core.config.TemplateCatalog.Template;
+import org.egov.hcm.report.core.insight.InsightRuleCode;
 import org.egov.hcm.report.core.insight.InsightService;
 import org.egov.hcm.report.core.run.PreviewService;
 import org.egov.hcm.report.core.run.RunService;
@@ -103,6 +104,15 @@ public class ChatService {
     private static final Map<String, String> QUESTIONS = Map.of("COVERAGE_BY_BOUNDARY", "SUGGEST_LOWEST_COVERAGE",
             "STOCK_RECONCILIATION", "SUGGEST_STOCK", "UNSYNCED_DEVICES", "SUGGEST_SYNC");
 
+    private record Starter(String template, String question) {
+    }
+
+    private static final Map<String, Starter> INSIGHT_QUESTIONS = Map.of(
+            InsightRuleCode.STOCK_RISK.name(), new Starter("STOCK_RECONCILIATION", "SUGGEST_LOW_STOCK"),
+            InsightRuleCode.BOUNDARIES_BEHIND_TARGET.name(), new Starter("COVERAGE_BY_BOUNDARY", "SUGGEST_BEHIND"),
+            InsightRuleCode.FORECAST_TO_TARGET.name(), new Starter("COVERAGE_BY_BOUNDARY", "SUGGEST_PROGRESS"));
+    private static final int MAX_STARTERS = 3;
+
     public record Opened(Session session, List<Card> cards, List<SuggestedQuestion> questions) {
     }
 
@@ -173,8 +183,8 @@ public class ChatService {
         if (!session.requestHash().equals(hash)) {
             throw Idempotency.conflict(request.getIdempotencyKey());
         }
-        return new Opened(session, greeting(scope),
-                questions(scope, session));
+        List<Card> cards = greeting(scope);
+        return new Opened(session, cards, starters(scope, session, cards));
     }
 
     private List<Card> greeting(ResolvedScope scope) {
@@ -196,6 +206,17 @@ public class ChatService {
 
     private List<SuggestedQuestion> questions(ResolvedScope scope, Session session) {
         return tools.templates(scope).stream().map(Template::code).filter(QUESTIONS::containsKey).sorted().map(QUESTIONS::get)
+                .map(code -> new SuggestedQuestion(SENTENCE + code, words(session, code))).toList();
+    }
+
+    private List<SuggestedQuestion> starters(ResolvedScope scope, Session session, List<Card> cards) {
+        Set<String> runnable = tools.templates(scope).stream().map(Template::code).collect(Collectors.toSet());
+        List<Starter> raised = cards.stream().map(card -> INSIGHT_QUESTIONS.get(card.rule())).filter(s -> s != null && runnable.contains(s.template()))
+                .distinct().toList();
+        Set<String> covered = raised.stream().map(Starter::template).collect(Collectors.toSet());
+        Stream<String> others = QUESTIONS.entrySet().stream().filter(q -> runnable.contains(q.getKey()) && !covered.contains(q.getKey()))
+                .sorted(Map.Entry.comparingByKey()).map(Map.Entry::getValue);
+        return Stream.concat(raised.stream().map(Starter::question), others).limit(MAX_STARTERS)
                 .map(code -> new SuggestedQuestion(SENTENCE + code, words(session, code))).toList();
     }
 

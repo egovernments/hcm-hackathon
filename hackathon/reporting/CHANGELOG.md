@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Chat: questions and next steps from the data
+- The starter questions follow the insights of the session: a stock risk, areas behind target and the forecast each bring their question first. At most three.
+
 ### Pinned headers
 - The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
 
