@@ -1,19 +1,22 @@
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useConversation from "../../../hooks/reportAssistant/useConversation";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
+import { chosenFormat, lastPreview } from "../../../services/reportAssistant/chat";
 import { now } from "../../../services/reportAssistant/clock";
 import { areaCodeOf, datesOf, toReport } from "../../../services/reportAssistant/liveData";
-import { applyPatch, buildSpec, runnable } from "../../../services/reportAssistant/reportSpec";
-import ConversationPane from "../ConversationPane";
+import { applyPatch, buildSpec, runnable, withColumns } from "../../../services/reportAssistant/reportSpec";
+import { Question, Tags } from "../ConversationPane";
+import ChatThread from "./ChatThread";
+import ChatWorkspace from "./ChatWorkspace";
 import ErrorNote from "./ErrorNote";
 import ReportPane from "./ReportPane";
 
-/** The conversation and the live preview of one template, as in the sample assistant. */
-const Workspace = ({ client, context, template, report, areas, choice, locale, onCreate, onSchedule, onAlert }) => {
+/** The chat and the live preview of one template. Its area and period are set by the tags, or asked for in the chat. */
+const Workspace = ({ client, context, template, report, areas, choice, locale, thread, onCreate, onSchedule, onAlert }) => {
   const { t } = useTranslation();
   const conversation = useConversation({ ...choice, report }, t);
   const { answers, columns, setColumns, needsDates, answerText } = conversation;
@@ -29,9 +32,25 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, o
     [context, template, locale, areaCode, from, to]
   );
 
+  const question = <Question conversation={conversation} campaign={{ start: context.campaignStartDate, end: context.campaignEndDate }} />;
+  /** The assistant is told what the tags and columns say. No file type is sent, as none is chosen yet. */
+  const send = (message, shown) => thread.chat.send({ spec: withColumns(specFor(), template, columns), ...message }, shown);
+
   return (
     <div className="ra-split">
-      <ConversationPane report={report} conversation={conversation} campaign={{ start: context.campaignStartDate, end: context.campaignEndDate }} />
+      <section className="ra-chat" aria-label={t(RA.CONVERSATION)}>
+        <Tags report={report} conversation={conversation} />
+        {thread ? (
+          <ChatThread {...thread} chat={{ ...thread.chat, send }} intro={<p className="ra-bubble">{t(RA.GREETING)}</p>}>
+            {question}
+          </ChatThread>
+        ) : (
+          <div className="ra-thread" aria-live="polite">
+            <p className="ra-bubble">{t(RA.CHAT_OFF)}</p>
+            {question}
+          </div>
+        )}
+      </section>
       <ReportPane
         client={client}
         context={context}
@@ -53,9 +72,26 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, o
 };
 
 /** The assistant's window for a template of the service. */
-const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSchedule, onAlert }) => {
+const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onClose, onCreate, onSchedule, onAlert, onSave, onOpenReport }) => {
   const { t } = useTranslation();
   const panel = useRef(null);
+  // The chat is shared with the chat window: only what is said from here on belongs to this report.
+  const [start] = useState(chat.lines.length);
+  const lines = chat.lines.slice(start);
+  const previewed = lastPreview(lines);
+  const name = (previewed && choices.find(({ code }) => code === previewed.preview.spec.templateCode)?.name) || choice.name;
+  const thread = context.features.includes("CHAT") && {
+    id: "report-message",
+    chat: { ...chat, error: lines.length ? chat.error : null },
+    lines,
+    previewed,
+    context,
+    locale,
+    userId,
+    onGenerate: onCreate,
+    onSave,
+    onOpenReport,
+  };
 
   /** The template, and the areas one level below the user's own, to ask about. */
   const loaded = useLoad(
@@ -66,8 +102,19 @@ const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSched
     }, [client, context, choice.code, locale])
   );
 
+  const { setClosedPreview } = chat;
+  const previewId = previewed?.id;
+  useEffect(() => {
+    // Seen here, so the chat window does not open it again.
+    if (previewId) setClosedPreview(previewId);
+  }, [previewId, setClosedPreview]);
+
+  // Also when the first preview replaces the pane that had the focus.
+  const replaced = Boolean(previewed);
   useEffect(() => {
     panel.current.focus();
+  }, [replaced]);
+  useEffect(() => {
     const onKey = (event) => event.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -75,19 +122,36 @@ const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSched
 
   return (
     <div className="ra-overlay">
-      <div className="ra-popup" role="dialog" aria-modal="true" ref={panel} tabIndex={-1} aria-label={choice.name}>
+      <div className="ra-popup" role="dialog" aria-modal="true" ref={panel} tabIndex={-1} aria-label={name}>
         <header>
           <div>
-            <h2>{choice.name}</h2>
+            <h2>{name}</h2>
             <p className="ra-note">{context.campaignName}</p>
           </div>
           <button type="button" className="ra-close" aria-label={t(RA.CLOSE)} onClick={onClose}>
             ✕
           </button>
         </header>
-        {loaded.loading && <p role="status">{t(RA.LOADING)}</p>}
-        <ErrorNote error={loaded.error} onRetry={loaded.reload} />
-        {loaded.data && (
+        {previewed && (
+          <ChatWorkspace
+            id={previewed.id}
+            client={client}
+            context={context}
+            locale={locale}
+            preview={previewed.preview}
+            format={chosenFormat(previewed)}
+            name={name}
+            disabled={chat.busy}
+            onSend={chat.send}
+            onCreate={onCreate}
+            onSchedule={onSchedule}
+            onAlert={onAlert}
+            thread={<ChatThread {...thread} />}
+          />
+        )}
+        {!previewed && loaded.loading && <p role="status">{t(RA.LOADING)}</p>}
+        {!previewed && <ErrorNote error={loaded.error} onRetry={loaded.reload} />}
+        {!previewed && loaded.data && (
           <Workspace
             client={client}
             context={context}
@@ -96,6 +160,7 @@ const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSched
             areas={withNames(loaded.data.areas, t)}
             choice={choice}
             locale={locale}
+            thread={thread || undefined}
             onCreate={onCreate}
             onSchedule={onSchedule}
             onAlert={onAlert}
@@ -116,7 +181,21 @@ const shared = {
   onAlert: PropTypes.func.isRequired,
 };
 
-Workspace.propTypes = { ...shared, template: PropTypes.object.isRequired, report: PropTypes.object.isRequired, areas: PropTypes.array.isRequired };
-LivePopup.propTypes = { ...shared, onClose: PropTypes.func.isRequired };
+Workspace.propTypes = {
+  ...shared,
+  template: PropTypes.object.isRequired,
+  report: PropTypes.object.isRequired,
+  areas: PropTypes.array.isRequired,
+  thread: PropTypes.object,
+};
+LivePopup.propTypes = {
+  ...shared,
+  chat: PropTypes.object.isRequired,
+  choices: PropTypes.arrayOf(PropTypes.shape({ code: PropTypes.string, name: PropTypes.string })).isRequired,
+  userId: PropTypes.string.isRequired,
+  onClose: PropTypes.func.isRequired,
+  onSave: PropTypes.func.isRequired,
+  onOpenReport: PropTypes.func.isRequired,
+};
 
 export default LivePopup;

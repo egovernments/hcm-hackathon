@@ -9,10 +9,13 @@ const Select = ({ label, options, value, placeholder, disabled, onChange }) => {
   const [active, setActive] = useState(0);
   const [id] = useState(() => `ra-select-${++nextId}`);
   const root = useRef(null);
+  const list = useRef(null);
   const selected = options.find((option) => option.value === value);
 
   useEffect(() => {
     if (!open) return undefined;
+    // In a scrolling thread the list would otherwise open out of sight.
+    list.current.scrollIntoView({ block: "nearest" });
     const closeOutside = (event) => !root.current.contains(event.target) && setOpen(false);
     document.addEventListener("mousedown", closeOutside);
     return () => document.removeEventListener("mousedown", closeOutside);
@@ -35,7 +38,11 @@ const Select = ({ label, options, value, placeholder, disabled, onChange }) => {
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!open) show();
-      else setActive((active + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
+      else {
+        const next = (active + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length;
+        setActive(next);
+        list.current.children[next].scrollIntoView({ block: "nearest" });
+      }
     } else if (open && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       choose(options[active]);
@@ -62,7 +69,7 @@ const Select = ({ label, options, value, placeholder, disabled, onChange }) => {
           <span className={selected ? undefined : "ra-placeholder"}>{selected ? selected.label : placeholder}</span>
         </button>
         {open && (
-          <ul id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`}>
+          <ul ref={list} id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`}>
             {options.map((option, index) => (
               // The keyboard is handled on the button, which points at the active option.
               // eslint-disable-next-line jsx-a11y/click-events-have-key-events

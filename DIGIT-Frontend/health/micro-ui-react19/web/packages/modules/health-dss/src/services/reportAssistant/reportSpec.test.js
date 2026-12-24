@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyPatch, buildSpec, readable, rowLimitOf, runnable, withColumns } from "./reportSpec";
+import { applyPatch, buildSpec, labelOf, readable, rerunSpec, rowLimitOf, runnable, withColumns } from "./reportSpec";
 
 const template = { code: "COVERAGE", sheets: [{ key: "a", columns: ["x", "y", "z"] }] };
 const base = { tenantId: "demo", contextId: "c", template, format: "XLSX", locale: "en_IN" };
@@ -31,8 +31,18 @@ test("a saved template runs as its base, a variant of the service under its own 
 });
 
 test("changing the columns keeps what else a sheet asks for", () => {
-  const spec = { sheets: [{ key: "a", columns: ["x"], rowFilter: { column: "x" } }] };
-  expect(withColumns(spec, template, ["y"]).sheets).toEqual([{ key: "a", columns: ["y"], rowFilter: { column: "x" } }]);
+  const sheet = { key: "a", columns: ["x"], sort: [{ key: "x", dir: "desc" }], splitBy: "x", rowFilter: { column: "x" } };
+  expect(withColumns({ sheets: [sheet] }, template, ["y", "x"]).sheets).toEqual([{ ...sheet, columns: ["y", "x"] }]);
+});
+
+test("nothing is left that needs a removed column", () => {
+  const sort = [
+    { key: "x", dir: "desc" },
+    { key: "y", dir: "asc" },
+  ];
+  const spec = { sheets: [{ key: "a", columns: ["x", "y"], sort, splitBy: "x", rowFilter: { column: "x" } }] };
+  expect(withColumns(spec, template, ["y"]).sheets).toEqual([{ key: "a", columns: ["y"], sort: [{ key: "y", dir: "asc" }] }]);
+  expect(withColumns(spec, template, ["z"]).sheets).toEqual([{ key: "a", columns: ["z"] }]);
 });
 
 test("the row limit of a file type is the service's", () => {
@@ -40,4 +50,38 @@ test("the row limit of a file type is the service's", () => {
   expect(rowLimitOf(context, "PDF")).toBe(700);
   expect(rowLimitOf(context, "CSV")).toBeUndefined();
   expect(rowLimitOf({}, "PDF")).toBeUndefined();
+});
+
+const lastRun = {
+  templateCode: "COVERAGE",
+  format: "XLSX",
+  boundaryCodes: ["D1", "D2"],
+  filters: { cycle: { values: [2] }, date_range: { from: "2026-12-01", to: "2026-12-05" } },
+  sheets: [{ key: "a", columns: ["x"], rowFilter: { column: "x" } }],
+};
+
+test("run again without a change asks for the same report", () => {
+  expect(rerunSpec(lastRun, { format: "XLSX", from: "2026-12-01", to: "2026-12-05" })).toEqual(lastRun);
+});
+
+test("run again takes another area, dates and file type, and keeps the rest", () => {
+  const spec = rerunSpec(lastRun, { format: "CSV", areaCode: "D3", from: "2026-12-06", to: "" });
+  expect(spec).toEqual({
+    ...lastRun,
+    format: "CSV",
+    boundaryCodes: ["D3"],
+    filters: { cycle: { values: [2] }, date_range: { from: "2026-12-06" } },
+  });
+});
+
+test("run again for every area and the whole campaign sends neither", () => {
+  const spec = rerunSpec({ ...lastRun, filters: { date_range: { from: "2026-12-01" } } }, { format: "CSV", areaCode: null, from: "", to: "" });
+  expect(spec).toEqual({ templateCode: "COVERAGE", format: "CSV", sheets: lastRun.sheets });
+});
+
+test("a code reads as HCM's wording, else the service's, else its own words", () => {
+  const code = "HCM_REPORT_COLUMN_GAP";
+  expect(labelOf(() => "Gap", code, "Gap to target")).toBe("Gap");
+  expect(labelOf((key) => key, code, "Gap to target")).toBe("Gap to target");
+  expect(labelOf((key) => key, code)).toBe("Gap");
 });

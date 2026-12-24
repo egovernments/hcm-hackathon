@@ -40,15 +40,38 @@ export const applyPatch = (spec, patch) => {
 
 /**
  * The request with these columns in the template's first sheet. What else a sheet asks for, such as
- * its order or which rows it keeps, stays as it was.
+ * its order or which rows it keeps, stays as it was, unless it needs a column that is left out:
+ * the service rejects that.
  */
 export const withColumns = (spec, template, columns) => ({
   ...spec,
   sheets: template.sheets.map((sheet, index) => {
     const asked = spec.sheets?.find(({ key }) => key === sheet.key);
-    return { ...asked, key: sheet.key, columns: index === 0 ? columns : asked?.columns || sheet.columns };
+    const kept = index === 0 ? columns : asked?.columns || sheet.columns;
+    const { sort, splitBy, rowFilter, ...rest } = asked || {};
+    const sorted = sort?.filter(({ key }) => kept.includes(key));
+    return {
+      ...rest,
+      key: sheet.key,
+      columns: kept,
+      ...(sorted?.length && { sort: sorted }),
+      ...(kept.includes(splitBy) && { splitBy }),
+      ...(kept.includes(rowFilter?.column) && { rowFilter }),
+    };
   }),
 });
+
+/**
+ * The last run's request with another area, dates or file type; its sheets and other filters stay.
+ * An area left undefined stays as it was, null is every area. No dates means the whole campaign.
+ */
+export const rerunSpec = (spec, { format, areaCode, from, to }) => {
+  const { boundaryCodes, filters, ...rest } = spec;
+  const { date_range: _, ...others } = filters || {};
+  const codes = areaCode === undefined ? boundaryCodes : areaCode && [areaCode];
+  const kept = { ...others, ...((from || to) && { date_range: { ...(from && { from }), ...(to && { to }) } }) };
+  return { ...rest, format, ...(codes?.length && { boundaryCodes: codes }), ...(Object.keys(kept).length && { filters: kept }) };
+};
 
 /** The most rows the service puts in one file of this type; undefined when it names no limit. */
 export const rowLimitOf = (context, format) => context.limits?.rowLimits?.find((item) => item.format === format)?.rows;
@@ -63,9 +86,9 @@ export const readable = (code = "") => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-export const labelOf = (t, code) => {
+export const labelOf = (t, code, fallback) => {
   const text = t(code);
-  return text === code ? readable(code) : text;
+  return text === code ? fallback || readable(code) : text;
 };
 
 export const templateName = (t, template) => template.name || labelOf(t, template.titleCode || template.code);
