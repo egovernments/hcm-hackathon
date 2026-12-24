@@ -8,6 +8,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - No file type is chosen for the user any more: a report is created or scheduled only after they pick one.
 - My reports shows each report's file type.
 - Fixed: the screen offered PDF for up to 500 rows whatever the service allowed; it now uses the service's limit.
+- Fixed: leaving out the column a report was filtered, sorted or split by made the service reject the report.
+- One line under the query explains its placeholders.
 
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.

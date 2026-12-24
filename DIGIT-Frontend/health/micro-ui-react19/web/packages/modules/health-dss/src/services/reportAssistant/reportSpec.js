@@ -40,13 +40,24 @@ export const applyPatch = (spec, patch) => {
 
 /**
  * The request with these columns in the template's first sheet. What else a sheet asks for, such as
- * its order or which rows it keeps, stays as it was.
+ * its order or which rows it keeps, stays as it was, unless it needs a column that is left out:
+ * the service rejects that.
  */
 export const withColumns = (spec, template, columns) => ({
   ...spec,
   sheets: template.sheets.map((sheet, index) => {
     const asked = spec.sheets?.find(({ key }) => key === sheet.key);
-    return { ...asked, key: sheet.key, columns: index === 0 ? columns : asked?.columns || sheet.columns };
+    const kept = index === 0 ? columns : asked?.columns || sheet.columns;
+    const { sort, splitBy, rowFilter, ...rest } = asked || {};
+    const sorted = sort?.filter(({ key }) => kept.includes(key));
+    return {
+      ...rest,
+      key: sheet.key,
+      columns: kept,
+      ...(sorted?.length && { sort: sorted }),
+      ...(kept.includes(splitBy) && { splitBy }),
+      ...(kept.includes(rowFilter?.column) && { rowFilter }),
+    };
   }),
 });
 
