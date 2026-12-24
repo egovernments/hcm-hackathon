@@ -32,7 +32,7 @@ The contract is the source of truth. If this guide and the contract differ, the 
 
 | Screen or moment | Call | Use from the response |
 |---|---|---|
-| Campaign picker | `meta/context/_search` | `contextId` (opaque), `campaignName` |
+| Campaign picker | `meta/context/_search` | `contextId` (opaque), `campaignName`, `campaignNumber` to match a link from another page |
 | Area picker | `meta/boundaries/_search` | Children of `parentCode` with `code`, `type`, `label`; send the chosen codes as `boundaryCodes` |
 | Page opens | `meta/context/_search` | Campaigns, role, boundary roots, `features`, `formats`, `channels`, `scheduleTypes`, `limits`, `campaignEndDate` |
 | Hide what a role may not use | same | `features`: `SCHEDULE`, `SHARE`, `CHAT`, `AUDIT`, `ALERT` |
@@ -55,7 +55,7 @@ The contract is the source of truth. If this guide and the contract differ, the 
 | Chat opens | `chat/sessions/_create` | `session.id`, `insights`, `suggestedQuestions` |
 | Chat reopens after reload | `chat/sessions/_get` | `messages` |
 | User sends text or answers an action | `chat/messages/_create` | `message` |
-| Insight cards outside chat | `insights/_search`, `insights/_acknowledge` | Cards with actions; `mute` to stop a card |
+| Insight cards outside chat | `insights/_search`, `insights/_acknowledge` | Cards with actions; `mute` to stop a card; `usage`: what others ask for |
 | Bell and desktop notifications | `notifications/_search`, `notifications/_acknowledge` | `notifications`, `unreadCount` |
 | Audit view | `meta/audit/_search` | `events`; only with feature `AUDIT` |
 
@@ -130,7 +130,7 @@ The UI renders what the server sends. It never reads meaning from `text`.
 
 | Action `kind` | Render | Reply with |
 |---|---|---|
-| `choice` | Buttons, or tick boxes when `multiple` | `reply: {actionId, optionCodes}` |
+| `choice` | Up to 3 options: buttons. More than 3: a dropdown. Tick boxes when `multiple` | `reply: {actionId, optionCodes}` |
 | `form` | One input per field | `reply: {actionId, values}` keyed by field `key` |
 | `button` | One button | Nothing to the chat: call the normal API (table below) |
 
@@ -146,6 +146,8 @@ Form field kinds: `date_range`, `select`, `timezone`, `locale`, `format`, `recip
 
 - `ref` on a button is an id the server holds. Never build one yourself.
 - With `specRef` you still send `tenantId`, `contextId` and `format`.
+- A button with `formats`: the user has not chosen a file type. Ask, then send the pick as `spec.format`.
+- `SESSION_CLOSED` (409): keep the old lines on screen, open a new session and send the message once more with a new `idempotencyKey` and the last `preview.spec`.
 - An unknown `kind` or `action` must be ignored, not guessed.
 - Show `text` as plain text. Never render it as HTML or Markdown.
 - A message is either free `text` or a `reply` to an action.
@@ -179,6 +181,7 @@ Shape, on every error: `{ResponseInfo, Errors: [{code, message, description, par
 | `FEATURE_NOT_ALLOWED` | 403 | No | Hide the feature |
 | `NOT_FOUND` | 404 | No | Remove the item from the list |
 | `IDEMPOTENCY_KEY_CONFLICT` | 409 | No | Use a new key; a UI bug if seen by a user |
+| `SESSION_CLOSED` | 409 | No | Open a new chat session and send once more (section 8) |
 | `RUN_NOT_READY` | 409 | No | Keep polling |
 | `RUN_NOT_CANCELLABLE` | 409 | No | Refresh the run |
 | `FILE_EXPIRED` | 410 | No | Files are gone: offer "Generate again" |
