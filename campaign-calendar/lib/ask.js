@@ -3,6 +3,7 @@
 // Only when no step fits does the model write a query instead: see search.js.
 import { addDays, readableRange } from "./dates.js";
 import { given, listed, openDraft, readAdd, replyToAdd, replyToCreated, tidy } from "./ask-add.js";
+import { alertWarning } from "./learned.js";
 import { MAX_CHECKS, MAX_STEPS, groupName, list, measureName, monthOf, nameMonth, nextMonth, readPlan, runPlan, unclear } from "./plan.js";
 import { readSearch, replyToSearch } from "./search.js";
 
@@ -23,7 +24,7 @@ export const MISSING = Object.keys(ASK_BACK);
 const SAY = {
   too_many: `That is too much for one answer. I can give up to ${MAX_CHECKS} answers at a time. Which part first?`,
   read_only: "I can add a campaign, but I cannot change anything that is already in the calendar. To edit or cancel your campaign, open it in the calendar. To plan together or record a decision, use the Overlaps tab.",
-  unsupported: "The calendar does not hold that. It knows each campaign's name, type, organisation, districts, dates and status, and its overlaps, decisions, merges and objections from districts.",
+  unsupported: "The calendar does not hold that. It knows each campaign's name, type, organisation, districts, dates and status, its overlaps, decisions, merges and objections, how earlier campaigns went, places they missed, how their dates changed, and open emergency alerts.",
   unrelated: "I can only answer questions about the campaigns in this calendar.",
 };
 
@@ -44,17 +45,23 @@ const HELP = {
   clash: "A clash is two campaigns in the same district, on the same days or up to 7 days apart, that get in each other's way. They deliver the same thing, or need the same health workers and households. Usually one moves its dates.",
   combine: "A chance to combine is two campaigns, close in place and time, that one visit could deliver together, such as polio and vitamin A. Usually you merge them into one bar. It is a suggestion, and you decide.",
   joint_round: "Merging shows two campaigns as one bar in the districts they share. Drag one bar onto the other in the calendar, or open a campaign and choose Merge with. If both are yours, it happens at once. If the other belongs to another organisation, they have to agree first. A coordinator answers for HCM. Either side can separate them again, and the campaigns themselves do not change.",
-  status: "Planned: the dates may still change. Confirmed: the dates are fixed. Completed: it has finished. Cancelled: it will not take place, and it is left out of overlaps.",
+  status: "Planned: the dates may still change. Confirmed: the dates are fixed. Completed: it has finished. Cancelled: it will not take place, and it is left out of overlaps. On its first day a campaign counts as running only once its organisation says that it has started. Until then it shows that the start is not confirmed.",
   add: "Tell me the type, districts and dates, and I will ask for what is missing. Or choose Add campaign. You need to be signed in to save it.",
   import: "Choose Import, then upload a file or link your sheet. You check every campaign before it is published.",
   change: "Open your campaign in the calendar and choose Edit. Only the organisation that owns a campaign can change it. A campaign that is in HCM is changed there.",
   decide: "Open the Overlaps tab. There you can record that dates need to change, that there is no problem, or merge the two campaigns. Everyone can see the decision.",
-  follow: "Choose Follow to put the calendar into Google, Outlook or Apple Calendar, or to get emails about a district.",
+  follow: "Choose Get alerts to put the calendar into Google, Outlook or Apple Calendar, or to get emails about a district. If you are signed in, you find it under your organisation's name.",
+  insights: "The Insights tab shows what earlier campaigns teach the next ones: how they went, what was difficult, what worked, and which places were missed. When you plan a campaign, the form shows what applies to it. Fixed rules do this, not AI.",
+  results: "When your campaign is over, open it and choose Yes, it has finished, then Add results. Enter how many people you planned and reached in each district, and what was difficult. You decide whether other organisations see the lesson, and whether your name is on it. They never see the numbers.",
+  missed: "A place that a campaign missed stays on the Insights tab until another campaign takes it. When you plan the same type there, you can tick Will you cover them. After that campaign, its organisation says whether the places were reached.",
+  verified: "A coordinator checks who is behind an organisation, then verifies it. Until then, everyone sees Not verified beside its name, and it cannot read lessons that others share. It can already add campaigns.",
+  emergency: "A coordinator chooses Emergency alert, picks the districts, writes what has happened and sees how many people it reaches. Sending takes a second press. It goes by email to health workers there, organisations with a campaign there soon, and people who follow the district. Coordinators, and organisations with a campaign there soon, see a red notice at the top until the last day the coordinator chose, two weeks if nothing else is set. An organisation can close it for itself. Everyone still sees it when they choose the district, and is warned when planning there. Coordinators can change the alert or end it earlier. There is no SMS, and the calendar does not detect outbreaks.",
+  find_workers: "Coordinators open a campaign and choose Find workers. It suggests health workers in its districts whose work fits the campaign type, and can email those you tick.",
   sign_in: "Viewing needs no account. To add campaigns, choose Sign in. A new organisation can join there with its name, an email and a password.",
   hcm: "Campaigns in HCM appear here by themselves, and their dates follow HCM. Partners add their own campaigns here. Campaigns that run in HCM are created in HCM.",
-  visibility: "Everyone can see campaigns, overlaps, decisions and merges. Microplan links, health workers' names and email addresses are shown only to those who need them.",
+  visibility: "Everyone can see campaigns, overlaps, decisions and merges. Microplan links, health workers' names and email addresses are shown only to those who need them. Numbers from past campaigns are for their owner and coordinators. Lessons are for verified organisations, if the owner shares them. Earlier dates of a campaign, and why they changed, are for its owner and coordinators. Everyone sees that there is an emergency alert, and signed-in organisations also see its message.",
   ai: "Claude, an AI service, reads your question. The calendar's own rules find the answer. For an unusual question, Claude writes a search, and the calendar runs it. Claude is not shown the result. When you merge two campaigns, Claude also writes a suggestion. For that it is sent their types, dates, districts and results, without names.",
-  abilities: "I can list, count, compare and add up campaigns, check dates, find clear dates, find overlaps and ways to settle them, and add a campaign. If a question is unusual, I try a special search.",
+  abilities: "I can list, count, compare and add up campaigns, check dates, find clear dates, find overlaps and ways to settle them, say how earlier campaigns went and which places were missed, show emergency alerts, and add a campaign. If a question is unusual, I try a special search.",
 };
 export const TOPICS = Object.keys(HELP);
 const helpWith = (topic, { today, me, windowDays }) => ({ today: `Today is ${readableRange(today, today)}.`, me: me ? `You are signed in as ${me}.` : "You are not signed in." })[topic] || HELP[topic].replace("up to 7 days apart", `up to ${windowDays} days apart`);
@@ -101,19 +108,24 @@ const isLost = (form) => ["read_only", "unsupported", "unrelated"].includes(form
 
 const BUSIEST = { check: "count", measure: "campaigns", for_each: "district", order: "most" };
 /** Likely next questions. Each carries its own form, so choosing one does not use the AI. */
-const suggest = (checks, answers, { nameOf, today }, open) => {
+const suggest = (checks, answers, { nameOf, today, learned }, open) => {
   const c = checks.at(-1), a = answers.at(-1);
   if (!c) return [];
   const { district, start, end, category } = c;
   const name = district && listed(list(district).map(nameOf));
   const whenFree = district && ask(`When is ${name} free next?`, { check: "free", district, days: 5 });
+  /** What earlier campaigns of this type teach, when there is something this person may see. */
+  const learn = district && learned?.results.some((r) => list(district).includes(r.district) && (!category || list(category).includes(r.category))) && ask(`What did earlier campaigns learn in ${name}?`, { check: "results", district, category });
   const month = (day) => ask(`What else is on in ${name} in ${nameMonth(day)}?`, { check: "coming", district, ...monthOf(day) });
   if (c.check === "dates") {
     if (a.passed) return [whenFree];
-    if (a.free) return [add(a.free, c, open), month(start)];
-    return [a.clear && ask(`What about ${readableRange(a.clear.start, a.clear.end)}?`, { check: "dates", district, ...a.clear, category }), a.combine && ask("Could we merge with another campaign?", { ...c, only: "combine" }), month(start)];
+    if (a.free) return [add(a.free, c, open), learn, month(start)];
+    return [a.clear && ask(`What about ${readableRange(a.clear.start, a.clear.end)}?`, { check: "dates", district, ...a.clear, category }), a.combine && ask("Could we merge with another campaign?", { ...c, only: "combine" }), learn, month(start)];
   }
-  const which = { state: c.state, organisation: c.organisation, status: c.status, source: c.source, name: c.name, include_past: c.include_past, min_days: c.min_days, max_days: c.max_days }; // a follow-up keeps what was asked
+  if (c.check === "results") return [a.cards && ask("Which places were missed?", { ...c, check: "missed", weak: null }), !c.weak && a.cards && ask("Where were people missed?", { ...c, weak: true }), whenFree];
+  if (c.check === "missed") return [!c.open && a.waiting > 0 && a.waiting < a.cards.length && ask("Which of them does nobody cover yet?", { ...c, open: true }), a.cards && ask("What was difficult?", { ...c, check: "results", open: null, weak: true }), whenFree];
+  if (c.check === "emergencies") return [a.rows.length > 1 && ask("Do these campaigns overlap?", { check: "overlaps", district }), district && ask(`What did earlier campaigns learn in ${name}?`, { check: "results", district })];
+  const which = { state: c.state, organisation: c.organisation, status: c.status, source: c.source, progress: c.progress, name: c.name, include_past: c.include_past, min_days: c.min_days, max_days: c.max_days }; // a follow-up keeps what was asked
   if (c.check === "count") {
     const { for_each: by, order, measure, open: isOpen, with_organisation, with_category, with_source } = c, groups = a.groups || [], isLimited = c.at_least !== undefined || c.at_most !== undefined;
     const top = groups.find((g) => g.count > 0), scope = { district, start, end, category, ...which }, quiet = by === "district" && order === "fewest" && groups[0];
@@ -125,8 +137,9 @@ const suggest = (checks, answers, { nameOf, today }, open) => {
       ["district", "month"].includes(by) && !isLimited && ask(order === "most" ? `Which ${groupName(by)} have the fewest?` : `Which ${groupName(by)} have the most?`, { ...c, order: order === "most" ? "fewest" : "most" }),
       measure === "campaigns" && by !== "status" && groups.length > 1 && !isLimited && ask("Where are the most clashes?", { ...c, for_each: "district", measure: "clashes", order: "most", take: null })];
   }
-  if (c.check === "free") return [a.free && add(a.free, c, open), a.free && month(a.free.start)];
+  if (c.check === "free") return [a.free && add(a.free, c, open), a.free && month(a.free.start), learn];
   if (c.check === "coming") {
+    if (a.unsure) return [ask("Which starts are not confirmed?", { ...c, progress: "not_confirmed" }), a.rows.length > 1 && ask("Do any of these overlap?", { ...c, check: "overlaps" }), whenFree];
     const next = nextMonth(end || start || today);
     const same = checks.filter((x) => x.check === "coming").map((x) => ({ ...x, check: "overlaps" }));
     return answers.some((x) => x.rows.length) ? [answers.some((x) => x.rows.length > 1) && !checks.some((x) => x.take) && ask("Do any of these overlap?", ...same), whenFree]
@@ -145,12 +158,15 @@ const note = (form) => (form.unused ? { note: `I could not take this into accoun
 export const replyTo = (form, context, asked = []) => {
   const keyOf = ({ goal, unused, ...f }) => JSON.stringify(f), done = new Set([form, ...asked].map(keyOf));
   const fresh = (list) => list.filter((s) => s && (s.form.kind === "add" || !done.has(keyOf(s.form))));
-  const strip = ({ title, text, rows, free, groups }) => ({ title, text, rows, ...(free ? { free } : {}), ...(groups ? { groups: groups.map(({ label, count, text }) => given({ label, count, text })) } : {}) });
+  const strip = ({ title, text, rows, free, groups, table, cards }) => ({ title, text, rows, ...(table ? { table } : {}), ...(cards ? { cards } : {}), ...(free ? { free } : {}), ...(groups ? { groups: groups.map(({ label, count, text }) => given({ label, count, text })) } : {}) });
   const open = openDraft(asked);
   if (form.kind === "created") return { form, ...replyToCreated(form, context) };
   if (form.kind === "search") return { ...replyToSearch(form, context.found), next: open ? [{ label: "Continue with the new campaign", form: { kind: "add", draft: open } }] : [] };
   if (form.kind === "help") return { form, text: helpWith(form.topic, context), answers: [], next: open ? [{ label: "Continue with the new campaign", form: { kind: "add", draft: open } }] : fresh(wayBack(context, asked)).slice(0, 3) };
-  if (form.kind === "add" && !form.stopped) return { form, ...replyToAdd(form, context), ...note(form) };
+  if (form.kind === "add" && !form.stopped) {
+    const more = [note(form).note, form.draft?.districts && alertWarning(context.alerts, form.draft.districts, context.nameOf)].filter(Boolean).join(" ");
+    return { form, ...replyToAdd(form, context), ...(more ? { note: more } : {}) };
+  }
   if (form.stopped) return { form, text: "All right, I stopped. Nothing was created.", answers: [], next: fresh(wayBack(context, asked)).slice(0, 3) };
   const results = runPlan(form.checks || [], context), shown = results.filter((r) => r.shown), answers = shown.map((r) => r.answer);
   const steps = results.filter((r) => !r.shown).map(({ n, answer }) => ({ n, title: answer.title, text: answer.text }));
@@ -159,7 +175,7 @@ export const replyTo = (form, context, asked = []) => {
   const simple = shown.length > 0 && shown.every((r) => r.step && !r.step.within && !r.step.ranges);
   let next = simple ? suggest(shown.map((r) => r.step), answers, context, open).filter(Boolean) : [];
   // Districts that were found, such as those with polio but no vitamin A, lead on to what is there
-  const at = shown.length === 1 && shown[0].out.kind === "district" && shown[0].out.keys.length && (shown[0].step?.check === "sets" || shown[0].step?.at_least) ? shown[0] : null;
+  const at = shown.length === 1 && shown[0].out.kind === "district" && shown[0].out.keys.length && (["sets", "missed"].includes(shown[0].step?.check) || shown[0].step?.at_least) ? shown[0] : null;
   if (at && form.checks.length < MAX_STEPS) next = [ask("What is coming there?", ...form.checks, { check: "coming", use: [at.n] }), at.out.keys.length < 6 && ask(at.out.keys.length === 1 ? "When is it free next?" : "When are they all free?", ...form.checks, { check: "free", use: [at.n], days: 5 }), ...next].filter(Boolean);
   const goal = form.goal || asked.findLast((f) => f.goal)?.goal, fitsGoal = (s) => (s.form.kind === "add" || ["free", "dates"].includes(s.form.checks.at(-1).check)) === (goal === "planning") && (goal === "planning" || ["overlaps", "fix"].includes(s.form.checks.at(-1).check));
   if (goal) next = [...next.filter(fitsGoal), ...next.filter((s) => !fitsGoal(s))];
