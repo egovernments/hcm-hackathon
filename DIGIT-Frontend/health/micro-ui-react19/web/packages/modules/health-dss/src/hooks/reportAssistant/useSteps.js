@@ -1,7 +1,21 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../configs/reportAssistant/keys";
-import { answered, back, introText, nextStep, openFlow, questionText, specOf, answerText, understoodText } from "../../services/reportAssistant/ask";
+import {
+  answered,
+  answerText,
+  back,
+  introText,
+  nextStep,
+  openFlow,
+  questionText,
+  specOf,
+  suggested,
+  suggestionAnswered,
+  suggestionRequest,
+  understoodText,
+  wantsMore,
+} from "../../services/reportAssistant/ask";
 import { loadAreas, withNames } from "../../services/reportAssistant/areas";
 import { chosenFormat } from "../../services/reportAssistant/chat";
 import { now } from "../../services/reportAssistant/clock";
@@ -33,6 +47,25 @@ const useSteps = (client, context, locale, { add, load }) => {
     add(...lines.filter(({ text }) => text), { role: "assistant", text: questionText(next, t) });
   };
 
+  /** Asks what comes next. Before the summary the service may suggest a grouping or a filter; without an answer it is left out. */
+  const goOn = (next, ...lines) => {
+    if (!wantsMore(next)) {
+      ask(next, ...lines);
+      return undefined;
+    }
+    turn.current += 1;
+    const mine = turn.current;
+    put(next);
+    add(...lines.filter(({ text }) => text));
+    return load(async () => {
+      const preview = await client.preview(...suggestionRequest(next)).then(
+        (found) => found.preview,
+        () => null,
+      );
+      if (mine === turn.current) ask(suggested(next, preview));
+    });
+  };
+
   /** Reads what the report is and asks the first open question. A held report is read once and sent in full from here on. */
   const read = async (spec, { said, known, before, ...start }) => {
     turn.current += 1;
@@ -50,7 +83,7 @@ const useSteps = (client, context, locale, { add, load }) => {
     if (mine !== turn.current) return;
     const next = openFlow({ preview, spec: full, template, areas, context, before, ...start });
     const told = same || start.schedule ? [] : [{ role: "assistant", text: introText(next, t) }];
-    ask(next, { role: "user", text: said }, ...told, { role: "assistant", text: same ? "" : understoodText(next, t, locale) });
+    await goOn(next, { role: "user", text: said }, ...told, { role: "assistant", text: same ? "" : understoodText(next, t, locale) });
   };
 
   const begin = (spec, start = {}) => {
@@ -68,7 +101,22 @@ const useSteps = (client, context, locale, { add, load }) => {
 
   const answer = (id, patch) => {
     const next = answered(current.current, id, patch, now());
-    ask(next, { role: "user", text: answerText(next, id, t) });
+    return goOn(next, { role: "user", text: answerText(next, id, t) });
+  };
+
+  /** An answer to what the service suggested, or null to skip it. Another report is read before the thread moves to it. */
+  const suggest = (question, option) => {
+    const flowNow = current.current;
+    const said = { role: "user", text: option ? option.text : t(RA.SKIP) };
+    if (!option?.spec) return goOn(suggestionAnswered(flowNow, question, option), said);
+    turn.current += 1;
+    const mine = turn.current;
+    return load(async () => {
+      const [{ template }, { preview }] = await Promise.all([client.template(tenantId, option.spec.templateCode), client.preview(option.spec)]);
+      if (mine !== turn.current) return;
+      const next = suggestionAnswered(flowNow, question, option, { template, preview });
+      await goOn(next, said, { role: "assistant", text: introText(next, t) });
+    });
   };
 
   const goBack = () => {
@@ -98,6 +146,7 @@ const useSteps = (client, context, locale, { add, load }) => {
     begin,
     follow,
     answer,
+    suggest,
     edit: (id) => nextStep(current.current).id !== id && ask({ ...current.current, editing: id }),
     schedule: (said) => ask({ ...current.current, schedule: {} }, { role: "user", text: said }),
     back: goBack,

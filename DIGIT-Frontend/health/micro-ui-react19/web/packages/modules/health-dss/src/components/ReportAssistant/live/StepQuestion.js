@@ -3,7 +3,7 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
-import { inPast, lastWeek, REPEATS, sameAreas } from "../../../services/reportAssistant/ask";
+import { inPast, lastWeek, rangeOption, REPEATS, sameAreas, suggestionLabel } from "../../../services/reportAssistant/ask";
 import { now } from "../../../services/reportAssistant/clock";
 import { isOver } from "../../../services/reportAssistant/liveData";
 import { ALL, offersAll, ONE, SAME, wrongChoice } from "../../../services/reportAssistant/required";
@@ -56,14 +56,37 @@ const Boxes = ({ boxes, takeFocus, problemOf = () => null, onDone }) => {
   );
 };
 
-/** The control of one question. `onAnswer` gets the part of the choices it settles. */
-const StepQuestion = ({ step, flow, context, latestEnd, onAnswer }) => {
+/** The control of one question. `onAnswer` gets the part of the choices it settles, `onSuggestion` the option picked of a suggestion. */
+const StepQuestion = ({ step, flow, context, latestEnd, onAnswer, onSuggestion }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const { template, schedule, spec, areas } = flow;
-  const label = t(step.label);
+  const label = step.question ? suggestionLabel(step.question, t) : t(step.label);
   const pick = (options, onChoose) => <Choices label={label} options={options} onChoose={([{ value }]) => onChoose(value)} />;
 
+  const dates = (onDone, takeFocus) => {
+    const range = { type: "date", min: context.campaignStartDate, max: context.campaignEndDate };
+    return (
+      <Boxes
+        boxes={[
+          { ...range, key: "from", label: t(RA.FROM) },
+          { ...range, key: "to", label: t(RA.TO) },
+        ]}
+        takeFocus={takeFocus}
+        problemOf={({ from, to }) => wrongChoice({ period: RA.OPT_CUSTOM, from, to })}
+        onDone={onDone}
+      />
+    );
+  };
+
+  if (step.question) {
+    const { input, options = [] } = step.question;
+    if (input === "DATE_RANGE") return dates((range) => onSuggestion(rangeOption(step.question, range)));
+    return pick(
+      options.map(({ code, text }) => ({ value: code, label: text })),
+      (code) => onSuggestion(options.find((option) => option.code === code)),
+    );
+  }
   if (step.id === "area") {
     const options = [
       ...(spec.boundaryCodes?.length ? [{ value: SAME, label: sameAreas(flow, t) }] : []),
@@ -73,20 +96,7 @@ const StepQuestion = ({ step, flow, context, latestEnd, onAnswer }) => {
     return pick(options, (area) => onAnswer({ area }));
   }
   if (step.id === "period") {
-    if (open) {
-      const range = { type: "date", min: context.campaignStartDate, max: context.campaignEndDate };
-      return (
-        <Boxes
-          boxes={[
-            { ...range, key: "from", label: t(RA.FROM) },
-            { ...range, key: "to", label: t(RA.TO) },
-          ]}
-          takeFocus
-          problemOf={({ from, to }) => wrongChoice({ period: RA.OPT_CUSTOM, from, to })}
-          onDone={({ from, to }) => onAnswer({ period: RA.OPT_CUSTOM, from, to })}
-        />
-      );
-    }
+    if (open) return dates(({ from, to }) => onAnswer({ period: RA.OPT_CUSTOM, from, to }), true);
     const week = lastWeek(context, now());
     const options = [
       { value: RA.OPT_CAMPAIGN, label: t(RA.OPT_CAMPAIGN) },
@@ -154,11 +164,12 @@ Boxes.propTypes = {
   onDone: PropTypes.func.isRequired,
 };
 StepQuestion.propTypes = {
-  step: PropTypes.shape({ id: PropTypes.string, label: PropTypes.string }).isRequired,
+  step: PropTypes.shape({ id: PropTypes.string, label: PropTypes.string, question: PropTypes.object }).isRequired,
   flow: PropTypes.object.isRequired,
   context: PropTypes.object.isRequired,
   latestEnd: PropTypes.string,
   onAnswer: PropTypes.func.isRequired,
+  onSuggestion: PropTypes.func.isRequired,
 };
 
 export default StepQuestion;
