@@ -10,7 +10,7 @@ import httpx2
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from app.adapters.llm import LLMError, LLMRefusalError, LLMUnavailableError
+from app.adapters.llm import LLMError, LLMRefusalError, LLMUnavailableError, ToolCall, ToolSpec
 from app.adapters.llm.claude import ClaudeProvider
 
 
@@ -30,6 +30,8 @@ class _Messages:
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
+
+    create = parse
 
 
 def _provider(result: Any) -> tuple[ClaudeProvider, _Messages]:
@@ -86,3 +88,37 @@ def test_an_answer_that_does_not_fit_the_schema_is_an_llm_error() -> None:
     """It used to escape as a pydantic error: a 500 instead of going on without the AI."""
     with pytest.raises(LLMError, match="does not fit the schema"):
         _ask(_provider(_validation_error())[0])
+
+
+TOOL = ToolSpec("plan_numbers", "The totals", {"type": "object", "properties": {}})
+
+
+def test_a_conversation_with_tools() -> None:
+    text = SimpleNamespace(type="text", text="Let me look.")
+    use = SimpleNamespace(type="tool_use", id="tu_1", name="plan_numbers", input={"sort_by": "nets"})
+    thinking = SimpleNamespace(type="thinking", thinking="", signature="s")
+    provider, messages = _provider(_response(stop_reason="tool_use", content=[thinking, text, use]))
+    said = [{"role": "user", "content": "How many nets?"}]
+    reply = provider.converse(system="s", messages=said, tools=[TOOL])
+    assert (reply.text, reply.calls) == (
+        "Let me look.",
+        [ToolCall("tu_1", "plan_numbers", {"sort_by": "nets"})],
+    )
+    assert reply.content == [thinking, text, use]  # goes back to the API unchanged
+    assert messages.sent["tools"] == [
+        {"name": "plan_numbers", "description": "The totals", "input_schema": TOOL.input_schema}
+    ]
+    assert provider.usage["calls"] == 1
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        anthropic.APITimeoutError(request=REQUEST),
+        _response(stop_reason="refusal"),
+        _response(stop_reason="max_tokens"),
+    ],
+)
+def test_a_conversation_fails_like_a_question(result: Any) -> None:
+    with pytest.raises(LLMError):
+        _provider(result)[0].converse(system="s", messages=[], tools=[])

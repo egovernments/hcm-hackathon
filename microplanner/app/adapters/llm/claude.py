@@ -16,15 +16,26 @@ from __future__ import annotations
 import logging
 import threading
 from collections import Counter
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from typing import Any
 
 import anthropic
 from pydantic import ValidationError
 
-from app.adapters.llm.base import LLMError, LLMRefusalError, LLMUnavailableError, T
+from app.adapters.llm.base import (
+    LLMError,
+    LLMRefusalError,
+    LLMUnavailableError,
+    Reply,
+    T,
+    ToolCall,
+    ToolSpec,
+)
 
 log = logging.getLogger(__name__)
 
+_MAX_TOKENS = 16000
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
@@ -53,10 +64,10 @@ class ClaudeProvider:
 
     def structured(self, *, system: str, prompt: str, schema: type[T]) -> T:
         output_config: Any = {"effort": self._effort}  # merged with output_format by the SDK
-        try:
+        with _our_errors():
             response: Any = self._client.beta.messages.parse(
                 model=self._model,
-                max_tokens=16000,
+                max_tokens=_MAX_TOKENS,
                 system=system,
                 messages=[{"role": "user", "content": prompt}],
                 output_format=schema,
@@ -64,17 +75,38 @@ class ClaudeProvider:
                 betas=[_FALLBACK_BETA],
                 fallbacks="default",
             )
-        except anthropic.RateLimitError as exc:
-            raise LLMUnavailableError("rate limited after SDK retries") from exc
-        except anthropic.APIStatusError as exc:
-            raise LLMError(f"API error {exc.status_code}: {exc.message}") from exc
-        except anthropic.APIConnectionError as exc:
-            raise LLMUnavailableError("cannot reach the Anthropic API, or no answer in time") from exc
-        except anthropic.AnthropicError as exc:  # e.g. no credentials
-            raise LLMUnavailableError(f"the Anthropic SDK failed ({type(exc).__name__})") from exc
-        except ValidationError as exc:
-            raise LLMError("the answer does not fit the schema") from exc
+        self._check(response)
+        parsed = response.parsed_output
+        if parsed is None:
+            raise LLMError("no parsed output")
+        log.info("llm.structured ok", extra={"schema": schema.__name__, "request_id": response._request_id})
+        return parsed  # type: ignore[no-any-return]
 
+    def converse(self, *, system: str, messages: Sequence[Any], tools: Sequence[ToolSpec]) -> Reply:
+        output_config: Any = {"effort": self._effort}
+        with _our_errors():
+            response: Any = self._client.beta.messages.create(
+                model=self._model,
+                max_tokens=_MAX_TOKENS,
+                system=system,
+                messages=list(messages),
+                tools=[
+                    {"name": t.name, "description": t.description, "input_schema": t.input_schema}
+                    for t in tools
+                ],
+                output_config=output_config,
+                betas=[_FALLBACK_BETA],
+                fallbacks="default",
+            )
+        self._check(response)
+        return Reply(
+            text="\n".join(b.text for b in response.content if b.type == "text").strip(),
+            calls=[ToolCall(b.id, b.name, b.input) for b in response.content if b.type == "tool_use"],
+            content=response.content,
+        )
+
+    def _check(self, response: Any) -> None:
+        """Count the tokens, and refuse an answer that is none."""
         with self._usage_lock:
             self._usage.update(
                 calls=1,
@@ -85,8 +117,19 @@ class ClaudeProvider:
             raise LLMRefusalError(f"model declined (request {response._request_id})")
         if response.stop_reason == "max_tokens":
             raise LLMError("output truncated at max_tokens")
-        parsed = response.parsed_output
-        if parsed is None:
-            raise LLMError("no parsed output")
-        log.info("llm.structured ok", extra={"schema": schema.__name__, "request_id": response._request_id})
-        return parsed  # type: ignore[no-any-return]
+
+
+@contextmanager
+def _our_errors() -> Iterator[None]:
+    try:
+        yield
+    except anthropic.RateLimitError as exc:
+        raise LLMUnavailableError("rate limited after SDK retries") from exc
+    except anthropic.APIStatusError as exc:
+        raise LLMError(f"API error {exc.status_code}: {exc.message}") from exc
+    except anthropic.APIConnectionError as exc:
+        raise LLMUnavailableError("cannot reach the Anthropic API, or no answer in time") from exc
+    except anthropic.AnthropicError as exc:  # e.g. no credentials
+        raise LLMUnavailableError(f"the Anthropic SDK failed ({type(exc).__name__})") from exc
+    except ValidationError as exc:
+        raise LLMError("the answer does not fit the schema") from exc

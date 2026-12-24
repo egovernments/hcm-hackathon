@@ -3,6 +3,9 @@ from app.adapters.llm.base import (
     LLMProvider,
     LLMRefusalError,
     LLMUnavailableError,
+    Reply,
+    ToolCall,
+    ToolSpec,
     load_prompt,
 )
 
@@ -11,6 +14,9 @@ __all__ = [
     "LLMProvider",
     "LLMRefusalError",
     "LLMUnavailableError",
+    "Reply",
+    "ToolCall",
+    "ToolSpec",
     "build_llm",
     "load_prompt",
 ]
