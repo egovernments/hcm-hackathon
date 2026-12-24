@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCore } from "../../core/api.mjs";
 import { makeAgents } from "../agents.mjs";
+import { letThrough } from "../keep.mjs";
 import { buildAgents, covers, loadAgents } from "../load.mjs";
 import { AgentProblem } from "../problem.mjs";
 import { ATTACKS, scripted, standIn } from "../standin.mjs";
@@ -12,7 +13,7 @@ const actions = [{ do: "message.staff", to: "agent.reports_to", level: "act" }, 
 const rule = { id: "stock-out", title: "A place reports that a medicine ran out", handle: "stock", actions };
 const facts = { "stock.balance": { value: 12, unit: "doses", as_of: "2026-07-14T08:00:00Z" } };
 function set({ provider = standIn(), mode = () => "normal", core = createCore({ at: "2026-07-14T09:00:00Z" }), ...more } = {}) {
-  const make = (p = provider) => makeAgents({ core, agents: loadAgents(), think: makeThink({ provider: p, mode, ...more }), seconds: more.seconds });
+  const make = (p = provider) => makeAgents({ core, check: () => "ordinary", agents: loadAgents(), think: makeThink({ provider: p, mode, ...more }), seconds: more.seconds });
   let n = 0;
   const report = (x = {}) => core.append({ type: "stock.reported_out", source: "test", key: `r${++n}`, stand_in: true, trust: "untrusted", actor: { kind: "person", id: "p_1" }, place: PLACE, data: { text: "no more medicine, musa took it" }, ...x });
   return { core, make, report, ...make(), of: (type) => core.read({ type }) };
@@ -176,7 +177,7 @@ test("the question about a child's health overtakes 300 waiting calls", async ()
 });
 test("calls that gave up while waiting don't block the ones behind them", async () => {
   let release; const gate = new Promise((r) => { release = r; }), p = { name: "held", paid: false, ask: async () => { await gate; return { json: 1, use: { tokens_in: 0, tokens_out: 0, usd: 0 } }; } };
-  const think = makeThink({ provider: p, mode: () => "normal" }), call = (signal = new AbortController().signal) => think({ purpose: "judge", prompt: {}, input: {}, signal });
+  const think = makeThink({ provider: p, mode: () => "normal" }), call = (signal = new AbortController().signal) => think({ purpose: "judge", prompt: {}, input: letThrough({}), signal });
   const first = [call(), call(), call()], stop = new AbortController(), gone = Array.from({ length: 5 }, () => call(stop.signal)), last = Array.from({ length: 3 }, () => call());
   stop.abort(); for (const r of await Promise.allSettled(gone)) assert.equal(r.reason.code, "slow");
   release(); assert.equal((await Promise.all([...first, ...last])).length, 6);

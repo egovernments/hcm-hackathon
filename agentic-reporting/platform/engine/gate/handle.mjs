@@ -1,7 +1,7 @@
 // From an event to proposals: which rules fit, are they due, who handles them. A match is stored before anybody is asked.
 import { COMPARE, appliesTo, entriesOf, factsNeeded, isReport, isWritten, patternFacts, whyOf } from "./rules.mjs";
 import { MAX, REASONS, hourOf } from "./limits.mjs";
-import { answerOf, performerOf, proposeInside, readerOf, renderFor, targetOf, wrote } from "./propose.mjs";
+import { answerOf, keptBack, performerOf, proposeInside, readerOf, renderFor, targetOf, wrote } from "./propose.mjs";
 import { hasWord } from "./words.mjs";
 import { freeText } from "../core/event.mjs";
 import { byTrouble } from "./ledger.mjs";
@@ -152,8 +152,9 @@ export async function handleMatch(ctx, id) {
   if (m.data.unsure && !repeat) return unsure();
   const facts = Object.fromEntries(m.data.facts.map((f) => [f.fact, f])), at = { ...event, place: m.place };
   if (rule.judge && !m.data.alert) {
-    const said = rule.words ? await askFirst(ctx, rule, at, facts) : await inTime(ctx, "judge", (signal) => ctx.askJudge(rule.judge.question, at, facts, { rule, agent: m.data.agent, cause: m.id, signal })) ?? "failed";
+    const answer = rule.words ? await askFirst(ctx, rule, at, facts) : await inTime(ctx, "judge", (signal) => ctx.askJudge(rule.judge.question, at, facts, { rule, agent: m.data.agent, cause: m.id, signal })) ?? "failed";
     if (halt()) return;
+    const said = rule.words && answer === "failed" && keptBack(ctx, m, rule.id) === "health" ? "yes" : answer; // a clear sign needs no model (66)
     // A person's report never vanishes: the boss sees a "no" on the page, so that a wrong one is noticed.
     if (said === "no" && rule.words) return skip(`Judged "no": ${rule.judge.question}`, { why: "judged" }); // other rules look at the same message; unseen() watches that somebody hears of it
     const off = said === "failed" && withoutModel(ctx, m, rule.id, event.id);

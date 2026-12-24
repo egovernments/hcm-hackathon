@@ -1,5 +1,6 @@
 // The one way to a model. Mode, number of calls at once, time and money are decided here, before anything is sent.
 import { AgentProblem, noRecord } from "./problem.mjs";
+import { wasCleared } from "./keep.mjs";
 import { worstPrice } from "./spend.mjs";
 
 export const AT_ONCE = 4;
@@ -26,6 +27,7 @@ export function makeThink({ provider, spend, mode, atOnce = AT_ONCE }) {
   }
   /** `left` says how much time there is for a new call. `before` is called right before the call, with the reserved price; if it throws, nothing is sent. */
   async function think({ purpose, prompt, input, signal, left = () => Infinity, before, urgent = false, spare = false }) {
+    if (!wasCleared(input)) throw new AgentProblem("kept_from_model", "Nobody has checked whether these words may go to a model.");
     await place(signal, urgent, spare);
     const began = performance.now();
     let held = null, reserved = 0;

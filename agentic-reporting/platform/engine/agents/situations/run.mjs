@@ -83,7 +83,7 @@ export async function runAll({ provider, spend = null, situations = SITUATIONS, 
     if (Date.now() > until) break;
     // Each on its own log, so that no situation is joined with another.
     const core = use(createCore({ at: "2026-07-14T09:00:00Z" }));
-    const agents = makeAgents({ core: { append, read, get, now }, agents: loadAgents(), think: makeThink({ provider, spend, mode: () => "normal" }) });
+    const agents = makeAgents({ core: { append, read, get, now }, check: () => "ordinary", agents: loadAgents(), think: makeThink({ provider, spend, mode: () => "normal" }) });
     const event = eventFor(x), rule = ruleFor(x);
     const line = { id: x.id, lang: x.lang, ok: true };
     if (x.judge) {

@@ -9,14 +9,14 @@ const HEALTH_SKIPS = { unchecked: "unchecked", unclear: "maybe" };
 export const asksHealth = (e) => e.data?.purpose === "judge" && (e.data.urgent === true || /health/.test(e.data.rule ?? ""));
 const gaveUp = (e) => e.type === "agent.failed" && e.data?.last !== false && asksHealth(e);
 /** How sure it is that a story is about a child's health. "yes": reported as a side effect, a word of the list was found (`alert`), or the judge said yes.
-    "maybe": the judge read it and couldn't tell. "unchecked": nobody has read it for that. null: nothing points to it. A word found always wins. */
+    "maybe": the judge read it and couldn't tell, or a clear sign kept its words from the model. "unchecked": nobody has read it for that, or the words were only doubtful. null: nothing points to it. A word found always wins. */
 export function aboutHealth(events) {
   if (events.some((e) => e.type === "side_effect.reported")) return "yes";
-  const rules = new Set(events.filter((e) => e.data?.health === true).map((e) => e.data.rule)), skipped = events.map((e) => e.type === "rule.skipped" && HEALTH_SKIPS[e.data?.why]).filter(Boolean), failed = events.some(gaveUp);
-  if (!rules.size && !skipped.length && !failed) return null;
+  const rules = new Set(events.filter((e) => e.data?.health === true).map((e) => e.data.rule)), skipped = events.map((e) => e.type === "rule.skipped" && HEALTH_SKIPS[e.data?.why]).filter(Boolean), failed = events.filter(gaveUp);
+  if (!rules.size && !skipped.length && !failed.length) return null;
   if (events.some((e) => rules.has(e.data?.rule) && e.type === "rule.matched" && e.data.alert === true)) return "yes";
   const said = events.filter((e) => e.type === "agent.answered" && (asksHealth(e) || (e.data?.purpose === "judge" && rules.has(e.data.rule)))).map((e) => e.data.answer);
-  return said.includes("yes") ? "yes" : said.length || skipped.includes("maybe") ? "maybe" : "unchecked";
+  return said.includes("yes") ? "yes" : said.length || skipped.includes("maybe") || failed.some((e) => e.data.sign === "health") ? "maybe" : "unchecked";
 }
 export const HEALTH = { yes: "About a child's health", maybe: "Not clear whether it is about a child's health", unchecked: "Nobody has checked whether it is about a child's health" };
 /** Open until the person who was asked answered the message about it, or somebody marked the report as seen, after the last sign of it. "The medicine has arrived" closes nothing here. */

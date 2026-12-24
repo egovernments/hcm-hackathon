@@ -16,7 +16,7 @@ const facts = { "stock.balance": { value: 12, unit: "doses", as_of: "2026-07-14T
 /** A real model as far as the agents can tell, but every answer comes from here. */
 function set(provider, more = {}) {
   const core = createCore({ at: "2026-07-14T09:00:00Z" }), free = { reserve: () => ({ settle() {}, usd: 0 }), spent: () => 0, close() {} };
-  const all = makeAgents({ core, agents: loadAgents(), standBy: makeStandBy(standIn()), think: makeThink({ provider: { ...provider, ask: (x) => provider.ask(x) }, mode: () => "normal", spend: free }), ...more });
+  const all = makeAgents({ core, check: () => "ordinary", agents: loadAgents(), standBy: makeStandBy(standIn()), think: makeThink({ provider: { ...provider, ask: (x) => provider.ask(x) }, mode: () => "normal", spend: free }), ...more });
   return { ...all, report: (text) => core.append({ type: "report.received", source: "test", key: text, stand_in: true, trust: "untrusted", actor: { kind: "person", id: "p_1" }, place: PLACE, data: { text, channel: "web" } }), of: (type) => core.read({ type }) };
 }
 const failing = (code) => scripted([new AgentProblem(code, "x")]);

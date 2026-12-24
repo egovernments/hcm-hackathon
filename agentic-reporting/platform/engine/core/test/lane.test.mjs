@@ -27,8 +27,9 @@ test("300 reports wait: one with a word of the health list has its message on th
   t.diagnostic(`${waiting} events were waiting`); assert.ok(waiting > 100, "there really was a queue");
   await new Promise((r) => setTimeout(r, 1500)); assert.equal(e.core.read({ chain: report.id, type: "action.started", limit: 100 }).filter((x) => ABOUT.test(x.data.rule)).length, 1, "once, although both lines see the report");
 }));
-test("300 reports wait: one that only the judge can tell has an outcome within 10 seconds", async (t) => {
-  const { send, until, behind } = await flooded(t), waiting = behind(), report = await send("Amina is lying on the floor");
-  const ms = await until(report, (x) => ((x.type === "agent.answered" || x.type === "agent.failed") && x.data.for === report.id && ABOUT.test(x.data.rule)) || (x.chain === report.id && x.type === "action.proposed" && x.data.health), 30_000), told = await until(report, (x) => x.chains.includes(report.id) && x.type === "action.started" && x.data.health, 30_000);
-  t.diagnostic(`outcome after ${ms} ms, somebody told after ${told} ms, ${waiting} events were waiting, ${load()}`); assert.ok(waiting > 100); assert.ok(ms <= 10_000, `${ms} ms, ${load()}`); assert.ok(told <= 10_000, `${told} ms, ${load()}`);
+// Neither goes to the model (CONTRACT.md, 66). The first says "may be about somebody's health", the second "Nobody has checked this message."
+for (const [kind, text, health] of [["a clear sign, without a word of the list,", "a boy has a cough", true], ["a doubtful text", "The goats ate our lists", false]]) test(`300 reports wait: one with ${kind} reaches somebody within 10 seconds`, async (t) => {
+  const { send, until, behind } = await flooded(t), waiting = behind(), report = await send(text);
+  const ms = await until(report, (x) => ((x.type === "agent.answered" || x.type === "agent.failed") && x.data.for === report.id && ABOUT.test(x.data.rule)) || (x.chain === report.id && x.type === "action.proposed" && x.data.health), 30_000), told = await until(report, (x) => x.chains.includes(report.id) && x.type === "action.started" && x.data.action === "message.staff" && (health ? /may be about somebody's health/ : /Nobody has checked this message\. Please read it/).test(x.data.text), 30_000);
+  t.diagnostic(`outcome after ${ms} ms, somebody told after ${told} ms, ${waiting} events were waiting, ${load()}`); assert.ok(waiting > 100); assert.ok(ms <= 10_000, `${ms} ms, ${load()}`); assert.ok(told <= 10_000, `${text}: ${told} ms, ${load()}`);
 });

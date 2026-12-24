@@ -5,8 +5,9 @@ import { freeText } from "../core/api.mjs";
 import { checkAnswer, menu, placesFor, titleOf } from "./check.mjs";
 import { fallback } from "./fallback.mjs";
 import { alreadyJoined, factsOf, findingsAbout } from "./join.mjs";
+import { healthByKind, mayGo } from "./keep.mjs";
 import { covers } from "./load.mjs";
-import { factsIn, render } from "./patterns.mjs";
+import { factsIn, fitting, render } from "./patterns.mjs";
 import { AgentProblem, WORTH_A_RETRY } from "./problem.mjs";
 import { PATIENCE } from "./standby.mjs";
 import { handlePrompt, judgePrompt, outsideText, wasCut } from "./prompt.mjs";
@@ -20,8 +21,8 @@ const urgentOf = (rule) => (rule?.urgent === true ? { urgent: true } : {});
 const TOO_LATE = 0.15;                    // no new call in the last 15 percent of the time (3 of 20 seconds)
 const factList = (facts, names = Object.keys(facts)) => names.filter((k) => Object.hasOwn(facts, k)).map((k) => ({ fact: k, value: facts[k]?.value ?? null, unit: facts[k]?.unit, as_of: facts[k]?.as_of, source: facts[k]?.source, place: facts[k]?.place, stand_in: facts[k]?.stand_in }));
 
-/** `standBy` (standby.mjs): steps in for a few known sentences when the real model gives no answer. For all others people get the fixed messages. */
-export function makeAgents({ core, agents, think, standBy = null, seconds = SECONDS, patience = PATIENCE }) {
+/** `check`: only tests of what comes after the barrier pass one of their own (keep.mjs). `standBy` (standby.mjs): steps in for a few known sentences when the real model gives no answer. For all others people get the fixed messages. */
+export function makeAgents({ core, agents, think, check, standBy = null, seconds = SECONDS, patience = PATIENCE }) {
   const standIn = !think.provider.paid;
 
   /** An event about a call. Core adds chain, run and the untrusted mark from the causes. */
@@ -73,8 +74,10 @@ export function makeAgents({ core, agents, think, standBy = null, seconds = SECO
       go();
     });
   }
-  /** The model, and when it gives no answer to a known sentence the prepared one. `prepared` (why the model gave none) and `why` (one sentence for the page) go into the stored answer. */
+  /** First the barrier: what may be about somebody's health goes to no model and to no prepared answer. Then the model, and when it gives no answer to a known sentence the prepared one. `prepared` (why the model gave none) and `why` (one sentence for the page) go into the stored answer. */
   async function ask(q) {
+    try { mayGo(q.event, q.input, core.places?.() ?? [], check, core.read({ chain: q.event.chain, run: core.now().run, limit: 5000 })); }
+    catch (e) { e.failed = () => log("agent.failed", { key: `result:${q.event.id}:${q.rule?.id}:${q.who.id}:${q.purpose}`, causes: q.causes, place: q.event.place, campaign: q.event.campaign, who: q.who, data: { purpose: q.purpose, rule: q.rule?.id ?? null, for: q.event.id, ...urgentOf(q.rule), result: e.code, sign: e.sign, reason: e.message, last: true, model: null, tokens_in: 0, tokens_out: 0, usd: 0, ms: 0 } }); throw e; }
     try { const r = await askModel(q); return { ...r, mark: {} }; }
     catch (e) {
       const other = standBy && e instanceof AgentProblem && !q.cancel?.aborted ? await standBy.instead(e.because ?? e.code, q) : null;
@@ -106,6 +109,7 @@ export function makeAgents({ core, agents, think, standBy = null, seconds = SECO
     const done = stored(event, rule, agent, "handle");
     if (done) return done;
     if (agent.kind === "coordinator") return coordinate(agent, event, rule, cause);
+    if (healthByKind(event)) return passOn(agent, event, rule, facts, cause);
     return work({ agent, event, rule, facts, cancel: ctx.signal, causes: [cause], outside: outsideOf(event) });
   }
 
@@ -126,6 +130,18 @@ export function makeAgents({ core, agents, think, standBy = null, seconds = SECO
     const answer = { finding: text, finding_pattern: "joined", reason: titleOf(rule), facts_used, proposals: m ? [{ action: m.do, role: agent.reports_to.role, place: event.place, pattern: "joined", parts, text }] : [] };
     const said = log("agent.answered", { key: `result:${event.id}:${rule?.id}:${agent.id}:handle`, causes: [...new Set([cause, ...ids])].slice(0, 50), place: event.place, campaign: event.campaign, who: agent,
       data: { purpose: "handle", rule: rule?.id ?? null, for: event.id, about: { type: "agent.answered", at }, joined: ids, result: "ok", ...answer, facts: factList(facts, facts_used), tokens_in: 0, tokens_out: 0, usd: 0, ms: 0 } });
+    return { ...answer, answered: said.id };
+  }
+
+  /** Health by its kind: the sentence is chosen by code, and nobody's words go to a model. */
+  function passOn(agent, event, rule, facts, cause) {
+    const place = event.place, [found] = fitting({ kind: "safety", use: "message.staff", place, facts });
+    if (!found) return { ...fallback({ agent, event }), failed: "no_pattern" };
+    const { text } = render({ pattern: found.id, place, facts }), facts_used = factsIn(found.id);
+    const [m] = (rule?.actions ?? []).filter((a) => a.do === "message.staff" && agent.may[a.do]);
+    const answer = { finding: text, finding_pattern: found.id, reason: titleOf(rule), facts_used, proposals: m ? [{ action: m.do, role: agent.reports_to.role, place, pattern: found.id, text }] : [] };
+    const said = log("agent.answered", { key: `result:${event.id}:${rule?.id}:${agent.id}:handle`, causes: [cause], place, campaign: event.campaign, who: agent,
+      data: { purpose: "handle", rule: rule?.id ?? null, for: event.id, ...urgentOf(rule), about: { type: event.type, at: event.at }, result: "ok", model: null, without_model: "health", ...answer, facts: factList(facts, facts_used), tokens_in: 0, tokens_out: 0, usd: 0, ms: 0 } });
     return { ...answer, answered: said.id };
   }
 
@@ -167,6 +183,7 @@ export function makeAgents({ core, agents, think, standBy = null, seconds = SECO
     const rule = ctx.rule, who = agentFor(rule, event, ctx) ?? { id: "judge", name: "Judge", kind: "judge", role: "district" };
     const done = stored(event, rule, who, "judge");
     if (done) return done;
+    if (healthByKind(event)) return "unsure";
     const causes = [ctx.cause?.id ?? ctx.cause ?? event.id], outside = outsideOf(event);
     try {
       const { value, use, call, attempt, mark } = await ask({ purpose: "judge", cancel: ctx.signal, who, rule, event, causes, input: { question, event, facts, outside },

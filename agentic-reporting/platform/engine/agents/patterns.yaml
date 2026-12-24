@@ -241,6 +241,13 @@ patterns:
       en: "A message came in from {place}. Nobody has checked this message for illness. Please read it."
       fr: "Un message est arrivé de {place}. Personne n'a vérifié si ce message parle d'une maladie. Merci de le lire."
       hi: "{place} से एक संदेश आया है। किसी ने नहीं जाँचा है कि इस संदेश में बीमारी की बात है या नहीं। कृपया इसे पढ़ें।"
+  - id: nobody-checked                # 12.66: instead of maybe-health, for a text that was kept from the model without a clear sign
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "A message came in from {place}. Nobody has checked this message. Please read it."
+      fr: "Un message est arrivé de {place}. Personne n'a vérifié ce message. Merci de le lire."
+      hi: "{place} से एक संदेश आया है। इस संदेश की जाँच किसी ने नहीं की है। कृपया इसे पढ़ें।"
   - id: unchecked-shortage
     kinds: []
     use: [message.staff]

@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import { claude, MODEL } from "../claude.mjs";
 import { DAILY_USD, openSpend, price } from "../spend.mjs";
+import { letThrough } from "../keep.mjs";
 import { makeThink } from "../think.mjs";
 
 function file(t) { const dir = mkdtempSync(join(tmpdir(), "spend-")); t.after(() => rmSync(dir, { recursive: true })); const f = join(dir, "spend.db"); writeFileSync(f, ""); return f; }
@@ -21,7 +22,7 @@ async function call(f, create) {
   const spend = openSpend(f), sent = [];
   const provider = await claude({ sdk, client: { messages: { create: async (...a) => { sent.push(a); return create(); } } } });
   const think = makeThink({ provider, spend, mode: () => "normal" });
-  let r; try { r = await think({ purpose: "judge", prompt, input: {}, signal: AbortSignal.timeout(20_000) }); } catch (e) { r = e; }
+  let r; try { r = await think({ purpose: "judge", prompt, input: letThrough({}), signal: AbortSignal.timeout(20_000) }); } catch (e) { r = e; }
   const spent = spend.spent(); spend.close();
   return { r, spent, sent };
 }
@@ -67,7 +68,7 @@ test("without a usable record there are no paid calls", async (t) => {
   for (const f of [undefined, "", "relative.db", "/nowhere/spend.db", tmpdir()]) assert.throws(() => openSpend(f), { code: "budget", because: "no_record" });
   assert.doesNotMatch(console.error.mock.calls.map((c) => c.arguments[0]).join("\n"), /nowhere|relative/, "no paths, not even in the log");
   const think = makeThink({ provider: { name: MODEL, paid: true, ask: () => assert.fail("was called") }, spend: null, mode: () => "normal" });
-  await assert.rejects(think({ purpose: "judge", prompt, input: {}, signal: AbortSignal.timeout(20_000) }), { code: "budget" });
+  await assert.rejects(think({ purpose: "judge", prompt, input: letThrough({}), signal: AbortSignal.timeout(20_000) }), { code: "budget" });
   const s = openSpend(file(t)); for (const x of [-1, NaN, Infinity]) assert.throws(() => s.reserve(MODEL, x), { code: "budget" }); s.close();
 });
 test("two processes together can't pass the limit", async (t) => {

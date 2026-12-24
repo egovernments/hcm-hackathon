@@ -22,6 +22,11 @@ const who = (p) => p && { role: p.role, role_label: p.role_label, place: p.place
 
 /** With the model off nobody has looked for illness in what a person wrote. The ordinary message to the boss says so. */
 const NOT_CHECKED = "not-checked-for-illness";
+/** Was the health question about this event kept from the model, and why (CONTRACT.md, 66)? "health": a clear sign. "doubtful": its words aren't clearly about everyday matters. null: it wasn't kept back. */
+export const keptBack = (ctx, { chain, run, data }, rule) => ctx.core.read({ type: "agent.failed", chain, run, limit: 5000 }).filter((x) => x.source === "agents" && x.data.for === data.event && x.data.rule === rule && x.data.purpose === "judge" && x.data.result === "kept_from_model").at(-1)?.data.sign ?? null;
+/** A doubtful text gets a sentence of its own that doesn't speak of health: if every second message did, nobody would take it seriously any more. */
+const DOUBTFUL = { "maybe-health": "nobody-checked" };
+const patternsFor = (ctx, rule, entry, m) => { const all = patternsOf(entry); return rule.words && all.some((p) => DOUBTFUL[p]) && keptBack(ctx, m, rule.id) === "doubtful" ? all.map((p) => DOUBTFUL[p] ?? p) : all; };
 const saysUnchecked = (ctx, rule, m, def, to, performer) => def?.id === "message.staff" && !rule?.words && Boolean(ctx.ledger.reports().get(m.data.report)?.unchecked) && to?.role === performer?.reports_to.role && to.place === performer.reports_to.place;
 
 /** From the outside: { action, input, by: { kind, id }, cause: id or event of the rule.matched, level?, position?, pattern?, parts? } -> { level, decided_by, event } */
@@ -59,7 +64,7 @@ export function proposeInside(ctx, { action, input, by, match, callerLevel, posi
   const wanted = def?.reaches ? recipient(ctx, input?.to) : null;
   const entry = rule && entriesOf(rule, list).find((a) => a.do === action && (!def?.reaches || same(readerOf(ctx, rule, m, targetOf(ctx, a, performer, place), list), wanted)));
   const facts = given_facts ?? m.data.facts;
-  const rendered = ready ?? (performer?.kind === "rule" && entry?.pattern ? firstOf(ctx, patternsOf(entry), { action, to: input?.to, place, facts }) : undefined);
+  const rendered = ready ?? (performer?.kind === "rule" && entry?.pattern ? firstOf(ctx, patternsFor(ctx, rule, entry, m), { action, to: input?.to, place, facts }) : undefined);
   const ownText = entry && textOf(rule, entry, list);
   const own = { ...def?.defaults, ...entry?.with }, given = input && typeof input === "object" && !Array.isArray(input) ? input : {};
   // Only recipient, place and text can come from outside. Everything else, such as an amount, is set by the rule.

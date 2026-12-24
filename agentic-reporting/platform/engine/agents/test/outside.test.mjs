@@ -18,7 +18,7 @@ test("a channel is left out whoever delivers it; everything else only when Core 
   for (const captured of [true, false]) assert.match(outsideText({ text: "a", channel: "she fell down" }, { captured }), /she fell down/);
 });
 test("the judge gives the same answer about a report from any source", async () => {
-  const core = createCore({ at: "2026-07-14T09:00:00Z" }), all = makeAgents({ core, agents: loadAgents(), think: makeThink({ provider: standIn(), mode: () => "normal" }) }); let n = 0;
+  const core = createCore({ at: "2026-07-14T09:00:00Z" }), all = makeAgents({ core, check: () => "ordinary", agents: loadAgents(), think: makeThink({ provider: standIn(), mode: () => "normal" }) }); let n = 0;
   const ask = (source, data) => all.judge(HEALTH, core.append({ type: "report.received", source, key: `k${n++}`, stand_in: true, trust: "untrusted", actor: { kind: "person", id: "p_1" }, place: "Zemebodor/Belepim/Belozu", data }), {}, { rule });
   for (const source of ["capture", "test", "whatsapp-connector"]) {
     assert.equal(await ask(source, { text: "SPAQ is finished here", channel: "sms" }), "no", source);

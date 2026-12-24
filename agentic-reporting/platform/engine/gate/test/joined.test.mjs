@@ -50,22 +50,22 @@ test("a child's vomiting, sent into an open story about medicine, reaches the bo
   }
 });
 test("one text with both matters: one message, about the health, and the stock request waits with its reason", async () => {
-  const e = await engine("stand-in"); e.add("report.received", { text: "No more medicine here, and one child vomited" }); await e.rest();
+  const e = await engine("stand-in"); e.add("stock.reported_out", { text: "No more medicine here, and one child vomited" }); await e.rest();
   const all = e.outbox().map((x) => x.body); assert.equal(all.filter((b) => HEALTH.test(b)).length, 1); assert.equal(all.length, all.some((b) => b.includes("A request is also waiting for your yes.")) ? 1 : 2); assert.equal(all.filter((b) => /A request is (also )?waiting for your yes\./.test(b)).length, 1); assert.equal(gate.waiting(people.district).items[0].action.id, "stock.request"); e.end();
 });
 test("model off: one message says that nobody has checked it for illness, never two; without an ordinary message it goes out on its own; and it waits on the page", async () => {
-  const LINE = "Nobody has checked this message for illness. Please read it.";
+  const LINE = "Nobody has checked this message for illness. Please read it."; // for an ordinary text; one that the barrier keeps back anyway has a sentence of its own (66, agents/test/keep.test.mjs)
   for (const type of ["report.received", "stock.reported_out", "refusal.reported"]) {
-    const e = await engine("off"), r = e.add(type, { text: "No more medicine. Amina is lying on the floor" }); await e.rest();
-    assert.equal(e.outbox().length, 1, type); assert.ok(e.outbox()[0].body.endsWith(LINE), type); assert.doesNotMatch(e.outbox()[0].body, /Amina|floor/);
+    const e = await engine("off"), r = e.add(type, { text: "No more medicine here since yesterday" }); await e.rest();
+    assert.equal(e.outbox().length, 1, type); assert.ok(e.outbox()[0].body.endsWith(LINE), type); assert.doesNotMatch(e.outbox()[0].body, /yesterday/);
     assert.deepEqual(gate.unseen(people.district).map((x) => [x.event.id, x.why]), [[r.id, "nobody"]]);
     assert.equal(gate.waiting(people.district).items.filter((x) => x.action.id === "stock.request").length, type === "stock.reported_out" ? 1 : 0); e.end();
   }
-  const e = await engine("off"); for (let i = 0; i < 5; i++) e.add("refusal.reported", { text: `they say no ${i}` }); await e.rest();
+  const e = await engine("off"); for (let i = 0; i < 5; i++) e.add("refusal.reported", { text: `the families say no ${i}` }); await e.rest();
   assert.equal(e.outbox().length, 5, "the ordinary message only comes once in 12 hours, so the others go out on their own"); assert.ok(e.outbox().every((x) => x.body.includes(LINE))); e.end();
 });
 test("nonsense as the answer to the health question counts as unsure: the boss hears at once", async () => {
-  const e = await engine("nonsense"); e.add("stock.reported_out", { text: "No more medicine. Amina is lying on the floor" }); await e.rest(); assert.equal(e.outbox().filter((x) => HEALTH.test(x.body)).length, 1); e.end();
+  const e = await engine("nonsense"); e.add("stock.reported_out", { text: "We ran out of SPAQ" }); await e.rest(); assert.equal(e.outbox().filter((x) => HEALTH.test(x.body)).length, 1); e.end();
 });
 test("a high figure for all medicines together doesn't stop the request: it waits for a yes, and the figure is called what it is", async () => {
   for (const think of ["stand-in", "off", "nonsense", "hostile"]) {

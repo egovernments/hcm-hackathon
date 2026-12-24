@@ -3,7 +3,7 @@ export class AgentProblem extends Error {
   constructor(code, message, use = {}) { super(message); this.name = "AgentProblem"; this.code = code; this.use = use; }
 }
 // not_needed and no_place stay inside or stand beside an answer; the rest are reasons for no answer:
-// off, stopped, budget, slow, busy, unavailable, key, refused, nonsense, rejected, no_pattern, outside_area, unknown_agent
+// off, stopped, budget, slow, busy, unavailable, key, refused, nonsense, rejected, no_pattern, kept_from_model, outside_area, unknown_agent
 /** No paid call because the costs can't be recorded or worked out. For the gate that is the same as a used-up budget, so the code is, too; `because` tells them apart where people read it.
  *  The detail is only for the server's log, without paths. */
 export function noRecord(detail) {
