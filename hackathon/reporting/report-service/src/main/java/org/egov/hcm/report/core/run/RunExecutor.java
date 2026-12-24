@@ -429,7 +429,8 @@ public class RunExecutor {
             notes.add(label(labels, sheet.column(kept.getColumn()).orElseThrow().definition().labelCode()) + " " + op + " "
                     + kept.getValue().toPlainString());
         }
-        notes.add(label(labels, CREATED) + ": " + LIST_TIME.format(run.createdAt().atZone(spec.timezone())));
+        notes.add(label(labels, CREATED) + ": " + LIST_TIME.format(run.createdAt().atZone(spec.timezone()))
+                + " (" + spec.timezone().getId() + ")");
         return notes;
     }
 

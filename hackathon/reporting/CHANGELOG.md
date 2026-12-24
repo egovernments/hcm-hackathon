@@ -159,6 +159,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### File names in words, time zone in files
 - File names held template and area codes. They now read report title, campaign, area names and date, in the report's language. An area with no name is left out.
+- Fixed: files showed times in UTC while the screen showed local time. The screen now sends the user's time zone with every preview and report, also when one runs again, and the PDF heading names the zone.
 
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.

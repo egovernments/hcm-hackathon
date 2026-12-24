@@ -229,17 +229,17 @@ class ReportExecuteTests extends ReportFixture {
         doReturn(TestScopes.named("Synthetic: campaign / 1", TestScopes.of("tenant.a", "CTX-A", config.role(NATIONAL).orElseThrow(),
                 "ITN", 2, "BND_PROVINCE_A1"))).when(scopes).resolve(any(), any());
         doReturn(Map.of("BND_PROVINCE_A1", "Province One")).when(localization).labels(anyString(), any(), any());
-        Run run = executed(NATIONAL, spec("templateCode", "ITN_DISTRIBUTION_COVERAGE_BY_SITE", "format", "PDF",
+        Run run = executed(NATIONAL, spec("templateCode", "ITN_DISTRIBUTION_COVERAGE_BY_SITE", "format", "PDF", "timezone", "Africa/Maputo",
                 "filters", Map.of("date_range", Map.of("from", "2026-03-01", "to", "2026-04-30")),
                 "sheets", List.of(Map.of("key", "bednet_aggregation_results", "columns",
                         List.of("boundary", "household_distributed", "pct_household_distributed"),
                         "rowFilter", Map.of("column", "pct_household_distributed", "op", "GE", "value", 50)))));
         assertThat(run.failureCode()).isNull();
-        String day = run.createdAt().atZone(java.time.ZoneId.of(run.timezone() == null ? "UTC" : run.timezone())).toLocalDate().toString();
+        String day = run.createdAt().atZone(java.time.ZoneId.of("Africa/Maputo")).toLocalDate().toString();
         assertThat(run.files().getFirst().fileName()).endsWith("_Synthetic_campaign_1_Province_One_" + day + ".pdf").doesNotContain("CTX-A", "ITN_");
         try (PdfReader pdf = new PdfReader(content(run, 0))) {
             assertThat(new PdfTextExtractor(pdf).getTextFromPage(1).replaceAll("\\s+", " ")).contains("Campaign: Synthetic: campaign / 1",
-                    "Boundary: Province One", "Date range: 2026-03-01 – 2026-04-30", "Pct household distributed ≥ 50", "Created time: " + day);
+                    "Boundary: Province One", "Date range: 2026-03-01 – 2026-04-30", "Pct household distributed ≥ 50", "Created time: " + day, "(Africa/Maputo)");
         }
     }
 
