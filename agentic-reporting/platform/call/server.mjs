@@ -130,9 +130,9 @@ async function answer(req, res) {
     const b = await readJson(req), p = await who(req), id = decodeURIComponent(hold), key = String(b.key ?? ""); if (!["picked_up", "declined"].includes(b.do) || !/^[\w-]{8,100}$/.test(key)) fail(400, "form", '"do" is picked_up or declined, with a key.');
     if (b.do === "picked_up" && calls.inCall(p.person.id)) fail(409, "in_call", "You are in a call. It rings again when you have hung up.");
     if (b.do === "picked_up" && awake()) await toldFirst(b.told, p.cookie); // here only our own model reads along, not the engine's
-    const now = (await door.calls(p.cookie)).json?.calls?.find((c) => c.id === id), r = now ? await door.act(p.cookie, id, { do: b.do, key }) : { status: 404 }, gone = "This call is over, or somebody else has picked it up.";
+    const open = (await door.calls(p.cookie)).json, now = open?.calls?.find((c) => c.id === id), r = now ? await door.act(p.cookie, id, { do: b.do, key }) : { status: 404 }, gone = "This call is over, or somebody else has picked it up.";
     if (r.status !== 200) fail(r.status === 409 || r.status === 404 ? 409 : 503, r.status === 409 || r.status === 404 ? "over" : "engine", r.json?.error?.text && r.status === 409 ? r.json.error.text : r.status === 404 ? gone : "That didn't get through. Please press again.");
-    return send(res, b.do === "declined" ? 200 : 201, b.do === "declined" ? { ok: true } : await calls.begin({ person: p.person, cookie: p.cookie, place: now.place, places: p.places, typing: b.typing === true, incoming: { ...now, ...r.json?.call } }));
+    return send(res, b.do === "declined" ? 200 : 201, b.do === "declined" ? { ok: true } : await calls.begin({ person: p.person, cookie: p.cookie, place: now.place, places: p.places, typing: b.typing === true, incoming: { ...now, ...r.json?.call, answered_by: open.answered_by } }));
   }
   if (what === "calls" && hold && rest === "stream" && method === "GET") { return calls.follow(hold, personCookie(req), { write: (d) => { if (!res.headersSent) stream(res); res.write(d); }, end: () => res.end(), on: (e, f) => res.on(e, f), get gone() { return res.destroyed; } }); }
   if (what === "calls" && hold && rest === "now" && method === "GET") return calls.follow(hold, personCookie(req), once(req, res));

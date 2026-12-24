@@ -23,8 +23,9 @@ export function ringer(engine) {
     const out = (s, o) => { res.writeHead(s, { "content-type": "application/json" }); res.end(JSON.stringify(o)); }, over = () => out(409, { error: { code: "over", text: "This call is over." } });
     me.asked++; const r = await fetch(`${engine}/api/me`, { headers: { cookie: req.headers.cookie ?? "" } }); if (r.status !== 200) return out(401, { error: { code: "sign_in", text: "Sign in first." } });
     const who = (await r.json()).person.id, c = me.call; if (c?.state === "ringing" && Date.now() > c.until) { c.state = "not_picked_up"; me.did.push("time"); }
-    if (req.method === "GET") return out(200, { on: me.on, calls: me.on && c?.to === who && ["ringing", "picked_up"].includes(c.state) ? [show(c)] : [] });
+    if (req.method === "GET") return out(200, { on: me.on, ...(me.takes && { answered_by: me.takes }), calls: me.on && c?.to === who && ["ringing", "picked_up"].includes(c.state) ? [show(c)] : [] });
     if (!c || c.to !== who || req.url !== `/api/calls/${c.id}`) return out(404, { error: { code: "not_found", text: "There is nothing here." } });
+    if (body.do === "answered" && !(me.takes ?? ["voice", "button"]).includes(body.by)) return out(400, { error: { code: "form", text: '"by" is voice or button.' } });
     if (body.do === "answered" && me.broken) return out(503, { error: { code: "no_room", text: "Not now." } });
     if (body.do === "picked_up") { if (c.state === "picked_up" && c.key === body.key) return out(200, { call: show(c) }); if (c.state !== "ringing") return over(); c.state = "picked_up"; c.key = body.key; }
     else if (body.do === "busy") { if (c.state !== "ringing") return over(); c.until = Date.now() + 30_000; }

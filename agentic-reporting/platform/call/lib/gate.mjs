@@ -2,12 +2,14 @@
 // The check itself is shared with the engine (services/share/health.mjs). If it is missing or fails, nothing goes to the model.
 const shared = await import("../../../services/share/health.mjs").catch(() => null);
 const no = () => false;
+/** "[name]" is the shared check's own mark for a person whose name was replaced. The desk replaces none, so whoever types it, or PERSON, has written an unknown word and nothing more. */
+const plain = (t) => String(t).replace(/[[\]{}<>]+/g, " ").replace(/\b(?:PERSON|PLACE)\b/gu, (w) => w.toLowerCase());
 /** May these words go to the model? Only a plain true counts. */
-export const forModel = (text, places = [], check = shared?.forModel ?? no) => { try { return check(text, { places }) === true; } catch { return false; } };
+export const forModel = (text, places = [], check = shared?.forModel ?? no) => { try { return check(plain(text), { places }) === true; } catch { return false; } };
 /** Was a sign of illness, injury or death recognised? Only for what the desk says; it never lets anything through. */
-export const isIll = (text, places = [], check = shared?.healthOf) => { try { return check?.(text, { places }) === "health"; } catch { return false; } };
+export const isIll = (text, places = [], check = shared?.healthOf) => { try { return check?.(plain(text), { places }) === "health"; } catch { return false; } };
 /** Might it be about somebody who is ill? Also when nobody can tell, because the check is missing: a needless sentence costs three seconds. */
-export const maybeIll = (text, places = [], check = shared?.healthOf) => { try { return check?.(text, { places }) !== "ordinary"; } catch { return true; } };
+export const maybeIll = (text, places = [], check = shared?.healthOf) => { try { return check?.(plain(text), { places }) !== "ordinary"; } catch { return true; } };
 export const gateReady = () => typeof shared?.forModel === "function";
 
 const LIST = 60, last = (p) => String(p).split("/").at(-1);

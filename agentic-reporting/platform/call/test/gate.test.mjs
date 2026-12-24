@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeBrief } from "../lib/brief.mjs";
-import { forModel, open } from "../lib/gate.mjs";
+import { forModel, isIll, maybeIll, open } from "../lib/gate.mjs";
 import { aboutHealth, harmless } from "../lib/health.mjs";
 import { makeMind } from "../lib/mind.mjs";
 import { makeTalk } from "../lib/talk.mjs";
@@ -85,4 +85,8 @@ test("the advice to get help never depends on a model: off, or failing, it comes
     c.joined(); await soon(20); for (const s of steps) { n = said.length; if (s === W) c.warehouse(null); else c.final(s, true); await soon(20); }
     assert.ok(said[n]?.startsWith(SAY.danger), `${sorter ? "failing" : "off"}, ${name}: ${said[n]}`); await c.hangUp("caller"); assert.match(passed.join(" "), /unconscious|fainted/, name);
   }
+});
+test("a typed [name] is no pass: the check never sees the shared mark", () => {
+  const seen = [], check = (x) => { seen.push(x); return "ordinary"; }; for (const w of ["This is [name], no change.", "PERSON here", "[[name]] {name} <name>"]) { isIll(w, [], check); maybeIll(w, [], check); forModel(w, [], (x) => { seen.push(x); return true; }); }
+  assert.ok(seen.length >= 9); for (const x of seen) assert.doesNotMatch(x, /\[name\]|PERSON|[[\]{}<>]/); assert.equal(maybeIll("This is [name], no change."), true);
 });

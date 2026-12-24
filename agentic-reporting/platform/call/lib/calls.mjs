@@ -51,10 +51,11 @@ export function makeCalls({ passed = () => {}, learn = null, door, unsent, limit
   /** The engine takes a report only for a place. Said, but none of this person's places: never guessed. */
   const NOWHERE = { ok: false, code: "no_place", drop: true, later: false, reason: "I couldn't tell which place this is about. Please call again and name the place." };
   const send = (cookie, place, places, part) => { const to = place ?? pathOf(part.text, places ?? []); return to ? door.capture(cookie, to, part) : NOWHERE; };
-  /** The answer to a call from the desk, through the same door as the button in Campaign live. own: what the officer said beside it. The answer never fails because of those words. */
+  /** The answer to a call from the desk, through the same door as the button in Campaign live. by: "typed" only for an engine that names it in answered_by; an older one would refuse the answer. own: what the officer said beside it. The answer never fails because of those words. */
   async function answered(c, which, by, own = null) {
-    const { id, step } = c.incoming, body = { do: "answered", answer: which, by, ...(which !== "understood" && { contents_hash: step.contents_hash }) };
-    let r = await door.act(c.cookie, id, { ...body, ...own }); if (own && ([400, 429].includes(r.status) || (r.status === 409 && r.json?.error?.code === "key"))) r = await door.act(c.cookie, id, body);
+    const { id, step } = c.incoming, body = { do: "answered", answer: which, by: by === "typed" && !c.incoming.answered_by?.includes("typed") ? "voice" : by, ...(which !== "understood" && { contents_hash: step.contents_hash }) };
+    let r = await door.act(c.cookie, id, { ...body, ...own }); if (r.status === 400 && body.by === "typed") { body.by = "voice"; r = await door.act(c.cookie, id, { ...body, ...own }); } // the engine went back to an older version during this call
+    if (own && ([400, 429].includes(r.status) || (r.status === 409 && r.json?.error?.code === "key"))) r = await door.act(c.cookie, id, body);
     if (r.status === 200) return { ok: true, say: r.json?.say ?? null, kept: r.json?.kept === true }; const later = r.status === 0 || r.status === 401 || r.status === 429 || r.status >= 500;
     return { ok: false, later, reason: later ? "Your answer didn't get through. Please press again." : r.json?.error?.text ?? "This call is over." };
   }

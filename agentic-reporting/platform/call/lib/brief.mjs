@@ -44,6 +44,20 @@ export function saysMore(text, question = "") {
   const t = words(text).join(" "), rest = onlyAnswer(t); if (/\d/.test(text)) return true; if (!rest || wantsAgain(text)) return false;
   const asked = new Set(words(question)); return rest === t || !rest.split(" ").every((w) => asked.has(w) || w === "it" || w === "them");
 }
+/** A piece of the desk's own closing words, word for word, however short. A lone yes or no is always the listener's. */
+const partOf = (text, spoken) => { const t = words(text); return t.length > 0 && !(t.length === 1 && YES_NO.has(t[0])) && ` ${words(spoken).join(" ")} `.includes(` ${t.join(" ")} `); };
+/**
+ * After the answer: is it the desk's own goodbye, heard back? Compared with every run of its sentences. Never if one of the two has a "not" and the other hasn't, or if it names a place the desk didn't:
+ * "Ask the warehouse." after "I won't ask the warehouse." is an order. When in doubt it was the listener: a needless sentence is better than a lost order.
+ */
+export function goodbyeBack(text, said, names = []) {
+  const t = words(text), not = NOT.test(t.join(" ")), s = sentences(said ?? ""), places = new Set([...names, ...(text.trim().match(/(?<=[^.!?]\s)\p{Lu}[\p{L}'’-]+/gu) ?? [])].flatMap((n) => words(n)).filter((w) => w !== "i" && w !== "im"));
+  for (let i = 0; i < s.length; i++) for (let j = i + 1; j <= s.length; j++) {
+    const run = s.slice(i, j).join(" "), own = words(run); if (NOT.test(own.join(" ")) !== not || t.some((w) => places.has(w) && !own.includes(w)) || (isIll(text) && !isIll(run))) continue;
+    if (partOf(text, run) || mostlyOwn(text, run)) return true;
+  }
+  return false;
+}
 /** Does a spoken sentence consist mostly of what the desk has just said, in that order? Then it is taken for the desk's own voice, heard back with a word wrong. More than two words of its own, or a sign of illness the desk didn't name: it's the listener. */
 export function mostlyOwn(text, spoken) {
   const a = words(text), b = words(spoken), n = a.length; if (n < 4 || (YES_NO.has(a[0]) && !b.includes(a[0])) || (isIll(text) && !isIll(spoken))) return false;
@@ -68,7 +82,7 @@ export const sentences = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).map((s) =
 export function makeBrief({ line, item, answer, sorter = null, log = () => {}, ended: noAnswer, clean = (t) => t, wait = WAIT, changed: tell = () => {}, note = () => {}, timers = { set: setTimeout, clear: clearTimeout } }) {
   const question = sentences(item.question), all = sentences(item.text), from = Math.max(0, all.length - question.length), step = item.step ?? null, choices = step ? ["yes", "no"] : ["understood"];
   let phase = "calling", at = -1, turn = 0, timer = null, asked = 0, partial = "", callerTalks = false, aside = null, own = "", ownUntil = 0, result = null, error = null, over = null, closing = null, waiting = null, dropped = false, sorry = false, told = false, spoke = false, kept = null, late = false, unsure = false, checked = 0, warned = false, danger = false, picked = null; const beyond = [], maybe = []; // beyond: sentences that hold more than the answer; spoke: anything at all; kept: did the engine store them
-  const ear = yesEar(() => ({ key: "item", text: all.at(-1) ?? "" })); let counts = false;
+  const ear = yesEar(() => ({ key: "item", text: all.at(-1) ?? "" })); let counts = false, shown = 0;
   const speech = ownSpeech(), said = []; // the whole conversation, for reading along
   const judge = sorter && makeJudge({ turn: sorter, log, now: () => ({ kind: "in", draft: null, turns: said.slice(-9, -1), brief: { sentences: all, question: item.question || null }, decides: Boolean(step), places: [item.place], heard: said.filter((s) => s.who === "caller").map((s) => s.text) }) });
   const health = item.report?.kinds?.some((k) => k.id === "health" && k.count > 0) || /somebody's health/i.test(item.text ?? "");
@@ -86,7 +100,7 @@ export function makeBrief({ line, item, answer, sorter = null, log = () => {}, e
     return [...all.map((x) => (which === "understood" && /\bnoted\b/.test(x) ? ASIDE.understood_only : x)), rest, rest && !warned && beyond.some((b) => maybeIll(b.text, names)) && SAY.care, open && ASIDE.health_open, bye].filter(Boolean).join(" ");
   }
   const live = () => !closing, still = () => timers.clear(timer), after = (ms, what) => { still(); timer = timers.set(what, ms); };
-  async function speak(text, next = null, isQuestion = false) { if (danger && text !== SAY.moment) { danger = false; text = `${SAY.danger} ${text}`; } const mine = turn; speech.says(text, Date.now() < ownUntil); const asks = ear.says(text, isQuestion), asking = () => { if (mine === turn) asks(); }; own = text; ownUntil = Infinity; said.push({ who: "desk", text }); tell(); const p = line.say(text, asking); if (next) line.prepare?.(next); try { await p; } catch { /* it stands on the screen */ } asking(); }
+  async function speak(text, next = null, isQuestion = false) { if (danger && text !== SAY.moment) { danger = false; text = `${SAY.danger} ${text}`; } const mine = turn; speech.says(text, Date.now() < ownUntil); const asks = ear.says(text, isQuestion), asking = () => { if (mine === turn) asks(); }; own = text; shown = Date.now(); ownUntil = Infinity; said.push({ who: "desk", text }); tell(); const p = line.say(text, asking); if (next) line.prepare?.(next); try { await p; } catch { /* it stands on the screen */ } asking(); }
   /** One sentence after the other. A newer start ends an older one. */
   async function tellAll(first = null, start = 0) {
     const mine = ++turn; still(); asked = 0; phase = "telling"; at = start - 1;
@@ -126,19 +140,20 @@ export function makeBrief({ line, item, answer, sorter = null, log = () => {}, e
   /** The words go to the engine once, with the answer. What comes after it can't go along any more, and the desk says so. */
   function afterwards(text, typed) {
     const back = step && (picked === "yes" ? /\b(?:no|nope|nah|not|never|stop|wait)\b/ : /\b(?:yes|yeah|yep)\b/).test(words(text).join(" ")); // taken back: too late, and never without a word
-    if (!back && !saysMore(text, item.question)) return tell(); said.push({ who: "caller", text }); ill(text); beyond.push({ text, typed }); if (!result?.answer || late) return tell(); late = true;
+    const same = (picked === "yes" ? /^(?:yes|yeah|yep)\b/ : /^(?:no|nope|nah)\b/).test(words(text).join(" ")); // only beside the same answer are the question's words nothing new: "Please ask the warehouse." after a no is an order
+    if (!back && !saysMore(text, same ? item.question : "")) return tell(); said.push({ who: "caller", text }); ill(text); beyond.push({ text, typed }); if (!result?.answer || late) return tell(); late = true;
     const mine = (quiet(), ++turn); still(); result.say = `${result.say ?? ""} ${ASIDE.late}`.trim(); void speak(ASIDE.late).then(() => { if (mine === turn) after(wait.bye, () => hangUp("done")); });
   }
   function heard(raw, typed = false) {
-    const text = clean(raw).trim(), itself = (speech.lone(text, ownUntil === Infinity, Date.now() < ownUntil) && !asks(text)) || (!typed && Date.now() < ownUntil + 3000 && mostlyOwn(text, said.filter((s) => s.who === "desk").slice(sorry ? -1 : -4).map((s) => s.text).join(" "))); partial = ""; callerTalks = false; speech.over(); counts = ear.ends();
-    if (!text) return tell(); const echo = !typed && (Date.now() < ownUntil && ownWords(text, own)); if (result || phase === "answering") return echo || itself ? tell() : afterwards(text, typed);
+    const text = clean(raw).trim(), itself = (speech.lone(text, ownUntil === Infinity, Date.now() < ownUntil) && !asks(text)) || (!typed && Date.now() < ownUntil + 3000 && (mostlyOwn(text, said.filter((s) => s.who === "desk").slice(sorry ? -1 : -4).map((s) => s.text).join(" ")))); partial = ""; callerTalks = false; speech.over(); counts = ear.ends(); if (typed && phase === "asking" && Date.now() - shown >= (wait.read ?? 700)) counts = true; // who types has the question in front of them, like somebody pressing a button; only not in the moment in which the desk says something new
+    if (!text) return tell(); const echo = !typed && (Date.now() < ownUntil && ownWords(text, own)); if (result || phase === "answering") return (result ? !typed && goodbyeBack(text, result.say, names) : echo || itself) ? tell() : afterwards(text, typed);
     if (echo || (!typed && itself)) { if (!maybeOwn(text, said.filter((s) => s.who === "desk").map((s) => s.text).join(" "))) { unsure = true; if (!maybe.includes(text)) maybe.push(text); } return notHeard(); } dropped = sorry = false;
     said.push({ who: "caller", text, ...(typed && { typed }) }); spoke = true; ill(text); const open = beyond.length + maybe.length > checked; const m = meaning(text, step, item.question), only = step && clear(text, item.question) === "yes"; if (!only && (saysMore(text, item.question) || (step && !m && !wantsAgain(text) && onlyAnswer(words(text).join(" "))))) beyond.push({ text, typed }); if (m === "again") return again();
     if (phase === "telling") { const on = () => { const first = asks(text) && !told; told ||= first; quiet(); void tellAll(first ? ASIDE.no_answers : null, Math.max(0, at)); }; return m || text.split(/\s+/).length <= 2 ? tell() : judge ? void reply(text, on) : asks(text) && !told ? on() : tell(); } // once in a call: its own echo could sound like a question // a yes before the question is an answer to nothing
     if (m === "amount") { quiet(); checked = beyond.length + maybe.length; return void say(ASIDE.amount); }
     if (m && m !== "no" && !counts) { quiet(); return void say(item.question || all.at(-1)); } // it came into another sentence, or before the question
     if (m && step && m !== "understood" && open) { quiet(); return void say(whatCounts()); }
-    if (m) return void choose(m, "voice"); const unclear = () => { quiet(); void say(asks(text) ? (step ? ASIDE.asked : ASIDE.asked_plain) : step ? ASIDE.unclear : ASIDE.unclear_plain); };
+    if (m) return void choose(m, typed ? "typed" : "voice"); const unclear = () => { quiet(); void say(asks(text) ? (step ? ASIDE.asked : ASIDE.asked_plain) : step ? ASIDE.unclear : ASIDE.unclear_plain); };
     if (judge && text.split(/\s+/).length > 2) return void reply(text, unclear); unclear();
   }
   function hangUp(why) {

@@ -76,7 +76,7 @@ body { background: var(--bg); color: var(--text); font: 400 var(--text-base)/var
 .phone[data-view="ringing"] { background: var(--surface); border: 6px solid #00703c; } .ring-face { background: #00703c; animation: ring 1s ease-in-out infinite alternate; } @keyframes ring { to { transform: scale(1.12); } } @media (prefers-reduced-motion: reduce) { .ring-face { animation: none; } }
 .phone[data-view="call"] .answers .answer { min-height: 4.5rem; font-size: 1.25rem; } .answers:has(> :only-child) { grid-template-columns: 1fr; }
 .brief-list { color: #dbe8ee; font-size: var(--text-sm); } .brief-list:empty { display: none; } .phone .brief-list h2 { font-size: var(--text-sm); color: #fff; } .brief-list ul { margin: var(--space-1) 0 0; padding-left: 1.2rem; }
-.keys.two { grid-template-columns: 1fr 1fr; } .keys.two .stop { grid-column: auto; }
+.keys.two { grid-template-columns: 1fr 1fr; } .keys.two .stop { grid-column: auto; } .keys.three .stop { grid-column: auto; }
 .you { display: block; font-weight: 400; } .phone[data-view="ringing"] .small { text-align: center; }
 [data-view="call"]:has(form.typed:not([hidden])) .small-face { display: none; } /* typing needs the room */
 /* A question to the caller: it and its buttons need the room. The big icon goes, and the help with the sound, unless it is needed right now. */
@@ -90,7 +90,7 @@ body { background: var(--bg); color: var(--text); font: 400 var(--text-base)/var
 .phone .sub { overflow: hidden; margin: 0; padding: var(--space-2) var(--space-3); font-size: 1.25rem; line-height: 1.3; font-weight: 700; border-radius: var(--radius-panel); }
 .desk-says { height: 6.2rem; color: #fff; background: #06202b; border-left: 6px solid #5fc3e8; } .desk-says .who-says { color: #8fd8f5; } .you-say { color: #1d1d1d; background: #ffe9a8; border-right: 6px solid #f0b400; font-size: 1.125rem !important; } .phone .you-say { display: flex; gap: var(--space-2); } .you-say > :last-child { flex: 1; height: 2.6em; overflow: hidden; } /* two whole lines; older ones move up and out */
 [data-picked] .small-face { display: none; }
-[data-view="call"] .keys:not(.two) { grid-template-columns: repeat(4, 1fr); } [data-view="call"] .keys .stop { grid-column: auto; }
+[data-view="call"] .keys:not(.two, .three) { grid-template-columns: repeat(4, 1fr); } [data-view="call"] .keys.three { grid-template-columns: repeat(3, 1fr); } [data-view="call"] .keys .stop { grid-column: auto; }
 /* While typing the words stand in the list; the box would take the room the text needs. */
 .phone:has(form.typed:not([hidden])) .subs { display: none; } .middle:has(form.typed:not([hidden])) .talk .desk:last-child { max-width: 100%; font-size: 1.25rem; font-weight: 700; color: #fff; }
 .middle:has(form.typed:not([hidden])):has(.confirm:not([hidden])) .talk { display: none; }
@@ -100,3 +100,6 @@ body { background: var(--bg); color: var(--text); font: 400 var(--text-base)/var
   .phone[data-view="call"] { & .confirm .heard { max-height: 6.6rem; } & .places { grid-template-columns: repeat(3, 1fr); gap: var(--space-2); } & .places .answer { padding: 0 var(--space-1); font-size: 1rem; overflow-wrap: anywhere; } }
 }
 .unsure .heard { margin-block: .5rem; }
+/* while an officer types, what the desk says needs the room */
+.middle:has(form.typed:not([hidden])) .brief-list, .phone:has(.keys.three):has(form.typed:not([hidden])) .caller .small { display: none; }
+.phone:has(.keys.three):has(form.typed:not([hidden])) .answers .answer { min-height: 3rem; font-size: 1rem; }
