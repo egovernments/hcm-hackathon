@@ -77,11 +77,11 @@ def create_app(
     for noisy in ("httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     database = ReadOnlyDatabase(settings)
-    seed, seed_records = SeedSource(settings.seed_dir), SeedRecords(settings.seed_dir)
+    seed, seed_records = SeedSource(*settings.seed_dirs), SeedRecords(settings.seed_dir)
     # Tenants answered from the seed files: all there are when there is no HCM, and with HCM
     # only when the setting keeps them available.
     served = not settings.live or settings.seed_with_hcm
-    made_up = seed_tenants(settings.seed_dir) if served else frozenset()
+    made_up = seed_tenants(*settings.seed_dirs) if served else ()
     records = seed_records
     if source is None and settings.live:
         hcm = HcmSource(settings)
@@ -95,7 +95,7 @@ def create_app(
     source = source or seed
     cache = TreeCache(settings.tree_cache_max_trees, settings.tree_cache_seconds)
     service = Crosswalk(settings, source, cache, Observer(settings, records))
-    service.seed_tenants = frozenset(made_up)
+    service.seed_tenants = made_up
     sign_in = sign_in or SignIn(settings)
     service.sign_in_available = sign_in.available
     app = FastAPI(title="Boundary crosswalk", version="0.1.0")
@@ -140,7 +140,7 @@ def create_app(
             "status": "ok",
             "dataFrom": source.name,
             # Made-up tenants answered from the seed files, with no sign-in asked.
-            "seedTenants": sorted(made_up),
+            "seedTenants": list(made_up),
             "cachedTrees": len(cache.keys()),
             "cacheHits": cache.hits,
             "treeLoads": cache.loads,

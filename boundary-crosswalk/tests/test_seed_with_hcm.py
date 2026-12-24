@@ -7,7 +7,8 @@ from app.hcm import HcmSource
 from app.settings import load_settings
 from tests.conftest import TENANT
 
-LIVE = {"HCM_URL": "https://<hcm-host>", "RECORDS_ENABLED": "true"}
+# One seed folder here: the second, on by default, has its own tests.
+LIVE = {"HCM_URL": "https://<hcm-host>", "RECORDS_ENABLED": "true", "SEED_DIR_EXTRA": ""}
 PAIR = [
     {"hierarchyType": "HEALTH", "code": "HF_BIRCH", "label": "facility"},
     {"hierarchyType": "LOGISTICS", "code": "HUB_1", "label": "hub"},

@@ -66,7 +66,7 @@ class Crosswalk:
         self.observer = observer
         self.geometry = GeometryStore(settings, source)
         # Tenants answered from the made-up seed files; the app sets it when it starts.
-        self.seed_tenants: frozenset[str] = frozenset()
+        self.seed_tenants: tuple[str, ...] = ()
         self.sign_in_available = False
 
     def _open(self, request: Signed) -> _Call:
@@ -411,7 +411,7 @@ class Crosswalk:
                 "answeredFrom": "made-up seed data",
                 "modes": ["shared codes", "geometry", "records"],
             }
-            for tenant in sorted(self.seed_tenants)
+            for tenant in self.seed_tenants  # the main seed folder's first
         ]
         accepted = None
         home = settings.access_home_tenant
@@ -458,7 +458,7 @@ class Crosswalk:
         an example is written into the page. Real tenants have none."""
         found = None
         if request.tenantId in self.seed_tenants:
-            found = SeedSource(self.settings.seed_dir).examples(request.tenantId)
+            found = SeedSource(*self.settings.seed_dirs).examples(request.tenantId)
         if found is None:
             raise not_found(f"tenant {request.tenantId} has no worked examples")
         steps = [*found.get("cards", []), *found.get("tour", [])]

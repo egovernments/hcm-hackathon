@@ -250,6 +250,7 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `HCM_URL` | Environment address. Empty serves the seed dataset. |
 | `HCM_TIMEOUT_SECONDS` | Time allowed for one boundary service call. |
 | `SEED_DIR` | Folder of the seed dataset. |
+| `SEED_DIR_EXTRA` | A second folder of made-up tenants, served beside those of `SEED_DIR` with the same made-up marker (`seed-villages`: the tenants `villages` and `three-maps` that `/match` is shown with). Empty serves `SEED_DIR` alone. |
 | `SEED_WITH_HCM` | Keeps seed tenants available, unsigned and marked as made up, when `HCM_URL` is set. Off by default. |
 | `BOUNDARY_DEFINITIONS_PATH`, `BOUNDARY_RELATIONSHIPS_PATH`, `BOUNDARY_DEFINITIONS_LIMIT` | The two boundary service calls used. |
 | `MATCH_SAME_FROM`, `MATCH_REVIEW_FROM` | Confidence from which a pair is labelled `same` (0.8) and `close` (0.5). Labels only: no pair is held back for its score. |
@@ -478,7 +479,7 @@ curl -s localhost:8080/match -H 'content-type: application/json' -d '{
 > Of 6 places on ADMIN, 4 have a partner on HEALTH at 0.8 or above and 1 more between 0.5 and
 > 0.8. Partners at 0.5 or above are 0 m apart on the median. Of 6 places on ADMIN, 3 have a
 > partner on CENSUS at 0.8 or above. 1 place has only a partner below 0.5. Partners at 0.5 or
-> above are 0 m apart on the median. 1 place has no partner on any other side. 4 places are on
+> above are 0 m apart on the median. 1 place has no partner on any other map. 4 places are on
 > all 3 sides; together they overlap at 0.82 on the median.
 
 Two named places, `{"hierarchyType": "ADMIN", "codes": ["A02"]}` and
@@ -531,7 +532,9 @@ drops `band` when it saves the block. Only the best partner per side is in `vill
 a village split in two the other half has no entry: a campaign that covers that half is
 refused there as having no similar village.
 
-`seed-villages/` is made up like the rest, and separate so that `demo` stays as it is. Its
+`seed-villages/` is made up like the rest, and separate so that `demo` stays as it is. It is
+served beside `seed/` by default (`SEED_DIR_EXTRA`), so the commands above work without
+`SEED_DIR=seed-villages` too. Its
 tenant `villages` has two maps, and `three-maps` the same two with a third, `CENSUS`.
 
 Limits of geometry mode:

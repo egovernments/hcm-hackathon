@@ -49,6 +49,7 @@ class Settings:
     suggest_min_leaves: int
     suggest_max_leaves: int
     seed_dir: Path
+    seed_dirs: tuple[Path, ...]  # seed_dir, then SEED_DIR_EXTRA when it is set
     seed_with_hcm: bool
     definitions_path: str
     relationships_path: str
@@ -246,6 +247,13 @@ def load_settings(
         suggest_min_leaves=_positive(values, "SUGGEST_MIN_LEAVES"),
         suggest_max_leaves=_positive(values, "SUGGEST_MAX_LEAVES"),
         seed_dir=seed_dir if seed_dir.is_absolute() else ROOT / seed_dir,
+        seed_dirs=tuple(
+            dict.fromkeys(
+                Path(name) if Path(name).is_absolute() else ROOT / name
+                for name in (values["SEED_DIR"], values["SEED_DIR_EXTRA"])
+                if name
+            )
+        ),
         seed_with_hcm=_switch(values, "SEED_WITH_HCM"),
         definitions_path=values["BOUNDARY_DEFINITIONS_PATH"],
         relationships_path=values["BOUNDARY_RELATIONSHIPS_PATH"],

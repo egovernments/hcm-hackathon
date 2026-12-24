@@ -8,7 +8,10 @@ import app.main as main
 from app.hcm import HcmSource
 from app.settings import load_settings
 
+# One seed folder here: the second, on by default, has its own tests.
+ONE_FOLDER = {"SEED_DIR_EXTRA": ""}
 COPIES = {
+    **ONE_FOLDER,
     "HCM_URL": "https://<hcm-host>",
     "DATABASE_URL": "postgresql://<database-host>/records",
     "DATABASE_TENANTS": '{"copy-one": "schema_one", "copy-two": "schema_two"}',
@@ -51,7 +54,7 @@ def kinds(answer):
 
 
 def test_on_seed_data_alone_the_seed_tenant_is_listed_and_no_sign_in_is_offered():
-    answer = tenants(TestClient(main.create_app(load_settings({}))))
+    answer = tenants(TestClient(main.create_app(load_settings(ONE_FOLDER))))
     assert answer["tenants"] == [
         {
             "id": "demo",
