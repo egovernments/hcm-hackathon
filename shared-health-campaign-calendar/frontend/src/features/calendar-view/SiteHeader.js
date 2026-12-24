@@ -4,6 +4,7 @@ import { Button } from "@egovernments/digit-ui-components";
 import useFit, { cutShort } from "../../components/useFit";
 import { BASENAME } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
+import { clearDraft } from "../console/draftStore";
 import { getToken } from "../console/session";
 import { useCalendarText } from "./text";
 
@@ -29,6 +30,10 @@ const SiteHeader = () => {
   const navigate = useNavigate();
   const signedIn = Boolean(getToken());
   const header = useRef(null);
+  const addCampaign = () => {
+    clearDraft(); // always an empty form
+    navigate(ROUTES.ADD);
+  };
   const fit = FITS[useFit(header, FITS.length, tooNarrow, locale)];
   return (
     <header className="pl-top" id="pl-top" ref={header}>
@@ -49,7 +54,7 @@ const SiteHeader = () => {
           icon="Add"
           label={t(fit.label)}
           ariaLabel={t("SHCC_ADD_CAMPAIGN")}
-          onClick={() => navigate(ROUTES.ADD)}
+          onClick={addCampaign}
         />
       </div>
     </header>

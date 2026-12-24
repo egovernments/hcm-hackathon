@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { loadDraft, saveDraft } from "../console/draftStore";
 import { setToken, signOut } from "../console/session";
 import SiteHeader from "./SiteHeader";
 
@@ -34,7 +35,9 @@ describe("SiteHeader", () => {
     );
     expect(screen.getByRole("link", { name: "SHCC_HOME_LINK" })).toHaveAttribute("href", "/");
     expect(screen.getAllByRole("button")).toHaveLength(1);
+    saveDraft({ start: "2099-03-01" }); // left behind by an earlier campaign
     fireEvent.click(screen.getByRole("button", { name: "SHCC_ADD_CAMPAIGN" }));
+    expect(loadDraft()).toBeNull();
     expect(screen.getByText("first questions")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });

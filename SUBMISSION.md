@@ -112,7 +112,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 
 ## The ten baseline items
 
-"Works" is used only for what was run on 22 to 24 December 2026. On 24 December the service's 388 unit tests and 128 Postman requests, the website's 660 tests and the assistant's 134 tests passed, and the steps above were run on an empty database.
+"Works" is used only for what was run on 22 to 24 December 2026. On 24 December the service's 388 unit tests and 128 Postman requests, the website's 666 tests and the assistant's 134 tests passed, and the steps above were run on an empty database.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|

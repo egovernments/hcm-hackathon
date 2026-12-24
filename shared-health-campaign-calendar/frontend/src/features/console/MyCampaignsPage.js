@@ -17,6 +17,7 @@ import { fmtRange, todayDay, toLocale } from "../calendar-view/dates";
 import { diseaseOf, sourceOf, span, statusOf, STATUS_LABEL } from "../calendar-view/model";
 import { masterData } from "../../config/masterData";
 import { useCampaigns, useCountries } from "../calendar-view/useCalendarData";
+import { clearDraft } from "./draftStore";
 import EditDialog from "./EditDialog";
 import { logoOf } from "./addIcons";
 import { PencilIcon } from "./myIcons";
@@ -149,7 +150,10 @@ const MyCampaignsPage = () => {
     h1.current?.focus();
   }, [t]);
 
-  const addCampaign = () => navigate(ROUTES.MY_ADD);
+  const addCampaign = () => {
+    clearDraft(); // always an empty form
+    navigate(ROUTES.MY_ADD);
+  };
   const onAsk = (mode, c, el) => {
     opener.current = el;
     setFailed("");

@@ -210,8 +210,6 @@
 /* The card's own buttons: Back on the left, Continue or Publish on the right. On a card taller than the screen they
    stay in view at the bottom while it scrolls. The negative margins let the white reach the card's edges. */
 .ac-bar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 32px -44px -36px; padding: 20px 44px; border-top: 1px solid #e5e5e5; border-radius: 0 0 20px 20px; background: #fff; }
-/* Kalenda's button sits above the card's buttons, so it never covers Continue or Publish. */
-body:has(.ac-bar) { --ca-lift: 72px; }
 .ac-bar-end { display: flex; flex-wrap: wrap; gap: 12px; }
 
 /* Overlap popup: the content inside DIGIT's PopUp */
