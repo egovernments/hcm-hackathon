@@ -228,7 +228,15 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
       {tab === "reports" && (
         <>
           <ErrorNote error={reports.error} onRetry={reports.reload} />
-          {sharing && <ShareForm key={sharing.id} name={sharing.name} onShare={(codes) => share(sharing, codes)} onClose={() => setSharing(null)} />}
+          {sharing && (
+            <ShareForm
+              // The table beside it has a report's id as its key too.
+              key={`share-${sharing.id}`}
+              name={sharing.name}
+              onShare={(codes) => share(sharing, codes)}
+              onClose={() => setSharing(null)}
+            />
+          )}
           <ReportsTable
             // A new report remounts the table, which clears any filter that would hide it.
             key={highlight}

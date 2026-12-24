@@ -70,6 +70,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Where no alert or schedule can be set, the screen says why.
 - Fixed: the schedule form was emptied when the service rejected it.
 - Run again opens a form with the last run's area and dates and asks for a file type, then runs now or schedules. A large report is no longer accepted on the user's behalf.
+- Fixed: the share form of a report just created could not be closed, and a second one appeared.
 ### Report wording in three languages
 - Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
 - A preview gives each column its heading in the language of the report (`label`), which the screen uses when HCM has no wording. Filter names and listed values have wording too.
