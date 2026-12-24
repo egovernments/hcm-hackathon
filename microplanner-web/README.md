@@ -17,7 +17,7 @@ uv run python ../microplanner-web/dev/run_api.py        # http://127.0.0.1:8000
 # 2. The web app (Node 20 or newer; .nvmrc says 22)
 cd ../microplanner-web
 nvm use                 # or any Node >= 20
-cp .env.example .env    # optional: API address, X-User-Id, map tiles
+cp .env.example .env    # optional: API address, X-User-Id, map tiles, DIGIT footer
 npm ci
 npm run dev             # http://localhost:5173 (forwards /api to the API)
 ```
@@ -94,6 +94,10 @@ CI also runs a secret scan (gitleaks). Add a test next to the code it covers (`*
   (`nginx.conf.template`): `API_URL` says where the API runs, `PORT` where the web app listens (8080). How to deploy it:
   `microplanner/docs/deploy.md` on the `microplan` branch.
 - `X-User-Id` comes from `VITE_USER_ID` (an HCM id token). It is not authentication; neither is the API's header.
+- The colours are DIGIT's (`DIGIT-UI-LIBRARIES/react/css/src/theme-variables.css`), as variables at the top of
+  `src/styles.css`. Every page ends with "Powered by DIGIT": DIGIT's footer image, kept in this app as
+  `public/digit-footer.png` (`VITE_DIGIT_LOGO_URL` can point to another path or an https address). It links to a page
+  only if `VITE_DIGIT_HOME_URL` is set. If the image can't load, the words show instead. No address is built in.
 - Raw rows can be seen from upload on: the API leaves out cells that look like names, phone numbers or e-mail
   addresses, also before the sheet is mapped.
 - `dev/run_api.py` only wires the sample boundary tree, WorldPop grid and buildings into `create_app`; it changes nothing in the
