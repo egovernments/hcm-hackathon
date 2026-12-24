@@ -207,8 +207,14 @@ WHERE s.tenant_id = {tenant:String};
 -- Built from unifyhack_workspace.rpt_stock_movements, so build that first.
 --
 -- Same counting as stock.py flow_sql():
---   * Only DISPATCHED records are read: each one is seen from both ends, as
---     'out' for the sender and 'in' for the receiver.
+--   * Records with an entry type: only DISPATCHED ones are read, each seen from
+--     both ends, as 'out' for the sender and 'in' for the receiver.
+--   * Older records have no entry type and no status. Each counts once, for the
+--     holder who made it: RECEIVED = received (reason RETURNED = returned_in),
+--     DISPATCHED = issued (lost or damaged = lost). They cannot give
+--     returned_out or in_transit.
+--   * The report service counts the same way from rpt_stock_movements
+--     (StockTotalsBuilder); if one changes, change both.
 --   * received     in,  ISSUED,   ACCEPTED,      not lost
 --     issued       out, ISSUED,   not REJECTED,  not lost
 --     returned_in  in,  RETURNED, ACCEPTED
@@ -289,19 +295,19 @@ SELECT
     anyIf(side.5, direction = 'in' AND side.4 = 'Health Facility') AS supplier_name,
     product_name,
 
-    argMaxIf(level_one_code,   direction = 'out', level_one_code   != '') AS level_one_code,
-    argMaxIf(level_two_code,   direction = 'out', level_two_code   != '') AS level_two_code,
-    argMaxIf(level_three_code, direction = 'out', level_three_code != '') AS level_three_code,
-    argMaxIf(level_four_code,  direction = 'out', level_four_code  != '') AS level_four_code,
-    argMaxIf(level_five_code,  direction = 'out', level_five_code  != '') AS level_five_code,
-    argMaxIf(level_six_code,   direction = 'out', level_six_code   != '') AS level_six_code,
-    argMaxIf(level_seven_code, direction = 'out', level_seven_code != '') AS level_seven_code,
-    argMaxIf(level_eight_code, direction = 'out', level_eight_code != '') AS level_eight_code,
-    argMaxIf(level_nine_code,  direction = 'out', level_nine_code  != '') AS level_nine_code,
+    argMaxIf(level_one_code, direction = 'out' OR entry_type = '', level_one_code   != '') AS level_one_code,
+    argMaxIf(level_two_code, direction = 'out' OR entry_type = '', level_two_code   != '') AS level_two_code,
+    argMaxIf(level_three_code, direction = 'out' OR entry_type = '', level_three_code != '') AS level_three_code,
+    argMaxIf(level_four_code, direction = 'out' OR entry_type = '', level_four_code  != '') AS level_four_code,
+    argMaxIf(level_five_code, direction = 'out' OR entry_type = '', level_five_code  != '') AS level_five_code,
+    argMaxIf(level_six_code, direction = 'out' OR entry_type = '', level_six_code   != '') AS level_six_code,
+    argMaxIf(level_seven_code, direction = 'out' OR entry_type = '', level_seven_code != '') AS level_seven_code,
+    argMaxIf(level_eight_code, direction = 'out' OR entry_type = '', level_eight_code != '') AS level_eight_code,
+    argMaxIf(level_nine_code, direction = 'out' OR entry_type = '', level_nine_code  != '') AS level_nine_code,
 
-    sumIf(quantity, direction = 'in'  AND entry_type = 'ISSUED'   AND status = 'ACCEPTED'  AND NOT is_lost) AS received,
-    sumIf(quantity, direction = 'out' AND entry_type = 'ISSUED'   AND status != 'REJECTED' AND NOT is_lost) AS issued,
-    sumIf(quantity, direction = 'in'  AND entry_type = 'RETURNED' AND status = 'ACCEPTED')                  AS returned_in,
+    sumIf(quantity, direction = 'in'  AND NOT is_lost AND (entry_type = 'ISSUED' AND status = 'ACCEPTED' OR entry_type = '' AND reason != 'RETURNED')) AS received,
+    sumIf(quantity, direction = 'out' AND NOT is_lost AND (entry_type = 'ISSUED' AND status != 'REJECTED' OR entry_type = '')) AS issued,
+    sumIf(quantity, direction = 'in'  AND (entry_type = 'RETURNED' AND status = 'ACCEPTED' OR entry_type = '' AND reason = 'RETURNED')) AS returned_in,
     sumIf(quantity, direction = 'out' AND entry_type = 'RETURNED' AND status != 'REJECTED')                 AS returned_out,
     sumIf(quantity, direction = 'out' AND status != 'REJECTED' AND is_lost)                                 AS lost,
     sumIf(quantity, direction = 'in'  AND status = 'IN_TRANSIT' AND NOT is_lost)                            AS in_transit,
@@ -309,7 +315,7 @@ SELECT
 FROM
 (
     SELECT
-        tenant_id, root_project_id, r.root_campaign AS root_campaign, product_name, quantity, entry_type, status,
+        tenant_id, root_project_id, r.root_campaign AS root_campaign, product_name, quantity, entry_type, status, event_type, reason,
         reason IN ('LOST_IN_TRANSIT', 'LOST_IN_STORAGE', 'DAMAGED_IN_TRANSIT', 'DAMAGED_IN_STORAGE') AS is_lost,
         level_one_code, level_two_code, level_three_code, level_four_code, level_five_code,
         level_six_code, level_seven_code, level_eight_code, level_nine_code,
@@ -324,9 +330,9 @@ FROM
     WHERE tenant_id = {tenant:String}
       AND ({campaign:String} = '' OR campaign_number = {campaign:String})
       AND ({root:String} = '' OR root_project_id = {root:String})
-      AND event_type = 'DISPATCHED'
 )
 WHERE side.1 != ''
+  AND if(direction = 'out', event_type = 'DISPATCHED', (entry_type = '') = (event_type = 'RECEIVED'))
 GROUP BY tenant_id, root_project_id, holder_id, holder_type, product_name;
 
 

@@ -81,7 +81,8 @@ public class QueryBuilder {
         this.builders = Map.of(
                 "coverage", new CoverageBuilder(tree, properties.coverage()),
                 "household_coverage", new HouseholdCoverageBuilder(),
-                "registration_anomalies", new RegistrationAnomaliesBuilder());
+                "registration_anomalies", new RegistrationAnomaliesBuilder(),
+                "stock_totals", new StockTotalsBuilder());
         this.maxSlices = properties.maxSlices();
         properties.databaseOverrides().forEach((from, to) -> {
             if (!NAME.matcher(from).matches() || !NAME.matcher(to).matches()) {
