@@ -188,4 +188,19 @@ class ScheduleDispatchTests extends ScheduleTestSupport {
         assertThat(listed(dispatch("2031-01-05T09:00:00Z"), "suspended", id)).isTrue();
         assertThat(stored(id).get("suspendedReason").asString()).isEqualTo("FEATURE_NOT_ALLOWED");
     }
+
+    @Test
+    void aScheduleMadeAfterTheCampaignEndRunsUntilItsUserDate() throws Exception {
+        access.put(owner, new Access("NATIONAL_SUPERVISOR", 1, "BND_COUNTRY_A", LocalDate.parse("2030-12-31")));
+        Map<String, Object> schedule = daily("08:00", "UTC");
+        schedule.put("endDate", "2031-01-06");
+        String id = created(owner, "key-after-end-01", schedule).get("id").asString();
+
+        assertThat(dispatchedFor(dispatch("2031-01-05T08:01:00Z"), id)).hasSize(1);
+        assertThat(dispatchedFor(dispatch("2031-01-06T08:01:00Z"), id)).hasSize(1);
+        JsonNode response = dispatch("2031-01-07T08:01:00Z");
+        assertThat(listed(response, "ended", id)).isTrue();
+        assertThat(runs(id)).isEqualTo(2);
+        assertThat(stored(id).get("endReason").asString()).isEqualTo("USER");
+    }
 }

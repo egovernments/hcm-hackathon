@@ -1,6 +1,7 @@
 /** Turns the report service's answers into what the assistant's components show, and back. */
 import { RA } from "../../configs/reportAssistant/keys";
 import { isoDay } from "../../components/ReportAssistant/format";
+import { now as clockNow } from "./clock";
 import { ACTIVE_STATUSES, labelOf, templateName, readable } from "./reportSpec";
 
 const DAY_MS = 86400000;
@@ -69,6 +70,7 @@ export const scheduleToJob = (schedule, names, language) => ({
   schedule,
   name: names[schedule.templateCode] || schedule.templateCode,
   state: "scheduled",
+  format: schedule.spec?.format,
   actions: ["cancel"],
   when: [schedule.type, when(schedule.nextRunAt, language)].filter(Boolean).join(" · "),
 });
@@ -76,8 +78,21 @@ export const scheduleToJob = (schedule, names, language) => ({
 const TYPES = { once: "ONCE", day: "DAILY", week: "WEEKLY", month: "MONTHLY" };
 const WEEKDAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 
-/** The schedule form as the service takes it. The user is the only recipient. */
-export const toSchedule = ({ repeat, date, time, until }, spec, userUuid, timezone, campaignEnd) => {
+/** Whether the campaign's last day is before today. */
+export const isOver = (campaignEnd, today = isoDay(clockNow())) => Boolean(campaignEnd) && campaignEnd < today;
+
+/** Why no alert can be set on this report; null when one can. */
+export const alertOff = (context, hasPercentage, today) => {
+  if (!context.features.includes("ALERT")) return RA.ALERT_OFF_ROLE;
+  if (isOver(context.campaignEndDate, today)) return RA.ALERT_OFF_ENDED;
+  return hasPercentage ? null : RA.ALERT_OFF_COLUMN;
+};
+
+/**
+ * The schedule form as the service takes it. The user is the only recipient. A repeating schedule stops with
+ * the campaign; once that is over, the user's own end date counts.
+ */
+export const toSchedule = ({ repeat, date, time, until }, spec, userUuid, timezone, campaignEnd, today) => {
   const start = new Date(`${date}T${time}`);
   const parameters = {
     once: { runAt: start.toISOString() },
@@ -92,6 +107,6 @@ export const toSchedule = ({ repeat, date, time, until }, spec, userUuid, timezo
     recipients: [userUuid],
     channels: ["IN_APP"],
     spec: { ...spec, timezone },
-    ...(repeat !== "once" && { endDate: campaignEnd && until > campaignEnd ? campaignEnd : until }),
+    ...(repeat !== "once" && { endDate: campaignEnd && until > campaignEnd && !isOver(campaignEnd, today) ? campaignEnd : until }),
   };
 };

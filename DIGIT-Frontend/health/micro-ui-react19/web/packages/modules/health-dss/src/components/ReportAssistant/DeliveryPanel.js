@@ -4,30 +4,33 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
 import { FORMATS, PDF_ROW_LIMIT } from "../../services/reportAssistant/files";
+import { fill } from "../../services/reportAssistant/insights";
 import ScheduleForm from "./ScheduleForm";
 import { formatNumber } from "./format";
 
-/** Pick a file type, then download now or set when the report should run. */
+/** Pick a file type, which is never chosen for the user, then download now or set when the report should run. */
 const DeliveryPanel = ({
   disabled,
   rows,
   formats = Object.keys(FORMATS),
   downloadLabel = RA.DOWNLOAD_NOW,
   canSchedule = true,
+  ended,
+  latestEnd,
   onDownload,
   onSchedule,
-  initialFormat = "xlsx",
+  pdfLimit = PDF_ROW_LIMIT,
 }) => {
   const { t, i18n } = useTranslation();
-  const [format, setFormat] = useState(initialFormat);
+  const [format, setFormat] = useState("");
   const [scheduling, setScheduling] = useState(false);
-  const tooLong = rows > PDF_ROW_LIMIT;
+  const tooLong = rows > pdfLimit;
   // A filter change can make the report too long for the format already picked.
-  const chosen = tooLong && format === "pdf" ? "xlsx" : format;
+  const chosen = tooLong && format === "pdf" ? "" : format;
 
   return (
     <div className="ra-delivery">
-      <fieldset className="ra-row">
+      <fieldset className="ra-row" aria-describedby={chosen ? undefined : "format-hint"}>
         <legend>
           {t(RA.FILE_TYPE)} · {t(RA.ABOUT_ROWS)} {formatNumber(rows, i18n.language)}
         </legend>
@@ -46,17 +49,29 @@ const DeliveryPanel = ({
               {label}
             </label>
           ))}
-        {tooLong && <span className="ra-note">{t(RA.PDF_LIMIT)}</span>}
+        {tooLong && <span className="ra-note">{fill(t(RA.PDF_LIMIT), { limit: formatNumber(pdfLimit, i18n.language) })}</span>}
+        {!chosen && (
+          <span id="format-hint" className="ra-note">
+            {t(RA.FORMAT_HINT)}
+          </span>
+        )}
       </fieldset>
       <div className="ra-row">
-        <Button variation="primary" label={t(downloadLabel)} isDisabled={disabled} onClick={() => onDownload(chosen)} />
+        <Button variation="primary" label={t(downloadLabel)} isDisabled={disabled || !chosen} onClick={() => onDownload(chosen)} />
         {canSchedule ? (
-          <Button variation="secondary" label={t(RA.SCHEDULE)} isDisabled={disabled} onClick={() => setScheduling(!scheduling)} />
+          <Button variation="secondary" label={t(RA.SCHEDULE)} isDisabled={disabled || !chosen} onClick={() => setScheduling(!scheduling)} />
         ) : (
-          <span className="ra-note">{t(RA.SCHEDULE_ENDED)}</span>
+          <span className="ra-note">{t(RA.SCHEDULE_OFF_ROLE)}</span>
         )}
       </div>
-      {scheduling && !disabled && <ScheduleForm onSchedule={(when, form) => onSchedule(`${when} (${FORMATS[chosen]})`, chosen, form)} />}
+      {scheduling && chosen && (
+        <ScheduleForm
+          ended={ended}
+          latestEnd={latestEnd}
+          disabled={disabled}
+          onSchedule={(when, form) => onSchedule(`${when} (${FORMATS[chosen]})`, chosen, form)}
+        />
+      )}
     </div>
   );
 };
@@ -66,8 +81,10 @@ DeliveryPanel.propTypes = {
   rows: PropTypes.number.isRequired,
   formats: PropTypes.arrayOf(PropTypes.string),
   downloadLabel: PropTypes.string,
-  initialFormat: PropTypes.string,
+  pdfLimit: PropTypes.number,
   canSchedule: PropTypes.bool,
+  ended: PropTypes.bool,
+  latestEnd: PropTypes.string,
   onDownload: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,
 };
