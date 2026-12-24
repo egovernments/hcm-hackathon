@@ -1,8 +1,14 @@
 /** @jsxImportSource preact */
-// Four small pieces of the page that sets up a report: a message's preview, the titles partners see, "Save as template", and the plan of somebody who may only read.
+// Small pieces of the page that sets up a report: what each way of sending can carry, a message's preview, the titles partners see, "Save as template", and the plan of somebody who may only read.
 import { useEffect, useState } from "preact/hooks";
 import { Dialog, Loading, Problem, useRead } from "./bits.tsx";
 import { howOften, list, low, outside, post, type Channel, type Send, type Setup, type Spec, type Titles } from "./net.ts";
+
+/** What each way of sending can carry. Only email is connected. */
+export const FORMATS: Record<string, [string, string, string?][]> = {
+  email: [["link", "Interactive report (link)", "Opens in the browser. No file attached"], ["pdf", "PDF"], ["docx", "Word"], ["xlsx", "Excel"]],
+  whatsapp: [["pdf", "PDF"], ["message", "Short message with a link"]], sms: [["line", "One line with a link"]],
+};
 
 export function Message({ c, id, onClose }: { c: Channel; id: string; onClose: () => void }) {
   const { d, e, again } = useRead<{ text: string; notice: string }>(`message?report=${encodeURIComponent(id)}&channel=${c.key}`);

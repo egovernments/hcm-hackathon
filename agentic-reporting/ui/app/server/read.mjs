@@ -16,7 +16,7 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { NO_DEMO, passOn } from "./access.mjs";
 import { boardHref } from "./dashboards.mjs";
 import { rightly, some } from "./none.mjs";
-import { laidOut } from "./from-template.mjs"; import { paperPage } from "../src/read/paper.mjs"; import { mapFigure } from "../src/read/map.mjs";
+import { FROM_TEMPLATE, NOT_HERE, NOT_NOW, laidOut, partnersOnly, reworded } from "./from-template.mjs"; import { paperPage } from "../src/read/paper.mjs"; import { mapFigure } from "../src/read/map.mjs";
 import { NoOne, callData, whoAsks } from "./lens.mjs";
 import { askJson, asksOf } from "./ask-report.mjs";
 import { NotThis, closerMark, lookCloser } from "./drill.mjs";
@@ -31,6 +31,7 @@ import { applyRange, isRange, rangeOf, withRange } from "../../../services/share
 import { ID } from "./drafts.mjs"; import { draftOf } from "./mine.mjs";
 import { inbox, unreadCount } from "./inbox.mjs";
 import { ours } from "./ours.mjs";
+import { compare } from "./sent-before.mjs";
 import { fromModel, mayRead } from "../src/superset/draft.ts";
 import { onlyThere, plain } from "../src/superset/plain.ts";
 import { canDraw } from "../src/read/map.mjs";
@@ -45,6 +46,9 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g
 
 class Say extends Error { constructor(status, title, text) { super(text); this.status = status; this.title = title; } }
 const DOWN = () => new Say(503, "We can't reach the data right now", "Your reports are safe. Try again in a minute.");
+
+/** As the file service lays it out. Without that a partner version isn't shown to the people who make it: drawn the older way it has their own figures. */
+async function paperOf(report, r) { const x = await laidOut(report, r); if (!x && FROM_TEMPLATE && partnersOnly(report, r.me)) throw new Say(...(report.spec && reworded(report.spec) ? NOT_HERE : NOT_NOW)); return x; }
 
 // ---- the data service: several questions in one request, since too many small ones get refused
 // Every question goes through callData() as the person reading, so the data service itself limits the answer. Nothing is read when nobody asks,
@@ -266,23 +270,6 @@ async function sendings(id, who) {
   const near = list.filter((x) => x.word === last.word && Date.parse(last.at) - Date.parse(x.at) < 60e3);
   return { last: near.find((x) => x.figures) ?? near.find((x) => x.text) ?? last, mine: list.find((x) => x.mine) };
 }
-/** Then and now. The sharing service keeps the main figures with each sending, worked out by the same rules as this page. */
-function compare(sent, c, F, p, sections) {
-  if (!sent || !p.records) return { sent: null };
-  const base = { at: sent.at, word: sent.word }, now = F.counted(p).share, old = sent.figures, from = old?.from ?? old?.range?.from, to = old?.to ?? old?.range?.to;
-  if (F.data.about) return { sent: { ...base, kind: "unknown" } }; // several places picked by name: the kept figures are about all of the area around them
-  const sameDates = from ? from.slice(0, 10) === F.data.from && to?.slice(0, 10) === F.data.upTo : !F.data.scoped; // figures that name no dates are about the whole campaign
-  if (old && sameDates && typeof old.share === "number" && now !== null && old.campaign === c.name && old.area === p.path) {
-    const first = F.partner ? "" : F.otherFirst(p, old.first?.area);
-    return { sent: pct(old.share) === pct(now) && !first ? { ...base, kind: "same" } : { ...base, kind: "changed", now: pct(now), then: pct(old.share), first }, was: (path) => path === old.first?.area ? old.first.share : null };
-  }
-  // Older sendings have no figures of their own, but the message said one. It counts places with no target, so it only compares where there are none.
-  const said = +(/^Target achievement: (\d+(?:\.\d+)?)%$/m.exec(sent.text)?.[1] ?? NaN);
-  // And it must have been about this whole area and the whole campaign, as the report still is.
-  const whole = sections.some((s) => s.query?.kind === "value" && s.query.measure === "target_achievement" && !s.query.time && (s.query.filters ?? []).every((f) => ["campaign", "state", "lga", "ward", "facility"].includes(f.dimension)));
-  if (said && whole && !F.data.scoped && now !== null && !F.noTarget(p).length) { const x = pct(now), y = pct(said / 100); return { sent: x === y ? { ...base, kind: "same" } : { ...base, kind: "changed", now: x, then: y } }; }
-  return { sent: { ...base, kind: "unknown" } };
-}
 
 // ---- which report is this?
 const drafts = new Map(); // a draft handed over by the browser: kept an hour, in memory only, for the person who made it
@@ -399,7 +386,7 @@ async function readPage(id, rest, r, u) {
   // Before the data left places with no target out of its own share, a file could say another number than this page. Then the button says so.
   report.files = await may; const all = root.outside === undefined && root.target && report.sections.some((s) => [s.query?.measure, ...(s.query?.measures ?? [])].includes(F.K.share)) ? root.treated / root.target : null;
   if (report.spec && all !== null && pct(all) !== pct(F.counted(root).share)) report.fileNote = `It also counts places with no target, so its share is ${pct(all)}.`;
-  const paper = await laidOut(report, r); if (paper) return { title: paper.title, stale, link, ask: askBox(report), body: closerMark(F, p, base) + paperPage({ paper, report, F, p, base, here: link, order, notes: report.notes.slice(0, 3), sent, was, source, cover: await coverOf(F, p, report.campaign, r), maps: await mapsOf(report, r, root, source.data.upTo) }) };
+  const paper = await paperOf(report, r); if (paper) return { title: paper.title, stale, link, ask: askBox(report), body: closerMark(F, p, base) + paperPage({ paper, report, F, p, base, here: link, order, notes: report.notes.slice(0, 3), sent, was, source, cover: await coverOf(F, p, report.campaign, r), maps: await mapsOf(report, r, root, source.data.upTo) }) };
   const { seen, res, w } = await partsOf(report, r, root, source.data.upTo);
   const notes = report.notes.slice(0, 3).concat(seen.filter((s) => !s.added).length < report.sections.length ? ["Some parts hold figures from outside your area, so they are left out."] : []);
   return { title: [F.answer(p), report.title].join(" "), stale, link, ask: askBox(report), body: closerMark(F, p, base) + reportPage({ F, p, base, here: link, order, report, lead: leadOf(seen, res, F, p), parts: partList(seen, res, { ...w, partner: F.partner }), also: (await also)?.card, cover: await coverOf(F, p, report.campaign, r), notes, source, sent, was }) };
@@ -474,7 +461,7 @@ async function mapsOf(report, r, p, upTo) {
 /** A report whose main result can't be worked out for its own dates or filters: it says so, and shows its parts. Never another period's result. */
 async function bare(report, why, rest, r, base, files, u) {
   if (rest.length) throw new Say(404, "There is no page for this place", why + " Go back to the report.");
-  report.files = files; const paper = u.searchParams.has("ask") ? null : await laidOut(report, r);
+  report.files = files; const paper = u.searchParams.has("ask") ? null : await paperOf(report, r);
   const { seen, res, w } = await partsOf(report, r, { path: r.area }), partner = r.me.role === "partner";
   const asking = { name: r.me.area.label, dates: report.dates ? span(report.dates.from, report.dates.to) : "", questions: ["What does this report show?", ...seen.filter((s) => s.query?.kind && s.title).slice(0, 2).map((s) => `Explain “${s.title}”`)] };
   if (u.searchParams.has("ask")) return { json: askJson(report, r, null, null, asking, report.spec) };

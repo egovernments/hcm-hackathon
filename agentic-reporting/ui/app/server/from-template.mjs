@@ -16,6 +16,10 @@ export function paperSpec({ spec, scoped, me }) {
   return fileSpec({ ...scoped, limits, forPartner: me.role === "partner" || spec.audience === "partner" }, reach, me, me.can?.["share.partner"] === true);
 }
 
+/** Somebody who makes partner versions opens one. Drawn the older way it would show their own figures under a partner title, so then it isn't shown at all. */
+export const partnersOnly = (report, me) => report.spec?.audience === "partner" && me.role !== "partner" && me.can?.["share.partner"] === true;
+export const NOT_NOW = [503, "The partner version can't be shown just now", "Partners may see other figures than you, and their version can't be made at the moment. So nothing is shown and nothing can be sent from here. Try again in a few minutes."];
+export const NOT_HERE = [409, "This partner version can't be shown as a page", "Some of its sentences were rewritten with live figures, and only the file has them as partners get them. Open the report under Reports and look at its PDF."];
 /** The laid-out report, or null: then the page is drawn as before. A person's sign-in goes along, so the data service limits every figure to them. */
 export async function laidOut(report, r) {
   if (!FROM_TEMPLATE || !report.scoped || reworded(report.spec) || !report.scoped.spec.sections.length) return null;
