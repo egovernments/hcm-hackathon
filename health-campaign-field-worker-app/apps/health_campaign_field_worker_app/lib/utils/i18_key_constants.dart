@@ -1788,8 +1788,6 @@ class Insights {
 
   String get sampleData => 'INSIGHTS_SAMPLE_DATA_TAG';
 
-  String get toAnswer => 'INSIGHTS_TO_ANSWER';
-
   String get allAnswered => 'INSIGHTS_ALL_ANSWERED';
 
   String get severityCritical => 'INSIGHTS_SEVERITY_CRITICAL';
@@ -1802,15 +1800,56 @@ class Insights {
 
   String get recurring => 'INSIGHTS_RECURRING';
 
+  String get generatedAt => 'INSIGHTS_GENERATED_AT';
+
+  String get toDecide => 'INSIGHTS_TO_DECIDE';
+
+  String get oneToDecide => 'INSIGHTS_ONE_TO_DECIDE';
+
+  String get filterAll => 'INSIGHTS_FILTER_ALL';
+
+  String get actionsTitle => 'INSIGHTS_ACTIONS_TITLE';
+
+  String get progress => 'INSIGHTS_PROGRESS';
+
+  String get answerMore => 'INSIGHTS_ANSWER_MORE';
+
+  String get submitReview => 'INSIGHTS_SUBMIT_REVIEW';
+
+  String get reviewSubmitted => 'INSIGHTS_REVIEW_SUBMITTED';
+
+  String get reviewSubmittedDescription =>
+      'INSIGHTS_REVIEW_SUBMITTED_DESCRIPTION';
+
+  String get leaveTitle => 'INSIGHTS_LEAVE_TITLE';
+
+  String get leaveDescription => 'INSIGHTS_LEAVE_DESCRIPTION';
+
+  String get stay => 'INSIGHTS_STAY';
+
+  String get leave => 'INSIGHTS_LEAVE';
+
+  String get toAnswer => 'INSIGHTS_TO_ANSWER';
+
   String get ruleLabel => 'INSIGHTS_RULE_LABEL';
 
-  String get generatedAt => 'INSIGHTS_GENERATED_AT';
+  String get suggest => 'INSIGHTS_SUGGEST';
+
+  String get suggestTitle => 'INSIGHTS_SUGGEST_TITLE';
+
+  String get suggestLabel => 'INSIGHTS_SUGGEST_LABEL';
+
+  String get submit => 'INSIGHTS_SUBMIT';
+
+  String get acceptedToast => 'INSIGHTS_ACCEPTED_TOAST';
+
+  String get rejectedToast => 'INSIGHTS_REJECTED_TOAST';
+
+  String get suggestedToast => 'INSIGHTS_SUGGESTED_TOAST';
 
   String get accept => 'INSIGHTS_ACCEPT';
 
   String get reject => 'INSIGHTS_REJECT';
-
-  String get suggest => 'INSIGHTS_SUGGEST';
 
   String get accepted => 'INSIGHTS_ACCEPTED';
 
@@ -1824,19 +1863,7 @@ class Insights {
 
   String get rejectWordsNeeded => 'INSIGHTS_REJECT_WORDS_NEEDED';
 
-  String get suggestTitle => 'INSIGHTS_SUGGEST_TITLE';
-
-  String get suggestLabel => 'INSIGHTS_SUGGEST_LABEL';
-
-  String get submit => 'INSIGHTS_SUBMIT';
-
   String get cancel => 'INSIGHTS_CANCEL';
-
-  String get acceptedToast => 'INSIGHTS_ACCEPTED_TOAST';
-
-  String get rejectedToast => 'INSIGHTS_REJECTED_TOAST';
-
-  String get suggestedToast => 'INSIGHTS_SUGGESTED_TOAST';
 
   String get alreadyDecided => 'INSIGHTS_ALREADY_DECIDED';
 

@@ -26,6 +26,17 @@ enum InsightRejectReason {
   const InsightRejectReason(this.code);
 }
 
+/// An answer that is chosen on the phone and not sent yet.
+class InsightDraft {
+  final InsightDecision decision;
+
+  /// Only for a rejection, which always has one.
+  final InsightRejectReason? reasonCode;
+  final String reason;
+
+  const InsightDraft(this.decision, {this.reasonCode, this.reason = ''});
+}
+
 /// One rule behind a card. The supervisor answers each rule on its own, once
 /// per version of the rule.
 class InsightRule {
@@ -64,6 +75,10 @@ class InsightRule {
           : InsightDecision.values.byName(decision.toLowerCase()),
     );
   }
+
+  /// The same on every card that asks the same thing. The API saves one answer
+  /// per version of a rule, so such cards are answered together.
+  String get question => '$ruleId v$ruleVersion $action';
 
   InsightRule answered(InsightDecision decision) => InsightRule(
         insightId: insightId,
@@ -157,6 +172,8 @@ class InsightsBrief {
       .expand((card) => card.rules)
       .where((rule) => rule.decision == null)
       .length;
+
+  Iterable<InsightRule> get rules => cards.expand((card) => card.rules);
 
   InsightsBrief answered(String insightId, InsightDecision decision) =>
       InsightsBrief(
