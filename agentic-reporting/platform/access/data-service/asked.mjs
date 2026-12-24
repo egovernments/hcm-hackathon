@@ -10,8 +10,10 @@ const TYPED = new Set(["contains"]);
 const out = (f, closed) => closed.has(f?.dimension) || TYPED.has(f?.op);
 /** Does the line leave out a value? Then the statement, which holds it too, is not written either. */
 export const leavesOut = (q, closed) => list(q?.filters).some((f) => out(f, closed));
-/** Whose statements are not written at all: a partner's, and those of questions with a value that the line leaves out. In doubt: not written. */
-export const noStatement = (w, queries, closed) => !w?.ok || w.version === "partner" || Object.values(queries ?? {}).some((q) => leavesOut(q, closed));
+/** The roles whose statements are written, because they may read their own on the audit page. A partner's never are, whatever stands here. */
+export const SQL_ROLES = ["analyst"];
+/** Is the statement left out? For every other role, and for questions with a value that the line leaves out. In doubt: left out. */
+export const noStatement = (w, queries, closed, roles = SQL_ROLES) => !w?.ok || w.version === "partner" || !roles.includes(w.role) || Object.values(queries ?? {}).some((q) => leavesOut(q, closed));
 /** One question in the words of the pack. `closed`: splits whose values are left out. */
 export function questionLine(q, result, closed = new Set()) {
   if (!q || typeof q !== "object") return { kind: "unreadable", measures: [], splits: [], filters: [], time: null, result };

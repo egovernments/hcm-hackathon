@@ -36,10 +36,12 @@ test("the chat's turn number stays on its statement; every other statement gets 
   assert.deepEqual(new URL(withId(`${u}&log_comment=${turn}`, "id-12345678")).searchParams.getAll("log_comment"), [turn]);
   assert.deepEqual(new URL(withId(u, "id-12345678")).searchParams.getAll("log_comment"), ["id-12345678"]);
 });
-test("a partner's statements are never written; everybody else's only without a value that is left out", () => {
-  const q = { a: { measure: "treated" } }, typed = { a: { filters: [{ dimension: "ward", op: "contains", value: "x" }] } }, none = new Set();
-  assert.equal(noStatement({ ok: true, version: "partner" }, q, none), true); assert.equal(noStatement({ ok: true, version: "full" }, q, none), false); assert.equal(noStatement({ ok: true, version: "full" }, typed, none), true);
-  for (const w of [undefined, null, { ok: false }]) assert.equal(noStatement(w, q, none), true);
+test("statements are written for the analyst only, never for a partner, and never with a value that is left out", () => {
+  const q = { a: { measure: "treated" } }, typed = { a: { filters: [{ dimension: "ward", op: "contains", value: "x" }] } }, none = new Set(), who = (role, version = "full") => ({ ok: true, role, version });
+  assert.equal(noStatement(who("analyst"), q, none), false); assert.equal(noStatement(who("analyst"), typed, none), true);
+  for (const r of ["national", "state", "district", "supervisor", "partner", "admin", undefined]) assert.equal(noStatement(who(r), q, none), true, r);
+  assert.equal(noStatement(who("partner", "partner"), q, none, ["partner"]), true); assert.equal(noStatement(who("state"), q, none, ["analyst", "state"]), false);
+  for (const w of [undefined, null, { ok: false, role: "analyst" }]) assert.equal(noStatement(w, q, none), true);
 });
 test("the line of a whole request: who, what and how it ended, without a figure; without a folder there is no log", () => folder(async (d) => {
   assert.equal(askedLog(null), null); const log = askedLog(d), q = { measure: "treated", filters: [] };
