@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { usageTotals } from "./usage";
+import { canSeeUsage, usageTotals } from "./usage";
 
 test("usage rows add up field by field", () => {
   const totals = usageTotals([
@@ -8,4 +8,9 @@ test("usage rows add up field by field", () => {
   ]);
   expect(totals).toEqual({ calls: 5, inputTokens: 300, outputTokens: 30, cacheReadTokens: 5, cacheWriteTokens: 3, costEstimate: 0.75, fallbackCalls: 1, failedCalls: 1, refusedCalls: 2 });
   expect(usageTotals([]).costEstimate).toBe(0);
+});
+
+test("AI usage is for audit roles only", () => {
+  expect(canSeeUsage({ features: ["CHAT", "AUDIT"] })).toBe(true);
+  expect(canSeeUsage({ features: ["CHAT", "SHARE"] })).toBe(false);
 });

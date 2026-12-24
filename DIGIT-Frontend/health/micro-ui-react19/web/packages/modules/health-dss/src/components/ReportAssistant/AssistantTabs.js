@@ -8,18 +8,17 @@ import { TABS, tabForKey } from "../../services/reportAssistant/tabs";
 
 const measureTabs = measured("--ra-tabs");
 const measureBar = measured("--ra-bar");
-const LABELS = { reports: RA.TAB_MY_REPORTS, create: RA.TAB_CREATE, usage: RA.TAB_AI_USAGE };
+const LABELS = { reports: RA.TAB_MY_REPORTS, create: RA.TAB_CREATE };
 
 /** Puts the keyboard on a tab, for a button that opens it and is then gone. */
 export const focusTab = (code) => document.getElementById(`tab-${code}`)?.focus();
 
 /** DIGIT's tabs with the arrow keys, which DIGIT leaves out: only the open tab can be reached with the Tab key. */
-const AssistantTabs = ({ active, onOpen, usage = false }) => {
+const AssistantTabs = ({ active, onOpen }) => {
   const { t } = useTranslation();
-  const tabs = usage ? [...TABS, "usage"] : TABS;
   useEffect(() => measureBar(document.querySelector(".digit-topbar")), []);
   const onKeyDown = (event) => {
-    const next = tabForKey(event.key, active, tabs);
+    const next = tabForKey(event.key, active);
     if (!next) return;
     event.preventDefault();
     focusTab(next);
@@ -30,7 +29,7 @@ const AssistantTabs = ({ active, onOpen, usage = false }) => {
     <div ref={measureTabs} role="presentation" className="ra-tabs" onKeyDown={onKeyDown}>
       <Tab
         showNav
-        configNavItems={tabs.map((code) => ({ code, name: t(LABELS[code]) }))}
+        configNavItems={TABS.map((code) => ({ code, name: t(LABELS[code]) }))}
         configItemKey="code"
         configDisplayKey="name"
         activeLink={active}
@@ -40,6 +39,6 @@ const AssistantTabs = ({ active, onOpen, usage = false }) => {
   );
 };
 
-AssistantTabs.propTypes = { active: PropTypes.oneOf([...TABS, "usage"]).isRequired, onOpen: PropTypes.func.isRequired, usage: PropTypes.bool };
+AssistantTabs.propTypes = { active: PropTypes.oneOf(TABS).isRequired, onOpen: PropTypes.func.isRequired };
 
 export default AssistantTabs;

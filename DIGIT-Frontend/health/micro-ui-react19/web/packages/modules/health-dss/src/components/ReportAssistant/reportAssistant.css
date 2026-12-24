@@ -1427,6 +1427,17 @@
 .ra .ra-bell-button[aria-expanded="true"] {
   background: #fbeee8;
 }
+.ra-top .ra-ai-usage {
+  order: 2;
+  margin-left: auto;
+}
+.ra-top .ra-ai-usage + .ra-bell {
+  margin-left: 0;
+}
+.ra-popup > .ra-ai-usage-body {
+  flex: 1;
+  overflow-y: auto;
+}
 .ra-bell-count {
   min-width: 1.35rem;
   border-radius: 999px;
