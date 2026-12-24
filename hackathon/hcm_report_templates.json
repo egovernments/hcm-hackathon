@@ -22,12 +22,12 @@
         "formats": ["XLSX", "CSV", "PDF"],
         "rowLimits": {"PDF": {"rows": 1000, "per": "file"}, "XLSX": {"rows": 1000000, "per": "sheet"}, "CSV": {"rows": 1000000, "per": "file"}},
         "zipParts": true,
-        "fileNamePattern": "{templateCode}_{campaign}_{boundary}_{dateFrom}_{dateTo}",
+        "fileNamePattern": "{templateCode}_{campaign}_{date}_{boundary}_{dateFrom}_{dateTo}",
         "timezone": "USER",
         "locale": "USER"
       },
       "schedule": {"types": ["NOW", "ONCE", "DAILY", "WEEKLY", "MONTHLY"]},
-      "delivery": {"channels": ["IN_APP", "EMAIL", "SMS"]}
+      "delivery": {"channels": ["IN_APP"]}
     }
   },
   "campaignTypes": [
@@ -91,7 +91,7 @@
     "voucher_series": {"labelCode": "HCM_REPORT_FILTER_VOUCHER_SERIES", "type": "text"},
     "per_minute_threshold": {"labelCode": "HCM_REPORT_FILTER_PER_MINUTE_THRESHOLD", "type": "integer", "default": 3},
     "radius_m": {"labelCode": "HCM_REPORT_FILTER_RADIUS_M", "type": "integer", "default": 5},
-    "not_synced_hours": {"labelCode": "HCM_REPORT_FILTER_NOT_SYNCED_HOURS", "type": "integer", "default": 24}
+    "not_synced_hours": {"labelCode": "HCM_REPORT_FILTER_NOT_SYNCED_HOURS", "type": "integer"}
   },
   "columns": {
     "boundary": {"labelCode": "HCM_REPORT_COLUMN_BOUNDARY", "type": "string", "repeat": {"per": "boundary_level"}},
@@ -106,6 +106,7 @@
     "reached": {"labelCode": "HCM_REPORT_COLUMN_REACHED", "type": "integer"},
     "quantity": {"labelCode": "HCM_REPORT_COLUMN_QUANTITY", "type": "integer"},
     "coverage_pct": {"labelCode": "HCM_REPORT_COLUMN_COVERAGE_PCT", "type": "percent"},
+    "coverage_change": {"labelCode": "HCM_REPORT_COLUMN_COVERAGE_CHANGE", "type": "decimal"},
     "gap": {"labelCode": "HCM_REPORT_COLUMN_GAP", "type": "integer"},
     "username": {"labelCode": "HCM_REPORT_COLUMN_USERNAME", "type": "string", "personalData": true},
     "name_of_user": {"labelCode": "HCM_REPORT_COLUMN_NAME_OF_USER", "type": "string", "personalData": true},
@@ -576,10 +577,12 @@
     "stock_holder_totals": {
       "labelCode": "HCM_REPORT_DATASET_STOCK_HOLDER_TOTALS",
       "store": "clickhouse",
-      "source": "unifyhack_workspace.rpt_stock_holder_totals",
+      "source": "unifyhack_workspace.rpt_stock_movements",
+      "builder": "stock_totals",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
       "rootColumn": "root_project_id",
+      "projectColumn": "project_id",
       "boundaryColumns": {
         "boundary": [
           "level_one_code",
@@ -684,6 +687,7 @@
       "labelCode": "HCM_REPORT_DATASET_USER_SYNC_STATUS",
       "store": "clickhouse",
       "source": "unifyhack_workspace.rpt_user_sync_status",
+      "builder": "sync_status",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
       "rootColumn": "root_project_id",
@@ -819,10 +823,20 @@
           "nameCode": "HCM_REPORT_SHEET_COVERAGE",
           "layout": "aggregate",
           "groupBy": ["boundary", "cycle"],
-          "columns": ["boundary", "cycle", "target", "reached", "quantity", "coverage_pct", "gap"],
+          "columns": [
+            "boundary",
+            "cycle",
+            "target",
+            "reached",
+            "quantity",
+            "coverage_pct",
+            "gap",
+            {"key": "coverage_change", "visible": false}
+          ],
           "measures": [
             {"key": "coverage_pct", "op": "ratio", "of": ["reached", "target"], "scale": 100},
-            {"key": "gap", "op": "diff", "of": ["target", "reached"]}
+            {"key": "gap", "op": "diff", "of": ["target", "reached"]},
+            {"key": "coverage_change", "op": "change", "of": ["reached", "target"], "scale": 100}
           ],
           "sort": [{"key": "coverage_pct", "dir": "asc"}]
         }
@@ -1097,7 +1111,7 @@
       "tagCodes": ["HCM_REPORT_TAG_SYNC", "HCM_REPORT_TAG_DEVICE"],
       "campaignTypes": ["*"],
       "dataset": "user_sync_status",
-      "filters": ["campaign", "boundary", "role", "not_synced_hours"],
+      "filters": ["campaign", "boundary", "role"],
       "sheets": [
         {
           "key": "data",
@@ -1583,7 +1597,7 @@
       "titleCode": "HCM_REPORT_UNSYNCED_DEVICES_TITLE",
       "descriptionCode": "HCM_REPORT_UNSYNCED_DEVICES_DESCRIPTION",
       "campaignTypes": ["SMC", "ITN", "AZM"],
-      "filters": ["campaign", "boundary", "role", "not_synced_hours"],
+      "filters": ["campaign", "boundary", "role", {"key": "not_synced_hours", "default": 24}],
       "sheets": [
         {
           "key": "unsynced_devices",

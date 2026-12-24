@@ -67,7 +67,7 @@ const AssistantPopup = ({ choice, campaign, onClose, onDownload, onSchedule, onS
                   disabled={!name || columns.length === 0 || needsDates}
                   rows={rows}
                   onDownload={(format) => onDownload({ report, name, columns, format, rows })}
-                  onSchedule={(when) => onSchedule({ name, when, reportId: report.id, columns, rows })}
+                  onSchedule={(when, format) => onSchedule({ name, when, format, reportId: report.id, columns, rows })}
                 />
               </div>
             )}

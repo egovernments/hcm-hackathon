@@ -26,10 +26,10 @@ test("a call carries the token and only what identifies the caller", async () =>
   expect(JSON.parse(init.body).RequestInfo.userInfo).toEqual({ uuid: "u-1", tenantId: "demo", roles: [{ code: "R", tenantId: "demo" }] });
 });
 
-test("an error answer keeps the service's code and support reference", async () => {
-  const body = { Errors: [{ code: "OUT_OF_SCOPE", message: "Outside" }], ResponseInfo: { correlationId: "c-1" } };
+test("an error answer keeps the service's code, support reference and values", async () => {
+  const body = { Errors: [{ code: "OUT_OF_SCOPE", message: "Outside", params: { field: "area" } }], ResponseInfo: { correlationId: "c-1" } };
   const client = createReportClient("/svc", session, async () => answer(403, body));
-  await expect(client.runs("demo", "c")).rejects.toMatchObject({ code: "OUT_OF_SCOPE", correlationId: "c-1" });
+  await expect(client.runs("demo", "c")).rejects.toMatchObject({ code: "OUT_OF_SCOPE", correlationId: "c-1", params: { field: "area" } });
 });
 
 test("a service that cannot be reached is reported as such", async () => {

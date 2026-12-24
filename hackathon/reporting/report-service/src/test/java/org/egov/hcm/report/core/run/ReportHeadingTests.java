@@ -2,6 +2,10 @@ package org.egov.hcm.report.core.run;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -28,5 +32,11 @@ class ReportHeadingTests {
     @Test
     void anAreaCodeIsLeftAsItIs() {
         assertThat(RunExecutor.label(Map.of(), "BND_DISTRICT_A1")).isEqualTo("BND_DISTRICT_A1");
+    }
+
+    @Test
+    void dateTimesInAListAreReadableAndInTheZoneOfTheReport() {
+        ZonedDateTime time = ZonedDateTime.of(2026, 4, 1, 22, 30, 0, 0, ZoneOffset.UTC);
+        assertThat(RunExecutor.listed(List.of(time, "text", 3), ZoneId.of("Asia/Kolkata"))).isEqualTo("2026-04-02 04:00, text, 3");
     }
 }

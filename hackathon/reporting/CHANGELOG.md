@@ -8,11 +8,62 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - More than three options are a drop-down instead of a wall of buttons: opening reports and questions, the choices of a reply, the area and period questions, and the Create a report tab. A question that takes several answers has tick boxes.
 - A chat button that carries `formats` asks for the file type first. The report window starts with a file type only when the user has settled on one.
 
+### Create screen
+- No file type is chosen for the user any more: a report is created or scheduled only after they pick one.
+- My reports shows each report's file type.
+- Fixed: the screen offered PDF for up to 500 rows whatever the service allowed; it now uses the service's limit.
+- Fixed: leaving out the column a report was filtered, sorted or split by made the service reject the report.
+- One line under the query explains its placeholders.
+- A report can be scheduled after its campaign has ended. A repeating one then needs an end date, and the last date the service allows is shown.
+- Where no alert or schedule can be set, the screen says why.
+- Fixed: the schedule form was emptied when the service rejected it.
+### Report wording in three languages
+- Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
+- A native speaker has not checked the French and Portuguese yet.
+### Change per cycle
+- Coverage by area has an optional column, the change in coverage from the cycle before, in percentage points. It needs the cycle column, is empty in the first cycle shown, and works with sorting, row filters and alerts.
+
+### Stock totals
+- Fixed: stock reconciliation was all zeros for a campaign whose stock records carry no entry type and status. The service now counts from `rpt_stock_movements`: such a record counts for the holder who made it, by event type and reason. Other campaigns are counted as before.
+- Those older records do not say what was sent back or is in transit, so the two columns stay 0 for them.
+- `ddl/17` counts the same way at its next build; no rebuild is needed for the report.
+
+### Unsynced devices
+- Fixed: the unsynced devices report listed every user. It now lists those who never synced or did not sync in the last `not_synced_hours` (24 unless the user picks another number). The sync status report still lists everyone and no longer offers that filter.
+
+### Campaign days
+- Fixed: the user performance and daywise reports cover the campaign's own dates unless the user picks others. A device with a wrong clock no longer adds day columns outside the campaign.
+
+### Names in another language
+- Fixed: an area or column with no wording in the user's language shows its name in the default language, not its code.
+
+### Report summaries
+- The summary names the largest gap to the target and counts the areas far from the rest.
+- Fixed: a report filtered on a figure no longer claims an "overall" value, a threshold count or a trend.
+- Fixed: a model reply that asks a question or only repeats the numbers is no longer used as the summary.
+
+### Report file names and PDF heading
+- File names carry the campaign's name and the date of the request instead of the campaign's id.
+- A PDF says under its title which campaign, areas, filters and date it covers, on every part.
+
+### Report file values
+- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
+- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
+- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
+
+### Notification channels
+- Fixed: a channel that is not available or fails no longer stops the in-app notification, and a failure for the owner no longer stops a schedule's other recipients.
+- A share is `SENT` when at least one channel sent it, with the status of every channel. A message that was only logged does not count.
+- Only the in-app channel is offered until e-mail and SMS can really be sent.
+
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
 - The context answer carries `campaignNumber`, so a page can open the right campaign.
 - English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
 - The Report Assistant's own tests now run in the pull request checks.
+
+### Schedules after the campaign ended
+- Every schedule type works for a campaign that has ended. A repeating one needs an end date, at most `REPORT_SCHEDULE_AFTER_END_DAYS` (30) days ahead, and stops there. Alerts still stop at the campaign end.
 
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
@@ -30,8 +81,20 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Fixed: area names and headings fell back to codes when a report had many areas, because one label query was too long for the store. The default `REPORT_LOCALIZATION_BATCH_SIZE` is now 200.
 - Fixed: an area type with no wording headed its column with the code; it now reads as words.
 
+### Report file names and PDF heading
+- File names carry the campaign's name and the date of the request instead of the campaign's id.
+- A PDF says under its title which campaign, areas, filters and date it covers, on every part.
+
+### Report file values
+- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
+- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
+- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
+
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.
+
+### Query test
+- A test checks that a preview's query holds no tenant, campaign, area code or filter value.
 
 ### Reporting marts by root project
 - Marts fill empty level codes from the project tree (views `rpt_src_*` in 15a).

@@ -5,6 +5,7 @@ import static org.egov.hcm.report.port.AnalyticsStorePort.CONTEXT;
 import static org.egov.hcm.report.port.AnalyticsStorePort.SCOPE_CODES;
 import static org.egov.hcm.report.port.AnalyticsStorePort.TENANT;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -75,13 +76,15 @@ public class QueryBuilder {
     private final int maxSlices;
     private final Map<String, DatasetBuilder> builders;
 
-    public QueryBuilder(ConfigPort config, QueryProperties properties, ProjectTree tree) {
+    public QueryBuilder(ConfigPort config, QueryProperties properties, ProjectTree tree, Clock clock) {
         this.config = config;
         this.tree = tree;
         this.builders = Map.of(
                 "coverage", new CoverageBuilder(tree, properties.coverage()),
                 "household_coverage", new HouseholdCoverageBuilder(),
-                "registration_anomalies", new RegistrationAnomaliesBuilder());
+                "registration_anomalies", new RegistrationAnomaliesBuilder(),
+                "stock_totals", new StockTotalsBuilder(),
+                "sync_status", new SyncStatusBuilder(clock));
         this.maxSlices = properties.maxSlices();
         properties.databaseOverrides().forEach((from, to) -> {
             if (!NAME.matcher(from).matches() || !NAME.matcher(to).matches()) {
@@ -381,12 +384,33 @@ public class QueryBuilder {
             if (measure.op() != MeasureOp.SUM && parts.size() != 2) {
                 throw new IllegalStateException("measure " + measure.key() + " needs two operands");
             }
+            String ratio = (measure.scale() == null ? "" : bind("Float64", measure.scale().doubleValue()) + " * ")
+                    + parts.get(0) + " / nullIf(" + parts.getLast() + ", 0)";
             return switch (measure.op()) {
                 case SUM -> "(" + String.join(" + ", parts) + ")";
                 case DIFF -> "(" + parts.get(0) + " - " + parts.get(1) + ")";
-                case RATIO -> (measure.scale() == null ? "" : bind("Float64", measure.scale().doubleValue()) + " * ")
-                        + parts.get(0) + " / nullIf(" + parts.get(1) + ", 0)";
+                case RATIO -> ratio;
+                case CHANGE -> "(" + ratio + " - lagInFrame(toNullable(" + ratio + ")) OVER (" + previousCycle(measure) + "))";
             };
+        }
+
+        private String previousCycle(Measure measure) {
+            if (sheet.layout() != Layout.AGGREGATE || dataset.cycleField() == null) {
+                throw unsupported(measure.key(), "needs an aggregate sheet with cycles");
+            }
+            List<String> areas = new ArrayList<>();
+            for (SpecColumn column : sheet.columns()) {
+                if (!groupKeys.contains(column.key())) {
+                    continue;
+                }
+                if (column.boundary()) {
+                    areas.addAll(column.boundaryFields().subList(spec.scope().level() - 1, sheet.boundaryLevel()));
+                } else if (!dataset.cycleField().equals(column.source().field())) {
+                    areas.add(expression(column));
+                }
+            }
+            return (areas.isEmpty() ? "" : "PARTITION BY " + String.join(", ", areas) + " ")
+                    + "ORDER BY " + dataset.cycleField() + " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW";
         }
 
         String lookup(String key, ColumnSource source) {
