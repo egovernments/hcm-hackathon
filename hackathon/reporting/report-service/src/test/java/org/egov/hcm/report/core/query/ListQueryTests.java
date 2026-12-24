@@ -10,6 +10,7 @@ import static org.egov.hcm.report.core.query.QueryFixture.count;
 import static org.egov.hcm.report.core.query.QueryFixture.resolve;
 import static org.egov.hcm.report.core.query.QueryFixture.rows;
 import static org.egov.hcm.report.core.query.QueryFixture.run;
+import static org.egov.hcm.report.core.query.QueryFixture.scope;
 import static org.egov.hcm.report.core.query.QueryFixture.spec;
 import static org.egov.hcm.report.core.query.QueryFixture.values;
 
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
 import org.egov.hcm.report.core.config.TemplateCatalog.PersonalData;
+import org.egov.hcm.report.core.scope.ResolvedScope;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
 import org.egov.hcm.report.core.spec.SpecColumn;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
@@ -74,6 +76,35 @@ class ListQueryTests {
         assertThat(values(rows(NATIONAL, beneficiaries("filters",
                 Map.of("administration_status", Map.of("values", List.of("BENEFICIARY_REFUSED"))))), "beneficiary_id"))
                 .containsExactly("BEN-2");
+    }
+
+    @Test
+    void aFilterOnAFlagColumnTakesItsListedValues() {
+        ResolvedScope scope = scope("NATIONAL_SUPERVISOR", "CTX-B", 1, "BND_COUNTRY_A");
+        for (String template : List.of("HOUSEHOLD_LIST", "ITN_HOUSEHOLD_DELIVERY_STATUS")) {
+            Map<String, Object> all = spec("templateCode", template);
+            Map<String, Object> delivered = spec("templateCode", template, "filters", Map.of("delivery_status", Map.of("values", List.of("DELIVERED"))));
+            Map<String, Object> not = spec("templateCode", template, "filters", Map.of("delivery_status", Map.of("values", List.of("NOT_DELIVERED"))));
+            assertThat(rows(scope, all)).as(template).hasSize(4);
+            assertThat(rows(scope, delivered)).as(template).hasSize(2);
+            assertThat(rows(scope, not)).as(template).hasSize(2);
+            assertThat(List.of(count(scope, all), count(scope, delivered), count(scope, not))).as(template).containsExactly(4L, 2L, 2L);
+            ResolvedSpec resolved = resolve(scope, delivered);
+            Query query = BUILDER.rows(resolved, resolved.sheets().getFirst(), null);
+            assertThat(query.sql()).doesNotContain("DELIVERED");
+            assertThat(query.params()).containsValue("DELIVERED").containsValue("NOT_DELIVERED");
+        }
+        assertThat(values(rows(scope, spec("templateCode", "ITN_HOUSEHOLD_DELIVERY_STATUS", "filters",
+                Map.of("delivery_status", Map.of("values", List.of("NOT_DELIVERED"))))), "bednet_delivered")).containsOnly(false);
+        assertThatThrownBy(() -> resolve(scope, spec("templateCode", "HOUSEHOLD_LIST", "filters",
+                Map.of("delivery_status", Map.of("values", List.of("DELIVERED", "NOT_DELIVERED"))))))
+                .isInstanceOfSatisfying(ReportException.class, e -> assertThat(e.description()).contains("takes one value"));
+    }
+
+    @Test
+    void aFilterOnATextColumnKeepsComparingItsText() {
+        assertThat(values(rows(NATIONAL, spec("templateCode", "STOCK_TRANSACTIONS", "filters",
+                Map.of("transaction_type", Map.of("values", List.of("RETURNED"))))), "transaction_type")).hasSize(2).containsOnly("RETURNED");
     }
 
     @Test

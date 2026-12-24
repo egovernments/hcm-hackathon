@@ -183,6 +183,17 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(column("ITN_HOUSEHOLD_DELIVERY_STATUS", "Bednet delivered")).containsOnly("Sim");
     }
 
+    @Test
+    void thePreviewAndTheFileCountTheSameRowsForAFlagFilter() throws Exception {
+        doReturn(TestScopes.of("tenant.a", "CTX-B", config.role(NATIONAL).orElseThrow(), "ITN", 1, "BND_COUNTRY_A")).when(scopes).resolve(any(), any());
+        for (String status : List.of("DELIVERED", "NOT_DELIVERED")) {
+            Map<String, Object> spec = spec("contextId", "CTX-B", "templateCode", "ITN_HOUSEHOLD_DELIVERY_STATUS", "sheets", List.of(),
+                    "filters", Map.of("delivery_status", Map.of("values", List.of(status))));
+            assertThat(body(call("_preview", OWNER, NATIONAL, Map.of("spec", spec))).at("/preview/estimate/rows").asInt()).as(status).isEqualTo(2);
+            assertThat(executed(NATIONAL, spec).writtenRows()).as(status).isEqualTo(2);
+        }
+    }
+
     List<String> column(String template, String heading) throws Exception {
         Run run = executed(NATIONAL, spec("templateCode", template, "format", "XLSX", "sheets", List.of()));
         assertThat(run.failureCode()).isNull();
