@@ -231,9 +231,10 @@ export const download = (name, text, type) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-/** A campaign's places as a CSV file that opens in Excel (a byte-order mark, quoted cells, CRLF lines). */
+/** A campaign's places as a CSV file that opens in Excel (a byte-order mark, quoted cells, CRLF lines).
+ *  A cell that starts like a formula gets an apostrophe in front, so Excel shows it and does not run it. */
 export const boundariesCsv = (head, rows) => {
-  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const cell = (v) => `"${String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
   return `\uFEFF${[head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n")}`;
 };
 

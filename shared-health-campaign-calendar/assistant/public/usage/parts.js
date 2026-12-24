@@ -69,6 +69,8 @@ function worth(d, { go }) {
 }
 
 // ---- Use
+// The calendar service does not give out small counts, so they are missing from these totals.
+const hiddenCounts = (d) => d.smallBelow && el('p', { class: 'sub', text: `Counts of 1 to ${d.smallBelow - 1} in a country are not shown, so a total can be lower than what happened.` });
 const SETS = [{ key: 'pageViews', name: 'Pages opened', colour: 'var(--teal)' }];
 function website(d) {
   const { website: w, reach: r } = d;
@@ -76,7 +78,7 @@ function website(d) {
   return [pair(
     w ? [w.days?.length > 1 ? columns(w.days, SETS, { full: (x) => `${date(x.day)}, ${count(x.campaignsOpened, 'campaign')} opened` }) : say('The chart starts on the second day.'), figures(d, [['Pages opened', w.pageViews], ['Campaigns opened', w.campaignsOpened], ['Filters used', w.filtersUsed], ['Added to an own calendar', w.calendarLinks]])]
       : [el('b', { text: 'The website sends no figures yet' }), el('p', { class: 'sub', text: 'Opened pages and campaigns are counted from the day the website starts to send them.' })],
-    [el('h3', { text: 'Beyond the website' }), own || none('This part could not be read just now.')]),
+    [el('h3', { text: 'Beyond the website' }), own || none('This part could not be read just now.'), own && hiddenCounts(d)]),
   w && fold('use-more', 'What people look at', el('div', { class: 'thirds' }, bars('Views', w.views, { name: (x) => `${first(x.name)} view` }), bars('Filters', w.filters), bars('Campaigns opened most', w.opened, { name: (x) => x.name }))),
   w && el('p', { class: 'sub', text: 'Counts of clicks, not of people.' })];
 }
@@ -141,7 +143,7 @@ function partners(d) {
   const p = d.partners;
   return [say(!p.outsideHcm ? 'How many campaigns come from outside HCM is not known.' : !p.outsideHcm.of ? 'No campaign is in the calendar yet.' : p.outsideHcm.count ? `${num(p.outsideHcm.count)} of ${num(p.outsideHcm.of)} campaigns come from outside HCM.` : 'No campaign comes from outside HCM yet.'),
     pair([p.bySource.length > 0 && bars('Where campaigns come from', p.bySource, { name: (x) => x.name }), p.updatedLately && facts([['Not finished and changed in this period', `${num(p.updatedLately.count)} of ${num(p.updatedLately.of)}`]])],
-      figures(d, [['Organisations that added or changed a campaign', p.active], ['Signed in', p.signedIn], ['Campaigns added', p.campaignsAdded], ['Campaigns changed', p.campaignsUpdated], ['Dates moved', p.datesMoved]]))];
+      figures(d, [['Organisations that added or changed a campaign', p.active], ['Signed in', p.signedIn], ['Campaigns added', p.campaignsAdded], ['Campaigns changed', p.campaignsUpdated], ['Dates moved', p.datesMoved]])), hiddenCounts(d)];
 }
 
 // needs: other parts of the answer it is drawn from. without: it is drawn although its own part is missing.
@@ -159,7 +161,7 @@ export const PARTS = [
   { id: 'partners', title: 'Are partners joining?', draw: partners },
   { id: 'website', title: 'Is the calendar used?', without: true, draw: website },
   { id: 'questions', title: 'What do people ask the assistant?', draw: questions },
-  { id: 'activity', title: 'Everything the calendar did', draw: (d) => fold('all-activity', `Show all ${num(d.activity.length)} counts`, figures(d, d.activity.map((x) => [x.what, x]))) },
+  { id: 'activity', title: 'Everything the calendar did', draw: (d) => fold('all-activity', `Show all ${num(d.activity.length)} counts`, [figures(d, d.activity.map((x) => [x.what, x])), hiddenCounts(d)]) },
 ];
 export const names = (d) => new Set([...(d.filters?.choices.organisation ?? []).map((o) => o.name), ...(d.partners?.organisations ?? []).map((o) => o.name), ...(d.decide?.rows ?? []).flatMap((r) => [r.a.organisation, r.b.organisation])].filter(Boolean));
 

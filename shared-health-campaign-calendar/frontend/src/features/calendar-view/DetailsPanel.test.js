@@ -191,7 +191,7 @@ describe("DetailsPanel", () => {
     await act(async () => {
       fireEvent.submit(within(dialog).getByLabelText("SHCC_FOLLOW_EMAIL").closest("form"));
     });
-    expect(subscribe).toHaveBeenCalledWith("someone@example.org", "Nigeria");
+    expect(subscribe).toHaveBeenCalledWith("someone@example.org", "nigeria");
     expect(onToast).toHaveBeenCalledWith("SHCC_FOLLOW_EMAIL_OFF", "warning");
     expect(track).toHaveBeenCalledWith(EVENTS.SUBSCRIPTION_CREATED, { scope: "area" });
     expect(JSON.stringify(track.mock.calls)).not.toContain("someone@example.org");
@@ -237,6 +237,18 @@ describe("DetailsPanel follow and calendar file", () => {
     expect(within(dialog).getByRole("alert")).toHaveTextContent("SHCC_FOLLOW_AREA_UNKNOWN");
     fireEvent.keyDown(input, { key: "Escape" });
     expect(within(dialog).queryByLabelText("SHCC_FOLLOW_EMAIL")).not.toBeInTheDocument();
+  });
+
+  it("follows a country by the name the service knows, not the one on the map", async () => {
+    const subscribe = jest.spyOn(calendarApi, "subscribeToArea").mockResolvedValue({});
+    const { dialog } = renderPanel(campaign({ countryKey: "democratic republic of the congo" }));
+    fireEvent.click(within(dialog).getByText("SHCC_FOLLOW"));
+    const input = within(dialog).getByLabelText("SHCC_FOLLOW_EMAIL");
+    fireEvent.change(input, { target: { value: "a@b.org" } });
+    await act(async () => {
+      fireEvent.submit(input.closest("form"));
+    });
+    expect(subscribe).toHaveBeenCalledWith("a@b.org", "democratic republic of the congo");
   });
 
   it("saves a calendar file with every round and opens Outlook", () => {

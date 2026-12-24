@@ -40,6 +40,8 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
 
   // Follow = emails about campaigns in this campaign's country (else its first area). The service confirms by email first.
   const followArea = c.countryKey ? country : areas[0] || "";
+  // The service knows a country by its key. The name on screen can be another one: "Dem. Rep. Congo" on the map.
+  const followKey = c.countryKey || followArea;
   const [follow, setFollow] = useState(() => (isFollowing(followArea) ? "on" : "idle")); // idle | form | saving | on
   // Follow and Add to my calendar side by side, as in the prototype: medium, or DIGIT's small size where the
   // medium buttons would wrap onto two lines (a phone, a long language).
@@ -104,7 +106,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
     setError("");
     setFollow("saving");
     try {
-      const res = await calendarApi.subscribeToArea(address, followArea);
+      const res = await calendarApi.subscribeToArea(address, followKey);
       setFollow("on");
       rememberFollowing(followArea, true);
       track(EVENTS.SUBSCRIPTION_CREATED, { scope: "area" });

@@ -198,6 +198,10 @@ describe("boundariesCsv", () => {
     const csv = boundariesCsv(["Campaign", "Boundary"], [["Polio", 'Kano "North"'], ["Polio", null]]);
     expect(csv).toBe('\uFEFF"Campaign","Boundary"\r\n"Polio","Kano ""North"""\r\n"Polio",""');
   });
+
+  it("does not let a name run as a formula", () => {
+    expect(boundariesCsv(["Boundary"], [["=1+1"], ["@home"], ["Jos-North"]])).toBe('\uFEFF"Boundary"\r\n"\'=1+1"\r\n"\'@home"\r\n"Jos-North"');
+  });
 });
 
 describe("calendar exports", () => {

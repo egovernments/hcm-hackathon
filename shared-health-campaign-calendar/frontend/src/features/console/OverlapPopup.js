@@ -25,6 +25,8 @@ import { deepestAreas, titleCase } from "./campaignEdit";
 import { useConsoleText } from "./useConsole";
 
 const range = (s, e) => (s !== null && e !== null ? fmtRange(s, e) : "—");
+// The prototype's popup width, through PopUp's own style prop; a phone keeps 16px on each side.
+const POPUP_SIZE = { width: "min(760px, calc(100vw - 32px))", maxWidth: "calc(100vw - 32px)" };
 const STAGE = {
   PLANNED: "SHCC_AC_STAGE_PLANNED",
   CONFIRMED: "SHCC_AC_STAGE_CONFIRMED",
@@ -384,6 +386,7 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish, onSend, findDate
         className="ma-side"
         heading={sideHeading}
         description={t("SHCC_AC_OV_THEIR_LEAD", { org: theirOrg })}
+        style={POPUP_SIZE}
         onClose={onEdit}
         onOverlayClick={onEdit}
         footerChildren={[
@@ -468,6 +471,8 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish, onSend, findDate
     );
   }
 
+  // As in the prototype: DIGIT centres the alert's icon, heading and message (the ma-title and ma-lead spans give them
+  // the prototype's size and colour), and the two buttons share the footer's width.
   const footer = [
     skip,
     <Button
@@ -482,17 +487,19 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish, onSend, findDate
     <PopUp
       type="alert"
       heading={heading}
-      alertHeading={heading}
-      alertMessage={message}
+      alertHeading={<span className="ma-title">{heading}</span>}
+      alertMessage={<span className="ma-lead">{message}</span>}
       showAlertAsSvg
       iconFill="#B91900"
+      style={POPUP_SIZE}
+      equalWidthButtons
       onClose={onEdit}
       onOverlayClick={onEdit}
       footerChildren={footer}
     >
       {/* DIGIT's alert PopUp has no dialog role: the content carries it, named by the heading. */}
       <div
-        className="ma"
+        className="ma ma-alert"
         role="alertdialog"
         aria-modal="true"
         aria-label={heading}
@@ -509,6 +516,7 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish, onSend, findDate
             variation="link"
             size="medium"
             icon="Close"
+            iconFill="#505A5F"
             label=""
             ariaLabel={t("SHCC_AC_OV_CLOSE")}
             title={t("SHCC_AC_OV_CLOSE")}

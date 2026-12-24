@@ -48,6 +48,7 @@ const server = createServer(async (req, res) => {
   if (path === '/v1/clash/_check') { state.checks += 1; state.asked = JSON.parse(body).CampaignDetails; return send({ busyAreaNotices: state.busy ?? [], warningDetails: state.warnings ?? [], windowDays: 14, flagFromPct: 60, results: judge(state.asked) }); }
   if (path === '/v1/settings/_search') return send({ Settings: { flagFromPct: 60, strongFromPct: 80, windowDays: 14, checkBoundaryType: 'District', busyAreaCampaigns: 5, placeWeight: 40, datesWeight: 30, typeWeight: 30, appliesFrom: 'DEFAULT' } });
   if (path === '/v1/areas') return send({ Areas: [] });
+  if (path === '/v1/telemetry/_summary' && state.small) return send({ calendarFileDownloads: 7, events: {}, smallCountsBelow: 5, suppressed: ['emailsSent', 'events.EMAIL_SENT', 'events.PARTNER_SIGNED_IN'] });
   if (path === '/v1/telemetry/_summary') return send(JSON.parse(body).country === 'default' ? { emailsSent: 5, calendarFileDownloads: 3, campaignsAdded: 2, campaignsUpdated: 1, events: { PARTNER_SIGNED_IN: 4 } } : {});
   if (path === '/v1/audit/_search') return send({ totalCount: 2 + (state.audit?.length ?? 0), AuditEntries: [...(state.audit ?? []), { entityId: 'b', action: 'UPDATED', actorKind: 'PARTNER', actorUserId: 'secret-user', time: ms('2026-12-16'), changes: { startDate: { from: 1, to: 2 } } }, { entityId: 'c', action: 'CREATED', actorKind: 'HCM', time: ms('2026-12-10'), changes: {} }] });
   if (path.endsWith('/history')) return send({ History: [{ kind: 'CAMPAIGN', time: ms('2026-12-16'), action: 'UPDATED', actorKind: 'PARTNER', changes: { startDate: { from: ms('2027-03-02'), to: ms('2027-03-04') }, planUrl: { from: 'a', to: 'b' } } }, { kind: 'FLAG', time: ms('2026-12-10'), action: 'FOUND', otherCampaignId: 'a', note: 'x' }] });
@@ -270,6 +271,16 @@ test('usage page: every campaign and overlap behind the numbers, also closed one
   assert.equal(r.campaigns.find((c) => c.pageId === 'a').openOverlaps, 1);
   assert.ok(!JSON.stringify(r).match(/amina|secret-user/i));
   assert.equal((await fetch(`${usage}/records`)).status, 401);
+});
+test('usage page: small counts the calendar leaves out are said to be missing, not shown as 0', async () => {
+  assert.equal((await page()).smallBelow, null);
+  state.small = true;
+  try {
+    app.usage.overview.forget();
+    const o = await page('?days=30');
+    assert.deepEqual([o.smallBelow, o.reach.calendarFiles.now > 0], [5, true]);
+    assert.ok(o.countries.filter((c) => c.reach).every((c) => c.reach.emailsSent === null && c.reach.subscribed === 0));
+  } finally { state.small = false; app.usage.overview.forget(); }
 });
 test('usage page: a part that cannot be read is null and named, the rest is there', async () => {
   state.down = ['/v1/telemetry', '/v1/audit'];

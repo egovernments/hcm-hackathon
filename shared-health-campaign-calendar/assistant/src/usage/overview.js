@@ -65,7 +65,9 @@ export function createOverview({ config, today, campaigns, flags: readFlags, ser
   async function counts(scopes, from, to) {
     return Promise.all(scopes.map(async (key) => {
       const n = await service.summary(key, from, to);
-      return { key: key === 'default' ? NO_COUNTRY : key, calendarFiles: n.calendarFileDownloads ?? 0, calendarFeed: n.calendarFeedFetches ?? 0, subscribed: n.subscriptionsConfirmed ?? 0, unsubscribed: n.unsubscribes ?? 0, emailsSent: n.emailsSent ?? 0, campaignsAdded: n.campaignsAdded ?? 0, campaignsUpdated: n.campaignsUpdated ?? 0, signedIn: n.events?.PARTNER_SIGNED_IN ?? 0, events: n.events ?? {} };
+      // A small count is left out and named in "suppressed": it is not known, which is not the same as 0.
+      const of = (name, value) => value ?? (n.suppressed?.includes(name) ? null : 0);
+      return { key: key === 'default' ? NO_COUNTRY : key, calendarFiles: of('calendarFileDownloads', n.calendarFileDownloads), calendarFeed: of('calendarFeedFetches', n.calendarFeedFetches), subscribed: of('subscriptionsConfirmed', n.subscriptionsConfirmed), unsubscribed: of('unsubscribes', n.unsubscribes), emailsSent: of('emailsSent', n.emailsSent), campaignsAdded: of('campaignsAdded', n.campaignsAdded), campaignsUpdated: of('campaignsUpdated', n.campaignsUpdated), signedIn: of('events.PARTNER_SIGNED_IN', n.events?.PARTNER_SIGNED_IN), events: n.events ?? {}, smallBelow: n.suppressed?.length ? n.smallCountsBelow ?? null : null };
     }));
   }
   // What the calendar is asked for, once for a period, whatever is chosen on the page.
@@ -207,6 +209,8 @@ export function createOverview({ config, today, campaigns, flags: readFlags, ser
     const moved = (x) => Boolean(x.dates) && x.what !== 'CREATED';
     const add = (counted, pick) => (counted ? counted.filter((x) => !chosen.country || x.key === chosen.country).reduce((n, x) => n + (pick(x) ?? 0), 0) : null);
     const from2 = (key) => (reachNow || reachBefore ? pair(add(reachNow, (x) => x[key]), add(reachBefore, (x) => x[key])) : null);
+    // The calendar leaves out its small counts, so a total here can be lower than what happened. The page says so.
+    const smallBelow = [...(reachNow ?? []), ...(reachBefore ?? [])].find((x) => x.smallBelow && (!chosen.country || x.key === chosen.country))?.smallBelow ?? null;
     // The calendar's own counts know the country and nothing else. For any other choice the list of changes is counted.
     const counted = service && !ofOverlap && !OF_CAMPAIGN.some((k) => k !== 'country' && chosen[k]);
     const lastChange = (c) => dayOf(about.get(c.ref)?.modified);
@@ -357,7 +361,7 @@ export function createOverview({ config, today, campaigns, flags: readFlags, ser
     const overview = {
       ...head, findings, calendar: reading() && { ...reading(), url: config.links.CALENDAR_URL || null }, missing: [...new Set([...missing, ...(site ? [] : ['website'])])], filters,
       decide: flags && { open: rows.length, firstInDays: rows.find((r) => r.beginsInDays >= 0)?.beginsInDays ?? null, byWhen: ['now', 'soon', 'later'].map((name) => ({ name, count: rows.filter((x) => x.when === name).length })), teams: teams.slice(0, 12), typePairs, rows: rows.slice(0, 20) },
-      overlaps, combine, impact, trend, countries: byCountry, partners, reach: Object.fromEntries(['calendarFiles', 'calendarFeed', 'subscribed', 'unsubscribed', 'emailsSent'].map((k) => [k, from2(k)])), activity, website: site, questions, content, health, recent,
+      overlaps, combine, impact, trend, countries: byCountry, partners, reach: Object.fromEntries(['calendarFiles', 'calendarFeed', 'subscribed', 'unsubscribed', 'emailsSent'].map((k) => [k, from2(k)])), smallBelow, activity, website: site, questions, content, health, recent,
     };
 
     // Every campaign and every overlap behind the numbers: for search, for opening one, for a download and for playing the days back.
