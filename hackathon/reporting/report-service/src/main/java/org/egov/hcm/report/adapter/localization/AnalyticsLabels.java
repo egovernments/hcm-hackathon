@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.port.AnalyticsStorePort;
 import org.egov.hcm.report.port.AnalyticsStorePort.Caller;
 import org.egov.hcm.report.port.AnalyticsStorePort.Lookup;
@@ -49,10 +50,22 @@ public class AnalyticsLabels implements LocalizationPort {
         codes.forEach(code -> labels.put(code, code));
         String wanted = Objects.requireNonNullElse(locale, settings.defaultLocale());
         labels.putAll(find(tenantId, wanted, labels.keySet()));
+        addOurs(labels, wanted);
         if (!wanted.equals(settings.defaultLocale())) {
-            labels.putAll(find(tenantId, settings.defaultLocale(), labels.keySet().stream().filter(code -> labels.get(code).equals(code)).toList()));
+            labels.putAll(find(tenantId, settings.defaultLocale(), missing(labels)));
+            addOurs(labels, settings.defaultLocale());
         }
+        addOurs(labels, "en");
         return labels;
+    }
+
+    private static List<String> missing(Map<String, String> labels) {
+        return labels.keySet().stream().filter(code -> labels.get(code).equals(code)).toList();
+    }
+
+    private static void addOurs(Map<String, String> labels, String locale) {
+        Map<String, String> ours = Messages.of(locale);
+        missing(labels).forEach(code -> labels.put(code, ours.getOrDefault(code, code)));
     }
 
     private Map<String, String> find(String tenantId, String locale, Collection<String> codes) {

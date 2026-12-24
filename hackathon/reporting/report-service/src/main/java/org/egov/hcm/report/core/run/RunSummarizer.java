@@ -13,8 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog.AlertOp;
 import org.egov.hcm.report.core.config.TemplateCatalog.AlertRule;
 import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
@@ -35,30 +34,11 @@ final class RunSummarizer {
 
     static final int MAX_LENGTH = 1200;
 
-    private static final String PREFIX = "HCM_REPORT_SUMMARY_";
-    static final Map<String, String> PATTERNS = Map.ofEntries(
-            Map.entry(PREFIX + "EMPTY", "No data matched the report."),
-            Map.entry(PREFIX + "ROWS", "Rows in the report: {rows}."),
-            Map.entry(PREFIX + "CYCLE", "The figures below are for cycle {cycle}."),
-            Map.entry(PREFIX + "FILTERED", "Only the rows that pass the filter on the figures are counted."),
-            Map.entry(PREFIX + "OVERALL", "{measure} is {value} overall."),
-            Map.entry(PREFIX + "THRESHOLD", "Rows with {measure} {comparison} {limit}: {count} of {total}."),
-            Map.entry(PREFIX + "LOWEST", "Lowest is {place} at {value}."),
-            Map.entry(PREFIX + "HIGHEST", "Highest is {place} at {value}."),
-            Map.entry(PREFIX + "GAP", "The largest gap between {planned} and {done} is {value}, in {place}."),
-            Map.entry(PREFIX + "OUTLIERS", "Areas with {measure} far from the rest: {count} of {total}."),
-            Map.entry(PREFIX + "TREND", "{measure} was {first} in cycle {firstCycle} and {last} in cycle {lastCycle}."),
-            Map.entry(PREFIX + "LT", "below"),
-            Map.entry(PREFIX + "LE", "at or below"),
-            Map.entry(PREFIX + "GT", "above"),
-            Map.entry(PREFIX + "GE", "at or above"),
-            Map.entry(PREFIX + "EQ", "equal to"));
-
+    static final String PREFIX = "HCM_REPORT_SUMMARY_";
     private static final int OUTLIER_MIN_VALUES = 8;
     private static final int OUTLIER_MAX_VALUES = 10_000;
 
     private static final Logger log = LoggerFactory.getLogger(RunSummarizer.class);
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\w+)}");
     private static final String CYCLE = "cycle";
 
     private record Reader(OutputColumn measure, OutputColumn cycle, OutputColumn place, MeasureOp op,
@@ -358,12 +338,11 @@ final class RunSummarizer {
     }
 
     private static String pattern(Map<String, String> labels, String name) {
-        return label(labels, PREFIX + name).orElseGet(() -> PATTERNS.get(PREFIX + name));
+        return label(labels, PREFIX + name).orElseGet(() -> Messages.text(null, PREFIX + name, Map.of()));
     }
 
     private static void say(StringBuilder text, Map<String, String> labels, String name, Map<String, String> values) {
-        String sentence = PLACEHOLDER.matcher(pattern(labels, name))
-                .replaceAll(found -> Matcher.quoteReplacement(values.getOrDefault(found.group(1), found.group())));
+        String sentence = Messages.fill(pattern(labels, name), values);
         int gap = text.isEmpty() ? 0 : 1;
         if (text.length() + gap + sentence.length() <= MAX_LENGTH) {
             text.append(" ".repeat(gap)).append(sentence);

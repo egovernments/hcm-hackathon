@@ -21,6 +21,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
 import org.egov.hcm.report.core.config.TemplateCatalog.RowLimit;
 import org.egov.hcm.report.core.config.TemplateCatalog.RowScope;
@@ -412,10 +413,10 @@ public class RunExecutor {
     private Map<String, String> labels(ResolvedSpec spec) {
         LocalizationPort port = localization.getIfAvailable();
         if (port == null) {
-            return Map.of();
+            return Messages.of(spec.locale());
         }
         Set<String> codes = new LinkedHashSet<>(config.boundaryTypes());
-        codes.addAll(RunSummarizer.PATTERNS.keySet());
+        codes.addAll(Messages.codes(RunSummarizer.PREFIX));
         for (ResolvedSheet sheet : spec.sheets()) {
             if (sheet.nameCode() != null) {
                 codes.add(sheet.nameCode());
@@ -430,8 +431,8 @@ public class RunExecutor {
         try {
             return port.labels(spec.scope().tenantId(), spec.locale(), codes);
         } catch (ReportException e) {
-            log.warn("labels unavailable, codes are used code={}", e.code());
-            return Map.of();
+            log.warn("labels unavailable, the service's own wording is used code={}", e.code());
+            return Messages.of(spec.locale());
         }
     }
 

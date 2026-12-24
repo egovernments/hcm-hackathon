@@ -4,8 +4,13 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report wording in three languages
+- Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
+- A native speaker has not checked the French and Portuguese yet.
+
 ### Names in another language
 - Fixed: an area or column with no wording in the user's language shows its name in the default language, not its code.
+
 ### Report summaries
 - The summary names the largest gap to the target and counts the areas far from the rest.
 - Fixed: a report filtered on a figure no longer claims an "overall" value, a threshold count or a trend.

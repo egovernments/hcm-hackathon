@@ -196,7 +196,9 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 
 ### Labels
 
-`AnalyticsLabels` implements `LocalizationPort`: codes and a locale give texts, for one tenant. A code can appear in several modules; the newest value that is not empty wins. A code with no text in the asked locale is looked up in the default locale, and one with none there is its own label.
+`AnalyticsLabels` implements `LocalizationPort`: codes and a locale give texts, for one tenant. A code can appear in several modules; the newest value that is not empty wins. The first text found is used: the store in the asked locale, `messages/` in that language, the store in the default locale, `messages/` in its language or English, the code itself.
+
+`Messages` holds the service's own wording: `src/main/resources/messages/en.json`, `fr.json` and `pt.json`, with the same codes and `{placeholders}` in each. The language is the part of the locale before `_` or `-`. For a sentence the service writes itself, call `Messages.text(locale, code, values)`.
 
 | Property | Environment variable | Default |
 |---|---|---|
@@ -436,7 +438,7 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 - A working run renews its lease every `heartbeat` and reads the cancel flag at the same time. A `RUNNING` run whose lease ran out (the instance died) is claimed by the next call and starts from the beginning. Each claim writes a new `attempt_id`; every later change of the run needs it, so a worker that lost its claim cannot change the run and deletes the files it stored.
 - The owner's roles are read from the user directory and the scope is resolved again. No role, or a scope key other than the stored one, fails the run with `SCOPE_DENIED` or `OUT_OF_SCOPE`.
 - Rows go from the store to the writer one at a time, in windows of the format's row limit. Personal-data columns are masked before the writer unless the role mapping allows them. A conditional column is masked when its condition matches, is empty or is itself a total. When a sheet is split by a hidden personal column its sheets are numbered.
-- Area codes, headers and sheet names become labels when a `LocalizationPort` is present; a missing label, or the label source down, leaves the code.
+- Area codes, headers and sheet names become labels from the `LocalizationPort`; with the label source down, headers, sheet names and the summary use `messages/` and areas keep their code.
 - Several files are zipped when the template's `zipParts` is true. Files are stored before the run is `COMPLETED`. On a failure or a cancel, stored files are deleted; the temp directory is always deleted.
 - An instance that dies leaves files behind. At startup (`Leftovers`) run directories older than `leftover-age` are deleted from the temp root, links are left alone, and the `db` file store deletes files of that age that no run refers to. The `s3` and `egov` stores do not clean up such files.
 - A retryable failure (analytics store, scope source, export) starts the run again up to `attempts` times; the file store has its own retries. Then the run is `FAILED` with the catalogue code, a short reason and `retryable`.
@@ -463,7 +465,7 @@ Run summary (`RunSummarizer`, `summary` of a completed run, `source` always `TEM
 - With a `cycle` column, cycles are never added together: the figures are for the last cycle, followed by the first and last cycle's overall values.
 - Personal-data columns are never read, for any role. Columns a dataset builder lists in `notAdditive()` make their measure unusable here.
 - Numbers use the column's `format`, or else the workbook defaults. The text has at most 1200 characters; a sentence that does not fit is left out.
-- Sentences are labels in the run's locale, with English defaults in `RunSummarizer.PATTERNS`: `HCM_REPORT_SUMMARY_` plus `EMPTY`, `ROWS`, `CYCLE`, `FILTERED`, `OVERALL`, `THRESHOLD`, `LOWEST`, `HIGHEST`, `GAP`, `OUTLIERS`, `TREND`, and the comparisons `LT`, `LE`, `GT`, `GE`, `EQ`. A translation keeps the `{placeholders}` of the default.
+- Sentences are labels in the run's locale, with defaults in `messages/`: `HCM_REPORT_SUMMARY_` plus `EMPTY`, `ROWS`, `CYCLE`, `FILTERED`, `OVERALL`, `THRESHOLD`, `LOWEST`, `HIGHEST`, `GAP`, `OUTLIERS`, `TREND`, and the comparisons `LT`, `LE`, `GT`, `GE`, `EQ`. A translation keeps the `{placeholders}` of the default.
 - A failure is logged with the run id and cause class, and the run completes without a summary.
 - The summary is returned only while the run's scope key equals the caller's present one for that campaign, the same rule as for downloads. `_get` and `_search` with `contextId` check it; an owner whose scope changed still sees the run, without its summary. `_search` without `contextId` resolves no scope, so it never returns summaries; neither do `_create`, `_cancel` and `internal/runs/_execute`.
 
