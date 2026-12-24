@@ -117,11 +117,46 @@ variable.
 
 ## Report service (Java)
 
-The steps above are for the Python service. For the Java service:
+The steps above are for the Python service. The Java service runs as `api`, beside the team's Airflow
+([../airflow](../airflow/README.md)). Each is one service; they reach each other inside the team as
+`http://api:8080` and `http://airflow:8080`.
 
-1. Build from `hackathon/reporting`: `docker build -f report-service/Dockerfile -t report-service .`
-2. Give it the settings listed under `report-service` in `compose/docker-compose.yml`, from an environment file on the server. `REPORT_INTERNAL_CREDENTIAL` must equal the password of the Airflow Connection `report_service`.
-3. Give it its own Postgres database. It creates its tables at the first start.
-4. Expose only `/report-service/v1`, behind the gateway that fills `RequestInfo.userInfo`. Never expose `/report-service-internal`, and never expose the service without the gateway: it trusts `userInfo`.
-5. Set `ANTHROPIC_API_KEY` on the server for chat. Without it chat answers `ASSISTANT_UNAVAILABLE`.
-6. Insights and alerts need no tenant setting: the DAG `insight_refresh` refreshes every campaign with a completed report run, and each completed run refreshes its own campaign.
+1. Once, on the server: write `~/report-service/.env` from [report-service/.env.example](report-service/.env.example).
+   - Its own database is the team database: `hack-teamdb --show` prints the login. It creates its tables at the first start.
+   - The platform database is the read-only one: `hack-db --show`.
+2. Once, on the server: add to `~/airflow/.env`, then deploy Airflow again.
+   - `AIRFLOW_CONN_REPORT_SERVICE`: host `api`, schema `http`, port `8080`, `extra.base_path` `/report-service-internal/v1`, and as
+     password the value of `REPORT_INTERNAL_CREDENTIAL`.
+   - `REPORT_SERVICE_EXECUTE_PATH` and `REPORT_SERVICE_STATUS_PATH`: both `/internal/runs/_execute`.
+   - Insights and alerts need no tenant setting: the DAG `insight_refresh` refreshes every campaign with a completed report run.
+3. From the repository root on your laptop, each time the service changes:
+   ```
+   SANDBOX_SSH=<login> hackathon/reporting/report-service/deploy.sh <commit>
+   ```
+   `<commit>` is the full id of a commit on `unifyhack`. `hack-logs api` shows the start.
+
+The server builds nothing. The workflow "UnifyHack images" builds the images of Airflow, the report service and the
+dashboard on every push to `unifyhack` and pushes them to the GitHub registry, tagged with the commit. Wait for its
+green run, then deploy that commit. The three packages must be public, because the sandbox has no login to the registry.
+
+Limits on the sandbox:
+
+- `hack-deploy` makes the whole service public, and there is no gateway. The service trusts `RequestInfo.userInfo`, so anyone
+  with the address can act as any user. Use demo data only until the gateway is in front.
+- `/report-service-internal` is public too, guarded only by `REPORT_INTERNAL_CREDENTIAL`. Keep it long and random.
+- Files are kept in the team database (`REPORT_FILESTORE_ADAPTER=db`).
+
+## Dashboard (Report Assistant screen)
+
+The DIGIT dashboard with the Report Assistant runs as its own service, `app`, at the team's main address. Deploy the report service first.
+
+1. On the server, write `~/report-ui/.env` from `hackathon/reporting/ui-sandbox/.env.example`.
+2. On your computer, from the repository root:
+
+```bash
+SANDBOX_SSH=<login> hackathon/reporting/ui-sandbox/deploy.sh <commit>
+```
+
+- The screen is at `/dashboard-ui/employee` on the address that `hack-deploy` prints. Sign in with an HCM user.
+- The service passes `/report-service/v1/` to the report service and every other request to HCM, so the browser
+  talks to one address only.

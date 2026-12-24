@@ -1,0 +1,5 @@
+# The sandbox has no volumes, so the configuration that compose mounts goes into the image.
+ARG BASE
+FROM ${BASE}
+COPY reporting/report-service/config /config/service
+COPY hcm_report_templates.json /config/templates.json

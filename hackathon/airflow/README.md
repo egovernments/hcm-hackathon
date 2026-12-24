@@ -15,7 +15,7 @@ Airflow 3.0.6 in one container (`airflow standalone`), deployed with the sandbox
 | `tests/` | Tests for the client and the DAGs, with a stand-in for the report service (`stub_service.py`). See "Tests". |
 | `Dockerfile` | The image: Airflow 3.0.6, `clickhouse-connect` and `dags/`. |
 | `start.sh` | Gives the user `admin` the password from `AIRFLOW_ADMIN_PASSWORD`, then starts `airflow standalone`. |
-| `deploy.sh` | Copies this folder to `~/airflow` on the sandbox and runs `hack-deploy`. `--local` only builds the image here. |
+| `deploy.sh` | Runs the image that GitHub Actions built for a commit on the sandbox with `hack-deploy`. `--local` only builds the image here. |
 | `.env.example` | The settings the server's `~/airflow/.env` needs. |
 
 ## Deploy
@@ -27,7 +27,7 @@ Airflow 3.0.6 in one container (`airflow standalone`), deployed with the sandbox
    ```
 2. From the repository root on your laptop, each time the DAGs change:
    ```bash
-   SANDBOX_SSH=<login> hackathon/airflow/deploy.sh
+   SANDBOX_SSH=<login> hackathon/airflow/deploy.sh <commit>
    ```
    The first build takes some minutes. At the end, `hack-deploy` prints the address.
 3. Open the address and sign in as `admin` with `AIRFLOW_ADMIN_PASSWORD`.

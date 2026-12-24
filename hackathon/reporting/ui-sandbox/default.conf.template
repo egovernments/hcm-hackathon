@@ -1,0 +1,38 @@
+server {
+  listen 80;
+  underscores_in_headers on;
+  client_max_body_size 20m;
+  absolute_redirect off;
+
+  location = / { return 302 /dashboard-ui/employee; }
+
+  location /dashboard-ui/ {
+    root /var/web;
+    try_files $uri /dashboard-ui/index.html;
+    sub_filter '<title>' '<script src="/ui-config/globalConfigs.js"></script><title>';
+    sub_filter_once on;
+  }
+
+  location /ui-config/ {
+    alias /var/ui-config/;
+    add_header Cache-Control "no-store";
+  }
+
+  location /report-service/v1/ {
+    proxy_pass http://api:8080;
+    proxy_read_timeout 120s;
+  }
+
+  location /report-service { return 404; }
+
+  location / {
+    proxy_pass https://${DIGIT_HOST};
+    proxy_ssl_server_name on;
+    proxy_ssl_name ${DIGIT_HOST};
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_verify_depth 4;
+    proxy_set_header Host ${DIGIT_HOST};
+    proxy_connect_timeout 5s;
+  }
+}

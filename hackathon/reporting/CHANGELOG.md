@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### The sandbox runs images built by GitHub Actions
+- The workflow "UnifyHack images" builds Airflow, the report service and the dashboard on every push to `unifyhack` and pushes them to the GitHub registry, tagged with the commit. The server builds nothing.
+- Each `deploy.sh` takes the commit to run: `SANDBOX_SSH=<login> hackathon/reporting/report-service/deploy.sh <commit>`. Settings stay in the `.env` on the server.
+- The dashboard is a service of its own, `app`: it passes `/report-service/v1/` to the report service and every other request to HCM.
 ### Errors name the support team
 - An error on the screen says "Reference for support: DST Team" instead of the request id. Pointing at it shows the id, which finds the request in the service's log. The name is the text `HCM_RA_SUPPORT_TEAM`, so a deployment can change it in HCM's localisation.
 
