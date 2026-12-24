@@ -917,6 +917,7 @@
   }
 }
 /* The window takes focus when it opens, so that Escape works; it needs no outline for that. */
+.ra .ra-hello:focus,
 .ra .ra-popup:focus {
   outline: none;
 }

@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Add } from "@egovernments/digit-ui-svg-components";
 import { RA } from "../../../configs/reportAssistant/keys";
+import useReturnFocus from "../../../hooks/reportAssistant/useReturnFocus";
 import { chosenFormat, lastPreview } from "../../../services/reportAssistant/chat";
 import { clampSize, LARGE, loadSize, saveSize } from "../../../services/reportAssistant/windowSize";
 import Choices from "../Choices";
@@ -17,6 +18,7 @@ import ResizeHandle from "./ResizeHandle";
  */
 const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGenerate, onSchedule, onAlert, onSave, onOpenReport, onClose }) => {
   const { t } = useTranslation();
+  const panel = useRef(null);
   const { lines, suggestions, busy, error, open, send } = chat;
   // None while the window has its normal size.
   const [size, setSize] = useState(loadSize);
@@ -27,15 +29,18 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
   };
   const sizeLabel = t(size ? RA.RESTORE_SIZE : RA.EXPAND);
 
+  // The newest report stays on show while it is talked about, also after a reply without one.
+  const previewed = lastPreview(lines);
+  const showPreview = previewed && previewed.id !== chat.closedPreview;
+
+  useReturnFocus();
   useEffect(() => {
     open();
+    if (!showPreview) panel.current.focus();
     // Once for each time the window opens; the hook keeps one session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The newest report stays on show while it is talked about, also after a reply without one.
-  const previewed = lastPreview(lines);
-  const showPreview = previewed && previewed.id !== chat.closedPreview;
   const reportName = (preview) => choices.find(({ code }) => code === preview.spec?.templateCode)?.name || t(RA.PREVIEW);
   // Out of the way of the report just made; the thread is kept for the next opening.
   const thenClose =
@@ -47,7 +52,16 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
   const thread = { chat, previewed, context, locale, userId, onGenerate: thenClose(onGenerate), onSave, onOpenReport };
 
   return (
-    <div className="ra-hello ra-chat-live" role="dialog" aria-label={t(RA.TITLE)} style={size || undefined}>
+    <div
+      className="ra-hello ra-chat-live"
+      role="dialog"
+      ref={panel}
+      tabIndex={-1}
+      aria-label={t(RA.TITLE)}
+      style={size || undefined}
+      // React passes on the keys of an open preview too, which closes by itself.
+      onKeyDown={(event) => event.key === "Escape" && !showPreview && onClose()}
+    >
       <ResizeHandle onSize={resize} />
       <header>
         <h2>{t(RA.TITLE)}</h2>
