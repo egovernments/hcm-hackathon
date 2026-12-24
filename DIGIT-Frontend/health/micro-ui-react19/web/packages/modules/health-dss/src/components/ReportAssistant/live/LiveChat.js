@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
+import { Add } from "@egovernments/digit-ui-svg-components";
 import { RA } from "../../../configs/reportAssistant/keys";
 import { chosenFormat, lastPreview } from "../../../services/reportAssistant/chat";
 import { clampSize, LARGE, loadSize, saveSize } from "../../../services/reportAssistant/windowSize";
@@ -50,6 +51,20 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
       <ResizeHandle onSize={resize} />
       <header>
         <h2>{t(RA.TITLE)}</h2>
+        <button
+          type="button"
+          className="ra-close"
+          aria-label={t(RA.NEW_CHAT)}
+          title={t(RA.NEW_CHAT)}
+          disabled={busy || !lines.length}
+          onClick={() => {
+            chat.restart();
+            // The button turns itself off, which would lose the keyboard's place.
+            document.getElementById("chat-message")?.focus();
+          }}
+        >
+          <Add width="1.25rem" height="1.25rem" fill="currentColor" />
+        </button>
         <button type="button" className="ra-close" aria-label={sizeLabel} title={sizeLabel} onClick={() => resize(size ? null : LARGE)}>
           <span aria-hidden="true">{size ? "⤡" : "⤢"}</span>
         </button>
@@ -83,7 +98,7 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
           onOpenPreview={() => chat.setClosedPreview("")}
           intro={
             <>
-              <p className="ra-bubble">{t(RA.HI)}</p>
+              <p className="ra-bubble">{t(chat.restarted ? RA.NEW_CHAT_STARTED : RA.HI)}</p>
               {!lines.length && suggestions.length > 0 && (
                 <Choices
                   label={t(RA.CHOOSE_QUESTION)}

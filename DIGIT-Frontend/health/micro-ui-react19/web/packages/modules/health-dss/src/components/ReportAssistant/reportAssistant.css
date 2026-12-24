@@ -221,6 +221,14 @@
 .ra-chat-live header h2 {
   margin-right: auto;
 }
+.ra-chat-live header .ra-close {
+  display: inline-flex;
+  align-items: center;
+}
+.ra-chat-live header .ra-close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .ra-chat-live header button:focus-visible,
 .ra .ra-resize:focus-visible {
   outline: 2px solid #fff;
