@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 from collections.abc import Sequence
+from secrets import token_hex
 from typing import Any
 
 from openpyxl import Workbook
@@ -109,4 +110,4 @@ def _boundaries(
     red = PatternFill("solid", bgColor="FF0000")
     ws.conditional_formatting.add("E3:G100", FormulaRule(formula=['AND(E3<>"",E3<1)'], fill=red))
     ws.protection.sheet = True
-    ws.protection.password = "invented"
+    ws.protection.password = token_hex(4)  # the app never needs it

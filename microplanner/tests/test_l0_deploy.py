@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from secrets import token_urlsafe
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,7 +20,7 @@ from app.core.config import ConfigurationError, Settings, get_settings
 from tests.api import ME
 from tests.conftest import FIXTURES
 
-PASSWORD = "invented-password-1"
+PASSWORD = token_urlsafe(16)
 
 
 @pytest.fixture
