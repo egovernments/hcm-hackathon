@@ -8,7 +8,7 @@ import { labelOf } from "../../../services/reportAssistant/reportSpec";
 /** Ways to make a large report smaller. Each one is asked of the assistant, as if typed. */
 const Narrow = ({ preview, columns, areas, context, disabled, onSend }) => {
   const { t } = useTranslation();
-  const nameOf = (column) => (column.code === "boundary" ? t(RA.A_AREA) : labelOf(t, column.labelCode));
+  const nameOf = (column) => (column.code === "boundary" ? t(RA.A_AREA) : labelOf(t, column.labelCode, column.label));
   const [panel, setPanel] = useState("");
   const [dates, setDates] = useState({ from: "", to: "" });
   const [dropped, setDropped] = useState([]);

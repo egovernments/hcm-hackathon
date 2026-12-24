@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyPatch, buildSpec, readable, runnable, withColumns } from "./reportSpec";
+import { applyPatch, buildSpec, labelOf, readable, runnable, withColumns } from "./reportSpec";
 
 const template = { code: "COVERAGE", sheets: [{ key: "a", columns: ["x", "y", "z"] }] };
 const base = { tenantId: "demo", contextId: "c", template, format: "XLSX", locale: "en_IN" };
@@ -33,4 +33,11 @@ test("a saved template runs as its base, a variant of the service under its own 
 test("changing the columns keeps what else a sheet asks for", () => {
   const spec = { sheets: [{ key: "a", columns: ["x"], rowFilter: { column: "x" } }] };
   expect(withColumns(spec, template, ["y"]).sheets).toEqual([{ key: "a", columns: ["y"], rowFilter: { column: "x" } }]);
+});
+
+test("a code reads as HCM's wording, else the service's, else its own words", () => {
+  const code = "HCM_REPORT_COLUMN_GAP";
+  expect(labelOf(() => "Gap", code, "Gap to target")).toBe("Gap");
+  expect(labelOf((key) => key, code, "Gap to target")).toBe("Gap to target");
+  expect(labelOf((key) => key, code)).toBe("Gap");
 });
