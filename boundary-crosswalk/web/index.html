@@ -112,6 +112,15 @@
         <div id="result-body"></div>
       </div>
     </section>
+
+    <section class="match" id="match" aria-labelledby="match-title" hidden>
+      <div id="match-tour" hidden></div>
+      <h2 id="match-title" tabindex="-1">Which villages are the same?</h2>
+      <p class="lead" id="match-lead"></p>
+      <p class="made-up" role="note">Made-up maps and villages. Nothing here is a real place.</p>
+      <fieldset class="ask match-maps" id="match-maps"></fieldset>
+      <div class="match-body" id="match-body" aria-live="polite"></div>
+    </section>
   </main>
 
   <footer class="foot">
@@ -166,6 +175,21 @@
   </dialog>
 
   <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs id="patterns"></defs></svg>
+  <!-- How a square of a match picture is filled, one unit to a square: stripes for the first
+       shape alone, dots for the second alone, solid and darkest where both lie. -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+    <pattern id="match-first" width="1" height="1" patternUnits="userSpaceOnUse">
+      <rect width="1" height="1" fill="#f6d9c9"/>
+      <path d="M-0.25 0.25L0.25 -0.25M0 1L1 0M0.75 1.25L1.25 0.75" stroke="#c84c0e" stroke-width="0.2" fill="none"/>
+    </pattern>
+    <pattern id="match-second" width="1" height="1" patternUnits="userSpaceOnUse">
+      <rect width="1" height="1" fill="#d9e8f7"/>
+      <circle cx="0.5" cy="0.5" r="0.2" fill="#0057bd"/>
+    </pattern>
+    <pattern id="match-both" width="1" height="1" patternUnits="userSpaceOnUse">
+      <rect width="1" height="1" fill="#0b4b66"/>
+    </pattern>
+  </defs></svg>
   <script type="module" src="/web/app.js"></script>
 </body>
 </html>

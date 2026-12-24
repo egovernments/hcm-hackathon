@@ -81,7 +81,9 @@ def test_sides_of_one_tree_are_told_apart_in_the_summary():
     answer = many(*sides)
     assert "on ADMIN (side 1), 2 have a partner on HEALTH at 0.8" in answer["summary"]
     assert "0 have a partner on ADMIN (side 3)" in answer["summary"]
-    assert answer["summary"].endswith("Every place has a partner. 0 places are on all 3 sides.")
+    assert answer["summary"].endswith(
+        "Every place has a partner on at least one other map. 0 places are on all 3 maps."
+    )
     assert answer["measures"]["groups"] == {"count": 2, "onAllSides": 0, "confidence": None}
 
 

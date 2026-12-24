@@ -2,7 +2,7 @@
 
 import json
 
-from tests.match_fixture import PATH, REGENERATE, answer, text
+from tests.match_fixture import PAGE_PATH, PATH, REGENERATE, answer, page_text, text
 
 HELP = (
     f"/match no longer answers what {PATH.name} holds. If the change is meant, run "
@@ -38,3 +38,7 @@ def test_the_places_the_block_leaves_out_are_the_ones_match_could_not_pair():
     assert census["unmatched"] == ["C09"] and census["notMeasured"] == []
     by_distance = [r for r in answer()["pairs"] if r["basis"] == "distance only"]
     assert [r["similarBoundaryCode"] for r in by_distance] == ["C07"]
+
+
+def test_the_answer_the_pages_tests_read_is_what_match_answers():
+    assert PAGE_PATH.read_text() == page_text(), HELP

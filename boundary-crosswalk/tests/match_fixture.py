@@ -18,14 +18,23 @@ SIDES = [
 ]  # ADMIN is the reference
 
 
-def answer() -> dict:
-    return match(tenantId="three-maps", first=None, second=None, sides=SIDES)
+# The whole answer with its pictures, which the page's own tests read (tests/web).
+PAGE_PATH = ROOT / "tests" / "web" / "match-three-maps-answer.json"
+
+
+def answer(**more) -> dict:
+    return match(tenantId="three-maps", first=None, second=None, sides=SIDES, **more)
 
 
 def text() -> str:
     return json.dumps(answer()["villages"], indent=2) + "\n"
 
 
+def page_text() -> str:
+    return json.dumps(answer(includeMatrix=True), indent=1) + "\n"
+
+
 if __name__ == "__main__":
     PATH.write_text(text())
-    print(f"wrote {PATH.relative_to(ROOT)}")
+    PAGE_PATH.write_text(page_text())
+    print(f"wrote {PATH.relative_to(ROOT)} and {PAGE_PATH.relative_to(ROOT)}")

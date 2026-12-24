@@ -249,3 +249,49 @@ figcaption { font-size: 0.875rem; color: var(--text-quiet); margin-top: var(--s2
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* The match panel: which villages of different maps are the same place. */
+.match { display: grid; gap: var(--s4); }
+.match h2:focus { outline: none; }
+.made-up { margin: 0; padding: var(--s2) var(--s3); border-left: 0.25rem solid var(--warning); background: var(--warning-bg); color: var(--warning); font-weight: 500; max-width: 46rem; }
+.match-maps { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--divider); border-radius: var(--radius); background: var(--paper); }
+.match-maps legend { padding: 0 var(--s1); font-weight: 700; color: var(--text-strong); }
+.match-maps label { display: flex; gap: var(--s2); align-items: flex-start; min-height: 1.75rem; }
+.match-maps input { width: 1.125rem; height: 1.125rem; margin: 0.2rem 0 0; accent-color: var(--primary); flex: none; }
+.match-body { display: grid; gap: var(--s4); }
+.match-body[aria-busy="true"] { opacity: 0.6; }
+.match-summary { display: grid; gap: var(--s1); font-size: 1.25rem; font-weight: 700; color: var(--text-strong); line-height: 1.35; }
+.more-figures { margin-top: var(--s3); font-size: 0.9375rem; }
+.more-figures summary { color: var(--secondary); font-weight: 700; cursor: pointer; }
+.more-figures ul { margin-top: var(--s2); }
+.match-legend { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); font-size: 0.875rem; }
+.match-legend li { display: flex; gap: var(--s2); align-items: center; }
+.match-swatch { flex: none; border: 1px solid var(--text-quiet); border-radius: 2px; }
+.village-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--s4); align-items: start; }
+.village-card { display: grid; gap: var(--s2); border-top: 0.25rem solid var(--secondary); }
+.village-card h4 { margin: 0; }
+.village-code { font-size: 1.25rem; }
+.map-name { margin: var(--s2) 0 0; padding-top: var(--s2); border-top: 1px solid var(--divider); font-weight: 700; color: var(--secondary); font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.03em; }
+.partners { display: grid; gap: var(--s3); }
+.partners.side-by-side { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+.partner { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s3); align-items: start; }
+.side-by-side .partner { grid-template-columns: minmax(0, 1fr); }
+.partner:has(> .partner-words:only-child) { grid-template-columns: minmax(0, 1fr); }
+.match-picture { display: block; width: 100%; max-width: 9rem; height: auto; border: 1px solid var(--text-quiet); border-radius: 2px; shape-rendering: crispEdges; }
+.match-ground { fill: var(--paper-2); }
+.partner-words p { margin: 0 0 var(--s1); font-size: 0.875rem; overflow-wrap: anywhere; }
+.partner-head { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.partner-code { font-weight: 700; font-size: 1.125rem; color: var(--text-strong); }
+.partner-words .sum { font-size: 1rem; font-weight: 700; color: var(--text-strong); }
+.match-band { display: inline-block; padding: 0 var(--s2); border: 1px solid; border-radius: 1rem; font-size: 0.8125rem; line-height: 1.5rem; white-space: nowrap; }
+.match-band-same { border-color: var(--success); background: #e6f1eb; color: #00572f; }
+.match-band-close { border-color: var(--warning); background: var(--warning-bg); color: #7a4900; border-style: dashed; }
+.match-band-weak { border-color: var(--error); background: var(--error-bg); color: var(--error); border-style: dotted; border-width: 2px; }
+.split { margin: 0; padding: var(--s2) var(--s3); border-left: 0.25rem solid var(--error); background: var(--error-bg); color: var(--text-strong); font-weight: 500; }
+.match-why { margin: 0; color: var(--text); }
+.group-line { margin: var(--s2) 0 0; padding-top: var(--s2); border-top: 1px solid var(--divider); font-weight: 500; }
+.match .tour-card, .match .means { margin-bottom: var(--s3); }
+@media (max-width: 30rem) {
+  .partner { grid-template-columns: 6rem minmax(0, 1fr); }
+  .match-maps { padding: var(--s2) var(--s3); }
+}

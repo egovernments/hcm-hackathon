@@ -112,7 +112,7 @@ export function notes(findings, words) {
 }
 
 // The call behind the answer, for people who will make it from their own service.
-function reuse(path, sent, answer) {
+export function reuse(path, sent, answer) {
   const shown = logic.requestShown(path, sent, signedIn());
   const request = el("pre", { className: "code", text: `${shown.method} ${shown.path}\n\n${shown.body}` });
   const copied = el("span", { className: "muted", attributes: { role: "status" } });

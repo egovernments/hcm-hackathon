@@ -58,13 +58,18 @@ def safe_name(value: str, what: str) -> str:
     return value
 
 
-def seed_tenants(seed_dir: Path) -> frozenset[str]:
-    """The tenants the seed folder holds: one folder each."""
-    if not seed_dir.is_dir():
-        return frozenset()
-    return frozenset(
-        folder.name for folder in seed_dir.iterdir() if (folder / "definitions.json").is_file()
-    )
+def seed_tenants(*seed_dirs: Path) -> tuple[str, ...]:
+    """The tenants the seed folders hold, one folder each: those of the first folder in
+    name order, then any others."""
+    found: list[str] = []
+    for seed_dir in seed_dirs:
+        names = (
+            sorted(f.name for f in seed_dir.iterdir() if (f / "definitions.json").is_file())
+            if seed_dir.is_dir()
+            else []
+        )
+        found.extend(name for name in names if name not in found)
+    return tuple(found)
 
 
 class RoutedSource:
@@ -107,11 +112,15 @@ class SeedSource:
 
     name = "seed"
 
-    def __init__(self, seed_dir: Path) -> None:
-        self._dir = seed_dir
+    def __init__(self, seed_dir: Path, *more: Path) -> None:
+        self._dirs = (seed_dir, *more)
 
     def _read(self, tenant: str, file_name: str) -> dict | None:
-        path = self._dir / safe_name(tenant, "tenantId") / file_name
+        """From the first folder that holds this tenant; a tenant is never pieced together
+        from two folders."""
+        name = safe_name(tenant, "tenantId")
+        home = next((d for d in self._dirs if (d / name / "definitions.json").is_file()), None)
+        path = (home or self._dirs[0]) / name / file_name
         if not path.is_file():
             return None
         return json.loads(path.read_text(encoding="utf-8"))

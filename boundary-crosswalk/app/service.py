@@ -66,7 +66,7 @@ class Crosswalk:
         self.observer = observer
         self.geometry = GeometryStore(settings, source)
         # Tenants answered from the made-up seed files; the app sets it when it starts.
-        self.seed_tenants: frozenset[str] = frozenset()
+        self.seed_tenants: tuple[str, ...] = ()
         self.sign_in_available = False
 
     def _open(self, request: Signed) -> _Call:
@@ -411,7 +411,7 @@ class Crosswalk:
                 "answeredFrom": "made-up seed data",
                 "modes": ["shared codes", "geometry", "records"],
             }
-            for tenant in sorted(self.seed_tenants)
+            for tenant in self.seed_tenants  # the main seed folder's first
         ]
         accepted = None
         home = settings.access_home_tenant
@@ -458,13 +458,20 @@ class Crosswalk:
         an example is written into the page. Real tenants have none."""
         found = None
         if request.tenantId in self.seed_tenants:
-            found = SeedSource(self.settings.seed_dir).examples(request.tenantId)
+            found = SeedSource(*self.settings.seed_dirs).examples(request.tenantId)
         if found is None:
             raise not_found(f"tenant {request.tenantId} has no worked examples")
+        # A tour step either runs a call or points at a panel of the page.
         steps = [*found.get("cards", []), *found.get("tour", [])]
-        if any(step["call"]["path"] not in EXAMPLE_PATHS for step in steps):
+        if any(step["call"]["path"] not in EXAMPLE_PATHS for step in steps if "panel" not in step):
             raise invalid("the examples file names a call this service does not have")
-        return {"tenantId": request.tenantId, **{k: v for k, v in found.items() if k != "note"}}
+        shown = {k: v for k, v in found.items() if k != "note"}
+        # The match panel reads another made-up tenant. Where that one is not served, the
+        # panel and the tour step that points at it are left out.
+        if shown.get("match", {}).get("tenantId") not in self.seed_tenants:
+            shown.pop("match", None)
+            shown["tour"] = [step for step in shown.get("tour", []) if "panel" not in step]
+        return {"tenantId": request.tenantId, **shown}
 
     def suggest(self, request: Signed) -> dict:
         """An example to try on a real tenant, picked here so that no real code has to be

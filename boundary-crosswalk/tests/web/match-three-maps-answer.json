@@ -1,0 +1,818 @@
+{
+ "tenantId": "three-maps",
+ "confidenceIs": "shared area divided by combined area; 1 is the same shape",
+ "sameFrom": 0.8,
+ "reviewFrom": 0.5,
+ "summary": "Of 6 places on ADMIN, 4 have a partner on HEALTH at 0.8 or above and 1 more between 0.5 and 0.8. Partners at 0.5 or above are 0 m apart on the median. Of 6 places on ADMIN, 3 have a partner on CENSUS at 0.8 or above. 1 place has only a partner below 0.5. Partners at 0.5 or above are 0 m apart on the median. 1 place has no partner on any other map. 4 places are on all 3 maps; together they overlap at 0.82 on the median.",
+ "measures": {
+  "places": [
+   6,
+   7,
+   7
+  ],
+  "pairsScored": 10,
+  "pairs": 11,
+  "bands": {
+   "same": 7,
+   "close": 1,
+   "weak": 2
+  },
+  "confidence": {
+   "mean": 0.812,
+   "median": 0.8708
+  },
+  "distanceMetres": {
+   "mean": 149.7,
+   "median": 78.6
+  },
+  "bestPartners": [
+   {
+    "side": 1,
+    "hierarchyType": "HEALTH",
+    "same": 4,
+    "close": 1,
+    "weak": 0,
+    "none": 1,
+    "medianDistanceMetres": 0.0
+   },
+   {
+    "side": 2,
+    "hierarchyType": "CENSUS",
+    "same": 3,
+    "close": 0,
+    "weak": 1,
+    "none": 2,
+    "medianDistanceMetres": 0.0
+   }
+  ],
+  "withoutPartner": [
+   1,
+   2,
+   2
+  ],
+  "groups": {
+   "count": 5,
+   "onAllSides": 4,
+   "confidence": {
+    "mean": 0.7791,
+    "median": 0.8203
+   }
+  }
+ },
+ "villages": [
+  {
+   "boundaryCode": "A01",
+   "similarVillage": [
+    {
+     "hierarchyType": "HEALTH",
+     "boundaryCode": "H01",
+     "confidence": 1.0,
+     "band": "same"
+    },
+    {
+     "hierarchyType": "CENSUS",
+     "boundaryCode": "C01",
+     "confidence": 1.0,
+     "band": "same"
+    }
+   ]
+  },
+  {
+   "boundaryCode": "A02",
+   "similarVillage": [
+    {
+     "hierarchyType": "HEALTH",
+     "boundaryCode": "H02",
+     "confidence": 0.8854,
+     "band": "same"
+    },
+    {
+     "hierarchyType": "CENSUS",
+     "boundaryCode": "C02",
+     "confidence": 0.8826,
+     "band": "same"
+    }
+   ]
+  },
+  {
+   "boundaryCode": "A03",
+   "similarVillage": [
+    {
+     "hierarchyType": "HEALTH",
+     "boundaryCode": "H03",
+     "confidence": 0.6833,
+     "band": "close"
+    }
+   ]
+  },
+  {
+   "boundaryCode": "A04",
+   "similarVillage": [
+    {
+     "hierarchyType": "HEALTH",
+     "boundaryCode": "H04",
+     "confidence": 1.0,
+     "band": "same"
+    },
+    {
+     "hierarchyType": "CENSUS",
+     "boundaryCode": "C04N",
+     "confidence": 0.4756,
+     "band": "weak"
+    }
+   ]
+  },
+  {
+   "boundaryCode": "A05",
+   "similarVillage": [
+    {
+     "hierarchyType": "HEALTH",
+     "boundaryCode": "H05",
+     "confidence": 0.859,
+     "band": "same"
+    },
+    {
+     "hierarchyType": "CENSUS",
+     "boundaryCode": "C05",
+     "confidence": 0.859,
+     "band": "same"
+    }
+   ]
+  }
+ ],
+ "sides": [
+  {
+   "side": 0,
+   "hierarchyType": "ADMIN",
+   "places": 6,
+   "inPairs": 5,
+   "notMeasured": [
+    {
+     "boundaryCode": "A06",
+     "reason": "it has no geometry"
+    }
+   ],
+   "unmatched": []
+  },
+  {
+   "side": 1,
+   "hierarchyType": "HEALTH",
+   "places": 7,
+   "inPairs": 5,
+   "notMeasured": [
+    {
+     "boundaryCode": "H07",
+     "reason": "it is drawn as a point, and no drawn place on another side holds it"
+    }
+   ],
+   "unmatched": [
+    "H06"
+   ]
+  },
+  {
+   "side": 2,
+   "hierarchyType": "CENSUS",
+   "places": 7,
+   "inPairs": 6,
+   "notMeasured": [],
+   "unmatched": [
+    "C09"
+   ]
+  }
+ ],
+ "pairs": [
+  {
+   "side": 1,
+   "hierarchyType": "HEALTH",
+   "boundaryCode": "A01",
+   "similarBoundaryCode": "H01",
+   "basis": "shape overlap",
+   "confidence": 1.0,
+   "band": "same",
+   "bestForBoth": true,
+   "shareOfFirstInSecond": 1.0,
+   "shareOfSecondInFirst": 1.0,
+   "distanceMetres": 0.0,
+   "areaSqKm": {
+    "first": 3.1633,
+    "second": 3.1633
+   },
+   "cellsInBoth": 1929,
+   "cellsInEither": 1929,
+   "cellResolution": 11,
+   "matrix": [
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333"
+   ]
+  },
+  {
+   "side": 1,
+   "hierarchyType": "HEALTH",
+   "boundaryCode": "A04",
+   "similarBoundaryCode": "H04",
+   "basis": "shape overlap",
+   "confidence": 1.0,
+   "band": "same",
+   "bestForBoth": true,
+   "shareOfFirstInSecond": 1.0,
+   "shareOfSecondInFirst": 1.0,
+   "distanceMetres": 0.0,
+   "areaSqKm": {
+    "first": 3.1633,
+    "second": 3.1633
+   },
+   "cellsInBoth": 1926,
+   "cellsInEither": 1926,
+   "cellResolution": 11,
+   "matrix": [
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333"
+   ]
+  },
+  {
+   "side": 1,
+   "hierarchyType": "HEALTH",
+   "boundaryCode": "A02",
+   "similarBoundaryCode": "H02",
+   "basis": "shape overlap",
+   "confidence": 0.8854,
+   "band": "same",
+   "bestForBoth": true,
+   "shareOfFirstInSecond": 0.9387,
+   "shareOfSecondInFirst": 0.9397,
+   "distanceMetres": 78.6,
+   "areaSqKm": {
+    "first": 3.1633,
+    "second": 3.1633
+   },
+   "cellsInBoth": 1807,
+   "cellsInEither": 2041,
+   "cellResolution": 11,
+   "matrix": [
+    "022233222222222222232222",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333333",
+    "133333333333333333333332",
+    "333333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "333333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "133333333333333333333332",
+    "111111111131111111111110"
+   ]
+  },
+  {
+   "side": 1,
+   "hierarchyType": "HEALTH",
+   "boundaryCode": "A05",
+   "similarBoundaryCode": "H05",
+   "basis": "shape overlap",
+   "confidence": 0.859,
+   "band": "same",
+   "bestForBoth": true,
+   "shareOfFirstInSecond": 1.0,
+   "shareOfSecondInFirst": 0.859,
+   "distanceMetres": 0.0,
+   "areaSqKm": {
+    "first": 2.7184,
+    "second": 3.1633
+   },
+   "cellsInBoth": 1657,
+   "cellsInEither": 1929,
+   "cellResolution": 11,
+   "matrix": [
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333332222223333333333",
+    "333333322222222233333333",
+    "333333322222222223333333",
+    "333333332222222233333333",
+    "333333322222222233333333",
+    "333333332222222223333333",
+    "333333332222222233333333",
+    "333333322222222223333333",
+    "333333332222222223333333",
+    "333333333322322233333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333"
+   ]
+  },
+  {
+   "side": 1,
+   "hierarchyType": "HEALTH",
+   "boundaryCode": "A03",
+   "similarBoundaryCode": "H03",
+   "basis": "shape overlap",
+   "confidence": 0.6833,
+   "band": "close",
+   "bestForBoth": true,
+   "shareOfFirstInSecond": 0.8119,
+   "shareOfSecondInFirst": 0.8119,
+   "distanceMetres": 333.4,
+   "areaSqKm": {
+    "first": 3.1633,
+    "second": 3.1633
+   },
+   "cellsInBoth": 1562,
+   "cellsInEither": 2286,
+   "cellResolution": 11,
+   "matrix": [
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222",
+    "111133333333333333332222"
+   ]
+  },
+  {
+   "side": 2,
+   "hierarchyType": "CENSUS",
+   "boundaryCode": "A01",
+   "similarBoundaryCode": "C01",
+   "basis": "shape overlap",
+   "confidence": 1.0,
+   "band": "same",
+   "bestForBoth": true,
+   "shareOfFirstInSecond": 1.0,
+   "shareOfSecondInFirst": 1.0,
+   "distanceMetres": 0.0,
+   "areaSqKm": {
+    "first": 3.1633,
+    "second": 3.1633
+   },
+   "cellsInBoth": 1929,
+   "cellsInEither": 1929,
+   "cellResolution": 11,
+   "matrix": [
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333"
+   ]
+  },
+  {
+   "side": 2,
+   "hierarchyType": "CENSUS",
+   "boundaryCode": "A02",
+   "similarBoundaryCode": "C02",
+   "basis": "shape overlap",
+   "confidence": 0.8826,
+   "band": "same",
+   "bestForBoth": true,
+   "shareOfFirstInSecond": 0.9377,
+   "shareOfSecondInFirst": 0.9377,
+   "distanceMetres": 78.6,
+   "areaSqKm": {
+    "first": 3.1633,
+    "second": 3.1633
+   },
+   "cellsInBoth": 1805,
+   "cellsInEither": 2045,
+   "cellResolution": 11,
+   "matrix": [
+    "011111111111111111111111",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "333333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333333",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "333333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "233333333333333333333331",
+    "222322222222222223222220"
+   ]
+  },
+  {
+   "side": 2,
+   "hierarchyType": "CENSUS",
+   "boundaryCode": "A05",
+   "similarBoundaryCode": "C05",
+   "basis": "shape overlap",
+   "confidence": 0.859,
+   "band": "same",
+   "bestForBoth": true,
+   "shareOfFirstInSecond": 1.0,
+   "shareOfSecondInFirst": 0.859,
+   "distanceMetres": 0.0,
+   "areaSqKm": {
+    "first": 2.7184,
+    "second": 3.1633
+   },
+   "cellsInBoth": 1657,
+   "cellsInEither": 1929,
+   "cellResolution": 11,
+   "matrix": [
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333332222223333333333",
+    "333333322222222233333333",
+    "333333322222222223333333",
+    "333333332222222233333333",
+    "333333322222222233333333",
+    "333333332222222223333333",
+    "333333332222222233333333",
+    "333333322222222223333333",
+    "333333332222222223333333",
+    "333333333322322233333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333"
+   ]
+  },
+  {
+   "side": 2,
+   "hierarchyType": "CENSUS",
+   "boundaryCode": "A04",
+   "similarBoundaryCode": "C04N",
+   "basis": "shape overlap",
+   "confidence": 0.4756,
+   "band": "weak",
+   "bestForBoth": true,
+   "shareOfFirstInSecond": 0.4756,
+   "shareOfSecondInFirst": 1.0,
+   "distanceMetres": 467.0,
+   "areaSqKm": {
+    "first": 3.1633,
+    "second": 1.5026
+   },
+   "cellsInBoth": 916,
+   "cellsInEither": 1926,
+   "cellResolution": 11,
+   "matrix": [
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "113113331111111113313311",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111"
+   ]
+  },
+  {
+   "side": 2,
+   "hierarchyType": "CENSUS",
+   "boundaryCode": "A04",
+   "similarBoundaryCode": "C04S",
+   "basis": "shape overlap",
+   "confidence": 0.4746,
+   "band": "weak",
+   "bestForBoth": false,
+   "shareOfFirstInSecond": 0.4746,
+   "shareOfSecondInFirst": 1.0,
+   "distanceMetres": 467.0,
+   "areaSqKm": {
+    "first": 3.1633,
+    "second": 1.5026
+   },
+   "cellsInBoth": 914,
+   "cellsInEither": 1926,
+   "cellResolution": 11,
+   "matrix": [
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "111111111111111111111111",
+    "331111111113331331111111",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333",
+    "333333333333333333333333"
+   ]
+  },
+  {
+   "side": 2,
+   "hierarchyType": "CENSUS",
+   "boundaryCode": "A03",
+   "similarBoundaryCode": "C07",
+   "basis": "distance only",
+   "confidence": null,
+   "band": null,
+   "bestForBoth": false,
+   "distanceMetres": 222.3,
+   "note": "C07 is drawn as a point, so there is no overlap to measure"
+  }
+ ],
+ "groups": [
+  {
+   "boundaryCode": "A01",
+   "members": [
+    {
+     "side": 0,
+     "hierarchyType": "ADMIN",
+     "boundaryCode": "A01"
+    },
+    {
+     "side": 1,
+     "hierarchyType": "HEALTH",
+     "boundaryCode": "H01",
+     "confidence": 1.0,
+     "band": "same"
+    },
+    {
+     "side": 2,
+     "hierarchyType": "CENSUS",
+     "boundaryCode": "C01",
+     "confidence": 1.0,
+     "band": "same"
+    }
+   ],
+   "confidence": 1.0,
+   "band": "same",
+   "cellsInAll": 1929,
+   "cellsInAny": 1929,
+   "cellResolution": 11,
+   "distanceMetres": {
+    "mean": 0.0,
+    "median": 0.0
+   },
+   "onAllSides": true
+  },
+  {
+   "boundaryCode": "A02",
+   "members": [
+    {
+     "side": 0,
+     "hierarchyType": "ADMIN",
+     "boundaryCode": "A02"
+    },
+    {
+     "side": 1,
+     "hierarchyType": "HEALTH",
+     "boundaryCode": "H02",
+     "confidence": 0.8854,
+     "band": "same"
+    },
+    {
+     "side": 2,
+     "hierarchyType": "CENSUS",
+     "boundaryCode": "C02",
+     "confidence": 0.8826,
+     "band": "same"
+    }
+   ],
+   "confidence": 0.7816,
+   "band": "close",
+   "cellsInAll": 1689,
+   "cellsInAny": 2161,
+   "cellResolution": 11,
+   "distanceMetres": {
+    "mean": 104.8,
+    "median": 78.6
+   },
+   "onAllSides": true
+  },
+  {
+   "boundaryCode": "A03",
+   "members": [
+    {
+     "side": 0,
+     "hierarchyType": "ADMIN",
+     "boundaryCode": "A03"
+    },
+    {
+     "side": 1,
+     "hierarchyType": "HEALTH",
+     "boundaryCode": "H03",
+     "confidence": 0.6833,
+     "band": "close"
+    }
+   ],
+   "confidence": 0.6833,
+   "band": "close",
+   "cellsInAll": 1562,
+   "cellsInAny": 2286,
+   "cellResolution": 11,
+   "distanceMetres": {
+    "mean": 333.4,
+    "median": 333.4
+   },
+   "onAllSides": false
+  },
+  {
+   "boundaryCode": "A04",
+   "members": [
+    {
+     "side": 0,
+     "hierarchyType": "ADMIN",
+     "boundaryCode": "A04"
+    },
+    {
+     "side": 1,
+     "hierarchyType": "HEALTH",
+     "boundaryCode": "H04",
+     "confidence": 1.0,
+     "band": "same"
+    },
+    {
+     "side": 2,
+     "hierarchyType": "CENSUS",
+     "boundaryCode": "C04N",
+     "confidence": 0.4756,
+     "band": "weak"
+    }
+   ],
+   "confidence": 0.4756,
+   "band": "weak",
+   "cellsInAll": 916,
+   "cellsInAny": 1926,
+   "cellResolution": 11,
+   "distanceMetres": {
+    "mean": 311.3,
+    "median": 467.0
+   },
+   "onAllSides": true
+  },
+  {
+   "boundaryCode": "A05",
+   "members": [
+    {
+     "side": 0,
+     "hierarchyType": "ADMIN",
+     "boundaryCode": "A05"
+    },
+    {
+     "side": 1,
+     "hierarchyType": "HEALTH",
+     "boundaryCode": "H05",
+     "confidence": 0.859,
+     "band": "same"
+    },
+    {
+     "side": 2,
+     "hierarchyType": "CENSUS",
+     "boundaryCode": "C05",
+     "confidence": 0.859,
+     "band": "same"
+    }
+   ],
+   "confidence": 0.859,
+   "band": "same",
+   "cellsInAll": 1657,
+   "cellsInAny": 1929,
+   "cellResolution": 11,
+   "distanceMetres": {
+    "mean": 0.0,
+    "median": 0.0
+   },
+   "onAllSides": true
+  }
+ ]
+}
