@@ -36,14 +36,16 @@ def read_refused(session: Session, picture: Picture) -> Refused:
         Issue.status == IssueStatus.REJECTED.value,
     )
     camps, closer, moves = [], set(), set()
+    no_camp_for: set[str] = set()
     for rule, evidence, latitude, longitude in session.execute(stmt):
         if rule == ADD:
             camps.append((latitude, longitude))
+            no_camp_for.update(v["location_id"] for v in evidence["villages"])
         elif rule == CLOSER:
             closer.add((evidence["village_id"], evidence["site_id"]))
         else:
             moves.add(evidence["site_id"])
-    return Refused(picture.flat.metres(camps), closer, moves)
+    return Refused(picture.flat.metres(camps), no_camp_for, closer, moves)
 
 
 def ask_for_advice(

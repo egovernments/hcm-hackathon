@@ -2086,7 +2086,7 @@ A village is served by one site, and its people live in its buildings, evenly. A
 | 2 | `move_site`: a camp would reach more people of its villages somewhere else | only sites marked `is_temporary`, and at least 200 people more |
 | 3 | `add_booth`: an extra camp for what is still out of reach. Accepting adds it **and moves its villages to it**; teams, bales and trips are calculated again | every camp must bring 200 people more; at most 5 at once |
 
-Camps are only suggested in villages or groups of buildings of the **same health area**, never in an empty field, and never within 500 m of a place the user has refused. `GET /camps` shows the best 0, 1, 2 … extra camps with the people in reach, so the user can stop where another camp is no longer worth it:
+Camps are only suggested in villages or groups of buildings of the **same health area**, never in an empty field, never within 500 m of a place the user has refused, and never for the villages of a refused camp: another spot for the same villages would be the same question again. `GET /camps` shows the best 0, 1, 2 … extra camps with the people in reach, so the user can stop where another camp is no longer worth it:
 
 | Extra camps | People in reach | Share | Where |
 |---|---|---|---|
@@ -2344,7 +2344,7 @@ What a `suggested_fix` holds:
 
 **Many at once.** `POST /issues/decide-all` accepts or rejects every open issue of one rule, for example all `last_site_place`, in one transaction. Each issue keeps its own decision.
 
-After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again. Because of `dedupe_key`, a decided issue isn't raised again. (After a rejected suggestion for a site, the next best place is suggested.) A **new** finding with a new key still appears.
+After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again. Because of `dedupe_key`, a decided issue isn't raised again. (A rejected camp is not suggested again for the same villages, wherever it would stand. After a rejected "another site is closer", the next closest site may be suggested.) A **new** finding with a new key still appears.
 
 When a problem is gone (the user picks another code, or ignores the sheet), the engine closes the open issue itself, with `decided_by = engine`. If the problem comes back, the engine opens that same issue again. It never reopens what a **user** decided; only the user can, with Undo.
 
