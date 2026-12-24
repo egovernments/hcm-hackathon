@@ -446,8 +446,9 @@ group with its best partner on each. The group's `confidence` is the cells in al
 divided by the cells in any, on one grid, so it is never above its weakest pair; with it come
 the mean and median of the distances between the members. `villages` lists the same best
 partners with their `confidence` and `band`, in the form a campaign's
-`additionalDetails.integratedCampaign.villages` takes. project-factory refuses a merge that
-reads an entry under 0.8, so look at the bands before pasting it.
+`additionalDetails.integratedCampaign.villages` takes. project-factory merges on every entry
+it reads and records each one under 0.8 in the merged campaign's `notes`, so look at the bands
+before pasting it.
 
 **One village on one map, two on another** is shown as two `weak` pairs and is not joined:
 each half scores about its share of the whole. The seed's `A04` is split into `C04N` and
