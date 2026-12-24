@@ -23,7 +23,8 @@ final class SuggestionMapper {
                 .options(s.options().stream().map(o -> Suggestion.Option.builder().limit(o.limit()).wouldFlag(o.wouldFlag())
                         .falseAlarmsAvoided(o.falseAlarmsAvoided()).confirmedKept(o.confirmedKept()).allAreas(o.allAreas()).build()).toList())
                 .evidence(evidence(s.evidence(), names)).inAreas(s.inAreas())
-                .reason(s.reason()).source(s.source()).status(s.status()).comments(s.note()).decidedBy(s.decidedBy()).decidedAt(ms(s.decidedAt())).build();
+                .reason(s.reason()).source(s.source()).learnedFrom(s.learnedFrom()).campaignType(s.campaignType())
+                .status(s.status()).comments(s.note()).decidedBy(s.decidedBy()).decidedAt(ms(s.decidedAt())).build();
     }
 
     private static Suggestion.Evidence evidence(RuleOptions.Evidence e, AreaNames names) {

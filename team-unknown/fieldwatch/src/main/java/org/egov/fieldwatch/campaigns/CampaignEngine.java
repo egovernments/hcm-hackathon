@@ -71,9 +71,19 @@ final class CampaignEngine {
                 "spring.datasource.hikari.maximum-pool-size", connections, "spring.flyway.schemas", schema,
                 "spring.task.scheduling.thread-name-prefix", campaign.tenant() + campaign.id().substring(campaign.id().lastIndexOf('-')) + "-"));
         if (campaign.timezone() != null) own.put("fieldwatch.timezone", campaign.timezone().getId());
+        // What campaigns learned is kept in the service's own schema, so a campaign here is offered what others of its state and kind accepted.
+        String memory = service.getProperty("fieldwatch.learning.memory-schema", "");
+        String shared = memory.isBlank() ? schemaOf(service.getRequiredProperty("spring.datasource.url")) : memory;
+        if (!shared.isEmpty()) own.put("fieldwatch.learning.memory-schema", shared);
         // These name other days and campaigns of the service's own campaign.
         for (String name : List.of("campaigns.more", "tuning.engine.next-days", "figures.last-campaign", "figures.last-day")) own.put("fieldwatch." + name, "");
         return own;
+    }
+
+    /** The schema a database address names, or empty. Only a plain name, as it is written into SQL. */
+    static String schemaOf(String url) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[?&]currentSchema=([a-z_][a-z0-9_]{0,62})(?:&|$)").matcher(url);
+        return m.find() ? m.group(1) : "";
     }
 
     static String inSchema(String url, String schema) {

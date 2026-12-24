@@ -32,6 +32,8 @@ import org.egov.fieldwatch.ai.InsightModel;
 import org.egov.fieldwatch.ai.LearningModel;
 import org.egov.fieldwatch.ai.LearningModel.Pick;
 import org.egov.fieldwatch.ai.RuleLearning;
+import org.egov.fieldwatch.ai.RuleSuggestions;
+import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.engine.CampaignHistory;
@@ -315,7 +317,7 @@ class LearningApiTest {
     }
 
     @Test
-    void acceptedRulesAreDraftsAndRunInTheNextCampaign() throws Exception {
+    void anAcceptedRuleIsADraftOfThisCampaignAndIsOfferedToTheNextOfTheSameKind() throws Exception {
         JsonNode learning = learn();
         for (String title : List.of(EVEN, RATE)) decide("cm", suggestion(learning, title).path("id").asLong(), "", "'action':'ACCEPT'").andExpect(status().isAccepted());
         int before = version("R-RATE-01");
@@ -326,19 +328,42 @@ class LearningApiTest {
             assertThat(d.createdBy()).isEqualTo("cm");
         });
         try (ConfigurableApplicationContext same = engine("first")) {
-            assertThat(same.getBean(RuleBook.class).enabled()).as("not in the campaign it was learned from").noneMatch(r -> r.id().equals("R-EVEN-01"));
+            assertThat(same.getBean(RuleBook.class).enabled()).as("a draft until a person switches it on").noneMatch(r -> r.id().equals("R-EVEN-01"));
             assertThat(version("R-RATE-01")).isEqualTo(before);
         }
         try (ConfigurableApplicationContext next = engine("second")) {
-            assertThat(next.getBean(RuleBook.class).enabled()).extracting(Rule::id).contains("R-EVEN-01").doesNotContain("R-SPAN-01").doesNotHaveDuplicates();
+            // The default rules, and nothing of the first campaign's drafts.
+            assertThat(next.getBean(RuleBook.class).enabled()).extracting(Rule::id).doesNotContain("R-EVEN-01").doesNotHaveDuplicates();
+            assertThat(next.getBean(RuleService.class).search(Set.of(), Set.of(Status.DRAFT), false)).isEmpty();
+            RuleLearning there = next.getBean(RuleLearning.class);
+            there.offerEarlier();
+            there.offerEarlier(); // offered once
+            List<RuleSuggestions.Suggestion> offered = there.suggestions();
+            assertThat(offered).extracting(RuleSuggestions.Suggestion::ruleId).containsExactlyInAnyOrder("R-EVEN-01", "R-RATE-01");
+            assertThat(offered).allSatisfy(o -> {
+                assertThat(o.source()).isEqualTo("EARLIER");
+                assertThat(o.learnedFrom()).isEqualTo("first");
+                assertThat(o.status()).isEqualTo("PENDING");
+                assertThat(o.reason()).contains("campaign first", "Nothing changes here until you accept it");
+            });
+            RuleSuggestions.Suggestion rate = offered.stream().filter(o -> o.ruleId().equals("R-RATE-01")).findFirst().orElseThrow();
+            assertThat(rate.evidence()).as("the counts it was learned from").isNotNull();
+            assertThat(there.decide(rate, true, rate.limitValue(), List.of(), new Viewer("cm", List.of(new Viewer.Area("d1/", 3))), "Fits here")).isTrue();
+            RuleService service = next.getBean(RuleService.class);
+            RuleVersion draft = service.search(Set.of("R-RATE-01"), Set.of(Status.DRAFT), false).get(0);
+            service.decide("R-RATE-01", draft.rule().version(), RuleService.Decision.ACTIVATE, "Agreed", "cm");
             List<Finding> found = MadeUpCampaign.run(next, DAY, "second", 2);
-            assertThat(found.stream().filter(f -> f.rule().id().equals("R-EVEN-01")).map(Finding::workerRef))
-                    .containsExactlyInAnyOrder("W-made-up-11", "W-made-up-12");
+            assertThat(found).noneMatch(f -> f.rule().id().equals("R-EVEN-01"));
             // The higher limit: the small bursts of workers 1 to 6 are no longer flagged, the big ones are.
             assertThat(found.stream().filter(f -> f.rule().id().equals("R-RATE-01")).toList()).hasSize(3)
-                    .allSatisfy(f -> assertThat(f.rule().version()).isEqualTo(before + 1));
+                    .allSatisfy(f -> assertThat(f.rule().version()).isEqualTo(draft.rule().version()));
         }
-        assertThat(db.sql("SELECT count(*) FROM flag WHERE campaign = 'second' AND rule_id = 'R-EVEN-01'").query(Long.class).single()).isEqualTo(2);
+        assertThat(version("R-RATE-01")).as("the first campaign keeps its own rules").isEqualTo(before);
+        try (ConfigurableApplicationContext other = engine("third", "--fieldwatch.campaign-type=AZT")) {
+            RuleLearning there = other.getBean(RuleLearning.class);
+            there.offerEarlier();
+            assertThat(there.suggestions()).as("learned in a campaign of another kind").isEmpty();
+        }
     }
 
     @Test

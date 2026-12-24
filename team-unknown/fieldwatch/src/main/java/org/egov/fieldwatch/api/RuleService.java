@@ -54,10 +54,17 @@ public class RuleService {
     /** A preview may read HCM's database, which all teams share. */
     private final ReentrantLock onePreview = new ReentrantLock();
 
-    /** Without a status, the current version of each rule. With history, every version. */
+    /**
+     * Without a status, the version of each rule that this campaign runs or has switched off. With history, every version it sees.
+     * A rule that is on or off in this campaign is shown once, as this campaign has it, even when the default is different.
+     */
     public List<RuleVersion> search(Set<String> ids, Set<Status> status, boolean history) {
-        return store.all().stream().filter(v -> ids.isEmpty() || ids.contains(v.rule().id()))
-                .filter(v -> status.isEmpty() ? history || v.status().isCurrent() : status.contains(v.status())).toList();
+        List<RuleVersion> current = store.currentAll();
+        Set<String> currentKeys = current.stream().map(v -> v.rule().id() + "@" + v.rule().version()).collect(Collectors.toSet());
+        List<RuleVersion> found = status.isEmpty() && !history ? current : store.all();
+        return found.stream().filter(v -> ids.isEmpty() || ids.contains(v.rule().id()))
+                .filter(v -> !v.status().isCurrent() || currentKeys.contains(v.rule().id() + "@" + v.rule().version()) || history && status.isEmpty())
+                .filter(v -> status.isEmpty() || status.contains(v.status())).toList();
     }
 
     /** Saves a new version that does not run yet. The AI layer calls this with ProposedBy.AI. */
@@ -84,12 +91,15 @@ public class RuleService {
     public RuleVersion decide(String id, int number, Decision decision, String note, String user) {
         if (note == null || note.isBlank()) throw new ApiException(400, "MISSING_FIELD", "Say why.", "workflow.comments");
         store.lock(id);
-        RuleVersion version = store.find(id, number).orElseThrow(RuleService::notFound);
+        RuleVersion version = seenHere(store.find(id, number).orElseThrow(RuleService::notFound));
         Set<Status> from = switch (decision) {
             case ACTIVATE -> Set.of(Status.DRAFT, Status.PAUSED);
             case PAUSE -> Set.of(Status.ACTIVE);
             case REJECT -> Set.of(Status.DRAFT);
         };
+        if (decision == Decision.REJECT && !store.isThisCampaigns(id, number)) {
+            throw new ApiException(400, "MOVE_NOT_ALLOWED", "Only a draft of this campaign can be rejected.", "workflow.action");
+        }
         if (!from.contains(version.status())) {
             throw new ApiException(400, "MOVE_NOT_ALLOWED", decision + " is not possible from " + version.status() + ".", "workflow.action");
         }
@@ -105,6 +115,16 @@ public class RuleService {
         }, user, note);
         log.info("{} version {} is now {}", id, number, decided.status());
         return decided;
+    }
+
+    /**
+     * A version of the defaults or the state that runs or is switched off there, while this campaign runs another version of the rule,
+     * counts as replaced here. So nobody can pause or switch on a version that this campaign does not use.
+     */
+    private RuleVersion seenHere(RuleVersion version) {
+        if (!version.status().isCurrent()) return version;
+        boolean used = store.current(version.rule().id()).map(c -> c.rule().version() == version.rule().version()).orElse(false);
+        return used ? version : version.toBuilder().status(Status.REPLACED).build();
     }
 
     /** Runs the rule on the loaded campaign day and saves nothing. */

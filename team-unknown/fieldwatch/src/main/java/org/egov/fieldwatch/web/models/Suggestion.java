@@ -49,8 +49,15 @@ public class Suggestion {
     @Size(max = 500)
     private List<String> inAreas;
     private String reason;
-    @Schema(description = "Who chose and explained it: AI or STANDARD, which is plain counting")
+    @Schema(description = "Who chose and explained it: AI, STANDARD, which is plain counting, or EARLIER: accepted after an earlier campaign "
+            + "of this state and kind, offered here and not used until a manager accepts it")
     private String source;
+    @Schema(description = "For source EARLIER: the campaign it was learned in")
+    @Size(max = 64)
+    private String learnedFrom;
+    @Schema(description = "The kind of campaign it was learned in, such as MR-DN or AZT")
+    @Size(max = 64)
+    private String campaignType;
     @Schema(description = "PENDING, ACCEPTED or REJECTED")
     private String status;
     private String comments;

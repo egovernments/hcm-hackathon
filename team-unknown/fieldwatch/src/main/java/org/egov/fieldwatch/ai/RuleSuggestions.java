@@ -30,10 +30,31 @@ public class RuleSuggestions {
      * @param condition which condition of the rule changes, counted from 0
      * @param evidence  counts of the decisions it was learned from, for the whole state and each area. Null for a new rule
      * @param inAreas   the areas the manager chose. Empty: every area
+     * @param learnedFrom  for source EARLIER: the campaign of this state and kind that learned it. Else empty
+     * @param campaignType the kind of campaign it was learned in
      */
     public record Suggestion(long id, String ruleId, String kind, Rule rule, Integer limitNow, int limitValue,
                              List<RuleOptions.Limit> options, String reason, String source, String status, String decidedBy,
-                             Instant decidedAt, String note, int condition, RuleOptions.Evidence evidence, List<String> inAreas) {}
+                             Instant decidedAt, String note, int condition, RuleOptions.Evidence evidence, List<String> inAreas,
+                             String learnedFrom, String campaignType) {
+        public Suggestion(long id, String ruleId, String kind, Rule rule, Integer limitNow, int limitValue, List<RuleOptions.Limit> options,
+                          String reason, String source, String status, String decidedBy, Instant decidedAt, String note, int condition,
+                          RuleOptions.Evidence evidence, List<String> inAreas) {
+            this(id, ruleId, kind, rule, limitNow, limitValue, options, reason, source, status, decidedBy, decidedAt, note, condition, evidence, inAreas,
+                    null, "");
+        }
+
+        /** Learned in an earlier campaign of the same kind, and offered to this one. */
+        public boolean isEarlier() {
+            return EARLIER.equals(source);
+        }
+    }
+
+    /** The source of a suggestion that an earlier campaign learned. */
+    public static final String EARLIER = "EARLIER";
+
+    /** What an earlier campaign learned, offered to this one. */
+    record Offer(RuleMemory.Learned learned, String kind, Rule rule, Integer limitNow, List<RuleOptions.Limit> options, String reason) {}
 
     /** brief is the exact text the AI was given. problem says why there was no AI answer, or what could not be read. */
     public record Run(long id, String status, Instant startedAt, Instant finishedAt, int days, int workerDays, int suggested,
@@ -67,7 +88,7 @@ public class RuleSuggestions {
                 rs.getInt("limit_value"), read(rs.getString("options"), new TypeReference<List<RuleOptions.Limit>>() {}), rs.getString("reason"),
                 rs.getString("source"), rs.getString("status"), rs.getString("decided_by"), instant(rs.getObject("decided_at", OffsetDateTime.class)),
                 rs.getString("note"), rs.getInt("condition"), evidence(rs.getString("evidence")),
-                read(rs.getString("in_areas"), new TypeReference<List<String>>() {}))).list();
+                read(rs.getString("in_areas"), new TypeReference<List<String>>() {}), rs.getString("learned_from"), rs.getString("campaign_type"))).list();
     }
 
     public Optional<Run> lastRun() {
@@ -136,6 +157,22 @@ public class RuleSuggestions {
                 .param("brief", outcome.brief()).param("problem", outcome.problem()).param("id", run).update();
     }
 
+    /** Offers what an earlier campaign learned, unless this campaign has a suggestion for that rule already. True when it was added. */
+    boolean offer(Offer o, Instant now) {
+        RuleMemory.Learned m = o.learned();
+        return db.sql("""
+                INSERT INTO rule_suggestion (tenant, campaign, rule_id, kind, rule, limit_now, limit_value, options, reason, source, created_at,
+                                             condition, evidence, learned_from, campaign_type)
+                SELECT :tenant, :campaign, :id, :kind, :rule::jsonb, :now, :limit, :options::jsonb, :reason, 'EARLIER', :at, :condition,
+                       :evidence::jsonb, :from, :type
+                WHERE NOT EXISTS (SELECT 1 FROM rule_suggestion WHERE tenant = :tenant AND campaign = :campaign AND rule_id = :id)""")
+                .param("tenant", tenant).param("campaign", campaign).param("id", o.rule().id()).param("kind", o.kind())
+                .param("rule", JsonText.of(mapper, o.rule())).param("now", o.limitNow(), Types.INTEGER).param("limit", m.limitValue())
+                .param("options", JsonText.of(mapper, o.options())).param("reason", o.reason()).param("at", now.atOffset(ZoneOffset.UTC))
+                .param("condition", m.condition()).param("evidence", m.evidence() == null ? "{}" : JsonText.of(mapper, m.evidence()))
+                .param("from", m.learnedFrom()).param("type", m.campaignType()).update() == 1;
+    }
+
     void fail(long run, String problem, Instant now) {
         db.sql("UPDATE rule_learning_run SET status = 'FAILED', finished_at = ?, problem = ? WHERE id = ?")
                 .params(now.atOffset(ZoneOffset.UTC), problem, run).update();
@@ -148,8 +185,9 @@ public class RuleSuggestions {
     }
 
     /**
-     * An accepted rule is saved as a draft next to all other rules, proposed by AI. It runs once the next campaign starts. The decision also goes
-     * to the memory that campaigns share. False when somebody decided first.
+     * An accepted rule is saved as a draft of this campaign, proposed by AI, and runs once a person switches it on. Only this campaign gets it.
+     * The decision also goes to the memory that campaigns of the state share, so later campaigns of the same kind are offered it. False when
+     * somebody decided first.
      */
     @Transactional
     boolean decide(Suggestion s, boolean accept, Rule rule, int limit, List<String> areas, String user, Instant now, String note) {
@@ -162,7 +200,8 @@ public class RuleSuggestions {
                 .param("at", now.atOffset(ZoneOffset.UTC)).param("note", note).param("id", s.id()).param("tenant", tenant).param("campaign", campaign).update() == 1;
         if (!first) return false;
         Integer basedOn = s.kind().equals(RuleOptions.Kind.CHANGE_LIMIT.name()) ? rule.version() : null;
-        memory.remember(accept ? rules.draft(rule, basedOn, s.reason(), user, ProposedBy.AI).rule() : rule, s.condition(), limit, accept, now);
+        Rule saved = accept ? rules.draft(rule, basedOn, s.reason(), user, ProposedBy.AI).rule() : rule;
+        memory.remember(new RuleMemory.Decided(saved, s.condition(), limit, accept, s.options(), s.evidence(), areas, s.reason()), now);
         return true;
     }
 

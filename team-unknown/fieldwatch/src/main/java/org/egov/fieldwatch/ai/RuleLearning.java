@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,14 +25,13 @@ import org.egov.fieldwatch.ai.RuleSuggestions.Draft;
 import org.egov.fieldwatch.ai.RuleSuggestions.Outcome;
 import org.egov.fieldwatch.ai.RuleSuggestions.Run;
 import org.egov.fieldwatch.ai.RuleSuggestions.Suggestion;
-import org.egov.fieldwatch.api.ApiException;
 import org.egov.fieldwatch.api.RuleService;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.checks.RuleValidator;
-import org.egov.fieldwatch.checks.RuleVersion.Status;
+import org.egov.fieldwatch.checks.RuleVersion;
 import org.egov.fieldwatch.checks.WorkerPatterns;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.JsonText;
@@ -48,7 +48,8 @@ import org.springframework.stereotype.Component;
  * The end-of-campaign analysis. A campaign manager starts it, it runs in the background, and it suggests rules for the next
  * campaign. The engine counts and offers options, the AI (if there is one) picks and explains from a masked brief, and the
  * manager decides. It adds a rule or raises a limit that caused false alarms. It never removes a rule. An accepted rule is saved
- * as a draft with all other rules, and starts to run when the engine runs another campaign.
+ * as a draft of this campaign. Every campaign starts with the default rules: what an earlier campaign of the same state and kind
+ * accepted is offered to it as a suggestion, with the counts it was learned from, and never switched on by itself.
  */
 @Component
 public class RuleLearning {
@@ -74,6 +75,7 @@ public class RuleLearning {
     private final UsualDays usualDays;
     // Its own thread: the checks and alerts must never wait for an analysis.
     private final AtomicBoolean checkedAtStart = new AtomicBoolean();
+    private final AtomicBoolean offeredAtStart = new AtomicBoolean();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "rule-learning"));
 
     RuleLearning(LearningProperties settings, FieldWatchProperties properties, LearningModel model, RuleSuggestions store, RuleMemory memory,
@@ -97,7 +99,6 @@ public class RuleLearning {
     @PostConstruct
     void start() {
         store.failUnfinished(Instant.now());
-        useAcceptedRules();
     }
 
     @PreDestroy
@@ -105,24 +106,63 @@ public class RuleLearning {
         worker.shutdownNow();
     }
 
-    /** Makes the rules run that a campaign manager accepted after another campaign. One that was paused, rejected or replaced since then stays so. */
-    private void useAcceptedRules() {
-        Map<String, RuleMemory.Learned> newest = new LinkedHashMap<>();
-        memory.fromOtherCampaigns().stream().filter(RuleMemory.Learned::accepted).forEach(m -> newest.putIfAbsent(m.rule().id(), m));
-        newest.forEach((id, m) -> rules.search(Set.of(id), Set.of(Status.DRAFT), false).stream()
-                .filter(v -> v.rule().version() == m.rule().version()).findFirst().ifPresent(draft -> {
-                    try {
-                        // Recorded as the engine's own step, with who accepted it, so the history never shows a person doing what the engine did.
-                        rules.decide(id, m.rule().version(), RuleService.Decision.ACTIVATE,
-                                "Switched on by the engine at the start of this campaign. Accepted by " + draft.createdBy() + " after campaign " + m.learnedFrom(),
-                                SYSTEM);
-                    } catch (ApiException e) {
-                        log.warn("{} version {} was accepted, but stays a draft: {}", id, m.rule().version(), e.getMessage());
-                    }
-                }));
+    /** Once the campaign day has loaded, and so HCM's database answers: offers what earlier campaigns of this state and kind accepted. */
+    @Scheduled(fixedDelayString = "${fieldwatch.run-every-ms}")
+    void offerAtStart() {
+        if (offeredAtStart.get() || !day.isLoaded() || memory.campaignTypeIfKnown().isEmpty()) return;
+        if (offeredAtStart.compareAndSet(false, true)) offerEarlier();
     }
 
-    /** Who switched on a rule that a campaign manager accepted after an earlier campaign. */
+    /**
+     * Offers each rule's newest decision of an earlier campaign of this state and kind, when it was accepted. A rule that this campaign has
+     * a suggestion for already is left alone: what this campaign's own data says comes first. Nothing is switched on.
+     */
+    public void offerEarlier() {
+        Map<String, RuleMemory.Learned> newest = new LinkedHashMap<>();
+        memory.fromOtherCampaignsOfThisKind().forEach(m -> newest.putIfAbsent(m.rule().id() + "#" + m.condition(), m));
+        Set<String> offered = new HashSet<>();
+        int added = 0;
+        for (RuleMemory.Learned m : newest.values()) {
+            if (!m.accepted() || offered.contains(m.rule().id())) continue;
+            Optional<RuleSuggestions.Offer> offer = offer(m);
+            if (offer.isPresent()) {
+                offered.add(m.rule().id());
+                if (store.offer(offer.get(), Instant.now())) added++;
+            }
+        }
+        if (added > 0) log.info("{} rules that earlier campaigns of this kind accepted are offered to this campaign", added);
+    }
+
+    /** Empty when it no longer fits: the rule measures something else now, the limit is in use already, or it would not be a valid rule. */
+    private Optional<RuleSuggestions.Offer> offer(RuleMemory.Learned m) {
+        Rule learned = m.rule();
+        Rule current = rules.search(Set.of(learned.id()), Set.of(), false).stream().map(RuleVersion::rule).findFirst().orElse(null);
+        List<RuleOptions.Limit> options = m.options() == null || m.options().stream().noneMatch(l -> l.limit() == m.limitValue())
+                ? List.of(new RuleOptions.Limit(m.limitValue(), null, null, null)) : m.options();
+        String reason = earlierReason(m);
+        if (current == null) {
+            return validator.problems(learned).isEmpty() ? Optional.of(new RuleSuggestions.Offer(m, Kind.NEW_RULE.name(), learned, null, options, reason))
+                    : Optional.empty();
+        }
+        int c = m.condition();
+        if (c >= current.when().size() || c >= learned.when().size() || !current.when().get(c).metric().equals(learned.when().get(c).metric())
+                || current.when().get(c).op() != learned.when().get(c).op()) return Optional.empty();
+        int now = current.when().get(c).limit().intValue();
+        if (now == m.limitValue()) return Optional.empty();
+        Rule offered = RuleOptions.with(current, current.severity(), c, m.limitValue());
+        if (!validator.problems(offered).isEmpty()) return Optional.empty();
+        return Optional.of(new RuleSuggestions.Offer(m, Kind.CHANGE_LIMIT.name(), offered, now, options, reason));
+    }
+
+    static String earlierReason(RuleMemory.Learned m) {
+        String where = m.inAreas() == null || m.inAreas().isEmpty() ? "" : m.inAreas().size() == 1 ? " in 1 area" : " in " + m.inAreas().size() + " areas";
+        String type = m.campaignType() == null || m.campaignType().isEmpty() ? "" : " " + m.campaignType();
+        String why = m.reason() == null || m.reason().isBlank() ? "" : " " + m.reason().strip();
+        return "A limit of %d was accepted%s after the earlier%s campaign %s of this state. Nothing changes here until you accept it.%s"
+                .formatted(m.limitValue(), where, type, m.learnedFrom(), why);
+    }
+
+    /** Who started an analysis by itself. */
     static final String SYSTEM = "fieldwatch-engine";
 
     public static boolean mayDecide(Viewer viewer) {
@@ -140,6 +180,11 @@ public class RuleLearning {
 
     public String campaign() {
         return properties.campaign();
+    }
+
+    /** This campaign's kind, such as MR-DN. Empty when unknown. */
+    public String campaignType() {
+        return memory.campaignType();
     }
 
     /** This campaign's own suggestions. */
@@ -180,6 +225,8 @@ public class RuleLearning {
     private void analyse(long run) {
         try {
             store.finish(run, learn(run), Instant.now());
+            // An earlier campaign's suggestion that nobody decided is offered again, unless this campaign's own data had one for that rule.
+            offerEarlier();
         } catch (RuntimeException e) {
             // Only the kind of error: its text could hold data.
             log.error("The end-of-campaign analysis failed: {}", NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName());
@@ -244,7 +291,7 @@ public class RuleLearning {
     /** What was decided for this campaign is not asked again, and a limit that any campaign rejected is not offered again. */
     private List<Option> undecided(List<Option> options) {
         Set<String> decided = store.all().stream().filter(s -> !s.status().equals("PENDING")).map(Suggestion::ruleId).collect(Collectors.toSet());
-        List<RuleMemory.Learned> rejected = memory.fromOtherCampaigns().stream().filter(m -> !m.accepted()).toList();
+        List<RuleMemory.Learned> rejected = memory.fromOtherCampaignsOfThisKind().stream().filter(m -> !m.accepted()).toList();
         List<Option> left = new ArrayList<>();
         for (Option o : options) {
             if (decided.contains(o.rule().id())) continue;

@@ -45,3 +45,6 @@
 .fw-learned-pick label.off { color: var(--fw-ink-2); }
 .fw-learned-pick .fw-ok, .fw-learned-where .fw-ok { color: var(--fw-success); font-weight: 500; font-size: 13px; }
 .fw-learned-pick .fw-warn, .fw-learned-where .fw-warn { color: var(--fw-warn-ink); font-weight: 500; font-size: 13px; }
+
+/* A suggestion learned in an earlier campaign of the same kind */
+.fw-tag.fw-tag-earlier { background: var(--fw-info-bg, #e8f0fe); color: var(--fw-info-fg, #1a4d8f); }
