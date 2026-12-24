@@ -133,6 +133,8 @@ it("names the sites whose place is not known", () => {
   const two = unknown(["loc_site_a1", "loc_site_b1"]);
   expect(two.ask).toBe("Where are these sites?");
   expect(two.found).toContain("Site Alpha 1, Site Beta 1");
+  const six = unknown(Array(6).fill("loc_site_a1"));
+  expect(six.found).toContain("Site Alpha 1, …. Choose");
 });
 
 it("asks about a word the plan does not know, without our own codes", () => {

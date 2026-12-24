@@ -58,10 +58,10 @@ function Opened({
       {form.can_edit ? (
         <>
           {form.is_late && (
-            <p className="note">The day has passed, but your answer is still welcome. Please send it soon.</p>
+            <p className="note spaced">The day has passed, but your answer is still welcome. Please send it soon.</p>
           )}
           {form.state === "sent_back" && (
-            <div className="note" role="status">
+            <div className="note spaced" role="status">
               <strong>Please look at your answers again.</strong> {form.comment}
             </div>
           )}

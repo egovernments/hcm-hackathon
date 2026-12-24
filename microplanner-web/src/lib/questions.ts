@@ -278,7 +278,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
       return {
         ask: sites.length === 1 ? `Where is ${sites[0]}?` : (ASK.site_without_position as string),
         found:
-          `The plan does not know the place of ${sites.slice(0, 5).join(", ")}${sites.length > 5 ? ", â€¦" : ""}. ` +
+          `The plan does not know the place of ${sites.slice(0, 5).join(", ")}${sites.length > 5 ? ", …" : ""}. ` +
           "Choose the village it stands in, a place of an earlier campaign, or click the map.",
         yes: BY_HAND.site_without_position as string,
         no: "",
