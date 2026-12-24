@@ -174,6 +174,27 @@ class ReportExecuteTests extends ReportFixture {
     }
 
     @Test
+    void flagsReadAsYesOrNoInTheFile() throws Exception {
+        doReturn(Map.of("HCM_REPORT_VALUE_YES", "Sim", "HCM_REPORT_VALUE_NO", "Não")).when(localization).labels(anyString(), any(), any());
+        assertThat(column("SMC_CHILDREN_TREATED", "Redose administered")).containsOnly("Não");
+        assertThat(column("BENEFICIARY_COHORT", "Cycle n visited 2")).contains("Sim").isSubsetOf("Sim", "Não");
+        assertThat(column("BENEFICIARY_COHORT", "Cycle n not administered 1")).containsOnly("Não");
+        doReturn(TestScopes.of("tenant.a", "CTX-A", config.role(NATIONAL).orElseThrow(), "ITN", 2, "BND_PROVINCE_A1")).when(scopes).resolve(any(), any());
+        assertThat(column("ITN_HOUSEHOLD_DELIVERY_STATUS", "Bednet delivered")).containsOnly("Sim");
+    }
+
+    List<String> column(String template, String heading) throws Exception {
+        Run run = executed(NATIONAL, spec("templateCode", template, "format", "XLSX", "sheets", List.of()));
+        assertThat(run.failureCode()).isNull();
+        try (ReadableWorkbook book = new ReadableWorkbook(new ByteArrayInputStream(content(run, 0)))) {
+            List<Row> rows = book.getFirstSheet().read();
+            int at = rows.getFirst().stream().map(cell -> cell.getText()).toList().indexOf(heading);
+            assertThat(at).as(heading).isNotNegative();
+            return rows.stream().skip(1).map(row -> row.getCellText(at)).toList();
+        }
+    }
+
+    @Test
     void aSheetForEachListedValueIsNamedInWords() throws Exception {
         Run run = executed(DISTRICT, spec("format", "XLSX", "sheets", List.of(Map.of("key", "data", "splitBy", "gender",
                 "columns", List.of("boundary", "beneficiary_id", "cycle", "gender")))));

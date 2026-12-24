@@ -46,6 +46,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### The chosen campaign stays after a reload
 - Fixed: reloading the Report Assistant went back to another campaign. The choice is now kept in the page address.
+- Fixed: yes/no columns showed `1` or `0` in report files and `true` or `false` in some previews. They now read Yes or No in the user's language.
 
 ### Opening a shared report
 - Fixed: "Open" on a "shared with you" notification did not show the report. It now opens in its own campaign, listed and ready to download, or the screen says that the user cannot open it.
