@@ -396,7 +396,7 @@ Reading is open to everyone; every write needs a signed-in partner, and no perso
 | Accessibility | Every control is reachable by keyboard and named for screen readers. Dialogs carry their role and title, and errors use alert roles and move focus to the field. Layouts work down to 320 px wide, and buttons shrink instead of cutting their label. |
 | Localization | English, French, Portuguese and Swahili, all bundled with the app. Content names (countries, campaign types) come from master data. |
 | Performance | Public and console code load as separate chunks, and each language is its own chunk. Server data is cached for 60 s. The campaign search is paged at 200 rows. |
-| Observability | GA4 and Tag Manager for product analytics; a first-party telemetry sink; service logs. |
+| Observability | GA4 (`G-H62L9W4QK7`) through Tag Manager (`GTM-W8NM265Q`) for product analytics, reported on a [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG); a first-party telemetry sink; service logs. |
 | Portability | One frontend build serves every environment through runtime configuration. The service runs in Docker. |
 
 ## Testing and release approach
@@ -405,13 +405,13 @@ Each part is tested on its own, mostly with unit and screen tests. The main gap 
 
 | Part | Tests | Run in CI |
 | --- | --- | --- |
-| Website | Jest and Testing Library: 73 suites, 663 tests on 24 Dec 2026; lint; production build; checks that every language has the same keys and that master data matches its schemas | No, locally only |
+| Website | Jest and Testing Library: 74 suites, 668 tests on 24 Dec 2026; lint; production build; checks that every language has the same keys and that master data matches its schemas | Yes |
 | HCM share step | Jest: 2 files, 26 tests (building the record, 409 to sync, retry, pop-ups); lint | Yes |
 | Calendar service | JUnit 5: 379 test methods in 64 classes (386 runs), no database; a Postman collection of 128 requests against a running service | Unit tests yes; Postman no |
 | Kalenda | node:test with a Claude stand-in, 15 test files (132 tests); 29 real-Claude evaluation cases with a spend cap | Unit tests yes; evaluations no |
 | Deploy scripts | 2 shell tests of the build and deploy scripts | No |
 
-The shared-calendar CI workflow runs on pushes to exception-handlers and exception-handlers-\* branches and on pull requests into exception-handlers. It also scans for committed keys (gitleaks) and for vulnerable libraries (osv-scanner).
+Two CI workflows run on pushes to exception-handlers and exception-handlers-\* branches and on pull requests into exception-handlers. The shared-calendar workflow checks the calendar service, the HCM share step and Kalenda, and scans for committed keys (gitleaks) and for vulnerable libraries (osv-scanner). The calendar frontend workflow runs the website's lint, tests and production build when the website or its master data changes.
 
 **Release path**
 
@@ -439,7 +439,6 @@ The two risks that block real use are unchecked calls from the HCM Console and t
 ### Known gaps
 
 - CommCare and Reveal connectors are listed but not built; DHIS2 programmes are not re-synced after publishing.
-- The website’s tests run locally; the team’s shared CI workflow does not run them yet.
 - Some screens still use native dialogs and custom radio tiles where DIGIT PopUp and RadioButtons could fit.
 - The overlap popup now follows the design prototype, Send a Message included. Two small differences remain: its Match tags keep DIGIT’s padding, and DIGIT’s dividers show when its content scrolls.
 - Future scope: accept campaign data from other organisations in the format they already use, and convert it into the calendar’s format on our side. That is why the website does not offer a CSV or Excel upload today: a fixed template would make every organisation reshape its data to fit us first. For now, partners add campaigns through the form or from DHIS2. The upload screen is kept in the code, unused, and the service still imports files.

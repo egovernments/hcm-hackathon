@@ -28,7 +28,7 @@ yarn start              # http://localhost:3000/calendar/
 | Script | What it does |
 |---|---|
 | `yarn start` | Dev server on port 3000. It proxies HCM paths to `REACT_APP_HCM_PROXY` and `/campaign-calendar` (the calendar service) to `REACT_APP_CALENDAR_API_PROXY`, by default the deployed service on `https://calendar-exceptionhandlers.hack.digit.org` (use `http://localhost:8080` for a local backend). |
-| `yarn test` | Jest with coverage: 73 suites, 663 tests. |
+| `yarn test` | Jest with coverage: 74 suites, 668 tests. |
 | `yarn lint` | ESLint over `src`, `tests` and the build files. |
 | `yarn build` | Production build in `build/`. |
 | `yarn build:analyze` | Production build plus a bundle size report. |
@@ -71,7 +71,7 @@ Runtime settings live in [public/globalConfigs.js](public/globalConfigs.js). The
 | `HCM_CONSOLE_URL` | The HCM Console address. A campaign's "Open in HCM" link opens it as it is (the Console's home page, no campaign address). |
 | `GOOGLE_CLIENT_ID` | Google OAuth client id (type "Web application") for partner sign-in at `/sign-in`. It is public, not a secret. The calendar service must have Google sign-in switched on with the same client id. "Continue with Google" sends the person to Google's sign-in page, and Google sends them back to the site's sign-in address, so that address must be listed under **Authorized redirect URIs** on the client in Google Cloud Console, exactly, for each site: e.g. `http://localhost:3000/calendar/sign-in` and `https://<host>/shared-calendar/sign-in`. Otherwise Google shows "Error 400: redirect_uri_mismatch". Empty: the sign-in page says sign-in is off. |
 | `GA_MEASUREMENT_ID` | Google Analytics 4 ID (`G-…`). Empty turns Google Analytics off. Use this or `GTM_CONTAINER_ID`, not both. |
-| `GTM_CONTAINER_ID` | Google Tag Manager container ID (`GTM-…`). Empty turns Tag Manager off. The container's Google Analytics tag counts page views; app events are pushed to the dataLayer under their names in `telemetry/events.js`. |
+| `GTM_CONTAINER_ID` | Google Tag Manager container ID (`GTM-…`). Empty turns Tag Manager off. The container's Google Analytics tag counts page views; app events are pushed to the dataLayer under their names in `telemetry/events.js`. Set to `GTM-W8NM265Q` (local and sandbox), whose Google Analytics 4 tag is `G-H62L9W4QK7`. Reports: [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG). |
 | `TELEMETRY_REQUIRE_CONSENT` | `false` (the default, and what is deployed): analytics is always on and no banner is shown. `true`: Google Analytics and Tag Manager load only after the person accepts the banner, and the privacy page lets them change their choice. |
 | `TELEMETRY_BACKEND_URL` | Optional first-party sink for anonymous events. Deployed: the assistant's usage page, `/kalenda/dashboard/v1/website` (the console's nginx sends it on to the assistant's `/assistant/usage/v1/website`). |
 | `ASSISTANT_URL` | Address of the assistant service ([../assistant](../assistant)), which serves Kalenda, the chat on every page. Deployed: `/kalenda`. Empty (the local default): no chat is shown. |

@@ -137,7 +137,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 - The website's 663 tests passed, and its production build finished.
 - The assistant's 132 tests passed on Node 24.
 
-That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker start itself was last run on 23 December.
+That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker start itself was last run on 23 December. Later on 24 December, at commit d08bece2, the website's tests were run again: 74 suites, 668 tests passed.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
@@ -149,7 +149,7 @@ That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker st
 | 6 | Calendar file or feed | **Works** | Step 6 of the journey |
 | 7 | One notification | **Works** | With the test mailbox: when a flag starts, each owner gets one email about their campaign's best match. On the sandbox the service is set up with a real mail server |
 | 8 | Edit only your own campaigns | **Works** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). On the website, My Campaigns shows only your own, as cards or a list, each with Edit, Delete and a change log |
-| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM. A usage page shows the same for the team |
+| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM. A usage page shows the same for the team. The website also sends visits and its own events (campaign viewed, filter applied, sign-in, campaign added and others) to Google Analytics 4 through Google Tag Manager (`GTM-W8NM265Q`, tag `G-H62L9W4QK7`); they are reported on a [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG) |
 | 10 | Runnable and reusable | **Works** | README, a sample file and one start command. MIT licence in `shared-health-campaign-calendar/LICENSE`. Place names from OpenStreetMap stay under the ODbL |
 
 ## On a phone
@@ -269,6 +269,7 @@ A new district or state needs nothing new once it is in the area list. A new cou
 | The website, its screens and start commands | `shared-health-campaign-calendar/frontend/README.md` |
 | What the website keeps and sends | `shared-health-campaign-calendar/frontend/PRIVACY.md` |
 | The chat assistant and the usage page | `shared-health-campaign-calendar/assistant/README.md` |
+| Website analytics (Google Analytics 4) | [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG) |
 | All calls ready to run | `postman/campaign-calendar.postman_collection.json` in that folder |
 | Scope, user journeys, research, and the high-level and low-level design (HLD and LLD) | `shared-health-campaign-calendar/design-docs` |
 | Licence | `shared-health-campaign-calendar/LICENSE` |
