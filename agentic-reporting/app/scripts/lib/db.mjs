@@ -12,7 +12,7 @@ export async function open(file, options) {
     script: async (path, log) => {
       for (const s of readFileSync(app + path, "utf8").split(/;\s*\n/)) if (s.replace(/--.*$/gm, "").trim()) {
         const t = Date.now(); if (process.env.TRACE) console.log("  > " + s.trim().slice(0, 70).replace(/\n/g, " "));
-        try { await c.run(s); } catch (e) { throw new Error(`${path}: ${e.message}\n${s.trim().slice(0, 400)}`); }
+        try { await c.run(s); } catch (e) { throw new Error(`${path}: ${e.message}\n${s.trim().slice(0, 400)}`, { cause: e }); }
         if (log && Date.now() - t > (process.env.TRACE ? 0 : 1500)) console.log(`  ${Date.now() - t} ms  ${s.trim().split("\n").find((l) => !l.startsWith("--")).slice(0, 80)}`);
       }
     },

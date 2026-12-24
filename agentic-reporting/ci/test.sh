@@ -11,6 +11,7 @@ python_in() {            # a folder's own Python with exactly its requirements
 
 case "${1:-}" in
 ci)
+  npm ci --prefix ci                            # the test of the lint rules runs the linter
   node --test ci/test/*.test.mjs ;;
 data)
   npm ci --prefix platform/access               # the tests of the figures use its DuckDB, and the check of what partners see reads the access policy with it

@@ -23,7 +23,7 @@ test("a query runs as the person, with their own sign-in, never as the administr
 });
 test("time and rows have a limit, and a cut answer says so", async () => {
   T.clickhouse = () => answer(Array.from({ length: 5001 }, (_, i) => [String(i)])); const { j } = await run("analyst", "SELECT 1"), s = T.asked[0].settings; assert.equal(j.rows.length, 5000); assert.equal(j.more, true); assert.equal(s.max_execution_time, "20"); assert.equal(s.max_result_rows, "5001"); assert.equal(s.result_overflow_mode, "break"); assert.equal(s.database, "campaign");
-  T.clickhouse = () => answer(Array(5000).fill(["1"])); assert.equal((await run("analyst", "SELECT 1")).j.more, false);
+  T.clickhouse = () => answer(Array.from({ length: 5000 }, () => ["1"])); assert.equal((await run("analyst", "SELECT 1")).j.more, false);
 });
 test("an empty, a strange and a far too long query stop here", async () => { for (const [sql, status] of [["", 400], ["  ", 400], [7, 400], ["a".repeat(20_001), 413]]) assert.equal((await run("analyst", sql)).status, status); assert.equal(T.asked.length, 0); assert.equal((await run("analyst", "a".repeat(20_000))).status, 200); });
 test("ClickHouse's refusals come in plain words, without the account's name", async () => {

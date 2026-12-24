@@ -75,7 +75,7 @@ export function timeRange(m: Model, key: string): TimeRange | undefined {
   if (key === "lastday") return { from: `${m.lastRecord}T00:00:00Z`, to: isoDay(Date.parse(m.lastRecord) + D) + "T00:00:00Z" };
   const r = /^(\d+)d$/.exec(key); return r ? { last: key } : undefined;
 }
-const spanDays = (key: string) => key === "yesterday" || key === "lastday" ? 1 : /^(\d+)d$/.test(key) ? parseInt(key) : 0;
+const spanDays = (key: string) => key === "yesterday" || key === "lastday" ? 1 : /^(\d+)d$/.test(key) ? parseInt(key, 10) : 0;
 /** The dates a time choice covers, so "yesterday" is never a mystery. */
 export function timeDates(c: Ctx, key: string, camp?: string): string {
   const cd = camp && c.m.campDates?.[camp]; if (key === "all" && cd) return `${date(c, cd[0])} – ${date(c, cd[1])}`;

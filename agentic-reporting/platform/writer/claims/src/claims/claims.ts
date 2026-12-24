@@ -313,7 +313,7 @@ export function check(text: string, facts: Facts): Checked {
       if (went === want) { ok.push(w); continue; } if (dir === "same" && Math.abs(x.b - x.a) < .015) continue;
       say("direction", w, `${x.said}${dir === "better" || dir === "worse" ? ` For this measure, lower is ${x.low ? "better" : "worse"}.` : ""}`, swap(w, went === "same" ? "stayed the same" : dir === "better" ? "worsened" : dir === "worse" ? "improved" : went === "up" ? "rose" : "fell"));
     }
-    { const w = word(/\b(?:more than |nearly |almost )?(?:doubled|tripled|halved)\b/i), x = w && !action && trend(); if (w && x && x.a) { const r = x.b / x.a, fit = /doub/i.test(w.said) ? r >= 1.9 && r < 2.6 : /trip/i.test(w.said) ? r >= 2.8 && r < 3.6 : r <= .55 && r > .4; fit ? ok.push(w) : (/doub/i.test(w.said) ? r < 1.8 : /trip/i.test(w.said) ? r < 2.6 : r > .6) ? say("direction", w, x.said, swap(w, r > 1 ? "rose" : r < 1 ? "fell" : "stayed the same")) : 0; } }
+    { const w = word(/\b(?:more than |nearly |almost )?(?:doubled|tripled|halved)\b/i), x = w && !action && trend(); if (w && x && x.a) { const r = x.b / x.a, fit = /doub/i.test(w.said) ? r >= 1.9 && r < 2.6 : /trip/i.test(w.said) ? r >= 2.8 && r < 3.6 : r <= .55 && r > .4; if (fit) ok.push(w); else if (/doub/i.test(w.said) ? r < 1.8 : /trip/i.test(w.said) ? r < 2.6 : r > .6) say("direction", w, x.said, swap(w, r > 1 ? "rose" : r < 1 ? "fell" : "stayed the same")); } }
 
     /* A figure for one day or cycle called the overall one */
     for (const w of words(/\b(?:overall|in total|cumulative(?:ly)?|(?:for |over |across )?the (?:whole|entire|full) campaign(?!['’]s target so far))\b/gi)) {

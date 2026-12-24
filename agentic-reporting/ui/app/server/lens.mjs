@@ -10,7 +10,7 @@ const SHARE = process.env.SHARE ?? process.env.SHARE_URL ?? "http://127.0.0.1:85
 export const DATA = process.env.DATA_URL ?? "http://127.0.0.1:8535";
 /** How much this app has asked since it started: requests, and the questions inside them. */
 export const asked = { requests: 0, questions: 0 };
-const send = (path, init, headers) => (asked.requests++, asked.questions += init.body ? Object.keys(JSON.parse(init.body).queries ?? { one: 1 }).length : 1, ours(DATA + path, { ...init, headers: { "x-app": "v1", ...(init.headers ?? {}), ...headers }, signal: init.signal ?? AbortSignal.timeout(45000) }));
+const send = (path, init, headers) => (asked.requests++, asked.questions += init.body ? Object.keys(JSON.parse(init.body).queries ?? { one: 1 }).length : 1, ours(DATA + path, { ...init, headers: { "x-app": "v1", ...init.headers, ...headers }, signal: init.signal ?? AbortSignal.timeout(45000) }));
 
 /** One call to the data service, for one person (from whoAsks). There is no other way to ask for figures. */
 export function callData(who, path, init = {}) {

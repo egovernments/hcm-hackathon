@@ -53,7 +53,7 @@ test("roles: an administrator makes nothing, and a partner nothing from a dashbo
   const back = S.policy((t) => t.replace(/(label: Download as Excel\n    who: \[national, state, )district, /, "$1")); try { assert.equal((await call("district", "/tasks", make({ format: "xlsx" }))).status, 403); await made("district"); } finally { back(); }
 });
 test("what is asked for is checked, and a source is one of our own addresses", async () => {
-  for (const o of [{ kind: "x" }, { kind: "constructor" }, { format: "exe" }, { title: " " }, { title: "a".repeat(201) }, { spec: undefined }, { spec: { sections: [] } }, { spec: { sections: Array(41).fill({}) } }, { draft: "../x" }, { once: "" }]) assert.equal((await call("state", "/tasks", make(o))).status, 400, JSON.stringify(o).slice(0, 60));
+  for (const o of [{ kind: "x" }, { kind: "constructor" }, { format: "exe" }, { title: " " }, { title: "a".repeat(201) }, { spec: undefined }, { spec: { sections: [] } }, { spec: { sections: Array.from({ length: 41 }, () => ({})) } }, { draft: "../x" }, { once: "" }]) assert.equal((await call("state", "/tasks", make(o))).status, 400, JSON.stringify(o).slice(0, 60));
   const from = async (url) => (await call("state", "/tasks", make({ source: { url }, once: "source" }))).status;
   for (const u of ["http://evil.example/", "javascript:alert(1)", "http://reports.example.test/", "https://reports.example.test.evil.example/", "https://reports.example.test:444/", "nonsense"]) assert.equal(await from(u), 400, u); for (const u of ["https://reports.example.test/superset/", `${S.address(8518, PORT)}/r/1`]) assert.equal(await from(u), 202, u);
 });

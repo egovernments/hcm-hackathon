@@ -361,7 +361,7 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
         const messageId = `${id}@hack-share.example.org`;
         const put = (status, m = {}, detail = {}) => {
           const { figures, version, ...rest } = detail, v = [status, m.subject ?? null, m.text ?? null, m.html ?? null, JSON.stringify({ ...m.detail, ...rest }), now(), json(figures) ?? m.figures ?? null];
-          if (db.get("SELECT 1 FROM messages WHERE id = ?", id)) db.run("UPDATE messages SET status = ?, subject = ?, text = ?, html = ?, detail = ?, at = ?, figures = ? WHERE id = ?", ...v, id), version && db.run("UPDATE messages SET version = ? WHERE id = ?", version, id);
+          if (db.get("SELECT 1 FROM messages WHERE id = ?", id)) { db.run("UPDATE messages SET status = ?, subject = ?, text = ?, html = ?, detail = ?, at = ?, figures = ? WHERE id = ?", ...v, id); if (version) db.run("UPDATE messages SET version = ? WHERE id = ?", version, id); }
           else db.insert("messages", { id, run_id: runId, item_id: item.id, to_key: reader.id, to_role: reader.role, address: plan.channel === "email" ? reader.email : null, channel: plan.channel, simulated: Number(plan.channel !== "email"), status: v[0], subject: v[1], text: v[2], html: v[3], detail: v[4], at: v[5], figures: v[6], version: version ?? null });
         };
         if (reader.id !== sender.id && !reader.outside && store.isRevoked(item, reader)) { put("skipped", {}, { why: "The owner took back their access to this report." }); continue; }

@@ -12,6 +12,17 @@
 
 You need Node 24 and Python 3.12. An exception stands in `ci/gitleaks.toml` or `ci/osv-scanner.toml`, with its reason.
 
+## The rules for JavaScript and TypeScript
+
+[oxlint](https://oxc.rs), at the version in `ci/package.json`, with the rules in `.oxlintrc.json`: all its rules for mistakes, and more for faults such as unreachable code, a comparison with `==`, or an error thrown without the one that caused it. They are about mistakes, not style. `test/lint.test.mjs` plants faults and expects each to be caught. No folder is exempt. Five rules are off everywhere, because what they find here is meant:
+
+| Off | Why |
+|---|---|
+| `no-control-regex` | Control characters are looked for on purpose, to take them out of names, messages and addresses |
+| `unicorn/no-thenable` | The comparison with an earlier year has the parts `now` and `then` |
+| `unicorn/no-useless-spread` | A list is copied first when it changes during the loop |
+| `unicorn/prefer-string-starts-ends-with`, `unicorn/no-new-array` | Style |
+
 ## What does not run here
 
 | Left out | Why |

@@ -117,7 +117,7 @@ async function opens(l: any[]) {
 }
 export async function loadMe() { if (!services.value.share) return; try { const r = await share("/me"); can.value = r.me?.can ?? null; me.value = r.me ?? null; opts.value = await share("/options"); const j = await share("/inbox"); inbox.value = tidy(await opens(j.messages ?? [])).map((x: any) => ({ id: x.id, title: x.report?.title, subject: x.subject ?? x.parts?.header ?? x.report?.title ?? "", text: x.text ?? x.parts?.body ?? "", at: x.at, channel: x.channel, simulated: !!x.simulated, report: x.report?.id })); } catch { can.value = null; } }
 export async function share(path: string, init: RequestInit = {}): Promise<any> {
-  const r = await ((init.method ?? "GET") === "GET" ? again : fetch)("/share" + path, { ...init, headers: { ...credentials(), ...(init.body ? { "content-type": "application/json" } : {}), ...(init.headers ?? {}) } });
+  const r = await ((init.method ?? "GET") === "GET" ? again : fetch)("/share" + path, { ...init, headers: { ...credentials(), ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers } });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Refused(j.error?.message ?? j.error ?? String(r.status), j.error?.code); return j;
 }
 

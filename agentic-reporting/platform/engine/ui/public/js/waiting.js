@@ -159,7 +159,7 @@ export function waiting(root, { feed, me }) {
     } catch (e) {
       if (!alive || turn !== asked) return;
       owed = false;
-      if (show) set(mine, alertBox("error", "The requests can't be shown", h("p", null, e.message), h("div", null, h("button", { class: "dg-btn", type: "button", onclick: () => load(true) }, "Try again")))), say(lead, "It isn't known whether something is waiting for you.");
+      if (show) { set(mine, alertBox("error", "The requests can't be shown", h("p", null, e.message), h("div", null, h("button", { class: "dg-btn", type: "button", onclick: () => load(true) }, "Try again")))); say(lead, "It isn't known whether something is waiting for you."); }
     }
   }
   /** A new report to read is offered like a new request: behind the button. */

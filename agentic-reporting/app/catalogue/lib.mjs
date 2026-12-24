@@ -13,7 +13,7 @@ const get = async (url) => {
       }
       return r;
     } catch (e) {
-      if (e.final || i >= 3) throw new Error(`cannot reach ${url.toString().slice(0, 80)}: ${e.message}`);
+      if (e.final || i >= 3) throw new Error(`cannot reach ${url.toString().slice(0, 80)}: ${e.message}`, { cause: e });
       await new Promise((f) => setTimeout(f, 1000 * (i + 1)));
     }
   }

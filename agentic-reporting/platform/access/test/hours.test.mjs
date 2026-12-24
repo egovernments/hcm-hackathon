@@ -8,7 +8,7 @@ test("visits by the hour of one day: noticed, whatever way it is asked", () => {
 const H = "Hour not shown", yes = (rows, more = {}) => ({ ok: true, data: { rows, total: rows.reduce((a, r) => a + r.value, 0), ...more }, describes: "Tasks, per day." }), row = (group, value, series) => ({ group, value, count: value, ...(series ? { series } : {}) });
 test("a plain series only", () => {
   for (const q of [{ kind: "series", measure: "t", grain: "hour" }, { kind: "series", measure: "t", grain: "hour", time: { last: "14d" }, filters: [] }]) assert.equal(canShowHours(q), true);
-  for (const x of [{ by: "lga" }, { compute: { steps: [] } }, { time: { last: "6h" } }, { filters: {} }, { filters: Array(20).fill({}) }, { grain: "day" }, { kind: "value" }]) assert.equal(canShowHours({ kind: "series", measure: "t", grain: "hour", ...x }), false, JSON.stringify(x)); assert.equal(canShowHours(null), false);
+  for (const x of [{ by: "lga" }, { compute: { steps: [] } }, { time: { last: "6h" } }, { filters: {} }, { filters: Array.from({ length: 20 }, () => ({})) }, { grain: "day" }, { kind: "value" }]) assert.equal(canShowHours({ kind: "series", measure: "t", grain: "hour", ...x }), false, JSON.stringify(x)); assert.equal(canShowHours(null), false);
 });
 test("hours for visits that may show theirs, the others beside them, never at midnight", async () => {
   const f = { dimension: "campaign", op: "eq", value: "A" }, ask = async (q) => { for (const x of Object.values(q)) assert.deepEqual(x.filters[0], f); return { whole: yes([row("2026-08-30", 5), row("2026-08-31", 4)]), early: yes([row("2026-08-31", 1, "09:00"), row("2026-08-30", 4, "07:00")]), late: yes([row("2026-08-31", 1, "16:00")]), rest: yes([row("tasks", 3)]) }; };

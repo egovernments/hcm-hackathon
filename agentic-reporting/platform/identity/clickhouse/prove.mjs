@@ -10,7 +10,7 @@ import { identity } from "../lib/node/test/browser.mjs";
 const dir = mkdtempSync(join(tmpdir(), "hack-ch-")), box = "hack-identity-clickhouse-test", admin = randomBytes(16).toString("hex");
 chmodSync(dir, 0o755);
 writeFileSync(join(dir, "c.xml"), `<clickhouse><http_authentication_servers><keycloak_token><uri>http://signin:8080/</uri><connection_timeout_ms>1000</connection_timeout_ms><receive_timeout_ms>3000</receive_timeout_ms><send_timeout_ms>1000</send_timeout_ms><max_tries>1</max_tries></keycloak_token><with_settings><uri>http://settings:8080/</uri><max_tries>1</max_tries></with_settings></http_authentication_servers><custom_settings_prefixes>SQL_</custom_settings_prefixes></clickhouse>`);
-const docker = (...a) => { try { return execFileSync("docker", a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); } catch (e) { throw new Error(`docker ${a[0]}: ${String(e.stderr).slice(0, 300)}`); } }; // never prints the command: it can hold a token
+const docker = (...a) => { let said; try { return execFileSync("docker", a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); } catch (e) { said = String(e.stderr).slice(0, 300); } throw new Error(`docker ${a[0]}: ${said}`); }; // never prints the command: it can hold a token
 const here = new URL("..", import.meta.url).pathname, SIGNIN = "hack-identity-chsignin-test", SETTINGS = "hack-identity-chsettings-test", NET = "hack-identity-clickhouse-test";
 const checks = () => docker("logs", SIGNIN).split("\n").filter((l) => l.startsWith("{")).length;
 let bad = 0;

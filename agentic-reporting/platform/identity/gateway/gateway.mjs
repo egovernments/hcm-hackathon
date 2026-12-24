@@ -39,7 +39,7 @@ const server = http.createServer(async (req, res) => {
     const up = http.request(to, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
     up.on("error", () => (res.headersSent ? res.destroy() : say(res, 502, "TOOL_DOWN", "The tool behind this page is not answering.")));
     req.pipe(up);
-  } catch (e) { e instanceof SignInError ? say(res, e.status, e.code, e.message) : (console.error(e), say(res, 500, "FAILED", "Something went wrong.")); }
+  } catch (e) { if (e instanceof SignInError) say(res, e.status, e.code, e.message); else { console.error(e); say(res, 500, "FAILED", "Something went wrong."); } }
 });
 server.on("upgrade", async (req, socket, head) => {
   socket.on("error", () => socket.destroy());
