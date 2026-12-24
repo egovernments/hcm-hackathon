@@ -2,7 +2,7 @@
 import { h, set, say, card, alertBox, icon, newKey } from "./dom.js";
 import { post } from "./api.js";
 import { longPlace } from "./words.js";
-import { entered } from "./session.js";
+import { entered, offer, GONE } from "./session.js";
 import { typedHint } from "./typed.js";
 
 const MAX = 1000;
@@ -29,7 +29,8 @@ export function capture(root, { me, draft }) {
       set(said, alertBox("error", n > MAX ? "The text is too long" : "There is no text yet", h("p", null, n > MAX ? `Shorten it by ${n - MAX} characters. Nothing was sent.` : "Write what happened, or choose an example.")));
       return text.focus();
     }
-    text.removeAttribute("aria-invalid"); busy = true; send.disabled = true; say(send, "Sending…");
+    text.removeAttribute("aria-invalid"); if (!where.value) { set(said, alertBox("warning", GONE)); return where.focus(); }
+    busy = true; send.disabled = true; say(send, "Sending…");
     try {
       const r = await post("/api/capture", { channel: new FormData(form).get("channel"), place: where.value, text: text.value.trim(), key });
       set(said, alertBox(r.warning ? "warning" : "success", r.warning ? "It was received, but nobody acts on it" : "The engine received it", r.warning && h("p", { class: "caution" }, icon("warning"), r.warning), r.masked && h("p", null, "A phone number or email address was taken out before saving."),
@@ -46,12 +47,13 @@ export function capture(root, { me, draft }) {
       h("div", { class: "under" }, typedHint("hint", true), left)),
     h("div", null, send), said);
   if (draft?.text) text.value = draft.text;
-  if (me.places.includes(draft?.place)) where.value = draft.place;
+  if (!offer(me.places, draft?.place) && me.places.length) { where.prepend(h("option", { value: "", disabled: true }, "Please choose")); where.value = ""; set(said, alertBox("warning", GONE)); }
+  else if (draft?.place) where.value = draft.place;
   length();
   set(root, h("div", { class: "page-head" }, h("h1", { class: "dg-title", tabindex: "-1" }, "Send a message"), h("p", { class: "dg-lead" }, "Write what somebody in the field would report. The engine treats it like a real message.")),
     me.places.length ? h("div", { class: "split" }, card(form),
       card(h("h2", { class: "dg-h3" }, "Or start from an example"), h("div", { class: "examples" }, EXAMPLES.map(([label, words]) => h("button", { class: "dg-btn", type: "button", onclick: () => { text.value = words; key = newKey(); length(); text.focus(); } }, label)))))
       : card(h("p", { class: "dg-empty" }, "Your role can read messages, but not send any.")));
-  const state = () => ({ text: text.value, place: where.value, channel: new FormData(form).get("channel"), key }), first = draft ? null : state();
+  const state = () => ({ text: text.value, place: where.value || draft?.place, channel: new FormData(form).get("channel"), key }), first = draft ? null : state();
   return { draft: () => entered(state(), first) };
 }

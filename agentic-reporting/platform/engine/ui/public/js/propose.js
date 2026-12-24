@@ -4,7 +4,7 @@ import { get, post } from "./api.js";
 import { longPlace, Who, verb } from "./words.js";
 import { nextStep } from "./sending.js";
 import { typedHint } from "./typed.js";
-import { entered } from "./session.js";
+import { entered, offer, GONE } from "./session.js";
 
 /** The way to the form, for whoever may propose something. It stays away for everybody else, and if the engine doesn't answer. */
 export function proposeLink(chain) {
@@ -30,7 +30,9 @@ export function propose(root, { draft }, chain) {
   set(root, h("nav", { class: "dg-crumbs", "aria-label": "You are here" }, h("ol", null, h("li", null, h("a", { href: "#/live" }, "Live")), chain && h("li", null, h("a", { href: back }, "One story")), h("li", { "aria-current": "page" }, "Propose an action"))),
     h("div", { class: "page-head" }, h("h1", { class: "dg-title", tabindex: "-1" }, "Propose an action"), h("p", { class: "dg-lead" }, chain ? "It becomes part of this story. You choose what should happen, not the AI." : "You choose what should happen, not the AI. The same rules hold as for the agents.")), box);
 
-  const pick = (id, change) => h("select", { class: "dg-input", id, name: id, onchange: change }), action = pick("action", places), where = pick("place", people), to = pick("to", changed);
+  /** What was chosen before the page had to leave, each until it stands in its field again or the person has chosen anew. */
+  const kept = { action: draft?.action, place: draft?.place, to: draft?.to };
+  const pick = (id, change) => h("select", { class: "dg-input", id, name: id, onchange: (ev) => { delete kept[id]; change(ev); } }), action = pick("action", places), where = pick("place", people), to = pick("to", changed);
   const text = h("textarea", { class: "dg-input", id: "text", name: "text", rows: "5", "aria-describedby": "hint left", oninput: () => { count(); changed(); } }), left = h("span", { id: "left", class: "dg-hint" });
   const hours = h("input", { class: "dg-input hours", id: "hours", name: "hours", type: "number", inputmode: "numeric", oninput: changed }), hoursHint = h("span", { class: "dg-hint", id: "hours-hint" });
   hours.setAttribute("aria-describedby", "hours-hint");
@@ -39,12 +41,16 @@ export function propose(root, { draft }, chain) {
   const what = h("div", { class: "verdict", role: "status" }), send = h("button", { class: "dg-btn dg-btn-primary", type: "submit", disabled: true }, "Do it now"), said = h("div", { class: "said", tabindex: "-1" });
 
   const chosen = () => options.actions.find((a) => a.id === action.value), placeOf = () => chosen()?.places.find((p) => p.place === where.value);
-  const fill = (select, list, want) => { set(select, list.map(([value, label]) => h("option", { value }, label))); if (list.some(([v]) => v === want)) select.value = want; };
+  const fill = (select, list, want) => {
+    const value = offer(list.map(([v]) => v), kept[select.id], want), empty = list.length > 0 && !value;
+    set(select, empty && h("option", { value: "", disabled: true }, "Please choose"), list.map(([v, label]) => h("option", { value: v }, label))); select.value = value; if (value) delete kept[select.id];
+  };
+  const gone = () => [action, where, to].find((x) => x.options.length && !x.value);
   const length = () => [...text.value].length, most = () => chosen()?.text?.max ?? 1000;
   function count() { const n = length(), m = most(); say(left, n > m ? `${n - m} characters too many` : `${(m - n).toLocaleString("en-GB")} characters left`); left.classList.toggle("over", n > m); }
   function places(ev, want) {
-    const a = chosen(); fill(where, a.places.map((p) => [p.place, longPlace(p.place)]), want?.place ?? where.value);
-    hoursField.hidden = !a.hours; if (a.hours) { hours.min = a.hours.min; hours.max = a.hours.max; hours.value = want?.hours ?? a.hours.default ?? ""; say(hoursHint, `From ${a.hours.min} to ${a.hours.max}`); }
+    const a = chosen(); fill(where, (a?.places ?? []).map((p) => [p.place, longPlace(p.place)]), want?.place ?? where.value);
+    hoursField.hidden = !a?.hours; if (a?.hours) { hours.min = a.hours.min; hours.max = a.hours.max; hours.value = want?.hours ?? a.hours.default ?? ""; say(hoursHint, `From ${a.hours.min} to ${a.hours.max}`); }
     count(); people(null, want);
   }
   function people(ev, want) {
@@ -57,6 +63,7 @@ export function propose(root, { draft }, chain) {
   function changed(ev) {
     if (ev) key = newKey();
     now = null; send.disabled = true; clearTimeout(timer); const n = ++asked;
+    if (gone()) return void set(what, alertBox("warning", GONE));
     if (!text.value.trim() || length() > most()) return void set(what, h("p", { class: "dg-hint" }, length() > most() ? "Shorten the text first." : "Write a text. Then it says here what will happen."));
     timer = setTimeout(() => check(n), 350);
   }
@@ -88,7 +95,7 @@ export function propose(root, { draft }, chain) {
     h("div", { class: "dg-field" }, h("label", { class: "dg-label", for: "text" }, "In your words"), text, h("div", { class: "under" }, typedHint("hint", true), left)),
     what, h("div", { class: "send-row" }, send, h("a", { class: "dg-link", href: back }, "Cancel")), said);
 
-  const state = () => ({ text: text.value, action: action.value, place: where.value, to: to.value, hours: hours.value, key });
+  const state = () => ({ text: text.value, action: kept.action || action.value, place: kept.place || where.value, to: kept.to || to.value, hours: hours.value, key });
   let ready = false;
   async function load() {
     set(box, card(h("p", { class: "dg-empty", role: "status" }, "Loading what you can propose…")));

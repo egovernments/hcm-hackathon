@@ -13,6 +13,9 @@ export function mayGo(store = own(), now = Date.now()) {
 }
 /** What a form hands over when the page has to leave: everything entered, with or without a text. null as long as it stands as it was opened. */
 export const entered = (now, first) => (Object.keys(now).some((k) => k !== "key" && now[k] !== first?.[k]) ? now : null);
+/** Which entry of a list stands chosen. A choice kept from before that isn't on offer any more leaves the field empty: the first entry would quietly turn the text to somebody else. */
+export const offer = (ids, kept, value) => (kept ? (ids.includes(kept) ? kept : "") : ids.includes(value) ? value : ids[0] ?? "");
+export const GONE = "Your earlier choice isn't available any more. Please choose again.";
 /** Without a person (nobody is signed in) an earlier draft stays, only the page is new. */
 export function leave({ hash, person, draft }, store = own()) {
   const next = person ? { hash, person, draft: draft ?? null } : { ...read(store), hash: hash || read(store).hash };

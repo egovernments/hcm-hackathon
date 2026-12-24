@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inside, signInLink, mayGo, leave, comeBack, entered } from "../public/js/session.js";
+import { inside, signInLink, mayGo, leave, comeBack, entered, offer, GONE } from "../public/js/session.js";
 import { call, whenEnded } from "../public/js/api.js";
 import { serve } from "../dev/mock.mjs";
 
@@ -21,6 +21,10 @@ test("a choice without a text is kept too, and a form as it was opened holds nob
   assert.equal(entered({ ...first }, first), null); assert.equal(entered({ ...first, key: "2" }, first), null, "a new key alone is nothing a person entered");
   for (const more of [{ action: "b" }, { place: "q" }, { text: "x" }, { hours: "4" }]) assert.deepEqual(entered({ ...first, ...more }, first), { ...first, ...more });
   assert.deepEqual(entered({ ...first }, null), first, "what came back once is kept again");
+});
+test("a kept choice that isn't on offer any more leaves the field empty and never becomes the first in the list", () => {
+  assert.equal(offer(["a", "b"], "b", "a"), "b"); assert.equal(offer(["a", "b"], "gone", "a"), "", "not a, which nobody chose"); assert.equal(offer(["a", "b"], "gone"), "");
+  assert.equal(offer(["a", "b"], undefined, "b"), "b"); assert.equal(offer(["a", "b"], "", "gone"), "a", "without a kept choice it stays as it was"); assert.equal(offer([], "gone"), ""); assert.match(GONE, /choose again/);
 });
 test("going to sign in by itself can't become a loop", () => {
   const s = shelf(); assert.equal(mayGo(s, 1e6), true); assert.equal(mayGo(s, 1e6 + 1000), false); assert.equal(mayGo(s, 1e6 + 299000), false); assert.equal(mayGo(s, 1e6 + 300001), true); assert.equal(mayGo(null, 1), false);
