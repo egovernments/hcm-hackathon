@@ -123,7 +123,7 @@ public class PartingWriter {
             sheetsInPart = 0;
         }
         String name = segment == 1 ? sheet.name() : sheet.name() + " (" + segment + ")";
-        part.beginSheet(new Sheet(sheet.key(), name, sheet.columns()));
+        part.beginSheet(new Sheet(sheet.key(), name, sheet.columns(), sheet.notes()));
         sheetsInPart++;
     }
 

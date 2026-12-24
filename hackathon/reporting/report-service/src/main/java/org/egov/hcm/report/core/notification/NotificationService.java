@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.egov.hcm.report.adapter.Retries;
 import org.egov.hcm.report.error.ReportException;
+import org.egov.hcm.report.model.Channel;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.model.NotificationEventType;
 import org.egov.hcm.report.model.NotificationObjectRef;
@@ -109,15 +110,15 @@ public class NotificationService {
         if (objectRef.id() == null) {
             throw invalid("objectRef.id", "MISSING", "Name the object the notification points to");
         }
-        List<NotificationChannel> sendOn = channels(channels);
-        List<ChannelStatus> pending = sendOn.stream().map(c -> new ChannelStatus(c.code(), "PENDING", null)).toList();
+        List<String> sendOn = channels(channels);
+        List<ChannelStatus> pending = sendOn.stream().map(c -> new ChannelStatus(c, "PENDING", null)).toList();
 
         List<Delivery> deliveries = new ArrayList<>();
         for (UUID recipient : to) {
             Inserted in = repository.insertIfAbsent(new NewNotification(tenantId, recipient, eventType, titleCode, text,
                     objectRef.type(), objectRef.id(), eventKey, pending, Instant.now()));
             Notification n = in.notification();
-            List<NotificationChannel> open = in.created() ? sendOn : !resend ? List.of() : sendOn.stream().filter(c -> unsent(n, c)).toList();
+            List<String> open = in.created() ? sendOn : !resend ? List.of() : sendOn.stream().filter(c -> unsent(n, c)).toList();
             List<ChannelStatus> statuses = n.channels();
             if (!open.isEmpty()) {
                 List<ChannelStatus> sent = deliver(n, open);
@@ -131,21 +132,22 @@ public class NotificationService {
         return deliveries;
     }
 
-    private static boolean unsent(Notification n, NotificationChannel channel) {
-        return n.channels().stream().filter(s -> s.channel().equals(channel.code())).findFirst()
+    private static boolean unsent(Notification n, String channel) {
+        return n.channels().stream().filter(s -> s.channel().equals(channel)).findFirst()
                 .map(s -> "FAILED".equals(s.status())).orElse(true);
     }
 
-    private List<ChannelStatus> deliver(Notification n, List<NotificationChannel> sendOn) {
+    private List<ChannelStatus> deliver(Notification n, List<String> sendOn) {
         List<ChannelStatus> statuses = new ArrayList<>();
-        for (NotificationChannel channel : sendOn) {
+        for (String code : sendOn) {
             try {
-                statuses.add(new ChannelStatus(channel.code(), retry.run(() -> channel.send(n)), null));
+                NotificationChannel channel = channels.get(code);
+                statuses.add(new ChannelStatus(code, retry.run(() -> channel.send(n)), null));
             } catch (RuntimeException failure) {
-                String code = ErrorCode.NOTIFICATION_FAILED.getValue();
+                String cause = ErrorCode.NOTIFICATION_FAILED.getValue();
                 log.warn("notification channel failed notificationId={} tenant={} channel={} code={}",
-                        n.id(), n.tenantId(), channel.code(), code);
-                statuses.add(new ChannelStatus(channel.code(), "FAILED", code));
+                        n.id(), n.tenantId(), code, cause);
+                statuses.add(new ChannelStatus(code, "FAILED", cause));
             }
         }
         return statuses;
@@ -162,13 +164,18 @@ public class NotificationService {
         return distinct;
     }
 
-    private List<NotificationChannel> channels(List<String> requested) {
+    private static List<String> channels(List<String> requested) {
         Set<String> codes = new LinkedHashSet<>();
         codes.add(InAppChannel.CODE);
         if (requested != null) {
             codes.addAll(requested);
         }
-        return codes.stream().map(channels::get).toList();
+        for (String code : codes) {
+            if (!known(code, Channel::fromValue)) {
+                throw invalid("channel", String.valueOf(code), "Use a channel from the contract");
+            }
+        }
+        return List.copyOf(codes);
     }
 
     private static boolean known(String value, Function<String, ?> fromValue) {

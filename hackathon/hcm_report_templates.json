@@ -22,12 +22,12 @@
         "formats": ["XLSX", "CSV", "PDF"],
         "rowLimits": {"PDF": {"rows": 1000, "per": "file"}, "XLSX": {"rows": 1000000, "per": "sheet"}, "CSV": {"rows": 1000000, "per": "file"}},
         "zipParts": true,
-        "fileNamePattern": "{templateCode}_{campaign}_{boundary}_{dateFrom}_{dateTo}",
+        "fileNamePattern": "{templateCode}_{campaign}_{date}_{boundary}_{dateFrom}_{dateTo}",
         "timezone": "USER",
         "locale": "USER"
       },
       "schedule": {"types": ["NOW", "ONCE", "DAILY", "WEEKLY", "MONTHLY"]},
-      "delivery": {"channels": ["IN_APP", "EMAIL", "SMS"]}
+      "delivery": {"channels": ["IN_APP"]}
     }
   },
   "campaignTypes": [

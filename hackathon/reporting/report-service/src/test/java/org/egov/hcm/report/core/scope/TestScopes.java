@@ -27,6 +27,12 @@ public final class TestScopes {
                 campaign(contextId, campaignType));
     }
 
+    public static ResolvedScope named(String campaignName, ResolvedScope scope) {
+        return new ResolvedScope(scope.tenantId(), scope.contextId(), scope.userUuid(), scope.role(), scope.level(), scope.boundaryType(),
+                scope.codes(), scope.scopeKey(), new Campaign(scope.contextId(), "REF-" + scope.contextId(), campaignName,
+                scope.campaign().type(), null, null));
+    }
+
     private static Campaign campaign(String contextId, String type) {
         return new Campaign(contextId, "REF-" + contextId, null, type, null, null);
     }
