@@ -33,8 +33,12 @@ and villages are missing. Somebody repairs this by hand. A village that is forgo
 7. **Finish.** Nine checks run, and then the plan is final: Excel, JSON, and HCM's own campaign file with the targets filled in. The screen says how long it took from the first file.
 
 **What is different.** This is not a dashboard: every finding is a question with a suggested answer, its cost, and an undo. The plan is searched
-for what is *not* in it: villages the last campaign reached, and groups of houses in no village. AI only helps to read the words of the files.
-It never writes a number, and everything here runs without it.
+for what is *not* in it: villages the last campaign reached, and groups of houses in no village. AI does two things: it
+reads the words of the files, and it answers questions in plain language. It never makes up a number, and everything here runs without it.
+
+**Ask in your own words.** The button *Ask* on every page of a built plan: "Which wards have the biggest gap?", "Add 10% buffer stock in HA Beta".
+An agent (LangGraph with Claude) looks things up with tools of our own code. A change comes back with its new totals, and is made only when the
+planner presses *Make this change*. Without a key, as in the demo, code alone answers the common questions, these two included.
 
 ## Where each criterion is answered
 
@@ -140,6 +144,8 @@ steps:
 5. **Review 8 topics.** The first one: the last campaign registered 470 people in *Tikem Sud*, and the file does not have it. Choose **Yes, add it with 470 people**.
 6. **Finish the plan.** Now 2,376 nets for 4,751 people, $5,693, next to the first plan. **Make the plan final** runs the nine checks.
 
+After step 4, try **Ask** in the header: *Which areas have the biggest gap?* or *Add 10% buffer stock in HA Beta*.
+
 ## HCM parts used
 
 - [x] **HCM tables**, read only: boundaries, their hierarchy and names, households, facilities, and which staff works where.
@@ -176,6 +182,7 @@ Tests: [test_l6_data_quality.py](microplanner/tests/test_l6_data_quality.py), [t
 - Python, FastAPI and Postgres with PostGIS; React for the screens. One calculation engine makes every number, also those of "What would change".
 - Secrets come from environment variables. A server set to `MP_ENV=prod` does not start without a password.
 - SQL has bound parameters only. HCM's tables are only read. Long lists have pages, and every file and list has a size limit.
+- The assistant is a LangGraph agent with seven tools that read or calculate. None writes, and a number that no tool gave is not shown.
 - Every change is written to a history that the database refuses to change.
 - The CI runs the tests, linting, types, a secret scan and an audit of the dependencies.
 - More: [ARCHITECTURE.md](microplanner/ARCHITECTURE.md), [the database](microplanner/docs/database.md).
@@ -192,7 +199,9 @@ cd microplanner-web && npm ci && npm test
 - **Totals, not people.** No screen and no API shows a single household, only the sum of a village.
 - **Small counts are hidden.** A village with fewer than 5 households in the last campaign shows no number and no position from them, and is left out of the sums of its health area.
 - HCM's tables about individuals are never read. Of the staff, only the id, name and role are read, to say who can answer for a health area.
-- Columns with names or phone numbers are recognised and their cells removed. The AI never sees them, nor village names or numbers.
+- Columns with names or phone numbers are recognised and their cells removed. The AI never sees them.
+- **What the AI gets, if a key is set.** To read files: headers and category words, no village names and no numbers. To answer a question: names of
+  places, their totals, the standard figures and the open questions; never households, staff or contacts. Every number of its answer is checked by code.
 - A link of the field opens one health area and can be switched off. Answers with a phone number or an e-mail address are refused.
 - Everything in this repository and in the demo is invented. The households and buildings are drawn by a random generator,
   [invented_points.py](microplanner/scripts/invented_points.py), so the repository has no list of them. More, with the known gaps: [SECURITY.md](microplanner/SECURITY.md).
@@ -203,7 +212,8 @@ cd microplanner-web && npm ci && npm test
 |---|---|
 | Reading files, matching, calculating, comparing, review, finish, collecting from the field | Works |
 | District, people, households, buildings and files of the demo | **Invented** |
-| AI | Off in the demo. With a key, Claude reads unusual column names and words |
+| AI | Off in the demo. With a key, Claude reads unusual column names and words, and answers questions about the plan |
+| Asking about the plan | Works. In the demo code alone answers the common questions |
 | Sending the links to the field | **Not built.** The planner copies the message and sends it |
 | Sign-in | **Demo only.** One shared password, if the server has one; no HCM login yet |
 | Photos and PDF files | **Not built.** Only Excel and CSV |
@@ -244,3 +254,4 @@ tool with data, use [How to run](#how-to-run). How it is deployed: [microplanner
 - New: this file, the demo with one command, hidden small counts, and a better layout on phones.
 - After the first feedback: health areas and districts are listed by the largest gap in %, each plan says how long it took, the
   schema of HCM's tables is a setting, and the invented positions are no longer stored as files.
+- New: questions and changes in plain language, with the button *Ask*.
