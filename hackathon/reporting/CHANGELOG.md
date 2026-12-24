@@ -9,6 +9,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Reports and templates are always cards; the dropdown on the page is gone. The chat keeps its dropdown.
 - An empty sub-tab says how a template gets there and has a button that opens the default templates.
 - A template just saved is on its sub-tab at once, without a reload of the page.
+### Reports that were waiting for Airflow
+- Fixed: a report created while Airflow was down waited for ever unless someone opened it. The schedule dispatcher's call now also hands waiting reports over, and ends one whose workflow failed.
 
 ### A report opens with a question
 - The window of a report no longer starts with "I have filled in the usual choices". A card asks something the report answers, such as "Who is falling behind?", and shows what the service found as small bars. Without a finding there are no bars and no figures.
