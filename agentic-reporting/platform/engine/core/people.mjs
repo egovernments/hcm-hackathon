@@ -3,7 +3,8 @@
 //   access is the policy's own answer (platform/access/lib/policy.mjs), for canDo() and covers().
 process.env.SHARE_SIGN_IN ??= "header"; // only the made-up people are used from there; without this it warns about its own sign-in
 const { everyone } = await import("../../../services/share/policy.mjs");
-const { PolicyDown, current, resolveClaims } = await import("../../../services/share/rules.mjs");
+const { PolicyDown, current, resolveClaims, useFiles } = await import("../../../services/share/rules.mjs");
+useFiles({ applied: "" }); // the rights come from policy.yaml alone. The file compiled from it could be older, newer or wider than the rules in force
 const { canDo, covers } = await import("../../access/lib/policy.mjs");
 
 export const TENANT = "HCMDEMO"; // the only organisation whose campaign the engine follows

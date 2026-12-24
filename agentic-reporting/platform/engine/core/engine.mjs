@@ -15,8 +15,8 @@ const HOME = join(import.meta.dirname, ".."), MIN_FREE = 500 * 1024 * 1024;
 const TEST_SETTINGS = ["ENGINE_ASK_EXPIRES_SECONDS", "ENGINE_CONNECTOR_DELAY_MS"];
 /** A part another owner writes. Not there: null. There but broken: the engine doesn't start. */
 const part = async (path) => existsSync(join(HOME, path)) ? import(join(HOME, path)) : null;
-/** The commit of a fixed release, if a file release.json names one; otherwise null. */
-const release = () => { try { return JSON.parse(readFileSync(join(HOME, "release.json"), "utf8")).commit; } catch { return null; } };
+/** The commit of a fixed release, if a file release.json names one; otherwise nothing. */
+const release = () => { try { return JSON.parse(readFileSync(join(HOME, "release.json"), "utf8")); } catch { return {}; } };
 const free = (dir) => { const s = statfsSync(dir); return s.bavail * s.bsize; };
 
 export async function start({ host = "127.0.0.1", port = 8580, state = join(HOME, "state"), feedFile, scenario, at = "2026-07-14T06:00:00Z", speed = 1, pause = true, signIn = "demo", signInUrl, signInPort, signInClient, publicHosts = [], freeSpace = free, onNewRules = null, say = console.log } = {}) {
@@ -79,9 +79,9 @@ export async function start({ host = "127.0.0.1", port = 8580, state = join(HOME
   const places = () => feed.places, session = await makeSession({ mode: signIn, seal: core.seal, places, url: signInUrl, client: signInClient });
   const { current } = await import("../../../services/share/rules.mjs"), labels = { warehouse: "Warehouse keeper" };
   const roleLabel = (role) => role ? current().data.roles[role]?.label ?? labels[role] ?? role : null;
-  const commit = release(); // read once: it is the code that runs, whatever happens to the folder later
+  const { commit = null, shared = null } = release(); // read once: it is the code that runs, whatever happens to the folder later
   let closed = null; // why the second entrance isn't open
-  const health = () => { const log = core.trustworthy(), test = TEST_SETTINGS.filter((k) => process.env[k]); const reason = log.reason ?? rules.problem() ?? (core.policyProblem() ? "The access policy can't be used, so everything is refused." : null) ?? (core.stoppedByItself() ? `The engine stopped itself and does nothing until a person sets its mode again. ${core.stoppedByItself()}` : null) ?? closed; return { engine: "hack-engine", commit, ok: !reason, mode: core.modeOf().value ?? "stopped", ...(reason && { reason }), ...(rules.stale() && { restart_needed: true }), ...(test.length ? { test_settings: test } : {}) }; };
+  const health = () => { const log = core.trustworthy(), test = TEST_SETTINGS.filter((k) => process.env[k]); const reason = log.reason ?? rules.problem() ?? (core.policyProblem() ? "The access policy can't be used, so everything is refused." : null) ?? (core.stoppedByItself() ? `The engine stopped itself and does nothing until a person sets its mode again. ${core.stoppedByItself()}` : null) ?? closed; return { engine: "hack-engine", commit, ok: !reason, mode: core.modeOf().value ?? "stopped", ...(reason && { reason }), ...(rules.stale() && { restart_needed: true }), ...(shared && { shared }), ...(rules.behind().length && { behind: rules.behind() }), ...(test.length ? { test_settings: test } : {}) }; };
   const web = makeServer(core, { session, hosts: new Set([`${host}:${port}`, `localhost:${port}`, `127.0.0.1:${port}`, ...publicHosts].map((h) => h.toLowerCase())), pages: join(HOME, "ui/public"), shared: join(HOME, "../../ui/shared"), health, places, roleLabel, mayStore: () => room });
   // A second entrance for the public address: the same engine, but only Keycloak's sign-in, whatever the first entrance takes.
   const webs = [[web, port]];
