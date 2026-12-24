@@ -45,7 +45,7 @@ if (wants("writer")) await place("Writer", () => writer(scopes, pack));
 if (wants("engine")) await place("Engine", () => engine());
 
 names.push({ name: "Pack", names: new Map(pack.measures.map((m) => [m.key, m.label])) }); try { names.push({ name: "Superset", names: await supersetNames() }); } catch (e) { problems.push(`Superset: names could not be read (${e.message.slice(0, 120)})`); }
-const known = readKnown(), named = sift(differ(catalogueNames(), names.map((p) => ({ ...p, names: new Map([...p.names].filter(([k]) => keys.includes(k))) }))), "name", known), naming = named.open, late = times.filter((t) => t.says !== t.right);
+const known = readKnown(), named = sift(differ(catalogueNames(), names), "name", known), naming = named.open, late = times.filter((t) => t.says !== t.right);
 const result = compare(answers.figures, places, (m) => pack.measure[m]?.format === "percent"), found = sift(result.differences, "figure", known), n = Object.values(result.tally).reduce((a, t) => a + t.compared, 0);
 console.log(`Data service: rules ${about8535.rules}, data ${about8535.version}, loaded ${about8535.loaded}. ${answers.figures.size} answers, ${answers.refused.size} refused.`);
 console.log(`\n${"Place".padEnd(14)}${"Compared".padStart(10)}${"Different".padStart(11)}${"Not comparable".padStart(16)}`);

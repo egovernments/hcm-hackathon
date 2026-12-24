@@ -10,9 +10,9 @@ export function catalogueNames(file = join(ROOT, "app/catalogue/catalogue.json")
 /** The names the Superset dashboards write on their charts. */
 export async function supersetNames() { const { NAMES } = await import("../../superset-dashboards/dashboards.mjs"); return new Map(Object.entries(NAMES)); }
 
-/** `places`: [{ name, names: Map(measure → name) }]. Case and a closing remark in brackets don't make another name. */
+/** `places`: [{ name, names: Map(measure → name) }]. Case and a closing "(made up)" don't make another name. */
 export function differ(one, places) {
-  const flat = (s) => s.toLowerCase().trim(), out = [];
+  const flat = (s) => s.toLowerCase().replace(/ \(made up\)$/, "").trim(), out = [];
   for (const p of places) for (const [k, said] of p.names) if (one.has(k) && said && flat(said) !== flat(one.get(k))) out.push({ measure: k, name: one.get(k), place: p.name, says: said });
   return out;
 }

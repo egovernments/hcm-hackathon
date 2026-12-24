@@ -8,7 +8,7 @@ import { compare, judge } from "../lib/compare.mjs";
 import { run, supersetFormulas } from "../lib/formulas.mjs";
 import { sift } from "../lib/known.mjs";
 import { SCOPES, measures, span, where } from "../lib/list.mjs";
-import { dataUpTo, differ } from "../lib/names.mjs";
+import { catalogueNames, dataUpTo, differ } from "../lib/names.mjs";
 import { readPack, work } from "../lib/pack.mjs";
 import { cut, fromCopy } from "../lib/sql.mjs";
 import { rangesDiffer } from "../ranges.mjs";
@@ -36,6 +36,9 @@ test("a share under a limit may be written below it, but not a tenth lower elsew
 test("two copies of the data: another sum or another number of rows shows, a rounding rest doesn't", () => {
   const c = (rows, sum) => new Map([["fact_performance", { rows, sums: { treated: sum } }]]);
   assert.deepEqual(apart(c(5, 100), c(5, 100 + 1e-9)), []); assert.match(apart(c(5, 100), c(5, 101))[0], /treated/); assert.match(apart(c(5, 100), c(6, 100))[0], /5 rows and 6/);
+});
+test("the pack calls every measure what the catalogue calls it", () => {
+  assert.deepEqual(differ(catalogueNames(), [{ name: "Pack", names: new Map(readPack().measures.map((m) => [m.key, m.label])) }]), []);
 });
 test("names: another name for one measure is found, capitals don't count", () => {
   const one = new Map([["target_achievement", "Target achievement"]]);
