@@ -20,6 +20,9 @@ const effect = (o) =>
     ? `would have raised ${plural(o.wouldFlag, "flag")}`
     : `would have avoided ${plural(o.falseAlarmsAvoided, "false alarm")} and kept all ${o.confirmedKept} confirmed`;
 
+/** The same in few words, to compare the limits in the list. */
+const inShort = (o) => (o.wouldFlag != null ? plural(o.wouldFlag, "flag") : `${plural(o.falseAlarmsAvoided, "false alarm")} avoided`);
+
 function Suggestion({ s, onDecide, busy, aiUsed }) {
   const [limit, setLimit] = useState(s.limit);
   const chosen = s.options.find((o) => o.limit === limit);
@@ -32,10 +35,10 @@ function Suggestion({ s, onDecide, busy, aiUsed }) {
       <p>{s.reason}</p>
       <p className="fw-small fw-muted">{s.source === "AI" ? "Chosen and explained by AI, which can be wrong. The numbers below are counted by the engine."
         : aiUsed ? "Counted and worded by the engine. The AI did not pick it, or its reason was not usable." : "Counted by the engine, without AI."}</p>
-      <Field label={s.kind === "NEW_RULE" ? "Flag above" : `Flag above (now ${s.limitNow})`}>
+      <Field label={s.kind === "NEW_RULE" ? "Flag above" : `Flag above (now ${s.limitNow})`} required>
         {(props) => (
-          <select {...props} value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
-            {s.options.map((o) => <option key={o.limit} value={o.limit}>{o.limit}</option>)}
+          <select {...props} className="fw-select" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
+            {s.options.map((o) => <option key={o.limit} value={o.limit}>{o.limit} · {inShort(o)}{o.limit === s.limit ? " (suggested)" : ""}</option>)}
           </select>
         )}
       </Field>
@@ -59,7 +62,7 @@ function RejectDialog({ s, onClose, onReject }) {
       </>
     }>
       <Field label="Why?" hint="Please leave out people's names." required>
-        {(props) => <textarea {...props} rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
+        {(props) => <textarea {...props} className="fw-textarea" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
       </Field>
     </Modal>
   );

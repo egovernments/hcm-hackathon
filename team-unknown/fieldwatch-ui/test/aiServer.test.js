@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { Readable } from "node:stream";
 import { expect, test, vi } from "vitest";
-import { fieldwatchAi, offReason } from "../server/ai/index.js";
+import { fieldwatchAi, offReason, sharedWithEngine } from "../server/ai/index.js";
 import { FEATURES } from "../server/ai/features.js";
 
 const KEY = { FIELDWATCH_ANTHROPIC_API_KEY: "test-key-not-real" };
@@ -78,9 +78,54 @@ test("one call: Opus 5.5, a schema limited to the fields sent, then a cached rep
 
 test("calls from another computer or another site are refused", async () => {
   const ai = fieldwatchAi(KEY, { client: fakeClient({ comments: [] }) });
-  await expect(ai.handle(request(BODY, { address: "172.16.2.50" }), response(), log)).rejects.toThrow(/only for this computer/);
+  await expect(ai.handle(request(BODY, { address: "192.0.2.50" }), response(), log)).rejects.toThrow(/only for this computer/);
   await expect(ai.handle(request(BODY, { headers: { "sec-fetch-site": "cross-site" } }), response(), log)).rejects.toThrow(/own pages/);
   await expect(ai.handle(request(BODY, { headers: { "x-fieldwatch-ai": "" } }), response(), log)).rejects.toThrow(/own pages/);
+});
+
+test("a shared check answers signed-in users only, comments only, within a limit for each and a total cost", async () => {
+  const client = fakeClient({ comments: [{ field: "note", verdict: "fits", reason: "" }] });
+  const engine = vi.fn(async (url, init) => {
+    if (!url.endsWith("?tenantId=st")) return new Response(JSON.stringify({ Errors: [{ code: "TENANT_ID_INVALID" }] }), { status: 400 });
+    const user = { "good-1": "u1", "good-2": "u2" }[JSON.parse(init.body).RequestInfo.authToken];
+    return new Response(JSON.stringify(user ? { Supervisor: { userName: user } } : { Errors: [{}] }), { status: user ? 200 : 401 });
+  });
+  const real = { ...KEY, VITE_USE_MOCK: "false", FIELDWATCH_AI_REAL_COMMENTS: "on" };
+  const make = (maxUsd, tenantId = "st") => fieldwatchAi(real, { client, shared: sharedWithEngine("http://engine.example", { tenantId, maxUsd, fetch: engine }) });
+  const ai = make(1);
+  const from = (token, text = "ok", extra = {}) => request({ ...BODY, comments: [{ field: "note", text }] }, { address: "192.0.2.50", ...extra, headers: { authorization: token && `Bearer ${token}`, ...extra.headers } });
+  await expect(ai.handle(from(""), response(), log)).rejects.toMatchObject({ status: 401 });
+  await expect(ai.handle(from("bad"), response(), log)).rejects.toMatchObject({ status: 401 });
+  await expect(ai.handle(from("good-1", "ok", { headers: { "sec-fetch-site": "cross-site" } }), response(), log)).rejects.toMatchObject({ status: 403 });
+  await expect(ai.handle(from("good-1", "ok", { url: "/dismiss" }), response(), log)).rejects.toMatchObject({ status: 404 });
+  expect(client.beta.messages.create).not.toHaveBeenCalled();
+
+  const status = response();
+  await ai.handle(request(undefined, { method: "GET", url: "/status", address: "192.0.2.50" }), status, log);
+  expect(status.body).toMatchObject({ enabled: true, features: ["comment"] });
+  engine.mockClear();
+  for (let n = 0; n < 6; n++) {
+    const res = response();
+    await ai.handle(from("good-1", `comment ${n}`), res, log);
+    expect(res.statusCode).toBe(200);
+  }
+  expect(engine).toHaveBeenCalledTimes(1); // asked once a minute
+  await expect(ai.handle(from("good-1", "one more"), response(), log)).rejects.toMatchObject({ status: 429 });
+  await ai.handle(from("good-2", "another user"), response(), log);
+  expect(JSON.stringify(client.beta.messages.create.mock.calls)).not.toContain("good-");
+  expect(JSON.stringify(log.info.mock.calls)).not.toContain("good-");
+
+  // An engine that refuses the call itself is not the same as a user who is not signed in.
+  await expect(make(1, "wrong").handle(from("good-1"), response(), log)).rejects.toMatchObject({ status: 503 });
+
+  const small = make(0.001);
+  await small.handle(from("good-1", "first"), response(), log);
+  await expect(small.handle(from("good-1", "second"), response(), log)).rejects.toThrow(/spending limit/);
+
+  // Only a shared helper is put on a preview server, and it is never put on the dev server.
+  expect([!!ai.configureServer, !!ai.configurePreviewServer]).toEqual([false, true]);
+  const own = fieldwatchAi(KEY);
+  expect([!!own.configureServer, !!own.configurePreviewServer]).toEqual([true, false]);
 });
 
 test("in engine mode the status says off and a check is refused", async () => {
@@ -92,7 +137,16 @@ test("in engine mode the status says off and a check is refused", async () => {
 });
 
 test("dismiss suggestions: no user data reaches Claude, whatever the browser sends", async () => {
-  const client = fakeClient({ BULK_ENTRY: "The receipt may be entered later.", GPS_ERROR: "Position does not change stock.", OTHER: "x", MADE_UP: "x" });
+  const client = fakeClient({
+    base: { BULK_ENTRY: "The receipt may be entered later.", GPS_ERROR: "Position does not change stock.", OTHER: "x", MADE_UP: "x" },
+    suggestions: [
+      { label: "Stock issue not yet accepted.", code: "OTHER", why: "It may be waiting in the app." },
+      { label: "stock issue not yet accepted", code: "OTHER", why: "A repeat." },
+      { label: "GPS error", code: "GPS_ERROR", why: "Already a base reason." },
+      { label: "Unknown code", code: "MADE_UP", why: "x" },
+      { label: "Recorded on another phone", code: "SHARED_DEVICE", why: "Two people may share one phone." },
+    ],
+  });
   const ai = fieldwatchAi(KEY, { client });
   const flag = {
     id: 987654, tenantId: "TENANT-X", ruleId: "R-LOAD-01", severity: "high", measured: 18.5, threshold: 5,
@@ -103,6 +157,10 @@ test("dismiss suggestions: no user data reaches Claude, whatever the browser sen
   const res = response();
   await ai.handle(request({ flag, comments: "SECRET" }, { url: "/dismiss" }), res, log);
   expect(res.body.reasons).toEqual({ BULK_ENTRY: "The receipt may be entered later.", GPS_ERROR: "Position does not change stock." });
+  expect(res.body.suggestions).toEqual([
+    { label: "Stock issue not yet accepted", code: "OTHER", why: "It may be waiting in the app." },
+    { label: "Recorded on another phone", code: "SHARED_DEVICE", why: "Two people may share one phone." },
+  ]);
   const params = client.beta.messages.create.mock.calls[0][0];
   expect(JSON.stringify(params)).not.toMatch(/SECRET|Asha|W-0000|987654|TENANT-X|17\.123|1781230000000|2026-06-12/);
   expect(JSON.parse(params.messages[0].content)).toEqual({

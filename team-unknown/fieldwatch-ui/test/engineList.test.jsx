@@ -10,8 +10,8 @@ import { ruleChanges, ruleSentence, withAreaNames } from "../src/utils/format.js
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-const ME = { assignments: [{ areaPath: "d1/", level: 2 }], areas: [{ areaPath: "d1/", name: "Made-up district" }] };
-const row = (id, more) => ({ id, rowVersion: 1, ruleId: "R-RATE-01", title: "t", severity: "high", level: 2, status: "IN_REVIEW", areaPath: "d1/b1/", eventAt: 0, ...more });
+const ME = { assignments: [{ areaPath: "d1/", level: 1 }], areas: [{ areaPath: "d1/", name: "Made-up district" }] };
+const row = (id, more) => ({ id, rowVersion: 1, ruleId: "R-RATE-01", title: "t", severity: "high", level: 1, status: "IN_REVIEW", areaPath: "d1/b1/", eventAt: 0, ...more });
 function List() {
   const nameOf = useAreaName();
   return <FlagList query={useFlagList({}, 0)} now={null} tz="UTC" me={ME} nameOf={nameOf} />;
@@ -23,8 +23,8 @@ const show = () => {
 };
 const line = async (id) => within((await screen.findByText(`#${id}`)).closest("tr"));
 
-test("numbers and the closing deadline come from a search by id; who may act from level and area", async () => {
-  vi.spyOn(S, "flags").mockResolvedValue({ TotalCount: 2, offset: 0, Flags: [row(1), row(2, { level: 1, status: "NEW" })] });
+test("numbers and the closing deadline come from a search by id; a reported flag is read only", async () => {
+  vi.spyOn(S, "flags").mockResolvedValue({ TotalCount: 2, offset: 0, Flags: [row(1), row(2, { level: 2, status: "NEW" })] });
   vi.spyOn(S, "summary").mockResolvedValue({ areas: [{ areaPath: "d1/b1/", name: "Made-up block" }] });
   const full = vi.spyOn(S, "flagsInFull").mockResolvedValue([row(1, { measured: 28, threshold: 20, closeDueAt: 3_600_000 }), row(2, { measured: 21, threshold: 20 })]);
   show();
@@ -34,7 +34,7 @@ test("numbers and the closing deadline come from a search by id; who may act fro
   expect((await line(1)).getByText(/^Close by/)).toBeTruthy();
   expect((await line(1)).getByRole("link").textContent).toBe("Open");
   expect((await line(1)).queryByText("Read only")).toBeNull();
-  expect((await line(2)).getByRole("link").textContent).toBe("Open"); // it has not reached level 2
+  expect((await line(2)).getByRole("link").textContent).toBe("Open"); // it was reported
   expect((await line(2)).getByText("Read only")).toBeTruthy();
   expect((await line(2)).getByText("Made-up block")).toBeTruthy();
 });

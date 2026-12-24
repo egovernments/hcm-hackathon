@@ -15,7 +15,7 @@ const find = async (test) => group((await list()).Cases.find(test).id);
 const decide = (g, workflow, fields = {}) =>
   call("/case/v1/_update", { Case: { id: g.id, tenantId: g.tenantId, flags: g.flags.map(({ id, rowVersion }) => ({ id, rowVersion })), ...fields }, workflow });
 const sync = (c) => c.kind === "AREA" && c.ruleIds[0] === "R-SYNC-01";
-const hours = (c) => c.kind === "AREA" && c.ruleIds[0] === "R-HOURS-01";
+const spot = (c) => c.kind === "AREA" && c.ruleIds[0] === "R-SPOT-01";
 
 test("every open flag is in exactly one line, and all three headings are in use", async () => {
   for (const user of ["sup-aisha", "sup-ravi", "dist-meera", "cm-samuel"]) {
@@ -49,7 +49,7 @@ test("a group has one rule and area for many workers, or one worker with several
 });
 
 test("starting the review moves each flag, with its own history", async () => {
-  const g = await find(hours);
+  const g = await find(spot);
   expect(g.lane).toBe("QUICK_CHECK");
   const result = await decide(g, { action: "START_REVIEW" });
   expect(result).toMatchObject({ Skipped: [], TakenOut: [], Case: { status: "IN_REVIEW", openFlags: g.openFlags } });
@@ -57,11 +57,10 @@ test("starting the review moves each flag, with its own history", async () => {
   expect((await flag(g.flags[0].id)).trail.at(-1)).toMatchObject({ action: "START_REVIEW", actor: "sup-aisha" });
 });
 
-test("dismissing needs a note, and many flags need a look at the sample; a refused step changes nothing", async () => {
+test("dismissing many flags needs a look at the sample; a refused step changes nothing", async () => {
   const g = await find(sync);
-  const step = { action: "DISMISS", reasonCode: "OTHER", comments: "No network in the ward last night." };
+  const step = { action: "DISMISS", reasonCode: "OTHER", comments: undefined }; // the note is optional, as in the engine
   await expect(decide(g, step)).rejects.toMatchObject({ code: "MISSING_FIELD", fields: ["Case.sampleChecked"] });
-  await expect(decide(g, { ...step, comments: " " }, { sampleChecked: true })).rejects.toMatchObject({ fields: ["workflow.comments"] });
   await expect(decide(g, { ...step, reasonCode: undefined }, { sampleChecked: true })).rejects.toMatchObject({ fields: ["workflow.reasonCode"] });
   expect((await group(g.id)).openFlags).toBe(24);
   expect((await decide(g, step, { sampleChecked: true })).Case).toMatchObject({ status: "FINISHED", openFlags: 0 });
@@ -69,7 +68,7 @@ test("dismissing needs a note, and many flags need a look at the sample; a refus
 });
 
 test("a flag that was taken out stays open on its own; one that changed is left out and named", async () => {
-  const g = await find(hours);
+  const g = await find(spot);
   const [out, changed, ...rest] = g.flags;
   await call("/flag/v1/_update", { Flag: { id: changed.id, tenantId: g.tenantId, rowVersion: changed.rowVersion }, workflow: { action: "START_REVIEW" } });
   const result = await decide(g, { action: "START_REVIEW" }, { takeOut: [out.id] });
@@ -80,23 +79,27 @@ test("a flag that was taken out stays open on its own; one that changed is left 
 });
 
 test("a step that one flag refuses is undone for the others", async () => {
-  const g = await find(hours);
+  const g = await find(spot);
   await decide(g, { action: "START_REVIEW" });
   const now = await group(g.id);
   const [noted] = now.flags;
-  await call("/flag/v1/_update", { Flag: { id: noted.id, tenantId: g.tenantId, rowVersion: noted.rowVersion, context: { finding: "Early start." } } });
+  await call("/flag/v1/_update", { Flag: { id: noted.id, tenantId: g.tenantId, rowVersion: noted.rowVersion, context: { finding: "Given at the school." } } });
   await expect(decide(await group(g.id), { action: "CONFIRM" })).rejects.toMatchObject({ code: "MISSING_FIELD", fields: ["context.finding"] });
   expect((await group(g.id)).flags.every((f) => f.status === "IN_REVIEW")).toBe(true);
 });
 
-test("a campaign manager acts only on the flags that reached them", async () => {
+test("a reported flag stays as it is, and those above the field decide on none", async () => {
   as("cm-samuel");
-  const g = await find((c) => c.kind === "WORKER" && c.escalated);
-  expect(g.flags.filter((f) => f.canAct)).toHaveLength(1);
-  const result = await decide(g, { action: "START_REVIEW" });
-  expect(result.Decided).toHaveLength(1);
-  expect(result.Skipped).toEqual([expect.objectContaining({ reason: "NOT_ESCALATED" })]);
-  expect(await find(sync)).toMatchObject({ canAct: false, allowedActions: [] });
+  const id = (await find((c) => c.kind === "WORKER" && c.escalated)).id;
+  expect(await group(id)).toMatchObject({ canAct: false, allowedActions: [] });
+  for (const user of ["sup-aisha", "sup-ravi"]) {
+    as(user);
+    const g = await group(id);
+    if (!g) continue;
+    const result = await decide(g, { action: "START_REVIEW" });
+    expect(result.Skipped).toEqual([expect.objectContaining({ reason: "NOT_ESCALATED" })]);
+    expect(result.Decided).toHaveLength(g.flags.length - 1);
+  }
 });
 
 test("an empty or foreign decision is refused", async () => {

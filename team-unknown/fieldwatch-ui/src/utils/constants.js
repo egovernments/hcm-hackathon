@@ -2,12 +2,12 @@
 // stays neutral ("worth checking", never an accusation) across screens.
 
 export const STATUS = {
-  NEW: { label: "Raised", hint: "by a rule" },
-  IN_REVIEW: { label: "In review", hint: "picked up" },
-  VALIDATED: { label: "Validated", hint: "data checked" },
-  ACTION: { label: "Action", hint: "check-in under way" },
-  CLOSED: { label: "Closed", hint: "resolved" },
-  DISMISSED: { label: "Dismissed", hint: "false alarm, with a reason" },
+  NEW: { label: "Raised" },
+  IN_REVIEW: { label: "In review" },
+  VALIDATED: { label: "Validated" },
+  ACTION: { label: "Action Done" },
+  CLOSED: { label: "Closed" },
+  DISMISSED: { label: "Dismissed" },
 };
 export const STATUS_ORDER = ["NEW", "IN_REVIEW", "VALIDATED", "ACTION", "CLOSED"];
 export const OPEN_STATUSES = ["NEW", "IN_REVIEW", "VALIDATED", "ACTION"];
@@ -50,8 +50,8 @@ export const ACTION_FROM = {
   START_REVIEW: ["NEW"], CONFIRM: ["IN_REVIEW"], RECORD_ACTION: ["VALIDATED"], CLOSE: ["ACTION"], DISMISS: ["NEW", "IN_REVIEW", "VALIDATED"],
 };
 export const ACTION_ORDER = ["START_REVIEW", "CONFIRM", "RECORD_ACTION", "CLOSE", "DISMISS"];
-/** A list row's button: Start review on a new flag the user may review, Open on every other. */
-export const rowLabel = (status, canAct) => (status === "NEW" && canAct !== false ? ACTIONS.START_REVIEW.label : "Open");
+/** A list row's button: Start review on a new flag the user may review, View on a finished one, Open on every other. */
+export const rowLabel = (status, canAct) => (status === "NEW" && canAct !== false ? ACTIONS.START_REVIEW.label : FINAL_STATUSES.includes(status) ? "View" : "Open");
 
 export const TRAIL_ACTION = {
   CREATED: "Raised",
@@ -60,7 +60,8 @@ export const TRAIL_ACTION = {
   CONTEXT_UPDATED: "Notes updated",
   EMAIL_SENT: "Email sent",
   EMAIL_FAILED: "Email failed",
-  ESCALATED: "Escalated",
+  ESCALATED: "Reported",
+  PENALIZED: "Penalty given",
   START_REVIEW: "Review started",
   CONFIRM: "Validated",
   RECORD_ACTION: "Action recorded",
@@ -87,6 +88,8 @@ export const REASON_DETAILS = {
   THRESHOLD_TOO_STRICT: "Normal work goes over the rule's limit.",
   OTHER: "A harmless cause that no other reason covers, such as no network or stock not yet accepted in the app.",
 };
+/** The reasons that stay when Claude has written some for the flag: common on any flag, or used to tune limits. */
+export const BASE_REASONS = ["BULK_ENTRY", "GPS_ERROR", "THRESHOLD_TOO_STRICT", "OTHER"];
 /** Reasons that feed threshold suggestions (engine design, section 3). */
 export const THRESHOLD_REASONS = ["THRESHOLD_TOO_STRICT", "BULK_ENTRY", "GPS_ERROR"];
 
@@ -154,7 +157,7 @@ export const RULE_OPTIONS = Object.entries(RULE_INFO).map(([ruleId, r]) => ({ ru
 export const ACTORS = {
   engine: "FieldWatch engine",
   dispatcher: "Alert sender",
-  "demo-supervisor": "Demo supervisor (shared engine sign-in)",
+  "demo-supervisor": "Demo supervisor (shared engine login)",
 };
 
 export const ROLES = {
@@ -166,8 +169,8 @@ export const ROLES = {
 /** One line per role for the sign-in screen. */
 export const ROLE_SUMMARY = {
   FIELD_SUPERVISOR: "Reviews the flags in their wards and follows each one to closure.",
-  DISTRICT_SUPERVISOR: "Sees every ward in the district and gets flags nobody picked up in time.",
-  CAMPAIGN_MANAGER: "Sees the whole campaign, gets the last escalation level, and approves rule changes.",
+  DISTRICT_SUPERVISOR: "Reads the flags in the district that nobody handled in time.",
+  CAMPAIGN_MANAGER: "Reads the reported flags of the whole campaign, and approves rule changes.",
 };
 
 export const LEVELS = { 1: "Field supervisor", 2: "District supervisor", 3: "Campaign manager" };

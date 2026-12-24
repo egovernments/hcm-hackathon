@@ -9,10 +9,13 @@ import { Button, Card, ErrorState, Loader, Notice, SeverityTag, StatusTag, useTo
 import { StepTrack } from "../../components/FlagCard.jsx";
 import { lastView, range, who } from "../../components/FlagGroups.jsx";
 import { GroupDialog } from "../../components/GroupDialog.jsx";
+import { ENGINE_NEEDS, NO_DETAILS } from "../../components/TransitionDialog.jsx";
+import { FieldWatchService as S } from "../../services/fieldwatch/FieldWatchService.js";
 import { useSession } from "../../components/Shell.jsx";
 import { useAreaName, useCampaignNow, useGroup, useGroupDecision, useGroups } from "../../hooks/fieldwatch/index.js";
-import { ACTIONS, ACTION_FROM, ACTION_ORDER, FINAL_STATUSES, RULE_INFO } from "../../utils/constants.js";
+import { ACTIONS, ACTION_FROM, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, RULE_INFO } from "../../utils/constants.js";
 import { formatDate, formatDateTime, plural, timerFor } from "../../utils/format.js";
+import { isReader } from "../../utils/rights.js";
 import "../../styles/groups.css";
 
 const ASK = {
@@ -24,7 +27,7 @@ const DONE = { START_REVIEW: "Review started on", CONFIRM: "Validated", RECORD_A
 const SKIPPED = {
   CHANGED: "changed while you were looking",
   MOVE_NOT_ALLOWED: "not at this step",
-  NOT_ESCALATED: "not escalated to your level",
+  NOT_ESCALATED: "reported, so it can no longer change",
   NOT_IN_CASE: "no longer in this group",
 };
 const isFinal = (f) => FINAL_STATUSES.includes(f.status);
@@ -32,6 +35,19 @@ const isFinal = (f) => FINAL_STATUSES.includes(f.status);
 function whyTogether(g) {
   if (g.kind === "WORKER") return "Several flags of one worker in the same area.";
   return `The same rule, area and day (${formatDate(g.day)}), for several workers.`;
+}
+
+/**
+ * The context for a step saved without the text the engine needs (`field`). One text is saved on all the flags,
+ * so NO_DETAILS is sent only when none has a text of its own, and nothing is sent when all have one.
+ */
+async function withoutText(field, flags, context) {
+  const written = [];
+  for (let i = 0; i < flags.length; i += 50) written.push(...(await S.flagsInFull(flags.slice(i, i + 50).map((f) => f.id))).filter((f) => f.context?.[field]?.trim()));
+  if (!written.length) return { ...context, [field]: NO_DETAILS };
+  if (written.length === flags.length) return context;
+  const one = written.length === 1;
+  throw new Error(`“${CONTEXT_FIELDS[field]}” is already written on ${plural(written.length, "flag")} of these. Write one for all of them, or do this step for ${one ? "that flag" : "those flags"} on ${one ? "its" : "their"} own page first.`);
 }
 
 /** The step the group is at. A finished group is dismissed only when all of its flags are. */
@@ -100,7 +116,7 @@ function Group({ group, tz, now }) {
   const locked = open.filter((f) => !f.canAct).length;
   const takeOut = open.filter((f) => out.has(f.id)).map((f) => f.id);
   const actions = ACTION_ORDER.filter((a) => group.allowedActions.includes(a));
-  const [ask, help] = actions[0] ? ASK[actions[0]] ?? [ACTIONS[actions[0]].ask, ACTIONS[actions[0]].askHelp] : [finished ? "This group is finished" : "Nothing for you to do yet"];
+  const [ask, help] = actions[0] ? ASK[actions[0]] ?? [ACTIONS[actions[0]].ask, ACTIONS[actions[0]].askHelp] : [finished ? "This group is finished" : "Nothing to decide"];
   const timer = timerFor(group, now, tz);
   const late = timer?.tone === "overdue";
   const due = group.status === "NEW" && group.ackDueAt ? ["Start by", group.ackDueAt] : ["Close by", group.closeDueAt];
@@ -111,10 +127,14 @@ function Group({ group, tz, now }) {
     setOut(next);
   };
 
-  const decide = async (step) => {
-    const result = await decision.mutateAsync({ group, flags: ready(step.workflow.action), takeOut, ...step });
+  const decide = async (step, notChecked) => {
+    const flags = ready(step.workflow.action);
+    const needed = ENGINE_NEEDS[step.workflow.action];
+    const context = needed && !step.context?.[needed] ? await withoutText(needed, flags, step.context) : step.context;
+    const result = await decision.mutateAsync({ group, flags, takeOut, ...step, context });
     const parts = [`${DONE[step.workflow.action]} ${plural(result.Decided.length, "flag")}.`];
     if (result.TakenOut.length) parts.push(`${plural(result.TakenOut.length, "flag")} taken out and still open.`);
+    if (notChecked) parts.push(`Your comments were not checked: ${notChecked}`);
     toast(parts.join(" "), "success");
     setSkipped(result.Skipped);
     setOut(new Set());
@@ -130,7 +150,7 @@ function Group({ group, tz, now }) {
         <ul className="fw-flag-meta" aria-label="Group at a glance">
           <li className="fw-tags">
             <SeverityTag severity={group.severity} />
-            {group.escalated && <span className="fw-tag escalated">Escalated</span>}
+            {group.escalated && <span className="fw-tag escalated">{locked === open.length ? "Reported" : "Partly reported"}</span>}
           </li>
           <li><b>{plural(flags.length, finished ? "flag" : "open flag")}</b></li>
           <li>Area <b title={group.areaPath}>{nameOf(group.areaPath)}</b></li>
@@ -156,7 +176,7 @@ function Group({ group, tz, now }) {
             <p className="fw-small fw-muted">
               {!all && partly && "From the highest to the lowest value. "}
               {locked < open.length && "Untick a flag that does not belong here. It leaves the group with your decision and stays open. "}
-              {locked > 0 && locked < open.length && `${plural(locked, "flag")} marked Read only ${locked === 1 ? "has" : "have"} not been escalated to your level, so your decision leaves ${locked === 1 ? "it" : "them"} as before.`}
+              {locked > 0 && locked < open.length && `${plural(locked, "flag")} marked Read only ${locked === 1 ? "was" : "were"} reported and can no longer change, so your decision leaves ${locked === 1 ? "it" : "them"} as before.`}
             </p>
             <ul className="fw-group-flags">
               {(all ? flags : sample).map((f) => <FlagTick key={f.id} flag={f} groupId={group.id} showWorker={group.kind === "AREA"} ticked={f.canAct && !out.has(f.id)} onTick={(on) => tick(f, on)} />)}
@@ -166,12 +186,11 @@ function Group({ group, tz, now }) {
         </div>
         <div className="side">
           <Card className="fw-lead fw-next-card">
-            <div className="fw-next">
+            <div className={`fw-next ${finished ? "done" : ""}`}>
               <h2 ref={heading} tabIndex={-1}>{ask}</h2>
               {timer && <p className={`due ${late ? "late" : ""}`}>{late ? timer.text : `${due[0]} ${formatDateTime(due[1], tz)}`}</p>}
-              {help && <p className="help">{help}</p>}
-              {!actions.length && !finished && <Notice tone="info" title="Read only">These flags have not been escalated to your level. You can read them, and act on them once they are.</Notice>}
-              {finished && <p className="help">No further steps.</p>}
+              {help && <p className="help">{help}{actions[0] !== "DISMISS" && actions.includes("DISMISS") && " Dismiss them if there is an innocent reason."}</p>}
+              {!actions.length && !finished && <Notice tone="info" title="Read only">These flags were reported. They can be read, but no longer changed.</Notice>}
               {skipped.length > 0 && (
                 <Notice tone="warn" title={`${plural(skipped.length, "flag")} left as before`}>
                   {skipped.map((s) => `#${s.id}: ${SKIPPED[s.reason] || s.reason}`).join(" · ")}
@@ -193,7 +212,7 @@ function Group({ group, tz, now }) {
         </div>
       </div>
       {action && createPortal(
-        <GroupDialog tz={tz} action={action} count={ready(action).length} sampleSize={sample.length} needsSample={action === "DISMISS" && ready(action).length >= group.sampleFrom}
+        <GroupDialog group={group} tz={tz} action={action} count={ready(action).length} sampleSize={sample.length} needsSample={action === "DISMISS" && ready(action).length >= group.sampleFrom}
           onSave={decide} onClose={() => setAction(null)} />, document.body)}
     </>
   );
@@ -202,9 +221,10 @@ function Group({ group, tz, now }) {
 export default function GroupDetails() {
   const id = Number(useParams().id) || 0;
   const { me, tz } = useSession();
-  useEffect(() => { lastView.groupsFor = me.userId; }, [me.userId]); // Back goes to the groups, also after a reload here
+  useEffect(() => { lastView[me.userId] = "grouped"; }, [me.userId]); // Back goes to the groups, also after a reload here
   const now = useCampaignNow();
   const { data: group, error, isLoading, refetch } = useGroup(id);
+  if (isReader(me)) return <Notice tone="info" title="Groups are for field supervisors">They decide on several flags at once here. <Link to="/">Go to the reported flags</Link></Notice>;
   if (isLoading) return <Loader label="Loading group" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   if (!group?.flags) return <Notice tone="info" title="Nothing to show">This group does not exist, or has no flags in your areas. <Link to="/">Go to your flags</Link></Notice>;

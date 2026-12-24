@@ -1,6 +1,6 @@
 // The campaign review's sums and next steps, on metrics rows in the v1 shape. All records here are made up.
 import { expect, test } from "vitest";
-import { areaNamer, byGroup, csvCell, followUps, nextStep, toCsv, topReasons } from "../src/utils/campaignReview.js";
+import { areaNamer, byGroup, csvCell, followUps, groupName, nextStep, toCsv, topReasons } from "../src/utils/campaignReview.js";
 
 const AREAS = [
   { areaPath: "d1/b1/a1/", open: 2, closed: 3, confirmed: 2, dismissed: 1, escalated: 1, coverageGaps: 0 },
@@ -27,6 +27,15 @@ test("area names come from the map, the metrics rows and the user's areas", () =
     features: [{ properties: { areaPath: "d1/b1/a1/", name: "Ward 1 north", parentPath: "d1/b1/", parentName: "Block one" } }],
   });
   expect(["d1/", "d1/b1/", "d1/b1/a1/", "d1/b2/a4/"].map(nameOf)).toEqual(["District one", "Block one", "Ward 1 north", "Ward 4 hills"]);
+});
+
+test("a group without a name goes by the areas in it, not by its code", () => {
+  const nameOf = areaNamer({ rows: [{ areaPath: "d1/b1/a1/", name: "Lake clinic" }, { areaPath: "d1/b1/a2/", name: "Hill post" }], mine: [{ areaPath: "d1/b9/", name: "Block nine" }] });
+  const name = (areaPath, ...paths) => groupName({ areaPath, paths }, nameOf);
+  expect(name("d1/b1/", "d1/b1/a1/")).toBe("Lake clinic");
+  expect(name("d1/b1/", "d1/b1/a1/", "d1/b1/a2/", "d1/b1/a3/")).toBe("Lake clinic, Hill post + 1 more");
+  expect(name("d1/b9/", "d1/b9/a1/")).toBe("Block nine");
+  expect(name("d1/b7/", "d1/b7/a1/")).toBe("b7");
 });
 
 test("a next step needs enough decided flags", () => {

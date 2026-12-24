@@ -23,7 +23,7 @@ const show = (flag) =>
 
 test("an open flag with no allowed actions says why, and has no buttons", () => {
   show({});
-  expect(screen.getByText(/not been escalated to your level/)).toBeTruthy();
+  expect(screen.getByText(/You can read this flag, but not change it/)).toBeTruthy();
   expect(screen.queryAllByRole("button")).toEqual([]);
 });
 
@@ -33,9 +33,33 @@ test("buttons come from allowedActions only", () => {
   expect(screen.queryByText("Read only")).toBeNull();
 });
 
+test("the card says when to dismiss, only beside another step", () => {
+  show({ status: "IN_REVIEW", allowedActions: ["CONFIRM", "DISMISS"] });
+  expect(screen.getByText(/Dismiss it if there is an innocent reason/)).toBeTruthy();
+  cleanup();
+  show({ status: "ACTION", allowedActions: ["CLOSE"] });
+  expect(screen.queryByText(/Dismiss it/)).toBeNull();
+});
+
+test("the sentence marks the measured value and the limit, and stays whole when they are not in it", () => {
+  const marked = (flag) => {
+    show(flag);
+    const p = document.querySelector(".explain");
+    const out = [p.textContent, [...p.querySelectorAll("b")].map((b) => b.textContent)];
+    cleanup();
+    return out;
+  };
+  const says = (text, measured, threshold) => marked({ explanation: text, measured, threshold });
+  expect(says("They gave 13.6% more. The limit is 5%.", 13.6, 5)).toEqual(["They gave 13.6% more. The limit is 5%.", ["13.6%", "5%"]]);
+  expect(says("120 in 20 minutes, 20. The limit is 2.", 20, 2)).toEqual(["120 in 20 minutes, 20. The limit is 2.", ["20", "2"]]);
+  expect(says("2 repeats in one day.", 2, 1)[1]).toEqual(["2"]);
+  expect(says("Nothing here.", 7, 1)).toEqual(["Nothing here.", []]);
+});
+
 test("a finished flag is finished, not read only", () => {
   show({ status: "CLOSED" });
-  expect(screen.getByText("No further steps.")).toBeTruthy();
+  expect(screen.queryByText("No further steps.")).toBeNull();
+  expect(document.querySelector(".fw-next.done")).toBeTruthy();
   expect(screen.queryByText("Read only")).toBeNull();
 });
 
@@ -152,7 +176,7 @@ test("a live change under an open dialog keeps the typed text and stops the step
   expect(dialog.getByRole("button", { name: "Validate" }).disabled).toBe(true);
 });
 
-test("history is newest first, hides a step that goes nowhere, and folds the older part", () => {
+test("history is newest first, names each step once, and folds the older part", () => {
   const trail = [
     { at: 1, action: "RAISED", actor: "engine", toStatus: "NEW" },
     { at: 2, action: "ESCALATED", actor: "engine", fromStatus: "NEW", toStatus: "NEW" },
@@ -161,9 +185,11 @@ test("history is newest first, hides a step that goes nowhere, and folds the old
   render(<Trail trail={trail} limit={2} />);
   const items = () => screen.getAllByRole("listitem").map((li) => li.textContent);
   expect(items()).toHaveLength(2);
-  expect(items()[0]).toContain("Raised → In review");
-  expect(items()[1]).toContain("Escalated");
+  expect(items()[0]).toMatch(/^Review started .*by u$/);
+  expect(items()[1]).toContain("Reported");
   expect(items()[1]).not.toContain("Raised → Raised");
-  fireEvent.click(screen.getByRole("button", { name: "Show all 3 entries" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show 1 earlier" }));
   expect(items()[2]).toContain("Raised");
+  fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+  expect(items()).toHaveLength(2);
 });

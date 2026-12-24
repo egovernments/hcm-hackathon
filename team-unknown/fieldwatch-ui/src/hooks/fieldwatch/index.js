@@ -8,6 +8,8 @@ import { openStream } from "../../services/fieldwatch/stream.js";
 import { CHANGED_CODES, isCode, isStatus, notBuilt } from "../../services/errors.js";
 import { USE_MOCK, apiBase } from "../../services/http.js";
 import { areaShort, isoDay } from "../../utils/format.js";
+import { FINAL_STATUSES, PAGE_SIZE } from "../../utils/constants.js";
+import { groupWithRights, isReported, withRights } from "../../utils/rights.js";
 
 export const keys = {
   me: ["me"],
@@ -127,14 +129,23 @@ export const useFlagsInFull = (flags) => useQuery({
 /**
  * One page of the list. `filters` are Flag search criteria (see FieldWatchService.flags).
  * While another page loads the old one stays; the rows of another filter never do.
+ * With `matches` (the search box) every flag of the filters is read once and searched here.
  */
-export function useFlagList(filters, offset = 0) {
-  const list = useQuery({
+export function useFlagList(filters, offset = 0, matches = null) {
+  const paged = useQuery({
     queryKey: [...keys.flags(filters), offset],
     queryFn: () => S.flags(filters, offset),
+    enabled: !matches,
     placeholderData: (old, oldQuery) => (hashKey(oldQuery?.queryKey.slice(0, -1) ?? []) === hashKey(keys.flags(filters)) ? old : undefined),
   });
-  // The engine's list has no numbers and no closing deadline. A search by id has them, so ask once for the page.
+  const all = useQuery({ queryKey: [...keys.flags(filters), "all"], queryFn: () => S.allFlags(filters), enabled: !!matches });
+  const found = useMemo(() => {
+    if (!matches || !all.data) return undefined;
+    const hits = all.data.Flags.filter(matches);
+    return { ...all.data, Flags: hits.slice(offset, offset + PAGE_SIZE), TotalCount: hits.length, offset };
+  }, [all.data, matches, offset]);
+  const list = matches ? { ...all, data: found } : paged;
+  // The engine's list has no numbers, no closing deadline and no penalty. A search by id has them, so ask once for the page.
   const bare = (list.data?.Flags || []).filter((f) => f.measured == null);
   const full = useFlagsInFull(bare);
   const data = useMemo(() => {
@@ -143,22 +154,43 @@ export function useFlagList(filters, offset = 0) {
     return {
       ...list.data,
       Flags: list.data.Flags.map((f) => {
-        const { measured, threshold, closeDueAt } = byId.get(f.id) || {};
-        return measured == null ? f : { ...f, measured, threshold, closeDueAt };
+        const { measured, threshold, closeDueAt, penalty } = byId.get(f.id) || {};
+        return measured == null ? f : { ...f, measured, threshold, closeDueAt, penalty };
       }),
     };
   }, [list.data, full.data]);
   return { ...list, data };
 }
 
-export const useFlag = (id) => useQuery({ queryKey: keys.flag(id), queryFn: () => S.flag(id), enabled: id != null });
+export function useFlag(id) {
+  const qc = useQueryClient();
+  return useQuery({ queryKey: keys.flag(id), queryFn: () => S.flag(id), enabled: id != null, select: (flag) => withRights(flag, qc.getQueryData(keys.me)) });
+}
 export const useActivity = (id) => useQuery({ queryKey: keys.activity(id), queryFn: () => S.activity(id), enabled: id != null });
 /** Flags with this status, closed ones too: the engine's summary counts only open flags. */
 export const useFlagCount = (status) => useQuery({ queryKey: keys.flagCount(status), queryFn: () => S.countFlags({ status: [status] }) });
+/** A single flag that was reported cannot be reviewed from the groups either. */
+const lockReported = (page) => page && { ...page, Cases: page.Cases.map((c) => (c.escalated && c.flagId ? { ...c, canAct: false } : c)) };
 /** Open flags in groups. null when the engine has no grouping. */
 export const useGroups = (area, enabled) =>
-  useQuery({ queryKey: keys.groups(area), queryFn: optional(() => S.groups(area)), enabled, ...missingStays });
-export const useGroup = (id) => useQuery({ queryKey: keys.group(id), queryFn: () => S.group(id) });
+  useQuery({ queryKey: keys.groups(area), queryFn: optional(() => S.groups(area)), enabled, select: lockReported, ...missingStays });
+/** Every reported flag in the user's areas: all that district supervisors and campaign managers see. */
+export const useReported = (enabled) =>
+  useQuery({ queryKey: keys.flags("reported"), queryFn: async () => (await S.allFlags({ escalated: true })).Flags.filter(isReported), enabled });
+export function useGroup(id) {
+  return useQuery({
+    queryKey: keys.group(id),
+    queryFn: async () => {
+      const group = await S.group(id);
+      if (!group?.escalated || !group.flags) return group;
+      // The group does not say which of its flags were reported, so read their levels.
+      const ids = group.flags.filter((f) => !FINAL_STATUSES.includes(f.status)).map((f) => f.id);
+      const known = [];
+      for (let i = 0; i < ids.length; i += 50) known.push(...(await S.flagsInFull(ids.slice(i, i + 50))));
+      return groupWithRights(group, known);
+    },
+  });
+}
 
 /** One decision for a group: mutate({ group, flags, takeOut, sampleChecked, context, workflow }). */
 export function useGroupDecision() {
@@ -205,6 +237,22 @@ export function useTransition(id) {
   });
 }
 
+/** Give the field supervisor a penalty for a reported flag: mutate({ flag, comments }). */
+export function usePenalize(id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ flag, comments }) => S.penalize(flag, comments),
+    onSuccess: (penalty) => {
+      qc.setQueryData(keys.flag(id), (flag) => flag && { ...flag, penalty });
+      qc.invalidateQueries({ queryKey: keys.flag(id) }); // for the new line in its history
+      // A penalty leaves the flag's rowVersion as it is, so the rows of the list would keep their old copy.
+      qc.invalidateQueries({ queryKey: ["flags"] });
+      qc.invalidateQueries({ queryKey: ["flags-in-full"] });
+    },
+    onError: (e) => { if (isCode(e, "DUPLICATE_PENALTY")) qc.invalidateQueries({ queryKey: keys.flag(id) }); },
+  });
+}
+
 /** Save notes without moving the flag: mutate({ flag, context }). */
 export function useUpdateContext(id) {
   const qc = useQueryClient();
@@ -235,6 +283,13 @@ export function useReplayControl() {
 
 /** Campaign "now" in epoch ms, from the replay clock (full mock only). */
 export const useCampaignNow = () => useReplay().data?.now || null;
+
+/** Campaign time (ms), also where there is no replay to ask: then the time on the engine's metrics, read again each minute. */
+export function useCampaignTime(enabled) {
+  const now = useCampaignNow();
+  const metrics = useQuery({ queryKey: keys.metrics, queryFn: optional(() => S.metrics()), ...missingStays, enabled: enabled && !now, refetchInterval: 60_000 });
+  return now || metrics.data?.asOf || null;
+}
 
 /**
  * Today in the campaign (YYYY-MM-DD), whose clock may differ from the real one: by the replay, or else by the

@@ -6,10 +6,13 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AiTag, Button, Notice, SeverityTag, StatusTag, useToast } from "./ui.jsx";
-import { MeasureBar, noteText } from "./FlagParts.jsx";
+import { FlagComparison } from "./FlagComparison.jsx";
+import { noteText } from "./FlagParts.jsx";
+import { PenalizedTag, Penalty } from "./Penalty.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
-import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
-import { areaShort, formatDateTime, formatHappened, timerFor } from "../utils/format.js";
+import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, STATUS_ORDER, STATUS } from "../utils/constants.js";
+import { isReported, lateness } from "../utils/rights.js";
+import { areaShort, formatDateTime, formatHappened, timeLeft, timerFor } from "../utils/format.js";
 import { useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, isCode } from "../services/errors.js";
 
@@ -28,7 +31,6 @@ export function StepTrack({ status }) {
             <span className="text">
               {STATUS[s].label}
               {done && <span className="fw-sr"> (done)</span>}
-              <small>{STATUS[s].hint}</small>
             </span>
           </li>
         );
@@ -36,10 +38,7 @@ export function StepTrack({ status }) {
       {dismissed && (
         <li className="stopped" aria-current="step">
           <span className="mark" aria-hidden="true">×</span>
-          <span className="text">
-            {STATUS.DISMISSED.label}
-            <small>{STATUS.DISMISSED.hint}</small>
-          </span>
+          <span className="text">{STATUS.DISMISSED.label}</span>
         </li>
       )}
     </ol>
@@ -53,12 +52,33 @@ export function FlagMeta({ flag, tz }) {
       <li className="fw-tags">
         <SeverityTag severity={flag.severity} />
         {FINAL_STATUSES.includes(flag.status) && <StatusTag status={flag.status} />}
-        {flag.level > 1 && <span className="fw-tag escalated">Escalated to {LEVELS[flag.level].toLowerCase()}</span>}
+        {isReported(flag) && <span className="fw-tag escalated">Reported</span>}
+        <PenalizedTag flag={flag} />
       </li>
       <li>Area <b title={flag.areaPath}>{flag.areaName || areaShort(flag.areaPath)}</b></li>
       <li>{flag.workerRef ? <>Worker <b title={flag.workerRef}>{flag.workerName || flag.workerRef}</b></> : <b>Whole area, no single worker</b>}</li>
       <li>Happened <b>{formatHappened(flag.eventAt, tz)}</b></li>
     </ul>
+  );
+}
+
+/** The time limit as a ring that fills from when the flag was raised until the limit. */
+function TimeRing({ time, children }) {
+  const used = Math.round(time.part * 100);
+  return (
+    <div className={`fw-time ${time.tone}`}>
+      <div className="ring" role="progressbar" aria-label="Time used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={used} aria-valuetext={time.tone === "overdue" ? "Time is up" : `${time.left} left`}>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="28" />
+          {used > 0 && <circle className="used" cx="32" cy="32" r="28" pathLength="100" strokeDasharray={`${used} 100`} transform="rotate(-90 32 32)" />}
+        </svg>
+        <span aria-hidden="true">{time.short}</span>
+      </div>
+      <div>
+        <b>{time.tone === "overdue" ? "Time is up" : `${time.left} left`}</b>
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -93,10 +113,13 @@ function Recorded({ flag }) {
  * step. Buttons come only from allowedActions.
  *
  * With autoStart, a new flag the user may review starts by itself, once: the first
- * time autoStart is true decides. A flag that escalates to the user later, while
+ * time autoStart is true decides. A flag the user may start only later, while
  * the page is open, waits for the button. So does one that could not start.
+ *
+ * `time` is the campaign time: the time left, or a reported flag's delay, is counted to it.
+ * With canPenalize, a reported flag offers a penalty for the field supervisor.
  */
-export function NextStep({ flag, tz, now, autoStart = false }) {
+export function NextStep({ flag, tz, now, time = now, autoStart = false, canPenalize = false }) {
   const [open, setOpen] = useState(null); // the action whose dialog is open
   const heading = useRef(null);
   const toast = useToast();
@@ -123,21 +146,24 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
   const actions = ACTION_ORDER.filter((a) => (flag.allowedActions || []).includes(a));
   const action = actions[0]; // DISMISS is last in the order, so it leads only when it is all there is
   const final = FINAL_STATUSES.includes(flag.status);
-  // The engine sends no reason: an open flag without actions has not reached the user's level.
-  const readOnly = flag.readOnlyReason || (!actions.length && !final
-    ? "This flag has not been escalated to your level. You can read it, and act on it once it is." : null);
+  const readOnly = final ? null : flag.readOnlyReason || (!actions.length
+    ? "You can read this flag, but not change it." : null);
   const timer = timerFor(flag, now, tz);
   const late = timer?.tone === "overdue";
+  const running = timeLeft(flag, time);
+  const lateBy = isReported(flag) ? lateness(flag, time) : null;
   const due = flag.status === "NEW" && flag.ackDueAt ? ["Start by", flag.ackDueAt] : ["Close by", flag.closeDueAt];
   const deadline = timer && (late ? timer.text : `${due[0]} ${formatDateTime(due[1], tz)}`);
 
   return (
-    <div className="fw-next">
-      <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : "Nothing for you to do yet"}</h2>
-      {deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
-      {action && <p className="help">{ACTIONS[action].askHelp}</p>}
+    <div className={`fw-next ${final ? "done" : ""}`}>
+      <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : isReported(flag) ? "Reported" : "Nothing for you to do yet"}</h2>
+      {running ? <TimeRing time={running}>{deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}</TimeRing>
+        : deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
+      {lateBy && <p className="due late">{lateBy}</p>}
+      {action && <p className="help">{ACTIONS[action].askHelp}{action !== "DISMISS" && actions.includes("DISMISS") && " Dismiss it if there is an innocent reason."}</p>}
       {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}
-      {!action && final && <p className="help">No further steps.</p>}
+      {isReported(flag) && <Penalty flag={flag} tz={tz} lateBy={lateBy} canGive={canPenalize} />}
       {startError && <Notice tone="error">{startError}</Notice>}
       {actions.length > 0 && (
         <div className="fw-next-foot">
@@ -154,21 +180,31 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
   );
 }
 
-/** Why the flag was raised: the rule's words, the numbers, and one innocent reason. */
+/** The rule's sentence with the measured value and, after it, the limit marked. Unmarked when they are not in it as written. */
+function Explained({ text = "", measured, threshold }) {
+  const find = (value, from) => {
+    const at = new RegExp(`(?<![\\d.,])${String(value).replace(".", "\\.")}%?(?![\\d]|[.,]\\d)`, "g");
+    at.lastIndex = from;
+    const m = value == null ? null : at.exec(text);
+    return m && [m.index, m.index + m[0].length];
+  };
+  const value = find(measured, 0);
+  if (!value) return text;
+  const limit = find(threshold, value[1]);
+  return (
+    <>
+      {text.slice(0, value[0])}<b className="value">{text.slice(...value)}</b>
+      {limit ? <>{text.slice(value[1], limit[0])}<b className="limit">{text.slice(...limit)}</b>{text.slice(limit[1])}</> : text.slice(value[1])}
+    </>
+  );
+}
+
+/** Why the flag was raised: the rule's words, which give the value and the limit, what the numbers are compared with, and one innocent reason. */
 export function FlagSummary({ flag }) {
-  // The engine's flag carries the rule id only; the unit comes from the rule list.
-  const unit = flag.unit || RULE_INFO[flag.ruleId]?.unit;
   return (
     <div className="fw-flagcard">
-      <p className="explain">{flag.explanation}</p>
-      <MeasureBar
-        measured={flag.measured}
-        threshold={flag.threshold}
-        unit={unit}
-        who={flag.workerRef ? "This worker" : "This area"}
-        usual={flag.evidence?.others_usual}
-        compared={flag.evidence?.others_compared}
-      />
+      <p className="explain"><Explained text={flag.explanation} measured={flag.measured} threshold={flag.threshold} /></p>
+      <FlagComparison flag={flag} />
       {flag.aiExplanation?.text && (
         <div className="ai-note" role="note" aria-label="AI Generated">
           <AiTag title="Made by AI from the flag's facts. The rule's sentence above raised the flag; you decide what to do." />
@@ -181,7 +217,8 @@ export function FlagSummary({ flag }) {
         </div>
       )}
       <p className="innocent">
-        <b>Possible innocent reason:</b> {flag.innocentReason}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 21h6v-1.6H9zm3-19a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z" /></svg>
+        <span><b>Possible innocent reason:</b> {flag.innocentReason}</span>
       </p>
     </div>
   );

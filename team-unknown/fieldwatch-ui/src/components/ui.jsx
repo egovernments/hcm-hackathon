@@ -75,6 +75,14 @@ export function ErrorState({ error, onRetry }) {
   );
 }
 
+/** The * after the name of a field that must be filled. A screen reader says "required" instead. */
+export const Required = () => (
+  <>
+    <span className="fw-required" aria-hidden="true"> *</span>
+    <span className="fw-sr"> (required)</span>
+  </>
+);
+
 /**
  * Label, hint and error around one control. `children` gets the control's id.
  * `warning` ({ title, text, ai }) is advice that does not block saving; `ai` when Claude wrote it.
@@ -85,7 +93,7 @@ export function Field({ label, hint, error, warning, required, children }) {
     <div className={`fw-field ${error ? "invalid" : ""}`}>
       <label htmlFor={id}>
         {label}
-        {required && <span className="fw-muted"> (required)</span>}
+        {required && <Required />}
       </label>
       {hint && <span className="hint" id={`${id}-hint`}>{hint}</span>}
       {error && <span className="error-text" id={`${id}-err`}>{error}</span>}
@@ -104,26 +112,34 @@ export function Field({ label, hint, error, warning, required, children }) {
   );
 }
 
-/** Radio choices. detail: { text, ai, foot } about the chosen one is shown under the list, tinted when `ai`; `tag` marks the legend as AI Generated. */
-export function Choices({ legend, name, options, value, onChange, error, required, hint, detail }) {
+/** Radio choices. `extra` ({ title, options, loading }) is a second set below the others, made by AI. detail: { text, ai, foot } about the chosen one is shown under the list, tinted when `ai`. */
+export function Choices({ legend, name, options, value, onChange, error, required, hint, detail, extra }) {
   const id = useId();
+  const list = (of) => (
+    <div className="fw-choices">
+      {Object.entries(of).map(([code, label]) => (
+        <label className="fw-choice" key={code}>
+          <input type="radio" name={name} value={code} checked={value === code} onChange={() => onChange(code)} />
+          {label}
+        </label>
+      ))}
+    </div>
+  );
   return (
     <fieldset className={`fw-field ${error ? "invalid" : ""}`} aria-describedby={error ? `${id}-err` : undefined}>
       <legend>
         {legend}
-        {required && <span className="fw-muted"> (required)</span>}
-        {detail?.tag && <> <AiTag title="The details about each reason, except Other, are written by Claude from the flag's numbers. Nobody has checked them." /></>}
+        {required && <Required />}
       </legend>
       {hint && <span className="hint">{hint}</span>}
       {error && <span className="error-text" id={`${id}-err`}>{error}</span>}
-      <div className="fw-choices">
-        {Object.entries(options).map(([code, label]) => (
-          <label className="fw-choice" key={code}>
-            <input type="radio" name={name} value={code} checked={value === code} onChange={() => onChange(code)} />
-            {label}
-          </label>
-        ))}
-      </div>
+      {list(options)}
+      {extra && (
+        <div className="fw-choices-ai" role="group" aria-labelledby={`${id}-ai`} aria-busy={!!extra.loading}>
+          <p id={`${id}-ai`}>{extra.title} <AiTag title="Written by Claude from the rule and the flag's numbers. Nobody has checked them. You decide." /></p>
+          {extra.loading ? <p className="wait" role="status">{extra.loading}</p> : list(extra.options)}
+        </div>
+      )}
       <div role="status">
         {detail?.text && (
           <div className={`fw-choice-detail ${detail.ai ? "ai" : ""}`}>
@@ -175,20 +191,41 @@ export function Modal({ title, description, onClose, children, footer }) {
 
 const ToastContext = createContext(() => {});
 
+/** A filled white disc with the sign cut out: tick, "!" or "i". */
+const TOAST_SIGN = {
+  success: "M7 12.4l3.4 3.4L17.2 9",
+  error: "M12 6.5v7M12 17v.01",
+  info: "M12 11v6.5M12 7v.01",
+};
+
+const ToastIcon = ({ tone }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="10" />
+    <path d={TOAST_SIGN[tone] || TOAST_SIGN.info} />
+  </svg>
+);
+
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
+  const close = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const show = useCallback((message, tone = "info") => {
     const id = Math.random().toString(36).slice(2);
     setToasts((t) => [...t, { id, message, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "error" ? 7000 : 4000);
-  }, []);
+    setTimeout(() => close(id), tone === "error" ? 7000 : 4000);
+  }, [close]);
   return (
     <ToastContext.Provider value={show}>
       {children}
       <div className="fw-toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`fw-toast ${t.tone}`}>
-            {t.message}
+            <ToastIcon tone={t.tone} />
+            <span>{t.message}</span>
+            <button type="button" aria-label="Close message" onClick={() => close(t.id)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 5l14 14M19 5L5 19" />
+              </svg>
+            </button>
           </div>
         ))}
       </div>

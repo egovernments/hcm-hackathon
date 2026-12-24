@@ -2,12 +2,14 @@ import { Link, useHref, useNavigate } from "react-router-dom";
 import { SeverityTag, StatusTag, Loader, ErrorState } from "./ui.jsx";
 import { EmptyFlags } from "./EmptyFlags.jsx";
 import { Pager } from "./Pager.jsx";
-import { areaShort, formatHappened, plural, timerFor } from "../utils/format.js";
-import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO, rowLabel } from "../utils/constants.js";
+import { PenalizedTag } from "./Penalty.jsx";
+import { areaShort, formatDateTime, formatHappened, plural, timerFor } from "../utils/format.js";
+import { BECAUSE, OPEN_STATUSES, RULE_INFO, SEVERITY, STATUS, rowLabel } from "../utils/constants.js";
+import { REPORTED_TEXT, isReader, isReported, mayAct } from "../utils/rights.js";
 import "../styles/agent.css";
 
 /** The statuses behind each card above the list. */
-const VIEWS = { open: OPEN_STATUSES, closed: ["CLOSED"], dismissed: ["DISMISSED"], all: [] };
+const VIEWS = { open: OPEN_STATUSES, closed: ["CLOSED"], dismissed: ["DISMISSED"], all: [], reported: [], unstarted: ["NEW"], unfinished: OPEN_STATUSES.slice(1) };
 
 /**
  * "28 deliveries in 10 min" / "64% of deliveries far from …", and the limit in
@@ -34,12 +36,39 @@ export function toQuery(filters) {
   return Object.fromEntries(Object.entries(criteria).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)));
 }
 
-const isFiltered = (f) => f.severity || f.ruleId || f.area;
+const MIN_SEARCH = 3;
+
+/** What to search for: empty until enough is typed. */
+export const searchText = (typed) => (typed.trim().length >= MIN_SEARCH ? typed.trim() : "");
+
+/** Does a flag have every typed word, in anything its row shows? Null when too little is typed. */
+export function searchFor(text, nameOf = areaShort) {
+  const words = searchText(text).toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  return (f) => {
+    const row = [`#${f.id}`, f.title, f.workerName, f.workerRef || "whole area", f.areaName || nameOf(f.areaPath), SEVERITY[f.severity]?.label, STATUS[f.status]?.label]
+      .filter(Boolean).join("\n").toLowerCase();
+    return words.every((w) => row.includes(w));
+  };
+}
+
+const isFiltered = (f) => f.search || f.severity || f.ruleId || f.area;
 
 export function FlagFilters({ filters, onChange, onReset, rules = [], areas = [] }) {
   const set = (patch) => onChange({ ...filters, ...patch });
   return (
     <div className="fw-card fw-filters" role="group" aria-label="Filter flags">
+      <div className="fw-filter search">
+        <div className="head">
+          <label htmlFor="f-search">Search</label>
+          <span id="f-search-hint" role="status">{filters.search.trim() && !searchText(filters.search) ? `Type at least ${MIN_SEARCH} characters` : ""}</span>
+        </div>
+        <div className="box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21" /></svg>
+          <input id="f-search" type="search" className="fw-input" placeholder="Flag number, description, worker or area" maxLength={100} autoComplete="off" spellCheck={false} aria-describedby="f-search-hint"
+            value={filters.search} onChange={(e) => set({ search: e.target.value })} />
+        </div>
+      </div>
       <div className="fw-filter">
         <label htmlFor="f-rule">Rule</label>
         <select id="f-rule" className="fw-select" value={filters.ruleId} onChange={(e) => set({ ruleId: e.target.value })}>
@@ -74,10 +103,6 @@ export function FlagFilters({ filters, onChange, onReset, rules = [], areas = []
   );
 }
 
-/** The engine's list does not say who may act: someone with the area, once the flag has reached their level. */
-const mayAct = (item, me) => item.canAct
-  ?? me?.assignments?.some((a) => item.areaPath?.startsWith(a.areaPath) && a.level <= item.level) ?? true;
-
 function FlagRow({ item, now, tz, me, nameOf }) {
   const navigate = useNavigate();
   const href = useHref(`/flags/${item.id}`);
@@ -111,13 +136,14 @@ function FlagRow({ item, now, tz, me, nameOf }) {
       <td data-label="Status">
         <span className="fw-tags">
           <StatusTag status={item.status} />
-          {item.level > 1 && <span className="fw-tag escalated" title={`Escalated to ${LEVELS[item.level].toLowerCase()}`}>Escalated</span>}
-          {!canAct && OPEN_STATUSES.includes(item.status) && <span className="fw-tag readonly" title="You can read this flag but not change it">Read only</span>}
+          {isReported(item) && <span className="fw-tag escalated" title="Reported to the district supervisor and the campaign manager">Reported</span>}
+          <PenalizedTag flag={item} />
+          {!canAct && !isReader(me) && OPEN_STATUSES.includes(item.status) && <span className="fw-tag readonly" title={isReported(item) ? REPORTED_TEXT : "You can read this flag but not change it"}>Read only</span>}
         </span>
       </td>
       <td data-label="Area">{item.areaName || nameOf(item.areaPath)}</td>
       <td data-label="Worker" title={item.workerRef || undefined}>{item.workerName || item.workerRef || "Whole area"}</td>
-      <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : OPEN_STATUSES.includes(item.status) ? <span className="fw-small fw-muted">No deadline</span> : "–"}</td>
+      <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : OPEN_STATUSES.includes(item.status) && !isReported(item) ? <span className="fw-small fw-muted">No deadline</span> : "–"}</td>
       <td className="act">
         <Link className="fw-btn small" to={`/flags/${item.id}`} aria-label={`${label}: flag #${item.id}`}>
           {label}
@@ -128,27 +154,17 @@ function FlagRow({ item, now, tz, me, nameOf }) {
 }
 
 /** The flag queue: one page of rows, most urgent first or in the engine's suggested order. `onPage` gets the offset to show. */
-export function FlagList({ query, now, tz, me, nameOf = areaShort, empty, order, onOrder, onPage }) {
+export function FlagList({ query, now, tz, me, nameOf = areaShort, empty, order, onPage }) {
   const { data, error, isLoading, refetch, isPlaceholderData } = query;
   if (isLoading) return <Loader label="Loading flags" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   const items = data.Flags || [];
   const total = data.TotalCount ?? 0;
-  // The engine offers an order only while its AI agent is connected.
-  const offered = !!data.suggestedOrder && !!onOrder;
-  const suggested = offered && order === "suggested";
+  // The engine has a suggested order only while its AI agent is connected.
+  const suggested = !!data.suggestedOrder && order === "suggested";
   return (
     <>
       <p className="fw-queue-bar" aria-live="polite">{total > 0 ? `${plural(total, "flag")}, ${suggested ? "in the suggested order" : "most urgent first"}` : "0 flags"}</p>
-      {offered && total > 1 && (
-        <div className="fw-list-order">
-          <div className="fw-segment" role="group" aria-label="Order of flags">
-            <button type="button" aria-pressed={suggested} onClick={() => onOrder("suggested")}>Suggested</button>
-            <button type="button" aria-pressed={!suggested} onClick={() => onOrder("urgent")}>By severity</button>
-          </div>
-          <span className="fw-tiny fw-muted">Overdue flags are always on top. No flag is hidden.</span>
-        </div>
-      )}
       {items.length > 0 ? (
         <div className="fw-table-wrap" aria-busy={!!isPlaceholderData}>
           <table className="fw-table fw-queue">

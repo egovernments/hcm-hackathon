@@ -7,4 +7,4 @@
 .fw-advice-list p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .fw-queue .suggested { display: flex; margin-top: 4px; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .fw-tag.first { background: var(--fw-info-bg); border-color: var(--fw-seq-300); color: var(--fw-seq-650); }
-.fw-list-order { padding: 0 16px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fw-list-view { padding: 12px 16px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

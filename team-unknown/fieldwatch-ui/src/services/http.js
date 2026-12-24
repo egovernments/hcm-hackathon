@@ -26,6 +26,8 @@ export const setTenant = (value) => { tenantId = value || null; };
 /** True when the engine ended the session, rather than the user signing out. */
 export const sessionEnded = () => ended;
 export const hasToken = () => token !== null;
+/** For the shared AI helper on this page's own server (services/ai). */
+export const signInHeader = () => (token ? { Authorization: `Bearer ${token}` } : {});
 
 const mock = () => import("../mock/server.js");
 const NO_ENGINE = (status) =>
@@ -93,10 +95,10 @@ export async function oauthToken({ username, password }) {
   const first = data?.Errors?.[0];
   if (first) throw new ApiError(res.status, { code: first.code, message: first.message, fields: paramsOf(first) });
   // Spring's own 404 page also has an `error` field ("Not Found"), so this comes before the password check.
-  if (res.status === 404) throw new ApiError(404, { message: "The engine does not have the new sign-in call (POST /fieldwatch/user/oauth/token) yet." });
+  if (res.status === 404) throw new ApiError(404, { message: "The engine does not have the new login call (POST /fieldwatch/user/oauth/token) yet." });
   // A wrong user id or password: 400 { error, error_description }, as in HCM's user service.
   if (data?.error) throw new ApiError(res.status, { code: data.error, message: "The user ID or password is wrong." });
-  throw new ApiError(res.status, { message: res.statusText || `Sign-in failed (${res.status})` });
+  throw new ApiError(res.status, { message: res.statusText || `Login failed (${res.status})` });
 }
 
 /** Sign out at the engine: the token stops working at once. */
