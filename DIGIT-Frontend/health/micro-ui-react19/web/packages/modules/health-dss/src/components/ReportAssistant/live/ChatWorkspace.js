@@ -41,7 +41,6 @@ const Prepared = ({ client, context, preview, template, areas, name, locale, dis
       setColumns={setColumns}
       answerText={answerText}
       columnName={columnName}
-      initialFormat={preview.spec.format?.toLowerCase()}
       narrow={(shown) => <Narrow preview={shown} columns={facts.columns} areas={areas} context={context} disabled={disabled} onSend={onSend} />}
       {...actions}
     />

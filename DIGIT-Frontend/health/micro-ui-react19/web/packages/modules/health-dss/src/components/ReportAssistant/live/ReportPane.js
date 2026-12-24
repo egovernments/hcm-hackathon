@@ -7,7 +7,7 @@ import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { keptRows, previewFacts } from "../../../services/reportAssistant/chat";
 import { now } from "../../../services/reportAssistant/clock";
 import { previewRows } from "../../../services/reportAssistant/liveData";
-import { labelOf, withColumns } from "../../../services/reportAssistant/reportSpec";
+import { labelOf, rowLimitOf, withColumns } from "../../../services/reportAssistant/reportSpec";
 import DeliveryPanel from "../DeliveryPanel";
 import HowCalculated from "../HowCalculated";
 import PreviewEditor from "../PreviewEditor";
@@ -34,7 +34,6 @@ const ReportPane = ({
   answerText,
   columnName,
   waiting,
-  initialFormat,
   narrow,
   onCreate,
   onSchedule,
@@ -132,7 +131,7 @@ const ReportPane = ({
             rows={rows}
             formats={formats.map((item) => item.toLowerCase())}
             downloadLabel={RA.CREATE_REPORT}
-            initialFormat={initialFormat}
+            pdfLimit={rowLimitOf(context, "PDF")}
             canSchedule={canSchedule}
             onDownload={(format) => act(() => onCreate(chosen(format.toUpperCase()), accepted))}
             onSchedule={(when, format, form) => act(() => onSchedule(chosen(format.toUpperCase()), form))}
@@ -162,7 +161,6 @@ ReportPane.propTypes = {
   answerText: PropTypes.func.isRequired,
   columnName: PropTypes.func.isRequired,
   waiting: PropTypes.bool,
-  initialFormat: PropTypes.string,
   narrow: PropTypes.func,
   onCreate: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,

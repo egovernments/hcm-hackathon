@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyPatch, buildSpec, readable, runnable, withColumns } from "./reportSpec";
+import { applyPatch, buildSpec, readable, rowLimitOf, runnable, withColumns } from "./reportSpec";
 
 const template = { code: "COVERAGE", sheets: [{ key: "a", columns: ["x", "y", "z"] }] };
 const base = { tenantId: "demo", contextId: "c", template, format: "XLSX", locale: "en_IN" };
@@ -33,4 +33,11 @@ test("a saved template runs as its base, a variant of the service under its own 
 test("changing the columns keeps what else a sheet asks for", () => {
   const spec = { sheets: [{ key: "a", columns: ["x"], rowFilter: { column: "x" } }] };
   expect(withColumns(spec, template, ["y"]).sheets).toEqual([{ key: "a", columns: ["y"], rowFilter: { column: "x" } }]);
+});
+
+test("the row limit of a file type is the service's", () => {
+  const context = { limits: { rowLimits: [{ format: "PDF", rows: 700, per: "file" }] } };
+  expect(rowLimitOf(context, "PDF")).toBe(700);
+  expect(rowLimitOf(context, "CSV")).toBeUndefined();
+  expect(rowLimitOf({}, "PDF")).toBeUndefined();
 });

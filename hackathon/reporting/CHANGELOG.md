@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Create screen
+- No file type is chosen for the user any more: a report is created or scheduled only after they pick one.
+- My reports shows each report's file type.
+- Fixed: the screen offered PDF for up to 500 rows whatever the service allowed; it now uses the service's limit.
 ### Report wording in three languages
 - Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
 - A native speaker has not checked the French and Portuguese yet.

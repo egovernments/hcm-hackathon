@@ -67,12 +67,22 @@ const SampleReportAssistant = () => {
 
   const onDownload = ({ report, name, columns, format, rows }) => {
     download(report, name, columns, format);
-    const id = add({ tenantId, name, campaign: campaignNumber, state: "running", whenKey: RA.STARTED_NOW, reportId: report.id, columns, rows });
+    const id = add({
+      tenantId,
+      name,
+      campaign: campaignNumber,
+      state: "running",
+      whenKey: RA.STARTED_NOW,
+      reportId: report.id,
+      columns,
+      format,
+      rows,
+    });
     finish(`${t(RA.DOWNLOADING_NOTICE)} ${name}`, id);
   };
 
-  const onSchedule = ({ name, when, reportId, columns, rows }) => {
-    const id = add({ tenantId, name, campaign: campaignNumber, state: "scheduled", when, reportId, columns, rows });
+  const onSchedule = ({ name, when, reportId, columns, format, rows }) => {
+    const id = add({ tenantId, name, campaign: campaignNumber, state: "scheduled", when, reportId, columns, format, rows });
     finish(`${t(RA.SCHEDULED_NOTICE)} ${name} · ${when}`, id);
   };
 

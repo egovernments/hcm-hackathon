@@ -69,6 +69,7 @@ export const scheduleToJob = (schedule, names, language) => ({
   schedule,
   name: names[schedule.templateCode] || schedule.templateCode,
   state: "scheduled",
+  format: schedule.spec?.format,
   actions: ["cancel"],
   when: [schedule.type, when(schedule.nextRunAt, language)].filter(Boolean).join(" · "),
 });

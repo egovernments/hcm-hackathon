@@ -66,7 +66,7 @@
   "HCM_RA_SIZE": "Taille",
   "HCM_RA_ABOUT_ROWS": "Lignes (environ) :",
   "HCM_RA_FILE_TYPE": "Type de fichier",
-  "HCM_RA_PDF_LIMIT": "Le PDF est proposé jusqu'à 500 lignes. Réduisez la période ou la zone.",
+  "HCM_RA_PDF_LIMIT": "Le PDF est proposé jusqu'à {limit} lignes. Réduisez la période ou la zone.",
   "HCM_RA_DOWNLOAD_NOW": "Télécharger maintenant",
   "HCM_RA_SCHEDULE": "Planifier",
   "HCM_RA_HOW_OFTEN": "Fréquence",

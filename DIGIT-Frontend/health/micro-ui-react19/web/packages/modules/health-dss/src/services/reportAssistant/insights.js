@@ -16,7 +16,7 @@ export const focusArea = async (client, criteria) => {
 /** A forecast that only repeats today's coverage tells nobody anything. */
 export const worthShowing = ({ rule, values = {} }) => rule !== "FORECAST_TO_TARGET" || Math.abs(values.forecastPct - values.coveragePct) >= 1;
 
-const fill = (text, values) => text.replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
+export const fill = (text, values) => text.replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
 
 /**
  * A card's figure and sentence, worded here from its values so that they follow the screen's
