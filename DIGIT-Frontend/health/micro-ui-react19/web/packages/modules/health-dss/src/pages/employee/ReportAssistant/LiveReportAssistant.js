@@ -9,6 +9,7 @@ import InsightsPanel from "../../../components/ReportAssistant/live/InsightsPane
 import LiveChat from "../../../components/ReportAssistant/live/LiveChat";
 import LivePopup from "../../../components/ReportAssistant/live/LivePopup";
 import { newKey } from "../../../components/ReportAssistant/live/ReportPane";
+import RerunForm from "../../../components/ReportAssistant/live/RerunForm";
 import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
 import TemplateList from "../../../components/ReportAssistant/live/TemplateList";
 import DesktopAsk from "../../../components/ReportAssistant/DesktopAsk";
@@ -39,6 +40,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   const [tab, setTab] = useState("reports");
   const [choice, setChoice] = useState(null);
   const [sharing, setSharing] = useState(null);
+  const [rerunning, setRerunning] = useState(null);
   const [notice, setNotice] = useState("");
   const [highlight, setHighlight] = useState("");
   const [failure, setFailure] = useState(null);
@@ -110,6 +112,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
 
   const finish = (message, id) => {
     setChoice(null);
+    setRerunning(null);
     setTab("reports");
     setNotice(message);
     setHighlight(id);
@@ -146,7 +149,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
       if (action === "download") await download(job.id);
       if (action === "cancel") await (job.schedule ? client.cancelSchedule(tenantId, job.id) : client.cancel(tenantId, job.id));
       if (action === "share") setSharing(job);
-      else if (action === "rerun") await create(job.run.spec, true);
+      else if (action === "rerun") setRerunning(job);
       else reports.reload();
     });
 
@@ -262,6 +265,18 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
             : undefined
         }
       />
+      {rerunning && (
+        <RerunForm
+          client={client}
+          context={context}
+          run={rerunning.run}
+          name={rerunning.name}
+          locale={locale}
+          onClose={() => setRerunning(null)}
+          onCreate={create}
+          onSchedule={schedule}
+        />
+      )}
       {choice && (
         <LivePopup
           key={choice.code}

@@ -14,6 +14,27 @@ export const formReply = (action, values, userId) => ({
   }, {}),
 });
 
+/** What the user filled in, in words. A new session knows only these words, not the form. */
+export const formText = (action, values, nameOf) =>
+  action.fields
+    .flatMap(({ kind, key, labelCode, options, default: initial }) => {
+      if (kind === "recipients") return [];
+      const value = values[key] || initial;
+      if (!value) return [];
+      const said = kind === "date_range" ? `${value.from} → ${value.to}` : options?.find(({ code }) => code === value)?.text || value;
+      return [`${nameOf(labelCode)}: ${said}`];
+    })
+    .join(", ");
+
+/**
+ * The message to repeat in a new session: the old one's choices are unknown there, so their words
+ * are sent, with the last report to carry on from.
+ */
+export const resumeMessage = (message, shown, lines) => {
+  const spec = message.spec || lastPreview(lines)?.preview.spec;
+  return { text: message.text || shown, ...(spec && { spec }) };
+};
+
 /** A form can be sent once every field it requires, and the user can fill, has a value. */
 export const isComplete = (action, values) =>
   action.fields.every(({ kind, key, required, default: initial }) => {
@@ -25,12 +46,24 @@ export const isComplete = (action, values) =>
     return Boolean(values[key] || initial);
   });
 
+/** The newest reply with a report to show. A preview opens the report window when it names its template. */
+export const lastPreview = (lines) => [...lines].reverse().find(({ preview }) => preview?.spec?.templateCode);
+
+const MAX_BUTTONS = 3;
+
+/** Whether there are too many options to show each as a button. */
+export const asDropdown = (options) => options.length > MAX_BUTTONS;
+
+/** The file type the user has settled on; none while a button of the reply still asks for it. */
+export const chosenFormat = ({ actions, preview }) =>
+  (actions || []).some(({ formats }) => formats?.length) ? undefined : preview?.spec?.format?.toLowerCase();
+
 /** The report a chat button stands for. The service holds its details under the button's `ref`. */
-export const specOfButton = (action, message, { tenantId, contextId }, locale) => ({
+export const specOfButton = (action, message, { tenantId, contextId }, locale, format) => ({
   tenantId,
   contextId,
   specRef: action.ref,
-  format: message.preview?.spec?.format || "XLSX",
+  format: format || message.preview?.spec?.format || "XLSX",
   locale,
 });
 
