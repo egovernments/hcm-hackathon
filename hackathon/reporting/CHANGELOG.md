@@ -12,6 +12,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Fixed: the file type and template choices did not show where the keyboard is.
 - "Older reports" looks like a link.
 - Tabs, counts, the "running" status, chat tags and placeholders are darker, for a contrast of at least 4.5 to 1.
+### Findings panel fixes
+- Fixed: a finding about a lower area could not be dismissed ("no longer available"). An area outside the user's own is still refused.
+- Fixed: the "Stock to watch" sentence stayed in English on a French or Portuguese screen.
 
 ### Browser pop-ups
 - Every dashboard page offers to turn on notifications until the user answers; "Not now" is remembered in the browser. A desktop message now has an icon and stays until it is clicked, closed or dealt with on the page.
