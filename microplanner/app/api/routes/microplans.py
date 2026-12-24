@@ -11,7 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Query, Response, status
 
 from app.adapters.db.models import DataSource
-from app.api.deps import Boundaries, CurrentUser, Db, TenantPlan
+from app.api.deps import Boundaries, CurrentUser, Db, Hcm, TenantPlan
 from app.api.downloads import XLSX, attachment
 from app.api.schemas import (
     CODE_MAX,
@@ -32,6 +32,7 @@ from app.api.schemas import (
 )
 from app.core.config import get_settings
 from app.services.collecting.collection import start_collection
+from app.services.collecting.who_answers import fill_people
 from app.services.export.field_checks import field_checks_workbook
 from app.services.history.change_log import history
 from app.services.issues.commands import list_issues
@@ -55,7 +56,9 @@ def campaign_templates(db: Db) -> list[TemplateOut]:
 @router.post(
     "/microplans", response_model=MicroplanOut, status_code=status.HTTP_201_CREATED, tags=["microplans"]
 )
-def new_microplan(body: CreateMicroplan, db: Db, user: CurrentUser, boundaries: Boundaries) -> MicroplanOut:
+def new_microplan(
+    body: CreateMicroplan, db: Db, user: CurrentUser, boundaries: Boundaries, hcm: Hcm
+) -> MicroplanOut:
     plan = create_microplan(
         db,
         name=body.name,
@@ -68,6 +71,7 @@ def new_microplan(body: CreateMicroplan, db: Db, user: CurrentUser, boundaries: 
     )
     if body.data_source is DataSource.COLLECT:
         start_collection(db, get_settings(), plan, boundaries)
+        fill_people(db, hcm, plan, user)
     db.refresh(plan)  # load server-side defaults (timestamps)
     return MicroplanOut.model_validate(plan)
 

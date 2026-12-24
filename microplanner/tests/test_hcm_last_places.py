@@ -40,6 +40,9 @@ class FakeHcm:
     def facilities(self, codes: Any) -> list[Facility]:
         return [f for f in self.hubs if f.boundary_code in codes]
 
+    def staff(self, codes: Any) -> list[Any]:
+        return []
+
 
 @pytest.fixture
 def hcm() -> FakeHcm:

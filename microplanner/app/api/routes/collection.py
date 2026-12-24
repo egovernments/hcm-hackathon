@@ -11,6 +11,8 @@ from app.api.collect_schemas import (
     AreaFactsOut,
     AreaOut,
     AssignPerson,
+    CandidateOut,
+    CandidatesOut,
     CollectionOut,
     FormOut,
     FormTemplatesOut,
@@ -42,6 +44,7 @@ from app.services.collecting.forms import questions_of, site_questions
 from app.services.collecting.people import people_from_file, people_workbook
 from app.services.collecting.review import accept_answer, send_back_answer
 from app.services.collecting.to_plan import use_answers
+from app.services.collecting.who_answers import assign_from_hcm, candidates, fill_people
 from app.services.mapping.sheets import plan_profile
 
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["collect data"])
@@ -119,11 +122,32 @@ def upload_people(plan: TenantPlan, file: UploadFile, db: Db, user: CurrentUser)
     return ImportedOut.model_validate(imported)
 
 
+@router.get("/collection/candidates", response_model=list[CandidatesOut])
+def who_could_answer(plan: TenantPlan, db: Db, hcm: Hcm) -> list[CandidatesOut]:
+    """Who HCM or an earlier plan knows for each health area. Health areas without anybody are left out."""
+    return [
+        CandidatesOut(boundary_code=code, people=[CandidateOut.from_candidate(c) for c in found])
+        for code, found in candidates(db, hcm, plan).items()
+    ]
+
+
+@router.post("/collection/people/fill", response_model=CollectionOut)
+def fill_in_people(plan: TenantPlan, db: Db, user: CurrentUser, hcm: Hcm) -> CollectionOut:
+    """Give every health area without a person the one who is known for it. A new plan starts with this."""
+    fill_people(db, hcm, plan, user)
+    return _collection(plan, db)
+
+
 @router.put("/collection/areas/{area_id}", response_model=AreaOut)
-def save_person(plan: TenantPlan, area_id: AreaId, body: AssignPerson, db: Db, user: CurrentUser) -> AreaOut:
+def save_person(
+    *, plan: TenantPlan, area_id: AreaId, body: AssignPerson, db: Db, user: CurrentUser, hcm: Hcm
+) -> AreaOut:
     """Who answers for this health area. Another person gets another link."""
-    person = Person(body.person_name) if body.person_name is not None else None
-    assign_person(db, plan.id, area_id, user, person=person)
+    if body.hcm_user_id is not None:
+        assign_from_hcm(db, hcm, plan, area_id, user, hcm_user_id=body.hcm_user_id)
+    else:
+        person = Person(body.person_name) if body.person_name is not None else None
+        assign_person(db, plan.id, area_id, user, person=person)
     return _area(plan, area_id, db)
 
 

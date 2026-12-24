@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Annotated, Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.adapters.db.models import CollectionAnswer, FormDefinition
 from app.api.schemas import NAME_MAX, NOTE_MAX, Id
@@ -14,6 +14,7 @@ from app.services.collecting.check import Answers
 from app.services.collecting.collection import AreaView, CollectionView
 from app.services.collecting.fill import FillView
 from app.services.collecting.forms import MAX_OWN, Layout, OwnQuestion, Question
+from app.services.collecting.who_answers import Candidate
 
 
 class _FromRow(BaseModel):
@@ -61,9 +62,33 @@ class SetCollection(BaseModel):
 
 class AssignPerson(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    """No name: nobody."""
+    """A name, or somebody of HCM's staff by id: then HCM says the name. Neither: nobody."""
 
     person_name: Annotated[str, Field(max_length=NAME_MAX)] | None = None
+    hcm_user_id: Id | None = None
+
+    @model_validator(mode="after")
+    def one_of_them(self) -> Self:
+        if self.person_name is not None and self.hcm_user_id is not None:
+            raise ValueError("give a name or a user of HCM, not both")
+        return self
+
+
+class CandidateOut(BaseModel):
+    name: str
+    source: str
+    hcm_user_id: str | None
+    roles: list[str]  # HCM's codes
+
+    @classmethod
+    def from_candidate(cls, found: Candidate) -> Self:
+        person = found.person
+        return cls(name=person.name, source=person.source, hcm_user_id=person.hcm_id, roles=list(found.roles))
+
+
+class CandidatesOut(BaseModel):
+    boundary_code: str
+    people: list[CandidateOut]
 
 
 class NewLink(BaseModel):

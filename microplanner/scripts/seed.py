@@ -2,9 +2,10 @@
 
     uv run python scripts/seed.py kimpangu_seed.zip
 
-Starts the local database, creates our tables, loads the copy of HCM's tables, and writes the WorldPop and
-buildings files of the pack into .env (created from .env.example if it is missing; other lines stay as they
-are). Microplans you already have stay. Only for a database on this computer.
+Starts the local database, creates our tables, loads the copy of HCM's tables with invented staff
+(demo_staff.py), and writes the WorldPop and buildings files of the pack into .env (created from .env.example
+if it is missing; other lines stay as they are). Microplans you already have stay. Only for a database on this
+computer.
 
 The pack is a zip file or a folder with a "seed.json" that says what is in it. It has HCM-like data, so it is
 shared outside this repository: ask the team for it. Without one, microplanner-web/dev/make_hcm_sample.py
@@ -14,6 +15,7 @@ loads a small invented district.
 from __future__ import annotations
 
 import argparse
+import secrets
 import shutil
 import subprocess
 import sys
@@ -22,6 +24,7 @@ from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 
+from demo_staff import add_demo_staff
 from load_hcm_tables import Files, Tenant, load
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import create_engine
@@ -144,6 +147,11 @@ def make_env(env_file: Path = ENV_FILE) -> None:
         shutil.copyfile(PROJECT_DIR / ".env.example", env_file)
 
 
+def link_secret() -> dict[str, str]:
+    """The key for the links of the field (Ch 14). One that is there stays: a new one would end every link."""
+    return {} if get_settings().link_secret else {"MP_LINK_SECRET": secrets.token_urlsafe(32)}
+
+
 def write_settings(values: Mapping[str, str], env_file: Path = ENV_FILE) -> None:
     env_file.write_text(with_settings(env_file.read_text(encoding="utf-8"), values), encoding="utf-8")
 
@@ -172,14 +180,15 @@ def start_database(url: str) -> None:
 
 
 def seed(pack: Pack, url: str) -> dict[str, int]:
-    """Our tables and the copy of HCM's. Returns the rows of each of HCM's tables."""
+    """Our tables and the copy of HCM's, with invented staff. Returns the rows of each of HCM's tables."""
     settings = get_settings()
     tenant = Tenant(settings.hcm_tenant_id, settings.hcm_hierarchy_type, settings.hcm_locale)
     migrate.upgrade(url)
     engine = create_engine(url)
     try:
         with engine.begin() as connection:
-            return load(connection, tenant, pack.files, replace=True)
+            rows = load(connection, tenant, pack.files, replace=True)
+            return rows | {"invented_staff": add_demo_staff(connection, tenant)}
     finally:
         engine.dispose()
 
@@ -196,7 +205,7 @@ def main() -> None:
         url = local_database_url()
         start_database(url)
         rows = seed(pack, url)
-        write_settings(pack.settings)
+        write_settings(pack.settings | link_secret())
     except (ValueError, OSError, KeyError, TypeError, ConfigurationError) as exc:
         sys.exit(f"Not finished: {exc}")
     print(f"\nReady: {pack.manifest.name}")
