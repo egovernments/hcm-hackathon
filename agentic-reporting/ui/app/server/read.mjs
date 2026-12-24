@@ -17,7 +17,7 @@ import { NO_DEMO, passOn } from "./access.mjs";
 import { NoOne, callData, whoAsks } from "./lens.mjs";
 import { askJson, asksOf } from "./ask-report.mjs";
 import { NotThis, closerMark, lookCloser } from "./drill.mjs";
-import { oneValue } from "./onevalue.mjs";
+import { oneValue } from "./onevalue.mjs"; import { noFile } from "./no-file.mjs";
 import { split } from "./ask-many.mjs";
 import { aboutCycle, untimed } from "../src/untimed.mjs";
 import { lowActivityOf, withRecords, withoutZeros } from "./missing.mjs";
@@ -513,7 +513,7 @@ async function startFile(id, r, format) {
   job.done = (async () => {
     try {
       const a = await ours(SHARE + (spec ? "/export" : `/reports/${report.saved}/export`), { method: "POST", headers: { ...r.who, ...V1, "content-type": "application/json" }, body: JSON.stringify(spec ? { spec, format } : { format }), signal: AbortSignal.timeout(120e3) });
-      if (!a.ok) { job.error = (await a.json().catch(() => ({}))).error?.message ?? "The file could not be made. Your report is safe; try again in a minute."; return; }
+      if (!a.ok) { job.no = noFile(a.status, (await a.json().catch(() => ({}))).error?.message); job.error = job.no.text; return; }
       job.type = a.headers.get("content-type") ?? "application/octet-stream"; job.left = Number(a.headers.get("x-left-out")) || 0; job.bytes = Buffer.from(await a.arrayBuffer());
       job.name = (/filename="([^"]+)"/.exec(a.headers.get("content-disposition") ?? "")?.[1] ?? "report." + format).replace(/[^\w. -]/g, "");
     } catch (e) { job.error = e.name === "TimeoutError" ? "The file took too long to make. Your report is safe; try again in a minute." : "The file could not be made just now. Your report is safe; try again in a minute."; }
@@ -601,7 +601,7 @@ export async function read(req, res, rest, u) {
     if (req.method === "POST") {
       if (!["same-origin", undefined].includes(req.headers["sec-fetch-site"])) throw new Say(403, "This can't be done from here", "Open the report first.");
       const j = await startFile(id, r, (await form(req)).get("format")); if (quick) return json(req, res, 202, { job: j.id });
-      await j.done; if (j.error) throw new Say(502, "The file could not be made", j.error); return saveFile(res, j);
+      await j.done; if (j.error) { const n = j.no ?? noFile(0, j.error); throw new Say(n.status, n.title, n.text); } return saveFile(res, j);
     }
     const out = await readPage(id, more, r, u);
     return out.json ? json(req, res, 200, out.json) : out.go ? go(res, out.go) : page(req, res, 200, u, r, out);
