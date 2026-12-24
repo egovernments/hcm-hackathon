@@ -56,7 +56,7 @@ export function createUsage({ store, config, today, reading, claude = null, fres
         if (!chosen) return fail(res, 400, 'BAD_FILTER', `${FILTERS.join(', ')}: each can be given once, with at most 300 characters`);
         await fresh();
         look();
-        try { return res.json(req.path.endsWith('records') ? await overview.records(days, chosen) : { ...await overview.read(days, chosen), asks: answers.ready }); } catch (error) { say(`usage page: numbers not worked out: ${error.stack}`); return fail(res, 502, 'PROBLEM', 'The numbers could not be read just now. Try again in a moment.'); }
+        try { return res.json(req.path.endsWith('records') ? await overview.records(days, chosen) : { ...await overview.read(days, chosen), asks: answers.ready, report: config.usage.reportUrl || null }); } catch (error) { say(`usage page: numbers not worked out: ${error.stack}`); return fail(res, 502, 'PROBLEM', 'The numbers could not be read just now. Try again in a moment.'); }
       });
       // The website's own events. Open like the website itself, so only counts are kept.
       router.post('/v1/website', notFlooding, (req, res) => (website.add(req.body?.events) === null ? fail(res, 400, 'BAD_EVENTS', 'events must be a list of at most 100 events') : res.sendStatus(204)));

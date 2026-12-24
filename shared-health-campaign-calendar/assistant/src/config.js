@@ -79,7 +79,7 @@ export function readConfig(env = process.env) {
       keepDays: number(env, 'ASSISTANT_KEEP_DAYS', 90, 1, 3650),
       answerMs: number(env, 'ASSISTANT_TIMEOUT_MS', 40000, 5000, 120000),
     },
-    usage: { on: text(env, 'USAGE_PAGE') === 'on', key: text(env, 'USAGE_KEY'), keepDays: number(env, 'USAGE_KEEP_DAYS', 400, 1, 3650) },
+    usage: { on: text(env, 'USAGE_PAGE') === 'on', key: text(env, 'USAGE_KEY'), reportUrl: /^https:\/\/[^\s;,'"]+$/.test(text(env, 'USAGE_REPORT_URL')) ? text(env, 'USAGE_REPORT_URL') : '', keepDays: number(env, 'USAGE_KEEP_DAYS', 400, 1, 3650) },
     reachOut: readReachOut(env),
     links: { CALENDAR_URL: text(env, 'CALENDAR_URL'), CALENDAR_ADD_URL: text(env, 'CALENDAR_ADD_URL') || page(text(env, 'CALENDAR_URL'), 'my/add'), CALENDAR_MINE_URL: page(text(env, 'CALENDAR_URL'), 'my/campaigns'), HCM_CONSOLE_URL: text(env, 'HCM_CONSOLE_URL') },
   };

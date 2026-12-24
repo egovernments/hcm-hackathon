@@ -282,6 +282,19 @@ test('usage page: small counts the calendar leaves out are said to be missing, n
     assert.ok(o.countries.filter((c) => c.reach).every((c) => c.reach.emailsSent === null && c.reach.subscribed === 0));
   } finally { state.small = false; app.usage.overview.forget(); }
 });
+test('usage page: a visits report is shown only when its address is set, and only that address may be framed', async () => {
+  const plain = await fetch(`${usage}/overview`, { headers: { 'X-Api-Key': 'code' } });
+  assert.equal((await plain.json()).report, null);
+  assert.doesNotMatch(plain.headers.get('content-security-policy'), /frame-src/);
+  const env = { USAGE_PAGE: 'on', USAGE_KEY: 'code', USAGE_REPORT_URL: 'https://reports.test/embed/reporting/1' };
+  const other = await up(null, env);
+  try {
+    const res = await fetch(`${other.base.replace('/assistant/v1', '/usage/v1')}/overview`, { headers: { 'X-Api-Key': 'code' } });
+    assert.equal((await res.json()).report, env.USAGE_REPORT_URL);
+    assert.match(res.headers.get('content-security-policy'), /frame-src https:\/\/reports\.test;/);
+    assert.equal((await fetch(`${other.base.replace('/assistant/v1', '/usage/v1')}/overview`)).status, 401);
+  } finally { await other.stop(); }
+});
 test('usage page: a part that cannot be read is null and named, the rest is there', async () => {
   state.down = ['/v1/telemetry', '/v1/audit'];
   try {

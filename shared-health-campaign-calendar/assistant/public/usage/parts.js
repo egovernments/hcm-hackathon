@@ -146,6 +146,12 @@ function partners(d) {
       figures(d, [['Organisations that added or changed a campaign', p.active], ['Signed in', p.signedIn], ['Campaigns added', p.campaignsAdded], ['Campaigns changed', p.campaignsUpdated], ['Dates moved', p.datesMoved]])), hiddenCounts(d)];
 }
 
+// The website's visits, counted by Google Analytics and shown as its own report. Its address is a setting of this service.
+function visits(d) {
+  return [el('div', { class: 'report' }, el('iframe', { src: d.report, title: 'Website visits, from Google Analytics', loading: 'lazy', allowfullscreen: true, sandbox: 'allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox' })),
+    el('p', { class: 'sub' }, 'Counted by Google Analytics. The dates are chosen inside the report; the period and filters of this page do not change it. ', el('a', { href: d.report.replace('/embed/', '/'), target: '_blank', rel: 'noopener', text: 'Open the report' }))];
+}
+
 // needs: other parts of the answer it is drawn from. without: it is drawn although its own part is missing.
 export const PARTS = [
   { id: 'decide', title: 'What has to be decided first?', draw: decide },
@@ -160,6 +166,7 @@ export const PARTS = [
   { id: 'recent', title: 'What changed lately?', draw: recent },
   { id: 'partners', title: 'Are partners joining?', draw: partners },
   { id: 'website', title: 'Is the calendar used?', without: true, draw: website },
+  { id: 'visits', from: 'report', title: 'Who visits the website?', draw: visits },
   { id: 'questions', title: 'What do people ask the assistant?', draw: questions },
   { id: 'activity', title: 'Everything the calendar did', draw: (d) => fold('all-activity', `Show all ${num(d.activity.length)} counts`, [figures(d, d.activity.map((x) => [x.what, x])), hiddenCounts(d)]) },
 ];

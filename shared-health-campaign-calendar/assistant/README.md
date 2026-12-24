@@ -91,6 +91,8 @@ The same calls also answer under `/usage/v1/`.
 
 The code goes in the header `X-Api-Key`, except for `website`. `days` is 7, 30 or 90. Narrow with `country`, `region`, `type`, `source`, `organisation`, `stage`, `strength`, `state` and `q` (words). `filters.choices` lists what can be chosen, and `filters.ignoredBy` the parts a choice does not change.
 
+**Website visits.** Set `USAGE_REPORT_URL` to the embed address of a report (Data Studio: File > Embed report) and the Use view shows it under "Who visits the website?". Whoever has that address can open the report, so keep only totals in it. Without the setting that part is not there, and nothing else changes.
+
 What it tells:
 - `findings`: several numbers joined into one point, most urgent first: what to decide now, which two teams have to talk, where it gets crowded, whose dates are old.
 - `decide`: open overlaps, each `now`, `soon` or `later`. Now means it begins within 14 days, or within 30 days and is strong. Soon means within 60 days.
