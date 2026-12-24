@@ -12,7 +12,7 @@ import Narrow from "./Narrow";
 import ReportPane from "./ReportPane";
 
 /** The report the assistant prepared, in the same pane as a report picked from the templates. */
-const Prepared = ({ client, context, preview, template, areas, name, locale, disabled, onSend, ...actions }) => {
+const Prepared = ({ client, context, preview, template, areas, name, locale, format: chosen, disabled, onSend, ...actions }) => {
   const { t } = useTranslation();
   const report = toReport(t, template, areas);
   const sheet = preview.spec.sheets?.find(({ key }) => key === template.sheets[0].key);
@@ -41,7 +41,7 @@ const Prepared = ({ client, context, preview, template, areas, name, locale, dis
       setColumns={setColumns}
       answerText={answerText}
       columnName={columnName}
-      initialFormat={preview.spec.format?.toLowerCase()}
+      initialFormat={chosen}
       narrow={(shown) => <Narrow preview={shown} columns={facts.columns} areas={areas} context={context} disabled={disabled} onSend={onSend} />}
       {...actions}
     />
@@ -88,6 +88,7 @@ Prepared.propTypes = {
   template: PropTypes.object.isRequired,
   areas: PropTypes.array.isRequired,
   name: PropTypes.string.isRequired,
+  format: PropTypes.string,
   disabled: PropTypes.bool.isRequired,
   onSend: PropTypes.func.isRequired,
 };
