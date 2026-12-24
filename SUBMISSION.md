@@ -109,7 +109,7 @@ Both blocks were run on 24 December at 1366 by 768 and at 360 by 740, on a servi
 
 ## Demo video and deck
 - Demo video (3-5 min, link): https://drive.google.com/file/d/1_hb2zcYQ4hV8Ks7Zd9eHjstIDcL5c4J0/view?usp=sharing (4 min 42 s, open to anyone with the link)
-- Slide deck (link, and/or a PDF/PPTX in `submission/`): [submission/six-pm-sharp-deck.pdf](submission/six-pm-sharp-deck.pdf), eight slides. The live deck is at https://claude.ai/artifact/96GQvADdZd391WX1U49zvG (it opens for the people it is shared with, and the video plays on its last slide).
+- Slide deck (link, and/or a PDF/PPTX in `submission/`): https://drive.google.com/file/d/1NH25INmJhvC_TPKPBjW_iyrnx0tzFP0Q/view?usp=sharing (PDF, eight slides, open to anyone with the link). The same PDF is in the repo: [submission/six-pm-sharp-deck.pdf](submission/six-pm-sharp-deck.pdf). The live deck is at https://claude.ai/artifact/96GQvADdZd391WX1U49zvG (it opens for the people it is shared with, and the video plays on its last slide).
 - Screenshots of the main sections: [submission/screens/](submission/screens/). The first is the page inside the HCM Console on the shared campaign data; the others are on sample data.
 
 ## Assumptions & gaps

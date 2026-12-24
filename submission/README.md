@@ -5,7 +5,7 @@ Supervisor Next Best Action (use case 6). Team: Hari Prasad, Pradeep Kumar C M, 
 | What | Where |
 |---|---|
 | Demo video, 4 min 42 s | https://drive.google.com/file/d/1_hb2zcYQ4hV8Ks7Zd9eHjstIDcL5c4J0/view?usp=sharing (open to anyone with the link) |
-| Slide deck, PDF, eight slides | [six-pm-sharp-deck.pdf](six-pm-sharp-deck.pdf) |
+| Slide deck, PDF, eight slides | https://drive.google.com/file/d/1NH25INmJhvC_TPKPBjW_iyrnx0tzFP0Q/view?usp=sharing (open to anyone with the link); the same file here: [six-pm-sharp-deck.pdf](six-pm-sharp-deck.pdf) |
 | Slide deck, live (the video plays on the last slide) | https://claude.ai/artifact/96GQvADdZd391WX1U49zvG (opens for the people it is shared with) |
 | The product inside HCM | https://console-spare1.hack.digit.org/console/employee/dss/next-best-action (HCM sign-in, tenant `kb`) |
 | The service behind it | https://spare1.hack.digit.org (no sign-in) |
