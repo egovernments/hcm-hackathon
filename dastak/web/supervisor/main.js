@@ -160,7 +160,7 @@ function householdLine(card) {
 function doorCard(card, where) {
     const box = el('article', undefined, `card ${card.status}`);
     const head = el('div', undefined, 'card-head');
-    head.append(el('strong', workerLabel(card.workerId)), el('span', card.time, 'meta'), el('span', `${card.kind === 'skip' ? 'Skip' : 'Visit'} ${card.shortId}`, 'meta'), el('span', badgeText(card.status), `badge ${card.status}`));
+    head.append(el('strong', workerLabel(card.workerId, card.unnamedWorker)), el('span', card.time, 'meta'), el('span', `${card.kind === 'skip' ? 'Skip' : 'Visit'} ${card.shortId}`, 'meta'), el('span', badgeText(card.status), `badge ${card.status}`));
     box.append(head, householdLine(card));
     if (card.children.length) {
         const kids = el('ul', undefined, 'children');

@@ -213,3 +213,8 @@ test('a rule says which colour it turns a visit', () => {
   assert.equal(ruleEffect({ severity: 'warning', enabled: true }), 'Flagged (orange)');
   assert.equal(ruleEffect({ severity: 'warning', enabled: false }), 'Switched off');
 });
+
+test('a card with no worker id shows the configured label as it is', () => {
+  assert.equal(workerLabel('', 'Worker not set'), 'Worker not set');
+  assert.equal(workerLabel('w-12', null), 'Worker w-12');
+});
