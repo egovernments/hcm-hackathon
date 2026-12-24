@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### The chat button speaks up
+- The closed chat button can say one useful thing: a report is ready, areas are behind, or a report made often could be scheduled. "Yes" leads straight there.
+- At most once per visit, never over a window or while the user types, and closed with "No, thanks" or Escape. With nothing useful to say it stays quiet.
+
 ### Straight to the Report Assistant
 - "View reports" on a campaign opens the Report Assistant. "Older reports" there leads to the campaign reports page, which stays as it was.
 - Fixed: a link carries the campaign's number, but the screen compared it with another id and opened the first campaign without a word. It now matches the number and asks the user to choose when none fits.

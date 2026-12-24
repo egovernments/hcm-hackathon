@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
@@ -63,10 +63,12 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
 const GREETING_MS = 5000;
 
 /** The floating chat button and the greeting window behind it. */
-const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat }) => {
+const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat, renderGreeting }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [small, setSmall] = useState(false);
+  const button = useRef(null);
+  const focusButton = useCallback(() => button.current?.focus(), []);
 
   useEffect(() => {
     const timer = setTimeout(() => setSmall(true), GREETING_MS);
@@ -78,15 +80,19 @@ const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat }) => {
 
   if (!open) {
     return (
-      <button
-        type="button"
-        className={small ? "ra-launcher ra-launcher-small" : "ra-launcher"}
-        aria-label={t(RA.LAUNCHER)}
-        onClick={() => setOpen(true)}
-      >
-        <span aria-hidden="true">💬</span>
-        <span className="ra-launcher-text">{t(RA.LAUNCHER)}</span>
-      </button>
+      <>
+        {renderGreeting?.({ onClose: focusButton })}
+        <button
+          type="button"
+          ref={button}
+          className={small ? "ra-launcher ra-launcher-small" : "ra-launcher"}
+          aria-label={t(RA.LAUNCHER)}
+          onClick={() => setOpen(true)}
+        >
+          <span aria-hidden="true">💬</span>
+          <span className="ra-launcher-text">{t(RA.LAUNCHER)}</span>
+        </button>
+      </>
     );
   }
   const pick = (choice) => {
@@ -113,6 +119,7 @@ ChatLauncher.propTypes = {
   hidden: PropTypes.bool.isRequired,
   onPick: PropTypes.func.isRequired,
   renderChat: PropTypes.func,
+  renderGreeting: PropTypes.func,
 };
 
 export default ChatLauncher;

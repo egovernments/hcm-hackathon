@@ -1170,3 +1170,22 @@
     animation: ra-rise 0.25s ease-out;
   }
 }
+
+/* What the closed chat button says by itself, just above it. */
+.ra-greeting {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 5.5rem;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: min(22rem, calc(100vw - 3rem));
+  padding: 1rem;
+  border: 1px solid #c84c0e;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+  animation: ra-rise 0.25s ease-out;
+}

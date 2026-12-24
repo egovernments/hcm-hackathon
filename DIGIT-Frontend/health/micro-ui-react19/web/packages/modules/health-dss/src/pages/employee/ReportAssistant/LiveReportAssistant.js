@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
 import ErrorNote from "../../../components/ReportAssistant/live/ErrorNote";
+import Greeting from "../../../components/ReportAssistant/live/Greeting";
 import InsightsPanel from "../../../components/ReportAssistant/live/InsightsPanel";
 import LiveChat from "../../../components/ReportAssistant/live/LiveChat";
 import LivePopup from "../../../components/ReportAssistant/live/LivePopup";
@@ -241,6 +242,28 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
         ready={chatChoices.length > 0}
         hidden={Boolean(choice)}
         onPick={setChoice}
+        renderGreeting={
+          reports.data && inbox.data && templates.data
+            ? ({ onClose }) => (
+                <Greeting
+                  client={client}
+                  context={context}
+                  locale={locale}
+                  notifications={inbox.data.notifications}
+                  runs={reports.data.runs}
+                  schedules={reports.data.schedules}
+                  names={names}
+                  onRun={(id, notificationId) => {
+                    read([notificationId]);
+                    open("reports");
+                    setHighlight(id);
+                  }}
+                  onTemplate={choose}
+                  onClose={onClose}
+                />
+              )
+            : undefined
+        }
         renderChat={
           context.features.includes("CHAT")
             ? ({ onClose, onPick }) => (
