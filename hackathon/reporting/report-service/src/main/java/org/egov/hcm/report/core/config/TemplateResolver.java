@@ -9,19 +9,23 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.egov.hcm.report.core.config.TemplateCatalog.Access;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
 import org.egov.hcm.report.core.config.TemplateCatalog.Dataset;
 import org.egov.hcm.report.core.config.TemplateCatalog.Defaults;
+import org.egov.hcm.report.core.config.TemplateCatalog.Filter;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterRef;
 import org.egov.hcm.report.core.config.TemplateCatalog.Kind;
 import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
 import org.egov.hcm.report.core.config.TemplateCatalog.Measure;
 import org.egov.hcm.report.core.config.TemplateCatalog.Operand;
+import org.egov.hcm.report.core.config.TemplateCatalog.RowRule;
 import org.egov.hcm.report.core.config.TemplateCatalog.Sheet;
 import org.egov.hcm.report.core.config.TemplateCatalog.SheetColumn;
 import org.egov.hcm.report.core.config.TemplateCatalog.SortKey;
 import org.egov.hcm.report.core.config.TemplateCatalog.Template;
+import org.egov.hcm.report.core.config.TemplateCatalog.ValueOption;
 
 public final class TemplateResolver {
 
@@ -198,11 +202,27 @@ public final class TemplateResolver {
                 checkColumnSource(where + ": columns." + key, source, errors);
             }
         });
+        dataset.filterValues().forEach((key, rules) -> checkFilterValues(where + ": filterValues." + key, key, rules, dataset, catalog, errors));
         List<String> keys = new ArrayList<>(dataset.columns().keySet());
         keys.addAll(dataset.boundaryColumns().keySet());
         keys.addAll(dataset.defaultSort().stream().map(SortKey::key).toList());
         keys.stream().filter(key -> !catalog.columns().containsKey(key)).distinct()
                 .forEach(key -> errors.add(where + ": unknown column " + key));
+    }
+
+    private static void checkFilterValues(String where, String key, Map<String, List<RowRule>> rules, Dataset dataset,
+            TemplateCatalog catalog, List<String> errors) {
+        Filter filter = catalog.filters().get(key);
+        List<ValueOption> options = filter == null || filter.valueSet() == null ? List.of()
+                : catalog.valueSets().getOrDefault(filter.valueSet(), List.of());
+        if (!rules.keySet().equals(options.stream().map(ValueOption::value).collect(Collectors.toSet()))
+                || rules.containsValue(List.of())) {
+            errors.add(where + " does not cover the listed values of the filter");
+        }
+        rules.values().stream().flatMap(List::stream)
+                .flatMap(rule -> Stream.concat(rule.when().keySet().stream(), rule.unless().keySet().stream())).distinct()
+                .filter(column -> dataset.columns().get(column) == null || dataset.columns().get(column).field() == null)
+                .forEach(column -> errors.add(where + ": column " + column + " is not in the dataset"));
     }
 
     private static void checkColumnSource(String where, ColumnSource source, List<String> errors) {

@@ -54,6 +54,10 @@
       {"value": "DELIVERED", "labelCode": "HCM_REPORT_VALUE_DELIVERED"},
       {"value": "NOT_DELIVERED", "labelCode": "HCM_REPORT_VALUE_NOT_DELIVERED"}
     ],
+    "stock_entry_type": [
+      {"value": "ISSUED", "labelCode": "HCM_REPORT_VALUE_ISSUED"},
+      {"value": "RETURNED", "labelCode": "HCM_REPORT_VALUE_RETURNED"}
+    ],
     "stock_transaction_type": [
       {"value": "RECEIVED", "labelCode": "HCM_REPORT_VALUE_RECEIVED"},
       {"value": "DISPATCHED", "labelCode": "HCM_REPORT_VALUE_DISPATCHED"},
@@ -233,7 +237,7 @@
     "created_time_2h": {"labelCode": "HCM_REPORT_COLUMN_CREATED_TIME_2H", "type": "datetime"},
     "comments": {"labelCode": "HCM_REPORT_COLUMN_COMMENTS", "type": "string"},
     "event_type": {"labelCode": "HCM_REPORT_COLUMN_EVENT_TYPE", "type": "enum", "valueSet": "stock_transaction_type"},
-    "transaction_type": {"labelCode": "HCM_REPORT_COLUMN_TRANSACTION_TYPE", "type": "enum", "valueSet": "stock_transaction_type"},
+    "transaction_type": {"labelCode": "HCM_REPORT_COLUMN_TRANSACTION_TYPE", "type": "enum", "valueSet": "stock_entry_type"},
     "sender_type": {"labelCode": "HCM_REPORT_COLUMN_SENDER_TYPE", "type": "enum", "valuesFrom": "facility_types"},
     "sender_name": {"labelCode": "HCM_REPORT_COLUMN_SENDER_NAME", "type": "string", "personalData": {"when": "sender_type", "is": "STAFF"}},
     "receiver_type": {"labelCode": "HCM_REPORT_COLUMN_RECEIVER_TYPE", "type": "enum", "valuesFrom": "facility_types"},
@@ -572,6 +576,38 @@
         "username": "user_name",
         "name_of_user": "name_of_user",
         "waybill_quantity": null
+      },
+      "filterValues": {
+        "transaction_type": {
+          "RECEIVED": [
+            {
+              "when": {"event_type": ["RECEIVED"]},
+              "unless": {
+                "transaction_type": ["RETURNED"],
+                "reason": ["RETURNED", "LOST_IN_TRANSIT", "LOST_IN_STORAGE", "DAMAGED_IN_TRANSIT", "DAMAGED_IN_STORAGE"]
+              }
+            },
+            {
+              "when": {"event_type": ["DISPATCHED"], "transaction_type": ["ISSUED"], "status": ["ACCEPTED"]},
+              "unless": {"reason": ["LOST_IN_TRANSIT", "LOST_IN_STORAGE", "DAMAGED_IN_TRANSIT", "DAMAGED_IN_STORAGE"]}
+            }
+          ],
+          "DISPATCHED": [
+            {
+              "when": {"event_type": ["DISPATCHED"]},
+              "unless": {
+                "transaction_type": ["RETURNED"],
+                "reason": ["LOST_IN_TRANSIT", "LOST_IN_STORAGE", "DAMAGED_IN_TRANSIT", "DAMAGED_IN_STORAGE"]
+              }
+            }
+          ],
+          "RETURNED": [
+            {"when": {"transaction_type": ["RETURNED"]}},
+            {"when": {"transaction_type": [""], "reason": ["RETURNED"]}}
+          ],
+          "LOSS": [{"when": {"reason": ["LOST_IN_TRANSIT", "LOST_IN_STORAGE"]}}],
+          "DAMAGED": [{"when": {"reason": ["DAMAGED_IN_TRANSIT", "DAMAGED_IN_STORAGE"]}}]
+        }
       }
     },
     "stock_holder_totals": {

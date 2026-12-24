@@ -52,6 +52,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Fixed: the file type and template choices did not show where the keyboard is.
 - "Older reports" looks like a link.
 - Tabs, counts, the "running" status, chat tags and placeholders are darker, for a contrast of at least 4.5 to 1.
+### Transaction type filter of the stock reports
+- Fixed: "Issued", "Received", "Lost" and "Damaged" found nothing, and "Returned" missed older records. Each choice now finds the movements it names.
+- Returned, lost and damaged stock is found only under its own name, not also under "Received" or "Issued", as in the stock reconciliation. A dispatch that was accepted is found under both "Issued" and "Received", because newer campaigns keep one record for both ends.
+- The transaction type column says "Issued" instead of `ISSUED`, in English, French and Portuguese.
 ### Listed values in words
 - Fixed: report files, sheet names and preview rows showed codes such as `BENEFICIARY_REFUSED`. Values listed in the template file now read as words in the user's language. A code that is not listed stays as it is.
 ### Report names and columns in the user's language
