@@ -11,6 +11,7 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -33,6 +34,20 @@ public final class Messages {
     /** One text in the locale's language, else in English, with its {@code {placeholders}} filled. */
     public static String text(String locale, String code, Map<String, String> values) {
         return fill(of(locale).getOrDefault(code, TEXTS.get("en").getOrDefault(code, code)), values);
+    }
+
+    /** One of the wordings {@code code}, {@code code_2}, {@code code_3}; {@code turn} picks it. */
+    public static String varied(String locale, String code, int turn, Map<String, String> values) {
+        List<String> wordings = wordings(code);
+        return text(locale, wordings.get(Math.floorMod(turn, wordings.size())), values);
+    }
+
+    public static List<String> wordings(String code) {
+        return Stream.concat(Stream.of(code), Stream.of(code + "_2", code + "_3").filter(Messages::has)).toList();
+    }
+
+    public static boolean has(String code) {
+        return TEXTS.get("en").containsKey(code);
     }
 
     public static String fill(String pattern, Map<String, String> values) {
