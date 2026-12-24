@@ -9,9 +9,8 @@ import { makePlan } from "./test/fixtures";
 vi.mock("./screens/Files", () => ({ Files: () => <p>files screen</p> }));
 vi.mock("./screens/Columns", () => ({ Columns: () => <p>columns screen</p> }));
 vi.mock("./screens/plan/FirstPlan", () => ({ FirstPlan: () => <p>first plan screen</p> }));
-vi.mock("./screens/decisions/Decisions", () => ({ Decisions: () => <p>decisions screen</p> }));
-vi.mock("./screens/suggestions/Suggestions", () => ({ Suggestions: () => <p>suggestions screen</p> }));
-vi.mock("./screens/final/FinalPlan", () => ({ FinalPlan: () => <p>final plan screen</p> }));
+vi.mock("./screens/review/Review", () => ({ Review: () => <p>review screen</p> }));
+vi.mock("./screens/finish/Finish", () => ({ Finish: () => <p>finish screen</p> }));
 
 describe("the steps of a plan", () => {
   afterEach(() => {
@@ -20,31 +19,38 @@ describe("the steps of a plan", () => {
 
   it.each<[MicroplanStatus, string, string[]]>([
     ["draft", "files screen", ["Files"]],
-    ["mapping_review", "columns screen", ["Files", "Columns", "Places"]],
-    [
-      "issue_review",
-      "first plan screen",
-      ["Files", "Columns", "Places", "First plan", "Suggestions", "Decisions", "Final check"],
-    ],
-    [
-      "final",
-      "final plan screen",
-      ["Files", "Columns", "Places", "First plan", "Suggestions", "Decisions", "Final check", "Final plan"],
-    ],
+    ["mapping_review", "columns screen", ["Files"]],
+    ["issue_review", "first plan screen", ["Files", "Plan", "Review", "Finish"]],
+    ["final", "finish screen", ["Files", "Plan", "Review", "Finish"]],
   ])("%s", async (status, opens, usable) => {
     vi.spyOn(api, "microplan").mockResolvedValue(makePlan({ status }));
     window.location.hash = "/p/mp_test";
     render(<App />);
     expect(await screen.findByText(opens)).toBeInTheDocument();
     const steps = [...screen.getByRole("navigation", { name: "Progress" }).querySelectorAll("button")];
-    expect(steps).toHaveLength(9);
-    expect(steps.filter((b) => !b.disabled).map((b) => b.textContent)).toEqual(usable);
+    expect(steps).toHaveLength(4);
+    expect(steps.filter((b) => !b.disabled).map((b) => b.getAttribute("aria-label"))).toEqual(usable);
   });
 
-  it.each(["decisions", "suggestions"])("opens the step in the address: %s", async (step) => {
+  it("shows the pages of the first stage, and which of them can be used", async () => {
+    vi.spyOn(api, "microplan").mockResolvedValue(makePlan({ status: "draft" }));
+    window.location.hash = "/p/mp_test";
+    render(<App />);
+    const pages = await screen.findByRole("navigation", { name: "Pages of this stage" });
+    const buttons = [...pages.querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Files", "Columns", "Places"]);
+    expect(buttons.map((b) => b.disabled)).toEqual([false, true, true]);
+  });
+
+  it.each([
+    ["decisions", "review"],
+    ["suggestions", "review"],
+    ["check", "finish"],
+    ["finish", "finish"],
+  ])("opens the step in the address: %s", async (step, page) => {
     vi.spyOn(api, "microplan").mockResolvedValue(makePlan());
     window.location.hash = `/p/mp_test/${step}`;
     render(<App />);
-    expect(await screen.findByText(`${step} screen`)).toBeInTheDocument();
+    expect(await screen.findByText(`${page} screen`)).toBeInTheDocument();
   });
 });

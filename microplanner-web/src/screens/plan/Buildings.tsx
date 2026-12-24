@@ -185,7 +185,12 @@ export function MapCard({
         )}
       </div>
       <ErrorNote error={data.error} />
-      {open && shown?.points && (
+      {shown && !anything && (
+        <p className="muted flush gap-above">
+          No village or site of this plan has a position yet, and there are no outlines of the area.
+        </p>
+      )}
+      {open && anything && shown?.points && (
         <div className="row tight small gap-above">
           <label className="row tight">
             Buildings shown
@@ -220,7 +225,7 @@ export function MapCard({
           {!village && <span className="muted">Or click a village on the map.</span>}
         </div>
       )}
-      {open && shown && (
+      {open && shown && anything && (
         <div className="gap-above">
           <PlanMap
             places={places}

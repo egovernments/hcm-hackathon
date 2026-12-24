@@ -155,7 +155,7 @@ export const STATUS_LABEL: Record<string, { text: string; tone: Tone }> = {
   draft: { text: "Draft: add files", tone: "grey" },
   mapping_review: { text: "Checking files", tone: "blue" },
   engine_running: { text: "Calculating", tone: "blue" },
-  issue_review: { text: "Decisions", tone: "amber" },
+  issue_review: { text: "In review", tone: "amber" },
   final: { text: "Ready", tone: "green" },
 };
 

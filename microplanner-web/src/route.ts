@@ -7,7 +7,7 @@
 //   #/master-data            the organisation's standard figures, to read
 //   #/p/<plan id>/try        "Try it out" with other figures; ?from=<step> is where Apply goes back to
 
-export type Step = "files" | "columns" | "places" | "plan" | "suggestions" | "decisions" | "check" | "final";
+export type Step = "files" | "columns" | "places" | "plan" | "review" | "finish";
 export type Route =
   | { page: "home" }
   | { page: "new" }
@@ -16,16 +16,28 @@ export type Route =
   | { page: "masterData" }
   | { page: "try"; id: string; from: Step | null };
 
+/** Every page of a plan, in order. The header shows them as four stages. */
 export const STEPS: { step: Step | "setup"; name: string }[] = [
   { step: "setup", name: "Set up" },
   { step: "files", name: "Files" },
   { step: "columns", name: "Columns" },
   { step: "places", name: "Places" },
-  { step: "plan", name: "First plan" },
-  { step: "suggestions", name: "Suggestions" },
-  { step: "decisions", name: "Decisions" },
-  { step: "check", name: "Final check" },
-  { step: "final", name: "Final plan" },
+  { step: "plan", name: "Plan" },
+  { step: "review", name: "Review" },
+  { step: "finish", name: "Finish" },
+];
+
+export interface Stage {
+  name: string;
+  steps: (Step | "setup")[];
+}
+
+/** What the user sees as the way through: getting the files right is one stage, whatever pages it takes. */
+export const STAGES: Stage[] = [
+  { name: "Files", steps: ["setup", "files", "columns", "places"] },
+  { name: "Plan", steps: ["plan"] },
+  { name: "Review", steps: ["review"] },
+  { name: "Finish", steps: ["finish"] },
 ];
 
 export function stepName(step: Step): string {
@@ -33,7 +45,13 @@ export function stepName(step: Step): string {
 }
 
 /** Steps that had another name: old links and bookmarks still open the right page. */
-const RENAMED: Record<string, Step> = { output: "final" };
+const RENAMED: Record<string, Step> = {
+  suggestions: "review",
+  decisions: "review",
+  check: "finish",
+  final: "finish",
+  output: "finish",
+};
 
 function stepOf(name: string | null | undefined): Step | null {
   const step = RENAMED[name ?? ""] ?? name;

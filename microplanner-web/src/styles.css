@@ -215,6 +215,9 @@ p {
   background: #fff;
   width: 100%;
 }
+input[type="file"].i {
+  padding: 9px 14px;
+}
 textarea.i {
   height: auto;
   min-height: 72px;
@@ -326,45 +329,77 @@ div.f .hint {
   border-left: 1px solid var(--line);
   color: var(--muted);
 }
-.steps {
+.stages {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.stage {
+  display: flex;
+  align-items: center;
   gap: 10px;
-  padding: 0 32px 12px;
-}
-.steps .p {
-  flex: 1 1 0;
-  min-width: 0;
+  min-height: 52px;
+  padding: 6px 16px 6px 12px;
   border: 0;
+  border-radius: 10px;
   background: none;
-  padding: 0;
   text-align: left;
-  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
 }
-.steps .p:disabled {
+.stage:disabled {
   cursor: default;
+  color: var(--muted);
 }
-.steps .p .line {
-  height: 5px;
-  border-radius: 3px;
-  background: var(--line);
-  margin-bottom: 8px;
+.stage:hover:not(:disabled, .now) {
+  background: var(--bg);
 }
-.steps .p.done .line {
+.stage.now {
+  background: var(--blue-soft);
+}
+.stage .mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--field);
+  border-radius: 50%;
+  font-size: 13px;
+  color: #fff;
+}
+.stage.now .mark {
+  border: 6px solid var(--blue);
+}
+.stage.done .mark {
+  border-color: var(--green);
   background: var(--green);
 }
-.steps .p.now .line {
-  background: var(--blue);
+/* A row of its own under the stages, also under "Save & exit" */
+.pages {
+  order: 1;
+  flex: 1 0 100%;
+  display: flex;
+  gap: 24px;
+  margin: 0 -32px -8px;
+  padding: 0 32px;
+  border-top: 1px solid var(--line-soft);
 }
-.steps .p.now {
+.pages .q {
+  border-bottom: 3px solid transparent;
+}
+.pages .q[aria-current="page"] {
+  border-bottom-color: var(--blue);
   color: var(--ink);
-  font-weight: 700;
 }
-.steps .p:not(.now) {
+.pages .q:disabled {
   color: var(--muted);
+  font-weight: 400;
+  cursor: default;
 }
 main {
   width: 100%;
-  max-width: 1184px;
+  max-width: 1280px;
   margin: 0 auto;
   padding: 36px 32px 76px;
 }
@@ -601,16 +636,9 @@ main {
 .spaced-small {
   margin-bottom: 10px;
 }
-.issue-message {
-  font-size: 18px;
-  font-weight: 600;
-}
 .page-head {
   align-items: flex-end;
   margin-bottom: 20px;
-}
-.page-foot {
-  margin-top: 32px;
 }
 .i.narrow {
   width: 100px;
@@ -634,7 +662,6 @@ main {
 .total-row td {
   font-weight: 700;
 }
-#sites,
 #questions,
 #own {
   scroll-margin-top: 140px;
@@ -650,13 +677,6 @@ main {
 }
 .c.issue-group {
   padding: 14px 18px;
-}
-.group-head {
-  border: 0;
-  background: none;
-  padding: 0;
-  text-align: left;
-  min-height: 36px;
 }
 .area-results {
   list-style: none;
@@ -913,4 +933,237 @@ main {
 }
 .working {
   margin-top: 12px;
+}
+
+/* Plan: the map and the numbers side by side */
+.answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+.answer.no-map {
+  grid-template-columns: minmax(0, 1fr);
+}
+.count-map svg {
+  display: block;
+  width: 100%;
+  max-height: 460px;
+  margin-top: 10px;
+}
+.count-map .frame {
+  fill: var(--grey-soft);
+  stroke: #9aa3af;
+  stroke-dasharray: 5 4;
+}
+.count-map .shape {
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+.count-map .can-pick {
+  cursor: pointer;
+}
+.count-map .can-pick:hover {
+  stroke: var(--blue);
+}
+.count-map .shape.on {
+  stroke: var(--blue-dark);
+  stroke-width: 3;
+}
+.count-map text {
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+.numbers dl {
+  margin: 8px 0 12px;
+}
+.numbers dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.numbers dt {
+  color: var(--muted);
+}
+.numbers dd {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+}
+.numbers dd strong,
+.numbers dd .n {
+  font-size: 21px;
+  font-weight: 700;
+}
+.link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--blue);
+  font-weight: 600;
+  text-align: left;
+}
+.link-button:hover {
+  text-decoration: underline;
+}
+.t tr.picked > * {
+  background: var(--blue-soft);
+}
+.fold > summary {
+  padding: 16px 26px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.fold > :not(summary) {
+  margin: 0 20px 20px;
+}
+
+/* Review: the topics, and the one that is open */
+.review {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.topics {
+  padding: 12px;
+}
+.topics h2 {
+  margin: 14px 12px 6px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.topics section:first-child h2 {
+  margin-top: 6px;
+}
+.topics ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.topics button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  text-align: left;
+  line-height: 1.3;
+}
+.topics button:hover {
+  background: var(--bg);
+}
+.topics button[aria-current="true"] {
+  background: var(--blue-soft);
+  font-weight: 600;
+}
+.topic {
+  min-width: 0;
+}
+.topic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 12px 0;
+}
+.topic-row > .row {
+  flex: none;
+}
+.s.small {
+  min-height: 40px;
+  padding: 0 14px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Finish: what to do with the plan first, then its parts */
+.hand-over {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  margin-bottom: 20px;
+}
+.note.stop {
+  background: var(--red-soft);
+}
+.note.ok .muted {
+  color: inherit;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  min-height: 48px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font-weight: 600;
+}
+.tabs button[aria-selected="true"] {
+  border-bottom-color: var(--blue);
+}
+@media (max-width: 960px) {
+  .answer,
+  .review,
+  .hand-over {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .topic-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+@media print {
+  .top,
+  .no-print {
+    display: none;
+  }
+  main {
+    max-width: none;
+    padding: 0;
+  }
+  .part {
+    margin-bottom: 24px;
+  }
+  .sheet {
+    break-inside: avoid;
+    margin-bottom: 14px;
+  }
+}
+
+/* The headline and its buttons stay on one line, however long the sentence under it is */
+@media (min-width: 961px) {
+  .page-head {
+    flex-wrap: nowrap;
+  }
+  .page-head > .row {
+    flex: none;
+  }
 }

@@ -45,10 +45,10 @@ export function ComparisonCard({
         <p className="muted flush">
           Nothing to compare with yet. Last campaign&apos;s households would show who was registered where, and WorldPop
           needs the villages on the map: this plan has neither yet. Load last campaign&apos;s households or the village
-          outlines in Decisions, under “Show sites, rates and own files”.
+          outlines in Review, under “Show sites, rates and own files”.
         </p>
-        <button className="s gap-above" onClick={() => go({ page: "plan", id: planId, step: "decisions" })}>
-          Go to Decisions to load them
+        <button className="s gap-above" onClick={() => go({ page: "plan", id: planId, step: "review" })}>
+          Go to Review to load them
         </button>
       </div>
     );
@@ -89,7 +89,7 @@ export function ComparisonCard({
         )}
       </div>
       <p className="muted small flush">
-        All numbers are people. “Check” means more than {limit}% apart; the next steps ask you about it. WorldPop is an
+        All numbers are people. “Check” means more than {limit}% apart; Review asks you about it. WorldPop is an
         estimate from satellite pictures, good for a whole health area but not for one village.
       </p>
     </div>

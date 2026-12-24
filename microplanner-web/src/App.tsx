@@ -2,27 +2,26 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
 import type { MasterData, Microplan } from "./api/types";
 import { PlanMasterData } from "./components/Currency";
+import { Stages } from "./components/Stages";
 import { ErrorNote, Spinner } from "./components/ui";
 import { Columns } from "./screens/Columns";
 import { Files } from "./screens/Files";
+import { Finish } from "./screens/finish/Finish";
 import { Home } from "./screens/Home";
-import { FinalCheck } from "./screens/check/FinalCheck";
-import { Decisions } from "./screens/decisions/Decisions";
-import { Suggestions } from "./screens/suggestions/Suggestions";
-import { FinalPlan } from "./screens/final/FinalPlan";
 import { Places } from "./screens/Places";
 import { OverviewPage } from "./screens/overview/OverviewPage";
 import { FirstPlan } from "./screens/plan/FirstPlan";
+import { Review } from "./screens/review/Review";
 import { Setup } from "./screens/Setup";
 import { MasterDataPage } from "./screens/masterData/MasterDataPage";
 import { TryPage } from "./screens/try/TryPage";
-import { go, readHash, STEPS, type Route, type Step } from "./route";
+import { go, readHash, type Route, type Step } from "./route";
 
 /** Where a plan opens: the first step that still needs the user. */
 function firstStep(plan: Microplan): Step {
   if (plan.status === "draft") return "files";
   if (plan.status === "mapping_review") return "columns";
-  if (plan.status === "final") return "final";
+  if (plan.status === "final") return "finish";
   return "plan";
 }
 
@@ -30,8 +29,7 @@ function firstStep(plan: Microplan): Step {
 function openSteps(plan: Microplan): Set<Step> {
   if (plan.status === "draft") return new Set(["files"]);
   if (plan.status === "mapping_review") return new Set(["files", "columns", "places"]);
-  const built: Step[] = ["files", "columns", "places", "plan", "suggestions", "decisions", "check"];
-  return new Set(plan.status === "final" ? [...built, "final"] : built);
+  return new Set(["files", "columns", "places", "plan", "review", "finish"]);
 }
 
 export function App() {
@@ -89,6 +87,9 @@ export function App() {
             Smart Microplanner
           </button>
           {plan && planId && <span className="plan">{plan.name}</span>}
+          {(route.page === "new" || step || (route.page === "try" && plan)) && (
+            <Stages plan={plan} current={route.page === "new" ? "setup" : step} open={open} />
+          )}
           <div className="grow" />
           {route.page !== "home" && (
             <button className="q" onClick={() => go({ page: "home" })}>
@@ -96,27 +97,6 @@ export function App() {
             </button>
           )}
         </div>
-        {(route.page === "new" || step || (route.page === "try" && plan)) && (
-          <nav className="steps" aria-label="Progress">
-            {STEPS.map((s, index) => {
-              const current = route.page === "new" ? "setup" : step;
-              const currentIndex = STEPS.findIndex((x) => x.step === current);
-              const usable = s.step !== "setup" && open.has(s.step) && planId;
-              return (
-                <button
-                  key={s.step}
-                  className={`p ${s.step === current ? "now" : index < currentIndex ? "done" : ""}`}
-                  disabled={!usable}
-                  aria-current={s.step === current ? "step" : undefined}
-                  onClick={() => planId && s.step !== "setup" && go({ page: "plan", id: planId, step: s.step })}
-                >
-                  <div className="line" />
-                  {s.name}
-                </button>
-              );
-            })}
-          </nav>
-        )}
       </header>
       <PlanMasterData.Provider value={masterData}>
         <main>
@@ -132,10 +112,8 @@ export function App() {
               {plan && step === "columns" && <Columns plan={plan} onChange={refreshPlan} />}
               {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}
               {plan && step === "plan" && <FirstPlan plan={plan} area={route.area} onChange={refreshPlan} />}
-              {plan && step === "decisions" && <Decisions plan={plan} onChange={refreshPlan} />}
-              {plan && step === "suggestions" && <Suggestions plan={plan} onChange={refreshPlan} />}
-              {plan && step === "check" && <FinalCheck plan={plan} onChange={refreshPlan} />}
-              {plan && step === "final" && <FinalPlan plan={plan} onChange={refreshPlan} />}
+              {plan && step === "review" && <Review plan={plan} onChange={refreshPlan} />}
+              {plan && step === "finish" && <Finish plan={plan} onChange={refreshPlan} />}
             </>
           )}
           {route.page === "try" && (
