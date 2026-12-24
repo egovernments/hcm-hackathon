@@ -330,7 +330,8 @@ the same list for information:
 - The next one goes out only when another flag has passed its time, and at the earliest an hour later (`FIELDWATCH_OVERDUE_GAP`, `30s` for a demo).
 - A campaign manager's email has one more line: a penalty for a supervisor is optional, and never for a field worker. FieldWatch neither records nor applies one.
   `FIELDWATCH_OVERDUE_PENALTY` changes the line.
-- These times are campaign time, like the deadlines above, and do not change those. The alert when a flag moves up is still sent as well.
+- These times are campaign time, like the deadlines above, and do not change those. A flag still moves up as before, but the supervisors who get this email no
+  longer get a single one for each flag that moved up. With this email switched off, they do again.
 - `FIELDWATCH_OVERDUE_ENABLED=false` switches it off. `FIELDWATCH_OVERDUE_LEVELS` sets who gets it.
 
 To try the emails on a laptop, start a Kafka, the released `egov-notification-mail` image and a test inbox such as Mailpit. Then start

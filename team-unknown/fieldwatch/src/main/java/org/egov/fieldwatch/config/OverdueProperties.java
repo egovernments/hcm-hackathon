@@ -29,6 +29,11 @@ public record OverdueProperties(boolean enabled, Duration high, Duration medium,
         return enabled && !levels.isEmpty();
     }
 
+    /** Whether this level hears of late flags in one email, so not of each flag that moved up as well. */
+    public boolean covers(int level) {
+        return isOn() && levels.contains(level);
+    }
+
     public Duration limit(String severity) {
         return switch (severity) {
             case "high" -> high;

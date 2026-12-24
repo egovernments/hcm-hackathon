@@ -23,6 +23,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.egov.fieldwatch.alerts.AlertSender;
 import org.egov.fieldwatch.alerts.EmailChannel;
 import org.egov.fieldwatch.alerts.OverdueSender;
 import org.egov.fieldwatch.checks.Finding;
@@ -56,6 +57,7 @@ class OverdueMailTest {
 
     @Autowired FindingStore store;
     @Autowired OverdueSender sender;
+    @Autowired AlertSender alerts;
     @Autowired RuleBook rules;
     @Autowired JdbcClient db;
     @MockBean EmailChannel email;
@@ -183,6 +185,20 @@ class OverdueMailTest {
         db.sql("TRUNCATE outbox, flag_event, flag").update();
         raise("high", "W-2", "d1/b1/a1/", 0);
         assertThat(sender.send(RAISED.plusSeconds(30), RAISED.plusSeconds(90000))).isEqualTo(2); // only the campaign goes back, not the real time
+    }
+
+    @Test
+    void aFlagThatMovedUpIsOnlyInTheListAndNotInAnEmailOfItsOwn() {
+        raise("high", "W-1", "d1/b1/a1/", 0);
+        Instant late = RAISED.plusSeconds(7200);
+        store.escalate(late);
+        store.escalate(late.plusSeconds(7200));
+        assertThat(alerts.send(late.plusSeconds(7200), late)).isEqualTo(1);
+        verify(email, times(1)).send(any(), any(), any());
+        verify(email).send(eq("s@example.org"), any(), any());
+        assertThat(db.sql("SELECT level || ' ' || state FROM outbox ORDER BY level").query(String.class).list()).containsExactly("1 SENT", "2 SKIPPED", "3 SKIPPED");
+        assertThat(sendAt(14400)).isEqualTo(2);
+        mailTo(DISTRICT, "1 flag");
     }
 
     @Test

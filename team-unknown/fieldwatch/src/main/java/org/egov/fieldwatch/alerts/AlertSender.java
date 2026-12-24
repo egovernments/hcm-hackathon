@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.config.MailProperties;
+import org.egov.fieldwatch.config.OverdueProperties;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.KafkaException;
 import org.springframework.stereotype.Component;
@@ -35,8 +36,9 @@ public class AlertSender {
     private final List<Duration> retry;
     private final int emailsPerRun;
     private final int linesPerDigest;
+    private final OverdueProperties overdue;
 
-    AlertSender(JdbcClient db, EmailChannel email, AlertProperties properties, MailProperties mail) {
+    AlertSender(JdbcClient db, EmailChannel email, AlertProperties properties, MailProperties mail, OverdueProperties overdue) {
         this.db = db;
         this.email = email;
         this.dashboard = properties.dashboardUrl().replaceAll("/+$", "");
@@ -44,6 +46,7 @@ public class AlertSender {
         this.retry = List.copyOf(properties.retry());
         this.emailsPerRun = properties.emailsPerRun();
         this.linesPerDigest = properties.linesPerDigest();
+        this.overdue = overdue;
     }
 
     /** campaignNow decides what is due. realNow is used only for retries. Returns how many emails were handed over. */
@@ -52,6 +55,7 @@ public class AlertSender {
         db.sql("""
                 UPDATE outbox o SET state = 'SKIPPED' FROM flag f
                 WHERE f.id = o.flag_id AND o.state = 'PENDING' AND f.status IN ('CLOSED','DISMISSED')""").update();
+        skipCoveredLevels();
         Map<String, List<Alert>> groups = db.sql("""
                 SELECT o.id, o.flag_id, o.recipient, o.level, o.attempts, f.severity, r.body->>'title' AS title,
                        f.area_path, f.measured, f.threshold
@@ -79,6 +83,13 @@ public class AlertSender {
         }
         if (sent > 0) log.info("Handed {} alert emails to the mail service", sent);
         return sent;
+    }
+
+    /** A flag that moved up is in the email about flags still open, so its new supervisor does not get one for each flag as well. */
+    private void skipCoveredLevels() {
+        List<Integer> covered = overdue.levels().stream().filter(level -> level > 1 && overdue.covers(level)).toList();
+        if (covered.isEmpty()) return;
+        db.sql("UPDATE outbox SET state = 'SKIPPED' WHERE state = 'PENDING' AND level IN (:levels)").param("levels", covered).update();
     }
 
     private void retryLater(List<Long> ids, int failedBefore, Instant realNow) {
