@@ -32,8 +32,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.util.HtmlUtils;
 
 /**
- * Shows the daily summary emails on this computer only, with a throw-away database and MADE-UP flags. Nothing is really sent: a page at
- * http://localhost:8100 stands in for the mail service, and its button moves the clock to the next 07:00 or 19:00.
+ * Shows the daily summary emails, and those about flags that stay open too long, on this computer only, with a throw-away database and
+ * MADE-UP flags. Nothing is really sent: a page at http://localhost:8100 stands in for the mail service, and its button moves the clock to
+ * the next 07:00 or 19:00.
  */
 public final class SummaryMailDemo {
     private static final LocalDateTime START = LocalDateTime.parse("2026-01-15T07:00");
@@ -62,6 +63,7 @@ public final class SummaryMailDemo {
     private final FindingStore store;
     private final CaseStore cases;
     private final SummarySender sender;
+    private final OverdueSender overdue;
     private final RuleBook rules;
     private final ZoneId zone;
     private int worker;
@@ -71,6 +73,7 @@ public final class SummaryMailDemo {
         this.store = app.getBean(FindingStore.class);
         this.cases = app.getBean(CaseStore.class);
         this.sender = app.getBean(SummarySender.class);
+        this.overdue = app.getBean(OverdueSender.class);
         this.rules = app.getBean(RuleBook.class);
         this.zone = app.getBean(FieldWatchProperties.class).timezone();
     }
@@ -85,7 +88,7 @@ public final class SummaryMailDemo {
             "--spring.kafka.bootstrap-servers=", "--fieldwatch.demo.enabled=false", "--fieldwatch.day=", "--fieldwatch.tenant=aa",
             "--fieldwatch.campaign=made-up", "--fieldwatch.timezone=Asia/Kolkata", "--fieldwatch.summary.enabled=true",
             "--fieldwatch.summary.times=07:00,19:00", "--fieldwatch.run-every-ms=86400000", // only the button moves the clock
-            "--fieldwatch.alerts.dashboard-url=http://localhost:5180", "--fieldwatch.auth.users=s1:" + hash + ",s2:" + hash + ",d:" + hash,
+            "--fieldwatch.alerts.dashboard-url=http://localhost:5180", "--fieldwatch.auth.users=s1:" + hash + ",s2:" + hash + ",d:" + hash + ",m:" + hash,
             "--fieldwatch.ai.enabled=false", "--fieldwatch.ai.first-run-ms=86400000"});
         SummaryMailDemo demo = new SummaryMailDemo(app);
         demo.startOver();
@@ -110,8 +113,9 @@ public final class SummaryMailDemo {
     }
 
     private void startOver() {
-        db.sql("TRUNCATE outbox, flag_event, flag, flag_case, flag_case_item, assignment, summary_mail").update();
-        db.sql("INSERT INTO assignment VALUES ('s1','d1/b1/',1,'s1@example.org'), ('s2','d1/b2/',1,'s2@example.org'), ('d','d1/',2,'d@example.org')").update();
+        db.sql("TRUNCATE outbox, flag_event, flag, flag_case, flag_case_item, assignment, summary_mail, overdue_mail").update();
+        db.sql("INSERT INTO assignment VALUES ('s1','d1/b1/',1,'s1@example.org'), ('s2','d1/b2/',1,'s2@example.org'), ('d','d1/',2,'d@example.org'),"
+                + " ('m','d1/',3,'m@example.org')").update();
         Inbox.MAILS.clear();
         Inbox.clock = START;
     }
@@ -136,6 +140,7 @@ public final class SummaryMailDemo {
             var now = Inbox.clock.atZone(zone).toInstant();
             cases.group(now);
             store.escalate(now);
+            overdue.send(now, now);
         }
         var now = Inbox.clock.atZone(zone).toInstant();
         sender.send(now, now);
@@ -160,7 +165,7 @@ public final class SummaryMailDemo {
                 button{font:inherit;padding:8px 14px;border:1px solid #c84c0e;border-radius:4px;background:#fff;color:#a33d0a;cursor:pointer}
                 button.go{background:#c84c0e;color:#fff} h2{font-size:18px;margin:0 0 4px} small{color:#505a5f}
                 iframe{width:100%;height:1350px;border:1px solid #d6d5d4;margin-top:12px}
-                </style><h1>FieldWatch summary mails</h1>
+                </style><h1>FieldWatch mails</h1>
                 <p>Demo with made-up flags. This page stands in for the mail service, so nothing is really sent.</p>
                 <div class="bar"><p>Clock: <b>""").append(CLOCK.format(Inbox.clock)).append("</b> (India)</p>")
                 .append("<form method=post action=/next><button class=go>Go to ").append(next).append("</button></form> ")

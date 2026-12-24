@@ -314,7 +314,26 @@ summary or escalated are named first. It has counts, rule titles and the reader'
 - After its time it may go out up to 6 hours late. If that passes too, the next one covers its flags.
 - It follows the campaign clock, which goes on in real time once the campaign day is over.
 
-To try it on a laptop, start a Kafka, the released `egov-notification-mail` image and a test inbox such as Mailpit. Then start
+### Flags still open
+
+When field supervisors have not finished flags in time, their district supervisor (level 2) gets an email to follow up with them. The campaign manager (level 3) gets
+the same list for information:
+
+| Severity | Setting | Default | For a demo |
+|---|---|---|---|
+| High | `FIELDWATCH_OVERDUE_HIGH` | 12 hours | `30s` |
+| Medium | `FIELDWATCH_OVERDUE_MEDIUM` | 24 hours | `1m` |
+| Low | `FIELDWATCH_OVERDUE_LOW` | 48 hours | `2m` |
+
+- One email lists every flag that is late and not closed or dismissed, the most urgent first, with a link to each one and to the dashboard. It lists at most 20
+  (`FIELDWATCH_OVERDUE_ROWS`) and counts the rest. It names rules, areas and field supervisors, never a worker.
+- The next one goes out only when another flag has passed its time, and at the earliest an hour later (`FIELDWATCH_OVERDUE_GAP`, `30s` for a demo).
+- A campaign manager's email has one more line: a penalty for a supervisor is optional, and never for a field worker. FieldWatch neither records nor applies one.
+  `FIELDWATCH_OVERDUE_PENALTY` changes the line.
+- These times are campaign time, like the deadlines above, and do not change those. The alert when a flag moves up is still sent as well.
+- `FIELDWATCH_OVERDUE_ENABLED=false` switches it off. `FIELDWATCH_OVERDUE_LEVELS` sets who gets it.
+
+To try the emails on a laptop, start a Kafka, the released `egov-notification-mail` image and a test inbox such as Mailpit. Then start
 the engine with `SPRING_KAFKA_BOOTSTRAP_SERVERS` set to that Kafka.
 
 ## Rules we keep
