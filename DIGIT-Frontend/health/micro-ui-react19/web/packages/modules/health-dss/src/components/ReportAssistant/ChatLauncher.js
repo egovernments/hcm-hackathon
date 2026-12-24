@@ -104,7 +104,7 @@ const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat, renderGreeti
           type="button"
           ref={button}
           className={small ? "ra-launcher ra-launcher-small" : "ra-launcher"}
-          aria-label={waiting ? `${t(RA.LAUNCHER)}. ${greeting.text}` : t(RA.LAUNCHER)}
+          aria-label={waiting ? `${t(RA.LAUNCHER)} ${greeting.text}` : t(RA.LAUNCHER)}
           onClick={() => setOpen(true)}
         >
           <span aria-hidden="true">💬</span>

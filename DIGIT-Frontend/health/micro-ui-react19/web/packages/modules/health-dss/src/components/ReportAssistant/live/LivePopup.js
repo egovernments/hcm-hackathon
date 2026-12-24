@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useConversation from "../../../hooks/reportAssistant/useConversation";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
-import useReturnFocus from "../../../hooks/reportAssistant/useReturnFocus";
 import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
 import { chosenFormat, lastPreview } from "../../../services/reportAssistant/chat";
 import { now } from "../../../services/reportAssistant/clock";
@@ -14,6 +13,7 @@ import { Question, Tags } from "../ConversationPane";
 import ChatThread from "./ChatThread";
 import ChatWorkspace from "./ChatWorkspace";
 import ErrorNote from "./ErrorNote";
+import PreviewPopup from "./PreviewPopup";
 import ReportPane from "./ReportPane";
 
 /** The chat and the live preview of one template. Its area and period are set by the tags, or asked for in the chat. */
@@ -75,7 +75,6 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, t
 /** The assistant's window for a template of the service. */
 const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onClose, onCreate, onSchedule, onAlert, onSave, onOpenReport }) => {
   const { t } = useTranslation();
-  const panel = useRef(null);
   // The chat is shared with the chat window: only what is said from here on belongs to this report.
   const [start] = useState(chat.lines.length);
   const lines = chat.lines.slice(start);
@@ -110,66 +109,49 @@ const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onC
     if (previewId) setClosedPreview(previewId);
   }, [previewId, setClosedPreview]);
 
-  useReturnFocus();
-  // Also when the first preview replaces the pane that had the focus.
+  // The first preview replaces the box the user was typing in with one of its own.
   const replaced = Boolean(previewed);
   useEffect(() => {
-    panel.current.focus();
+    if (replaced) document.getElementById("report-message")?.focus();
   }, [replaced]);
-  useEffect(() => {
-    const onKey = (event) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   return (
-    <div className="ra-overlay">
-      <div className="ra-popup" role="dialog" aria-modal="true" ref={panel} tabIndex={-1} aria-label={name}>
-        <header>
-          <div>
-            <h2>{name}</h2>
-            <p className="ra-note">{context.campaignName}</p>
-          </div>
-          <button type="button" className="ra-close" aria-label={t(RA.CLOSE)} onClick={onClose}>
-            ✕
-          </button>
-        </header>
-        {previewed && (
-          <ChatWorkspace
-            id={previewed.id}
-            client={client}
-            context={context}
-            locale={locale}
-            preview={previewed.preview}
-            format={chosenFormat(previewed)}
-            name={name}
-            disabled={chat.busy}
-            onSend={chat.send}
-            onCreate={onCreate}
-            onSchedule={onSchedule}
-            onAlert={onAlert}
-            thread={<ChatThread {...thread} />}
-          />
-        )}
-        {!previewed && loaded.loading && <p role="status">{t(RA.LOADING)}</p>}
-        {!previewed && <ErrorNote error={loaded.error} onRetry={loaded.reload} />}
-        {!previewed && loaded.data && (
-          <Workspace
-            client={client}
-            context={context}
-            template={loaded.data.template}
-            report={toReport(t, loaded.data.template, withNames(loaded.data.areas, t))}
-            areas={withNames(loaded.data.areas, t)}
-            choice={choice}
-            locale={locale}
-            thread={thread || undefined}
-            onCreate={onCreate}
-            onSchedule={onSchedule}
-            onAlert={onAlert}
-          />
-        )}
-      </div>
-    </div>
+    <PreviewPopup title={name} subtitle={context.campaignName} onClose={onClose}>
+      {previewed && (
+        <ChatWorkspace
+          id={previewed.id}
+          client={client}
+          context={context}
+          locale={locale}
+          preview={previewed.preview}
+          format={chosenFormat(previewed)}
+          name={name}
+          disabled={chat.busy}
+          onSend={chat.send}
+          onCreate={onCreate}
+          onSchedule={onSchedule}
+          onAlert={onAlert}
+          thread={<ChatThread {...thread} />}
+        />
+      )}
+      {!previewed && loaded.loading && <p role="status">{t(RA.LOADING)}</p>}
+      {!previewed && <ErrorNote error={loaded.error} onRetry={loaded.reload} />}
+      {!previewed && loaded.data && (
+        <Workspace
+          client={client}
+          context={context}
+          template={loaded.data.template}
+          report={toReport(t, loaded.data.template, withNames(loaded.data.areas, t))}
+          areas={withNames(loaded.data.areas, t)}
+          choice={choice}
+          locale={locale}
+          thread={thread || undefined}
+          onCreate={onCreate}
+          onSchedule={onSchedule}
+          onAlert={onAlert}
+        />
+      )}
+    </PreviewPopup>
   );
 };
 
