@@ -1,7 +1,9 @@
 // May somebody's words go to an AI model? Only if every word of them is clearly ordinary. The one check of the call page and the event engine.
 // It doesn't look for illness, because no list of illnesses is ever complete ("A baby turned blue"). It knows how people talk about supplies, roads, teams, refusals,
 // waiting families and their own reports; whatever it doesn't know is doubtful, and a doubtful text goes to a person. So does everything that isn't English.
-// What it can't see: illness told only in ordinary words, and whether "since yesterday" belongs to a sick child. No imports, no files, no state.
+// What it can't see: illness told only in ordinary words, and whether "since yesterday" belongs to a sick child. It reads nothing but its list of words (health-words.mjs) and keeps nothing.
+
+import { MATTER, SMALL } from "./health-words.mjs";
 
 const MAX = 1000;
 const NUM = "(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen)";
@@ -12,6 +14,7 @@ const THING = "(?:phones?|tablet computers?|devices?|scanners?|printers?|app|app
 const WAY = "(?:roads?|bridges?|rivers?|paths?|routes?|ways?)";
 const FOLK = "(?:children|childs|kids|child|families|family|households?|houses?|homes?|parents|mothers|fathers|caregivers|people|persons|villagers|women|men)";
 const CREW = "(?:teams?|(?:team|field|health|community) (?:members?|leaders?|workers?|supervisors?|staff)|workers?|staff|drivers?|supervisors?|officers?|volunteers?|distributors?|colleagues?|store ?keepers?|warehouse keepers?|managers?)";
+const GUARD = "(?:guards?|gatekeepers?|soldiers?|police(?:men|man)?|village heads?|head ?masters?|head ?teachers?|mayors?|chiefs?|officials?|landlords?|owners?)", PLACES = "(?:schools?|gates?|stores?|warehouses?|offices?|halls?|mosques?|churches|church|markets?|villages?|compounds?|roads?|streets?|bridges?|sites?|posts?)";
 const NOT = "(?:not|dont|doesnt|didnt|isnt|arent|wasnt|werent|hasnt|havent|cant|cannot|couldnt|wont|never|no longer|do not|does not|did not|can not|will not|has not|have not|is not|are not|was not|were not)";
 const BE = "(?:is|are|was|were|has been|have been|will be)", HAVE = "(?:has|have|had|got|have got|has got)";
 
@@ -19,6 +22,7 @@ const END = "(?= ?$)";
 
 /** Whole ways of saying something that are ordinary as they stand. Each one is taken out as a piece; a word about people that is left over afterwards makes the text doubtful. */
 const SAID = [
+  `(?:(?:the|a|our|two|some|school|village) ){0,2}${GUARD} (?:still )?${NOT} (?:let (?:us|the teams?|our (?:teams?|cars?)) (?:in|through|pass)|open (?:the |their ){0,1}${PLACES})`,
   // people who wait, refuse, are away, or haven't been visited
   `${COUNT}${FOLK} (?:(?:here|there|at the \\w+) )?(?:${BE} )?(?:still |already |now |all ){0,4}(?:waiting|queuing|queueing|wait)(?: (?:here|there|outside|in line|in the queue|for (?:us|you|the team|the teams|(?:more |the |their |our ){0,4}${SUPPLY}))){0,4}`,
   `${COUNT}${FOLK} (?:(?:here|there|in PLACE|in (?:our|the|this|my) \\w+) )?(?:${BE} |${HAVE} |still |again |all |now ){0,4}(?:refus(?:e|es|ed|ing)|reject(?:s|ed|ing)?|said no|say no|says no)(?: (?:to )?(?:(?:the|our|all|any) ){0,4}(?:${SUPPLY}|treatments?|campaign|teams?|visits?))?`,
@@ -36,7 +40,23 @@ const SAID = [
   `${NOT} let (?:us|the teams?|our teams?) in`, `for (?:the |our ){0,4}(?:small|smaller|big|bigger|older|younger|other|remaining)(?: (?:children|kids|ones|families))`,
   `${COUNT}(?:families|households|parents|people|villagers|mothers|fathers) (?:here |there )?(?:want|ask|asked|are asking)(?: us)? (?:to know|when|why|where|who|if|whether|how (?:many|long|much))`,
   "(?:is|are|has|was|will|did) (?:anybody|anyone|somebody|someone|nobody) (?:already |still |be |been ){0,2}(?:working on|looking at|told about|informed about|responsible for|on the way|coming|there)",
+  `${COUNT}(?:families|households|people|villagers) (?:in PLACE )?(?:${HAVE} )?moved (?:away|to (?:PLACE|the city|another (?:village|ward|district|area)))`, "(?:a|one|the) (?:father|mother) refus(?:es|ed) for all (?:his|her|their|the) children",
+  `(?:we|the teams?|they) (?:were|was) sent away(?: (?:at|from) ${COUNT}(?:doors?|houses?|households?))?`, "(?:they|people|families|parents) told us to go away", `(?:people|families|parents|villagers|they) (?:here )?${NOT} trust (?:us|the (?:teams?|campaign)|(?:the |our ){0,2}${SUPPLY})`,
+  // people in office, and closed places
+  `(?:(?:the|a|our|two|some|school|village) ){0,2}${GUARD} (?:${HAVE} )?(?:closed|locked|blocked|delayed|stopped|held up|turned back|sent away|sent back) (?:us|(?:the|our) (?:teams?|cars?|trucks?|visits?|work|campaign|deliver(?:y|ies)|${PLACES}))(?: at the (?:gate|bridge|road))?`,
+  `(?:(?:the|a|our|two|some|school|village) ){0,2}${GUARD} (?:wants?|asks?|asked|wanted|needs?|(?:is|are) asking)(?: us)? (?:for |to see |to sign |to have )?(?:(?:a|an|the|our|his|her|their|some|written|official) ){0,3}(?:letters?|papers?|permits?|permission|lists?|signatures?|stamps?|badges?|plans?|money|schedule|copy|documents?)`,
+  `(?:(?:the|a|our|school|village) ){0,2}${GUARD} (?:wants?|asks?|asked) (?:us )?(?:to know )?(?:when|which day|what time) (?:we|the teams?) (?:will )?(?:come|comes|start|starts|arrive|arrives|finish)`, `(?:the |our ){0,1}${GUARD} (?:is|are|was) (?:in|at) a (?:meeting|training)`,
+  `nobody (?:is |was )?(?:has the keys?|there to open|opened(?: the)? ${PLACES}|opens(?: the)? ${PLACES})`,
+  // the team itself
+  `(?:(?:the|a|our|one|second|third|other|new) ){0,3}teams? (?:${NUM} )?(?:${NOT} (?:yet )?(?:come|came|arrive|arrived|start|started|show up|shown up)|(?:is|are) late|(?:came|started|arrived) late)`,
+  `${CREW} (?:is|are|was|were) (?:at|in) (?:a|the) (?:training|meeting|office|warehouse|workshop)`, `(?:we|they|the teams?|our teams?) (?:${HAVE} )?(?:skipped|missed|forgot) ${COUNT}(?:whole )?(?:streets?|villages?|houses?|households|compounds?|schools?|wards?)`,
+  `(?:the )?wrong (?:sizes?|colou?rs?|labels?|parts?) (?:of (?:the )?${SUPPLY})?`, `(?:the )?(?:dates?|labels?|names?|numbers?) on (?:(?:the|a|some|two|three|our) ){0,2}(?:${SUPPLY}|nets?|lists?) (?:is|are) (?:wrong|missing|not right|not correct|different)`, `${COUNT}names (?:on|in) (?:the|our|my) lists? (?:is|are) (?:wrong|missing|not right|not correct)`,
+  `(?:somebody|someone|they|people) (?:has |have )?(?:took|taken|stole|stolen|removed) (?:(?:the|our|some|all|two|three) ){0,3}(?:chairs?|tables?|tents?|nets?|posters?|${THING}|keys?|lists?)`, "in another language", "(?:tyres?|tires?) (?:is|are) (?:flat|broken|gone)",
+  "how many (?:did|have) (?:we|you|they) (?:do|done)", `${COUNT}(?:people|children|families|households|names?) (?:(?:are|is|were) )?(?:not )?on (?:the|our|my) lists?`, `more (?:people|children|families|households) than (?:on (?:the|our|my) lists?|we (?:planned|expected|have on (?:the|our) lists?))`,
+  // talk with the desk
+  `one more (?:thing|question)${END}`, "(?:i|we) take (?:that|it) back", "(?:ignore|delete|forget|cancel) (?:my|the|our) (?:last |first |other |earlier ){0,1}(?:message|report|request|call|number)", `who(?:m)? (?:do|should|can|must) (?:i|we) (?:call|ask|tell|contact|inform) (?:about|for|to get) (?:(?:the|my|our|a|an|more|new|broken) ){0,3}(?:${SUPPLY}|${THING}|list|reports?|deliver(?:y|ies)|keys?)`,
   // supplies
+  `(?:(?:the|our|this|remaining|whole) ){0,3}${SUPPLY} (?:${BE} |will |only |still ){0,3}(?:enough|lasts?) (?:for |until |till ){0,1}(?:(?:about|only|another|just|maybe|at most) ){0,2}(?:${NUM} (?:more )?days?|a day|a week|tomorrow|tonight|the weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)`,
   `${COUNT}(?:(?:no|any|this|other|old|new|malaria|last|remaining) ){0,3}${SUPPLY}(?: ${NUM})? (?:${BE} |${HAVE} |will |all |almost |nearly |completely |now |just |already ){0,4}(?:finished|finish|gone|empty|used up|over|out|low|running (?:low|out)|ran out|run out|short|missing|zero|down to ${NUM})`,
   `${HAVE} no more(?: (?:\\w+ )?${SUPPLY})?${END}`, `(?:there (?:is|are) )?(?:no|not enough|any) more (?:malaria )?${SUPPLY}`, `no (?:malaria )?${SUPPLY} (?:left|any more|anymore|here|there)`,
   `(?:ran|run|running|are|is|were) (?:out of|low on|short of) (?:the |all |our ){0,4}(?:malaria )?${SUPPLY}`, `(?:we|they|the teams?) (?:${HAVE} |are |almost |nearly ){0,4}(?:ran|run|running) (?:out|low)`,
@@ -74,35 +94,6 @@ const SAID = [
   `(?:what|how) (?:can|do|does|should) (?:i|you|we|it|this)(?: (?:do|say|ask|report|work))?(?: (?:here|with (?:this|the) (?:page|desk|line)))`, "how (?:do|does|are|is) (?:things|it|that) (?:stand|look|going)", "what next", "whats next",
   "who (?:decides|decided|approves|approved|answers|answered|is responsible|is in charge|has to (?:decide|approve|answer)|will (?:decide|approve|answer|come|call))", "(?:anybody|anyone|somebody|someone|nobody|no one) (?:has |have )?(?:already |yet )?(?:approved?|decided?|answere?d?|seen?|read|replied|reply|called|call|come|came|help(?:ed)? with (?:the )?(?:stock|medicines?))",
 ];
-const list = (s) => s.trim().split(/\s+/);
-/** Words that are ordinary in any place. A word that can also tell how a person is ("better", "problem", "work", "gone", "help") isn't here; it counts only inside one of the ways of saying above. */
-const SMALL = new Set(list(`a an the this that these those it its i im ive we weve were us our ours you your my me they them their there theres here heres
-  is are was were be been am being has have had do does did done will would can could should shall may might must
-  not no none never cant cannot dont doesnt didnt isnt arent wasnt werent hasnt havent wont couldnt wouldnt shouldnt yes yeah yep okay ok right correct
-  and or but so because if when while then than as also too only just even very really still already yet again more most much many few some any all both each every other another others enough less least
-  at in on of off to from for with without by into over under near about around between behind before after since until till during up out through across along
-  what which who whom whose where why how today yesterday tomorrow tonight now soon later early late morning afternoon evening noon night midnight day days week weeks month months hour hours minute minutes oclock am pm ago last next first second third
-  monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december
-   please sorry well um uh hmm actually maybe perhaps probably sure exactly same new old big small long short full half left whole total percent
-  nobody anybody anyone everybody everyone nothing something anything everything lets let mean meant said say says tell told ask asks asked asking know knows think want wants wanted need needs needed
-  come comes came coming go goes went going get gets got getting bring brings brought send sends sent sending arrive arrives arrived arriving leave leaves return returned wait waiting waits see seen look looking find found use used using
-  give gave given giving receive received check checked count counted start started finish begin began continue make made put keep kept open closed call called calls calling write wrote written read answer answered answers`));
-/** What a text can be about. At least one of these, one of the ways above, or nothing but small talk, a place or a time. */
-const MATTER = new Set(list(`medicine medicines drugs tablets pills spaq sp aq dose doses pack packs packet packets box boxes carton cartons stock stocks supply supplies gloves soap water cups spoons chalk marker markers form forms card cards register registers bag bags vests masks fuel petrol diesel airtime voucher vouchers food malaria
-  shortage delivery deliveries order orders ordered request requests requested warehouse store stores storeroom depot storekeeper keeper post posts site sites facility school schools market village villages ward wards district districts area areas region place places compound settlement
-  phone phones device devices scanner scanners printer app application network internet signal sync synced system battery batteries charger power electricity generator fridge freezer coolbox cool car cars vehicle vehicles truck trucks motorbike motorbikes motorcycle bike bikes boat boats radio login password data numbers number list lists figures
-  road roads bridge bridges river path route way blocked flooded flood floods rain rains raining rained mud muddy storm weather wind delayed delay delays
-  team teams member members leader leaders worker workers staff driver drivers supervisor supervisors officer officers volunteer volunteers distributor distributors colleagues manager managers community field health shift training meeting visit visits visited round rounds target coverage campaign
-  writing anything everything contact contacted own yesterdays quick step steps time times villages nineteen ninth tenth fourth fifth
-  answer answers reply replies arrive arrives arrived arriving
-  report reports reported reporting message messages desk line page decide decides decided approve approves approved approval responsible status news update change changed correct add added refuse refuses refused refusal refusals refusing rumour rumours rumor rumors heard doors door afraid
- chair chairs table tables tent tents paper pen pens key keys lock locks light lights lamp money pay paid salary cost costs price expensive cheap question questions shows show far instead group groups schedule
-  plastic clean cleaning rubbish poster posters megaphone  announcement announced
-  office offices house houses street streets gate shop shops church mosque farm farms hall building buildings room rooms roof tree trees map maps sign signs signature photo photos picture pictures code codes barcode qr sim card-reader charger cable cables socket account username screen button menu website email sms
-  register registering registered print printed printing load loaded unload unloaded pack packed share shared join joined confirm confirmed forward forwarded repeat explain explained show showed shown meet agree agreed divide divided replace replaced replacement collect collected pick picked deliver delivered delivering transport distribute distributed distribution
-  ready busy difficult easy possible impossible different important clear dry dirty heavy narrow dark main north south east west outside inside together instead everywhere somewhere ahead already kilometres kilometers km metres litres liters
-  fill filled empty space year years camp camps locked starts started starting note notes names twice longer mixed ice wrote
-  wedding holiday festival prayers chief open opens opened stuck stolen empty expired missing broken planned plan plans finished cancelled cancel quantity amount`));
 const PEOPLE = /\b(?:child(?:ren|s)?|kids?|bab(?:y|ies)|infants?|newborns?|toddlers?|girls?|boys?|sons?|daughters?|twins?|mothers?|fathers?|moms?|mums?|dads?|parents?|grand\w+|wom[ae]n|m[ae]n|persons?|people|patients?|somebody|someone|she|he|her|hers|him|his|himself|herself|themselves|famil(?:y|ies)|households?|wife|husband|brothers?|sisters?|neighbou?rs?|teachers?|villagers?|caregivers?|little ones?|small ones?)\b/;
 /** Ordinary words that together tell of a person all the same, unless they belong to one of the ways of saying above. */
 const BUT = [
@@ -120,7 +111,9 @@ const NEVER = [
   /\b(?:after|since) (?:we|they|i|the teams?) (?:\w+ )?(?:gave|give|got|took|used|had)\b/, /\bcome? (?:back )?(?:out|up)\b/, /\bcame (?:back |right |straight )?(?:out|up)\b/,
   /\b(?:gave|give|given|giving|took|taken)\b.*\b(?:expired|damaged|old|twice|double|too (?:many|much)|wrong|again)\b/, /\b(?:expired|damaged|old|wrong|too (?:many|much))\b.*\b(?:gave|given|giving|took|taken)\b/, /\b(?:gave|give|given|giving)\b.* to (?:one|two)\b/,
   /\b(?:is|are|was|were|its|thats) (?:\w+ )?too (?:much|many)\b/, /\b(?:found|find|left|lost|saw|see) (?:one|two|three|some|another)\b(?! (?:more )?(?:team|driver|car|school|village|box|pack|carton|bag|dose|tablet|phone|form|list|card|report|marker|messag|request)\w*)/,
-  /\b(?:off|under|into|in) (?:the|a) (?:river|car|truck|vehicle|motorbike|road|boat)\b/, /\bafraid (?:for|about)\b/, /\b(?:need|needs|want|wants|see|sees|call|send|for|with|to)(?: \w+)? (?:health worker|nurse|doctor)s?\b/, /\b(?:absent|away|missing)\b.*\b(?:since|after) (?:we|you|the (?:campaign|teams?|visits?|round))\b/, /\b(?:cant|cannot|dont|doesnt|didnt|wont) (?:go|goes|went|come|keep|continue)(?: on)?$/, /\b(?:tablets?|pills?|doses?) (?:is|are|got|was|were) stuck\b/, /\bgone for\b/, new RegExp(`\\b${CREW} (?:is|are|was|were) (?:\\w+ )?not (?:right|ok|okay|good|fine|himself|the same)\\b`), new RegExp(`\\b(?:${CREW}|one) (?:\\w+ ){0,2}(?:stop|stopped|lie|lies|lay|sit|sits|sat)\\b`), /\b(?:mixed|double|twice)\b.*\b(?:doses?|tablets|pills|medicines?|drugs|spaq)\b/, /\b(?:doses?|tablets|pills|medicines?|drugs|spaq)\b.*\b(?:mixed|double|twice)\b/, new RegExp(`^(?!.*\\b${SUPPLY}\\b).*\\b${CREW}\\b.*\\b(?:at|in|to|from) (?:the |a |our )?health (?:post|facility|centre|center)\\b`), /\b(?:it|that|this) (?:is|was) (?:the|our|this|that|your) (?:medicines?|tablets?|food|water|doses?)$/, /\b(?:had|ate|eat|drank|drink) (?:the|our|some|this|that) (?:food|water)\b/, /\bheard (?:what|how|from|something|that)\b/, /\bsomething (?:is|was|went|has)\b/,
+  /\b(?:off|under|into|in) (?:the|a) (?:river|car|truck|vehicle|motorbike|road|boat)\b/, /\bafraid (?:for|about)\b/, /\b(?:we|i|they|the teams?) (?:\w+ )?(?:gave|took|used) (?:it|them|some|all)\b/, /\b(?:many|most|everybody|everyone|all|some|others?|half|they|people|families|houses?|children)\b.* (?:has|have|had|got) (?:it|this|that|the same)\b(?! (?:\w+ )?(?:list|report|message)\w*)/, /\bin (?:every|each|all|most|many)(?: the)? (?:house|home|famil|street|village|compound)\w*/,
+  /\bwho(?:m)? (?:\w+ ){1,3}(?:call|ask|tell|contact|inform)\b.*\bfor (?:\w+ )?(?:child\w*|him|her|them|one|people|famil\w+|m[ae]n|wom[ae]n)\b/, /\bno (?:water|food)\b.*\b(?:for|since|days?|weeks?)\b/, /\b(?:water|food)\b.*\b(?:gone|finished|out)\b.*\b(?:since|days?|weeks?)\b/,
+  /\bbecause (?:of (?:it|him|her|them|this|that|one)|every\w+|they all)\b/, /\b(?:since|after|when) (?:it|this|that) (?:started|began|came|happened)\b/, /\b(?:trust|refus\w*)\b.*\bafter\b/, /\bhalf (?:of )?(?:the |our |my )?(?:team|staff|workers|village|school|street)\b/, /\b(?:going|goes|went|spreads?|spreading|passed|passes|passing) (?:a?round|from (?:house|home|family|village|one|door))\b/, /\b(?:same|like that|like this|cases?)\b.*\b(?:in|at|also|everywhere|many|more|other)\b.*\b(?:villages?|houses?|streets?|schools?|place|PLACE|compounds?|camps?)\b/, /\b(?:something|anything|it) (?:\w+ ){0,3}(?:everywhere|in the (?:village|water|area|air|food|camp))\b/, /\b(?:need|needs|want|wants|see|sees|call|send|for|with|to)(?: \w+)? (?:health worker|nurse|doctor)s?\b/, /\b(?:absent|away|missing)\b.*\b(?:since|after) (?:we|you|the (?:campaign|teams?|visits?|round))\b/, /\b(?:cant|cannot|dont|doesnt|didnt|wont) (?:go|goes|went|come|keep|continue)(?: on)?$/, /\b(?:tablets?|pills?|doses?) (?:is|are|got|was|were) stuck\b/, /\bgone for\b/, new RegExp(`\\b${CREW} (?:is|are|was|were) (?:\\w+ )?not (?:right|ok|okay|good|fine|himself|the same)\\b`), new RegExp(`\\b(?:${CREW}|one) (?:\\w+ ){0,2}(?:stop|stopped|lie|lies|lay|sit|sits|sat)\\b`), /\b(?:mixed|double|twice)\b.*\b(?:doses?|tablets|pills|medicines?|drugs|spaq)\b/, /\b(?:doses?|tablets|pills|medicines?|drugs|spaq)\b.*\b(?:mixed|double|twice)\b/, new RegExp(`^(?!.*\\b${SUPPLY}\\b).*\\b${CREW}\\b.*\\b(?:at|in|to|from) (?:the |a |our )?health (?:post|facility|centre|center)\\b`), /\b(?:it|that|this) (?:is|was) (?:the|our|this|that|your) (?:medicines?|tablets?|food|water|doses?)$/, /\b(?:had|ate|eat|drank|drink) (?:the|our|some|this|that) (?:food|water)\b/, /\bheard (?:what|how|from|something|that)\b/, /\bsomething (?:is|was|went|has)\b/,
 ];
 /** Signs of illness, injury, danger or death, in medical and in everyday words. The person who reads the message is told that it may be about somebody's health. When it isn't clear whether a person
  *  is meant ("the fridge is dead"), one warning too many is better than one too few. For the model there is no difference: "health" and "doubtful" are both kept from it. */
@@ -134,10 +127,15 @@ const SIGNS = [
   new RegExp(`\\b${UNABLE} (?:\\w+ )?answer(?:s|ed|ing)?\\b(?! (?:\\w+ )?(?:my|our|the|your|us|me|any|to|yet|about|it)\\b)`), new RegExp(`\\b${UNABLE} (?:\\w+ )?open(?:s|ed|ing)? (?:(?:his|her|its|the|their) )?eyes\\b`),
   new RegExp(`\\b(?:carr(?:y|ies|ied|ying)|rush(?:ed|ing)?|took|take|taken|taking|brought|bring|bringing) (?:\\w+ )?${SOMEBODY} (?:\\w+ ){0,3}to (?:the |a )?${CARE}\\b`), new RegExp(`\\b(?:carried|rushed) (?:\\w+ ){0,3}to (?:the |a )?${CARE}\\b`),
   /\b(?:turn(?:s|ed|ing)?|lips|skin|eyes?|face) (?:\w+ ){0,2}(?:blue|pale|gr[ae]y|yellow|purple)\b/, /\b(?:in|life in) danger\b/,
+  /(?<!\b(?:roads?|rains?|weather|floods?|network|signal|internet|connection|app|traffic|mud) (?:\w+ ){0,2})\b(?:worse|worsen\w*)\b/,
+  /\b(?:no|not|isnt|arent|never|hardly) (?:\w+ ){0,2}(?:better|improv\w*|recover\w*)\b/,
+  new RegExp(`\\b(?:he|she|hes|shes|${SOMEBODY}) (?:(?:is|was|looks?|feels?|seems?|got|has|become|became|gone|still|now|very|so|a|bit|all|again|too) ){0,4}(?:hot|cold|bad|bad again|not (?:good|right|ok|okay|himself|herself|the same)|sleepy|tired|confused|stiff|quiet|strange|down|worn out|different)\\b`),
+  // an illness that may be going round, with nobody named
+  /(?<!rumou?rs? (?:\w+ ){0,2})\b(?:going|goes|gone) (?:a?round|about)\b/, /\b(?:spreads?|spreading|outbreak|epidemic|contagious|catching|cholera|measles|flu|virus|disease\w*|plague|quarantine)\b/,
 ];
 
-/** Small letters, one kind of apostrophe and none left ("doesn't" is doesnt), no signs besides the ends of sentences. */
-const plain = (t) => t.normalize("NFKC").toLowerCase().replace(/['’ʼ`]/g, "").replace(/(\d)[.,:](?=\d)/g, "$1").replace(/[\p{Cf}]/gu, "");
+/** Small letters, one kind of apostrophe and none left ("doesn't" is doesnt; "I'll" is i will, not ill), no signs besides the ends of sentences. */
+const plain = (t) => t.normalize("NFKC").toLowerCase().replace(/(?<=\p{L})['’ʼ`]ll\b/gu, " will").replace(/['’ʼ`]/g, "").replace(/(\d)[.,:](?=\d)/g, "$1").replace(/[\p{Cf}]/gu, "");
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
 const NUMBER = new RegExp(`^${NUM}$`), WAYS = SAID.map((s) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, "gu"));
 const EVERYDAY = /^(?:yes|yeah|yep|no|okay|ok|right|correct|please|sorry|well|actually|maybe|in|at|near|from|to|for|and|not|the|a|its|it|is|was|i|mean|meant|today|yesterday|tomorrow|now|since|this|last|morning|afternoon|evening|noon|night|week|day|days|ago|about|around|still|yet|again|only|just|here|there|OK|PLACE|NUM|monday|tuesday|wednesday|thursday|friday|saturday|sunday|oclock|am|pm|sure|exactly|thats|that|all|said|told|you)$/;

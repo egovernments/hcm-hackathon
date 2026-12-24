@@ -79,7 +79,7 @@ test("officer and state manager answer in turn: one message at most for an answe
 test("the end of a long text counts, a fault in the check is a doubt, and without the check nothing goes", () => {
   const event = (text, more) => ({ type: "report.received", source: "capture", place: PLACE, data: { text, channel: "sms" }, ...more }), kept = (sign) => ({ code: "kept_from_model", sign }), x = () => ({ outside: "x" });
   const fine = x(); mayGo(event("The road to Triavizu is blocked"), fine, ["Zemebodor/Belepim/Triavizu"]); assert.equal(wasCleared(fine), true);
-  const long = x(); assert.throws(() => mayGo(event(`${"The road is blocked. ".repeat(40)}She is not herself`), long), kept("doubtful")); assert.equal(wasCleared(long), false);
+  const long = x(); assert.throws(() => mayGo(event(`${"The road is blocked. ".repeat(40)}Something strange happened`), long), kept("doubtful")); assert.equal(wasCleared(long), false);
   for (const check of [() => { throw new Error("x"); }, null, () => true, () => undefined]) assert.throws(() => mayGo(event("The road is blocked"), x(), [], check), kept("doubtful"));
   assert.throws(() => mayGo(event("He has fever"), x()), kept("health"));
   assert.doesNotThrow(() => mayGo(event(undefined, { source: "feed", data: { count: 12 } }), x()), "totals carry no words");

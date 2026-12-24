@@ -74,7 +74,7 @@ test("a high figure for all medicines together doesn't stop the request: it wait
   }
 });
 test("a proposal by hand through the api, as Core's addresses use it: with the model off its text waits to be read, and errors have a status", async () => {
-  const e = await engine("off"), at = { campaign: "SMC 2026" }, body = { action: "message.staff", place: BELOZU, to: { role: "supervisor", place: BELOZU }, text: "He looks strange, please go there", key: "hand-0001" };
+  const e = await engine("off"), at = { campaign: "SMC 2026" }, body = { action: "message.staff", place: BELOZU, to: { role: "supervisor", place: BELOZU }, text: "Something looks strange there, please go", key: "hand-0001" };
   assert.deepEqual(gate.checkByHand(people.district, { ...body, key: undefined }, at), { level: "act", reason: "You may do this yourself.", sending: "preview" }); assert.ok(gate.canPropose(people.district, {}).actions.length);
   const r = gate.proposeByHand(people.district, body, at); await e.rest(); assert.equal(gate.proposeByHand(people.district, body, at).state, "done"); assert.equal(core.read({ type: "proposal.made" })[0].chain, r.chain);
   assert.deepEqual(gate.unseen(people.state).map((x) => [x.event.type, x.why]), [["proposal.made", "unclear"]], "the district officer wrote it, so it waits for the next boss up"); assert.equal(gate.waiting(people.state).items.length, 0);
