@@ -6,6 +6,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Names in another language
 - Fixed: an area or column with no wording in the user's language shows its name in the default language, not its code.
+### Report summaries
+- The summary names the largest gap to the target and counts the areas far from the rest.
+- Fixed: a report filtered on a figure no longer claims an "overall" value, a threshold count or a trend.
+- Fixed: a model reply that asks a question or only repeats the numbers is no longer used as the summary.
 
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.

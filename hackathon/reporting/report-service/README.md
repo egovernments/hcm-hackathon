@@ -457,10 +457,13 @@ Run summary (`RunSummarizer`, `summary` of a completed run, `source` always `TEM
 - Every summary gives the row count, or says that no data matched. The other sentences need the measure of the template's first `insights` entry as a column of an aggregate or pivot sheet; the first such sheet is used.
 - Overall value: for a `ratio`, the sum of the numerators over the sum of the denominators, only when both component columns are in the sheet. It is left out when a row has components but no value (for example a target of 0). For a `sum`, the column total. A `diff` has no overall value, because its rows may mix products.
 - Rows past the threshold use the template's alert on the same measure. The lowest and highest place are named only when each row is one area, the value is not shared and the area has a label.
+- A sheet with a `rowFilter` holds only some rows, so its summary says so and leaves out the overall value, the threshold count, the outliers and the trend.
+- The largest gap is denominator minus numerator of a `ratio` whose alert is `<` or `<=`, named under the same rules as the lowest place.
+- Outliers are the areas of the last cycle more than 1.5 times the interquartile range outside the middle half, for 8 to 10,000 areas.
 - With a `cycle` column, cycles are never added together: the figures are for the last cycle, followed by the first and last cycle's overall values.
 - Personal-data columns are never read, for any role. Columns a dataset builder lists in `notAdditive()` make their measure unusable here.
 - Numbers use the column's `format`, or else the workbook defaults. The text has at most 1200 characters; a sentence that does not fit is left out.
-- Sentences are labels in the run's locale, with English defaults in `RunSummarizer.PATTERNS`: `HCM_REPORT_SUMMARY_` plus `EMPTY`, `ROWS`, `CYCLE`, `OVERALL`, `THRESHOLD`, `LOWEST`, `HIGHEST`, `TREND`, and the comparisons `LT`, `LE`, `GT`, `GE`, `EQ`. A translation keeps the `{placeholders}` of the default.
+- Sentences are labels in the run's locale, with English defaults in `RunSummarizer.PATTERNS`: `HCM_REPORT_SUMMARY_` plus `EMPTY`, `ROWS`, `CYCLE`, `FILTERED`, `OVERALL`, `THRESHOLD`, `LOWEST`, `HIGHEST`, `GAP`, `OUTLIERS`, `TREND`, and the comparisons `LT`, `LE`, `GT`, `GE`, `EQ`. A translation keeps the `{placeholders}` of the default.
 - A failure is logged with the run id and cause class, and the run completes without a summary.
 - The summary is returned only while the run's scope key equals the caller's present one for that campaign, the same rule as for downloads. `_get` and `_search` with `contextId` check it; an owner whose scope changed still sees the run, without its summary. `_search` without `contextId` resolves no scope, so it never returns summaries; neither do `_create`, `_cancel` and `internal/runs/_execute`.
 
