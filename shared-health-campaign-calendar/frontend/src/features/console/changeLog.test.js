@@ -18,6 +18,11 @@ describe("stampOf", () => {
     expect(stampOf(ms, "en-GB")).toBe("22 Dec 2026, 14:30");
   });
 
+  it("keeps the reader's own date in the last second of a quarter hour", () => {
+    const ms = new Date(2026, 11, 22, 14, 29, 59).getTime();
+    expect(stampOf(ms, "en-GB")).toBe("22 Dec 2026, 14:29");
+  });
+
   it("gives nothing for no time", () => {
     expect(stampOf(undefined, "en-GB")).toBe("");
   });

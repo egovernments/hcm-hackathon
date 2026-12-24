@@ -240,7 +240,7 @@ A new district or state needs nothing new once it is in the area list. A new cou
 - Only the person who added a campaign can change it. There are no roles, and no sharing within an organisation.
 - The owner of an HCM campaign gets emails only when HCM Console sends `ownerEmail`.
 - Of the other platforms, only DHIS2 can be connected, and a DHIS2 campaign is not updated after it is published.
-- The website does not offer the CSV or Excel upload for now. Files go to the service directly, as in command A.
+- Future scope: accept campaign data from other organisations in the format they already use, and convert it into the calendar's format on our side. That is why the website does not offer a CSV or Excel upload today: a fixed template would make every organisation reshape its data to fit us first. For now, partners add campaigns through the form or from DHIS2. Files can still go to the service directly, as in command A.
 - Send a Message needs a signed-in partner, so the Postman collection has no request for it. It was run once on a laptop.
 - Found in a code review of the website on 24 December, not fixed yet:
   - Changing the dates of a campaign that has activities is refused when the activities no longer fit the new dates.
@@ -256,6 +256,7 @@ A new district or state needs nothing new once it is in the area list. A new cou
 | 3 | Rounds as one series from HCM itself | A campaign with four cycles in HCM shows as four linked rounds without anyone typing a series id |
 | 4 | Check HCM's sign-in on calls from HCM Console | A call without a valid HCM token is refused |
 | 5 | Master data from HCM's own MDMS | The same lists are read from HCM's `/mdms-v2` once teams may add records to their own schemas (small counts are already hidden) |
+| 6 | Take other organisations' campaign data as they keep it | A partner's own file or export, in its own columns, becomes calendar campaigns without the partner reshaping it first |
 
 ## Where to look
 

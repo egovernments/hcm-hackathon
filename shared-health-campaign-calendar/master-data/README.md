@@ -1,6 +1,6 @@
 # Master data
 
-The calendar's shared reference data, in one place for the website and the services.
+The calendar's shared reference data, in one place. The website reads these files. The calendar service does not read them: it has the same codes in its own enums and tables (named in the table below), so a code changed here must be changed there too.
 
 - One JSON file per list, shaped as DIGIT MDMS: `{ "moduleName": "campaign-calendar", "<List>": [ ... ] }`.
 - Each list has a JSON Schema in `schemas/` (draft-07, with MDMS's `x-unique: ["code"]`).
@@ -16,7 +16,7 @@ The calendar's shared reference data, in one place for the website and the servi
 | Stages.json | Backend `Stage` | yes (Add Campaign) |
 | OrganisationTypes.json | Backend `OrganisationType` | yes (first sign-in, My Profile) |
 | PartnerUses.json | Backend `PartnerUse` | yes (first sign-in, My Profile) |
-| Languages.json | Languages a partner can choose; `name` is the language's own name. Only English is active: turn a language on once the website has its messages | yes (first sign-in, My Profile) |
+| Languages.json | Languages of the website; `name` is the language's own name. English, French, Portuguese and Kiswahili are active. Turn a language on only once the website has its messages | yes (the site's languages, first sign-in, My Profile) |
 | ClashDefaults.json | Clash check defaults: boundary level, days | not yet |
 | ShownCountries.json | The countries the calendar shows (ISO alpha-2 codes); the service reads it from MDMS first | no (the service) |
 

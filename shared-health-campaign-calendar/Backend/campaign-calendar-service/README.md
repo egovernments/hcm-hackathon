@@ -5,11 +5,14 @@ partner. It finds campaigns that run in the same place at about the same time an
 before they visit the same households twice.
 
 - **Who adds campaigns:** HCM Console (when a campaign is created or changed), partners on the calendar website (signed
-  in with Google), a CSV or Excel file, or a DHIS2 server ("Connect a platform").
+  in with Google), a CSV or Excel file (through this API; the website does not offer the upload for now), or a DHIS2
+  server ("Connect a platform").
 - **Overlap check:** place 40 + dates 30 + campaign type 30 points, as in the overlap rules sheet. A flag from 60%,
   a strong match from 80%. The rules decide; nothing is left to AI.
 - **What people get:** a calendar view and calendar files (.ics), an email to each owner about their best match,
-  a reminder before the start, and email sign-ups for a place.
+  a reminder before the start, and email sign-ups for a place. A signed-in partner can write to the owner of a
+  campaign that overlaps theirs (`POST /v1/clash/_message`): the owner's address stays hidden, and a reply goes
+  straight to the partner.
 - **Places:** each country's area list (India and Nigeria ship with the service; others load from OpenStreetMap at
   start). Names written differently are matched by spelling rules, then, if switched on, by AI.
 
@@ -56,7 +59,7 @@ out again (after a settings change or an area list upload), call `POST /v1/clash
 ## Test it
 
 ```bash
-mvn clean verify                                    # unit tests
+mvn clean verify                                    # 386 tests (379 methods in 64 classes)
 npx newman run postman/campaign-calendar.postman_collection.json --working-dir postman \
   --env-var baseUrl=http://localhost:8080/campaign-calendar --env-var adminKey=<CALENDAR_ADMIN_KEY>
 ```
@@ -111,6 +114,9 @@ hack-logs calendar                    # Flyway migrations, then "Started"
 | `OSM_OVERPASS_URL`, `OSM_TIMEOUT_SECONDS` | `https://overpass-api.de/api/interpreter`, 180 | where OpenStreetMap places come from |
 | `CALENDAR_AI_ENABLED`, `ANTHROPIC_API_KEY` | false, empty | AI matching of place names written differently; the key is read from the environment only |
 
+Partners' messages to owners: at most `calendar.mail.max-messages-per-day` (10) a day from one partner, and one a
+day about the same campaign. They need `CALENDAR_MAIL_ENABLED`.
+
 ## Not done yet
 
 - HCM's tokens are not checked: anyone who can reach the service can change HCM's campaigns. Partners' campaigns need
@@ -120,6 +126,7 @@ hack-logs calendar                    # Flyway migrations, then "Started"
 - HCM campaigns created before the Console sent them to the calendar are not read in.
 - Connectors: only DHIS2 (not CommCare or Reveal), and DHIS2 campaigns are not updated after publishing.
 - `includeAllChildren` is not expanded through HCM's boundary service: send the child boundaries.
+- The Postman collection has no request for `POST /v1/clash/_message` yet; it is covered by the unit tests.
 
 ## License
 
