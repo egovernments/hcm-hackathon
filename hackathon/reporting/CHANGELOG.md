@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### No more resize error over the screen
+- The Report Assistant now reacts to a change of size one frame later, so the browser no longer reports "ResizeObserver loop completed with undelivered notifications".
+
 ### Period and areas in the report summary
 - The summary of a finished report now says the period it covers (its dates and number of days, or the whole campaign) and its areas by name, right after the row count.
 - At most 10 area names are listed and the rest are counted; `REPORT_SUMMARY_MAX_AREAS` changes the number. The French and Portuguese wording needs checking by a speaker.

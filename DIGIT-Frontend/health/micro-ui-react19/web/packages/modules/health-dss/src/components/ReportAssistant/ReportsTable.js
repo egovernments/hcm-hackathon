@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
+import { watchSize } from "../../hooks/reportAssistant/watchSize";
 import { measured } from "../../hooks/reportAssistant/measured";
 import { FORMATS, PDF_ROW_LIMIT } from "../../services/reportAssistant/files";
 import { pageAt, rowsThatFit } from "../../services/reportAssistant/pages";
@@ -126,12 +127,10 @@ const ReportsTable = ({ jobs, counts, onMore, onAction, onCreate, suggestions, o
   // An unseen box as high as the room for rows: it follows the window and everything that is pinned.
   const room = useCallback((box) => {
     if (!box) return undefined;
-    const observer = new ResizeObserver(() => {
+    return watchSize(box, () => {
       const heights = [...box.parentElement.querySelectorAll("tbody tr:not(.ra-summary)")].map((row) => row.offsetHeight);
       setSize(rowsThatFit(box.offsetHeight, Math.min(...heights)));
     });
-    observer.observe(box);
-    return () => observer.disconnect();
   }, []);
 
   return (
