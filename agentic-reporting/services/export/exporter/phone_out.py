@@ -68,10 +68,12 @@ def render(doc):
                     y -= 21; T(M, y, l, 16, "NSB", NAVY)
                 if a["detail"]:
                     y -= 4
-                    for l in wrap(a["detail"], "NS", 11, w - 2 * M, 5):
+                    for l in wrap(a["detail"], "NS", 11, w - 2 * M, 12):
                         y -= 15; T(M, y, l, 11)
                 if a["places"]:
-                    y -= 24; T(M, y, fit(a["title"], "NSB", 12.5, w - 2 * M), 12.5, "NSB"); y -= 4
+                    for i, l in enumerate(wrap(a["title"], "NSB", 12.5, w - 2 * M, 3)):
+                        y -= 16 if i else 24; T(M, y, l, 12.5, "NSB")
+                    y -= 4
                     for i, p in enumerate(a["places"], 1):
                         if not p["status"]:
                             for l in wrap(f"{i}. {p['name']}.", "NS", 11, w - 2 * M, 3):

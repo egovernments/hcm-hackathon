@@ -87,7 +87,7 @@ def render(doc):
         if a:
             sl = slide(a["line"], doc["campaign"], "\n".join(x for x in (a["detail"], a["next"]) if x))
             if a["detail"]:
-                box(sl, 0.6, 1.65, 12.1, .6, a["detail"], 18, INK)
+                box(sl, 0.6, 1.65, 12.1, .6, a["detail"], next(z for z in (18, 14, 11) if z == 11 or len(a["detail"]) * z < 5000), INK)  # two to four lines, above the heading
             if a["places"]:
                 box(sl, 0.6, 2.55, 12.1, .4, a["title"], 18, NAVY, True)
                 for i, p in enumerate(a["places"]):
