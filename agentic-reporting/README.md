@@ -66,6 +66,8 @@ The report setup screen shows the real PDF as its preview, so it needs Poppler (
 cd ui/console && node build.mjs && node server.mjs            # then open http://127.0.0.1:8540
 ```
 
+With `SETUP=http://127.0.0.1:8540 ./start.sh`, the editor's "More" menu also opens a report made from a template there.
+
 To check that every report in the catalogue has its data:
 
 ```bash

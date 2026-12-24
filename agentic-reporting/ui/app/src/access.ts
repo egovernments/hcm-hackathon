@@ -35,6 +35,8 @@ let mustSignIn = false;
 export const hasDashboards = signal(false);
 /** Where the report writer is, if this v1 has one beside it. Its server says so too (WRITER). */
 export const writer = signal("");
+/** Where Report setup is for this visitor (its server says so: SETUP), or "". */
+export const setup = signal("");
 /** Another tool of ours can open the chat here: ?chat=open. It leaves the address at once, so a reload doesn't open it again. */
 try { const u = new URL(location.href); if (u.searchParams.get("chat") === "open") { sessionStorage.setItem("cr.chat.open", "1"); u.searchParams.delete("chat"); history.replaceState(null, "", u.pathname + u.search + u.hash); } } catch { /* the page just opens */ }
 /** Superset's path where it shares this address, else empty. */
@@ -44,7 +46,7 @@ export const sure = signal(false);
 /** Asked once before the first screen, then every minute: a sign-out elsewhere or a changed role must not leave old figures on a screen. */
 export async function whoIsSignedIn() { try { await look(); } finally { sure.value = true; } }
 async function look() {
-  let r: Response; try { r = await fetch("/auth/me", { redirect: "manual" }); if (r.type === "opaqueredirect") { trouble.value = "signin"; return; } hasDashboards.value = r.headers.get("x-dashboards") === "1"; writer.value = /^https?:\/\//.test(r.headers.get("x-writer") ?? "") ? r.headers.get("x-writer")! : ""; beside = r.headers.get("x-superset") ?? ""; mustSignIn = r.headers.get("x-sign-in") === "must"; if (!signedIn.value && r.headers.get("x-sign-in") === "must" && (r.status === 401 || (r.ok && !(await r.clone().json()).person))) { toSignIn(); return new Promise<void>(() => {}); } if (!r.ok) await r.text(); } catch { return; }
+  let r: Response; try { r = await fetch("/auth/me", { redirect: "manual" }); if (r.type === "opaqueredirect") { trouble.value = "signin"; return; } hasDashboards.value = r.headers.get("x-dashboards") === "1"; setup.value = /^https?:\/\//.test(r.headers.get("x-setup") ?? "") ? r.headers.get("x-setup")! : ""; writer.value = /^https?:\/\//.test(r.headers.get("x-writer") ?? "") ? r.headers.get("x-writer")! : ""; beside = r.headers.get("x-superset") ?? ""; mustSignIn = r.headers.get("x-sign-in") === "must"; if (!signedIn.value && r.headers.get("x-sign-in") === "must" && (r.status === 401 || (r.ok && !(await r.clone().json()).person))) { toSignIn(); return new Promise<void>(() => {}); } if (!r.ok) await r.text(); } catch { return; }
   if (r.status === 401) { if (signedIn.value) ended(); return; }
   if (!r.ok) return;
   const p = (await r.json()).person; if (!p) { if (signedIn.value) ended(); return; }

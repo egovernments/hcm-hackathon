@@ -10,7 +10,7 @@ import { ChangePanel, CountedPanel, ReportPanel } from "./Inspector";
 import { clone, forAudience, mLabel, uid, usePack } from "./lib";
 import { GEO, Page } from "./Page";
 import { Pop } from "./Popover";
-import { anyoneToSend, may, mayAny, readerUrl } from "./access";
+import { anyoneToSend, may, mayAny, readerUrl, setup } from "./access"; import { setupUrl } from "./setupLink";
 import * as g from "./guide/store.ts";
 import { saveMine, where } from "./mine.ts";
 import { openReport } from "./openReport";
@@ -139,7 +139,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
       {menu && <Pop anchor={menu} label="Download" onClose={() => setMenu(null)}><div className="menu">
         {app.formats && app.share ? app.formats.map((f) => <button key={f.key} disabled={!f.ok} onClick={() => guard("download", () => doExport(f.key, f.label))}><b>{f.label}</b><small>{f.ok ? FILE[f.key] ?? "" : f.why ?? "Not available"}</small></button>) : <p className="pop-wait"><b>File downloads are not running at the moment.</b> PDF, Excel, Word and the rest will appear here when they are. You can still print this page.</p>}
         <button onClick={() => guard("print", print)}><b>Print</b><small>From this browser, exactly as shown</small></button></div></Pop>}
-      {more && <Pop anchor={more} label="More" onClose={() => setMore(null)}><div className="menu"><button className="narrow-only" onClick={() => { const a = more; setMore(null); setMenu(a); }}><b>{busy ? `Making ${busy}…` : "Download"}</b></button><button onClick={() => { setMore(null); asReader(); }}><b>See it as a reader</b><small>Opens the page a person gets from your message</small></button>{mayAny("schedule") && <button onClick={() => { setMore(null); setDlg("schedule"); }}><b>Repeat every week</b><small>Or each day or month, until a date you pick</small></button>}<button onClick={() => { setMore(null); setDlg("template"); }}><b>Save as a template</b><small>So others can run it for their area</small></button><button disabled={!saved} onClick={() => { setMore(null); setDlg("versions"); }}><b>History</b><small>{saved ? "Who changed and sent it, and earlier versions" : "Save it first"}</small></button></div></Pop>}
+      {more && <Pop anchor={more} label="More" onClose={() => setMore(null)}><div className="menu"><button className="narrow-only" onClick={() => { const a = more; setMore(null); setMenu(a); }}><b>{busy ? `Making ${busy}…` : "Download"}</b></button><button onClick={() => { setMore(null); asReader(); }}><b>See it as a reader</b><small>Opens the page a person gets from your message</small></button>{mayAny("schedule") && <button onClick={() => { setMore(null); setDlg("schedule"); }}><b>Repeat every week</b><small>Or each day or month, until a date you pick</small></button>}{setupUrl(setup.value, saved) && <button disabled={dirty} onClick={() => { setMore(null); open_(setupUrl(setup.value, saved)); }}><b>Open in Report setup</b><small>{dirty ? "Save your changes first" : "Its dates, who gets it and when"}</small></button>}<button onClick={() => { setMore(null); setDlg("template"); }}><b>Save as a template</b><small>So others can run it for their area</small></button><button disabled={!saved} onClick={() => { setMore(null); setDlg("versions"); }}><b>History</b><small>{saved ? "Who changed and sent it, and earlier versions" : "Save it first"}</small></button></div></Pop>}
     </header>
 
     <aside className="rail" aria-label="Parts and ideas">

@@ -12,7 +12,8 @@ const me = {}; for (const w of ["a", "b"]) { const d = await (await call(w, "GET
 ok(me.a && me.b && me.a !== me.b, "two people");
 const put = (w, k, value, h = {}) => call(w, "PUT", k, { value }, { "x-mine-for": me[w], ...h });
 ok((await put("a", "draft", { title: "A's", sections: [] })).status === 200 && (await (await call("b", "GET")).json()).values.draft === undefined, "one person's draft is not in the other's answer");
-ok((await call(null, "GET").then((r) => r.json())).person === null, "nobody signed in gets nothing");
+const none = await call(null, "GET"), said = await none.json(); // where everyone has to sign in the answer is 401, elsewhere an empty one
+ok(!said.values && (none.status === 401 ? said.error?.code === "SIGN_IN" : none.status === 200 && said.person === null), "nobody signed in gets nothing");
 ok((await call(null, "PUT", "draft", { value: 1 }, { "x-mine-for": me.a, "x-demo-role": "national", "x-demo-person": "national" })).status === 401, "a demo person can't write");
 ok((await put("b", "draft", 1, { "x-mine-for": me.a })).status === 409, "a tab of the last person can't write into the next one's account");
 ok((await put("a", "draft", 1, { "sec-fetch-site": "cross-site" })).status === 403 && (await put("a", "draft", 1, { "content-type": "text/plain" })).status === 403, "another site can't write");

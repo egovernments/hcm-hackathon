@@ -35,6 +35,7 @@ export const door = (req, res) => {
   // No demo people: what a browser says about who it is goes no further than this line, for every path. Only a sign-in counts.
   if (NO_DEMO) { req.url = withoutWho(req.url); for (const h of Object.keys(req.headers)) if (saysWho(h)) delete req.headers[h]; if (req.headers.cookie) req.headers.cookie = req.headers.cookie.split(/;\s*/).filter((c) => !c.startsWith("cr_as=")).join("; ") || undefined; if (req.headers.cookie === undefined) delete req.headers.cookie; }
   if (req.url === "/auth/me" && process.env.WRITER) res.setHeader("x-writer", process.env.WRITER); // the address of the report writer, for the link on Reports
+  if (req.url === "/auth/me" && process.env.SETUP) res.setHeader("x-setup", process.env.SETUP); // the address of Report setup, for the link in the editor
   if (req.url === "/auth/me" && process.env.DASHBOARDS === "1") res.setHeader("x-dashboards", "1"); // the Dashboards page shows only where it works for people
   if (process.env.SHARED_ORIGIN === "1" && req.url === "/auth/me") res.setHeader("x-superset", "/superset"); // one address: a sign-out here ends Superset's too
   if (MODE === "token" && req.url === "/auth/me") res.setHeader("x-sign-in", "must"); // no menu of demo people here: the page goes to the sign-in

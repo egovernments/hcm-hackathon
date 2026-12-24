@@ -56,7 +56,7 @@ function Root() {
   const app: App = useMemo(() => ({ role: person.role, setRole: (r) => { g.personId.value = r; }, roles: svc.roles, me: me && me.role === person.role ? me : null, share: svc.share, formats: me?.files && svc.formats ? svc.formats.filter((f) => me.files!.includes(f.key)) : svc.formats, checked: svc.checked, theme, setTheme: (t) => { g.theme.value = t; }, toast, recheck }), [person.id, svc, me, theme]);
 
   const sendRef = useRef(false); // a reading page's Send button: the editor opens with that window
-  const edit = (given: Spec, saved: Saved | null, fresh: boolean) => { const own = person.role === "partner" ? { ...given, audience: "partner" as const } : given, spec = pack ? modern(pack, own) : own; setOpen({ key: uid(), spec, saved, fresh, send: sendRef.current }); sendRef.current = false; setAt("edit"); history.pushState(null, "", saved ? "#/report/" + saved.id : "#/edit"); scrollTo(0, 0); };
+  const edit = (given: Spec, saved: Saved | null, fresh: boolean) => { const own = person.role === "partner" ? { ...given, audience: "partner" as const } : given, spec = pack ? modern(pack, own) : own; setOpen({ key: uid(), spec, saved, fresh, send: sendRef.current }); sendRef.current = false; setAt("edit"); const to = saved ? "#/report/" + saved.id : "#/edit"; history[location.hash === to ? "replaceState" : "pushState"](null, "", to); /* came by this address already: one Back leads out again */ scrollTo(0, 0); };
   const use = (s: Spec) => edit({ ...structuredClone(s), sections: s.sections.map((x) => ({ ...x, id: uid() })) }, null, true);
   const fromLink = (r: Report, l: Link) => {
     const s = fromReport(pack!, r, l.campaign); if (s.campaign !== l.campaign) throw new Error(`"${r.title}" can't be made for ${l.campaign}.`);

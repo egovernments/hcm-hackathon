@@ -34,12 +34,12 @@ export async function share<T = any>(role: string, path: string, method = "GET",
 
 /* ---------- saved reports: the sharing service when it runs, else this browser ---------- */
 export type Version = { n: number; at: string; note: string; spec: Spec };
-export type Saved = { id: string; title: string; template: boolean; version: number; updatedAt: string; spec: Spec; versions: Version[]; where: "browser" | "service"; owner?: string; /** Who shared it, by name. Only for the page: never kept. */ by?: string; right?: string; status?: string; catalogueKey?: string };
+export type Saved = { id: string; title: string; template: boolean; version: number; updatedAt: string; spec: Spec; versions: Version[]; where: "browser" | "service"; owner?: string; /** Who shared it, by name. Only for the page: never kept. */ by?: string; right?: string; status?: string; catalogueKey?: string; /** The template it was made from, if any. */ fromTemplate?: string };
 const kept = mine<Saved[]>("saved", []);
 const readLocal = (): Saved[] => clone(kept.peek());
 const writeLocal = (x: Saved[]) => saveMine(kept, x, true);
 
-const fromService = (r: any, template: boolean): Saved => ({ id: r.id, title: r.title ?? r.spec?.title, template, version: r.version ?? 1, updatedAt: r.updatedAt, spec: tidy(r.spec), versions: [], where: "service", owner: r.owner?.label, ...(r.sharedBy?.line && { by: r.sharedBy.line }), right: r.right, status: r.status, catalogueKey: r.catalogueKey });
+const fromService = (r: any, template: boolean): Saved => ({ id: r.id, title: r.title ?? r.spec?.title, template, version: r.version ?? 1, updatedAt: r.updatedAt, spec: tidy(r.spec), versions: [], where: "service", owner: r.owner?.label, ...(r.sharedBy?.line && { by: r.sharedBy.line }), right: r.right, status: r.status, catalogueKey: r.catalogueKey, ...(r.fromTemplate && { fromTemplate: r.fromTemplate }) });
 export async function listSaved(app: App): Promise<Saved[]> {
   const local = readLocal(); if (!app.share) return local;
   const get = async (kind: "reports" | "templates") => {
