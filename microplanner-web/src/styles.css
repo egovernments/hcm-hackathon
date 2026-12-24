@@ -1,32 +1,24 @@
-/* Visual system of the design prototype ("Smart Microplanner.html"): its sizes and shapes, with the colours of
-   DIGIT / HCM (orange on white) so the tool looks like part of the HCM console. */
+/* Visual system of the design prototype ("Smart Microplanner.html"): same colours, sizes and shapes. */
 :root {
-  /* DIGIT / HCM colours (DIGIT-UI-LIBRARIES react/css theme-variables.css): orange on white */
-  --bg: #eeeeee; /* generic background */
-  --paper: #ffffff;
-  --ink: #0b0c0c; /* text primary */
-  --muted: #505a5f; /* text secondary */
-  --line: #d6d5d4; /* divider */
-  --line-soft: #e8e7e6;
-  --field: #505a5f; /* input border */
-  --primary: #c84c0e; /* primary 1 */
-  --primary-dark: #a13d0b;
-  --primary-light: #f18f5e;
-  --primary-soft: #fbeee8; /* primary background */
-  --secondary: #0b4b66; /* primary 2 */
-  --focus: #f47738;
-  --info: #0057bd;
-  --info-soft: #deefff;
-  --green: #00703c;
-  --green-dark: #005a30;
-  --green-soft: #e6f6ee;
-  --amber-ink: #7a4900;
-  --amber: #9e5f00;
-  --amber-soft: #fff9f0;
-  --amber-line: #f0d9b5;
-  --red: #b91900;
-  --red-soft: #fff5f4;
-  --grey-soft: #f0f0f0;
+  --bg: #f6f8fa;
+  --ink: #17212f;
+  --muted: #566274;
+  --line: #dce3eb;
+  --line-soft: #e6ebf1;
+  --field: #b9c4d1;
+  --blue: #2350b5;
+  --blue-dark: #17377f;
+  --blue-soft: #e9effb;
+  --green: #1c7a4d;
+  --green-dark: #14613c;
+  --green-soft: #e4f3ea;
+  --amber-ink: #6e4000;
+  --amber: #8a5000;
+  --amber-soft: #fcf0da;
+  --amber-line: #ebd3a3;
+  --red: #9c2018;
+  --red-soft: #fbe9e7;
+  --grey-soft: #edf0f4;
 }
 
 * {
@@ -54,11 +46,11 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 3px solid #8faae6;
   outline-offset: 2px;
 }
 a {
-  color: var(--primary-dark);
+  color: var(--blue);
 }
 h1 {
   margin: 0 0 8px;
@@ -127,16 +119,16 @@ p {
   padding: 0 24px;
   border: 0;
   border-radius: 10px;
-  background: var(--primary);
+  background: var(--blue);
   color: #fff;
   font-weight: 600;
   white-space: nowrap;
 }
 .b:hover {
-  background: var(--primary-dark);
+  background: var(--blue-dark);
 }
 .b:disabled {
-  background: var(--line);
+  background: #d5dce5;
   color: var(--muted);
   cursor: not-allowed;
 }
@@ -150,8 +142,8 @@ p {
   white-space: nowrap;
 }
 .s:hover:not(:disabled) {
-  border-color: var(--primary);
-  color: var(--primary-dark);
+  border-color: var(--blue);
+  color: var(--blue);
 }
 .s:disabled {
   color: var(--muted);
@@ -167,7 +159,7 @@ p {
   padding: 0 4px;
   border: 0;
   background: none;
-  color: var(--primary-dark);
+  color: var(--blue);
   font-weight: 600;
   text-align: left;
 }
@@ -197,11 +189,11 @@ p {
 }
 .k.grey {
   background: var(--grey-soft);
-  color: var(--muted);
+  color: #465264;
 }
 .k.blue {
-  background: var(--info-soft);
-  color: var(--info);
+  background: var(--blue-soft);
+  color: var(--blue-dark);
 }
 .k.green {
   background: var(--green-soft);
@@ -283,7 +275,7 @@ div.f .hint {
 }
 .t tr.skip td {
   color: var(--muted);
-  background: #fafafa;
+  background: #fafbfc;
 }
 .scroll {
   overflow-x: auto;
@@ -297,13 +289,13 @@ div.f .hint {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--primary-light);
+  text-decoration-color: #a9bce4;
   text-underline-offset: 4px;
   text-decoration-thickness: 2px;
 }
 .n:hover {
-  color: var(--primary-dark);
-  text-decoration-color: var(--primary);
+  color: var(--blue);
+  text-decoration-color: var(--blue);
 }
 
 /* Header and progress */
@@ -361,7 +353,7 @@ div.f .hint {
   background: var(--green);
 }
 .steps .p.now .line {
-  background: var(--primary);
+  background: var(--blue);
 }
 .steps .p.now {
   color: var(--ink);
@@ -414,7 +406,7 @@ main {
   background: var(--amber-soft);
 }
 .note.info {
-  background: var(--primary-soft);
+  background: var(--blue-soft);
 }
 .note.ok {
   background: var(--green-soft);
@@ -430,7 +422,7 @@ main {
   border-radius: 14px;
   padding: 18px 20px;
   color: var(--muted);
-  background: #fafafa;
+  background: #fbfcfd;
 }
 .later strong {
   color: var(--ink);
@@ -443,15 +435,15 @@ main {
   background: #fff;
 }
 .drop.over {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+  border-color: var(--blue);
+  background: var(--blue-soft);
 }
 
 /* Drawer */
 .scrim {
   position: fixed;
   inset: 0;
-  background: rgba(11, 12, 12, 0.35);
+  background: rgba(23, 33, 47, 0.35);
   z-index: 50;
 }
 .drawer {
@@ -464,7 +456,7 @@ main {
   z-index: 51;
   overflow: auto;
   padding: 28px;
-  box-shadow: -16px 0 40px rgba(11, 12, 12, 0.18);
+  box-shadow: -16px 0 40px rgba(23, 33, 47, 0.18);
 }
 .slot {
   border: 1.5px solid var(--line);
@@ -472,8 +464,8 @@ main {
   padding: 12px 14px;
 }
 .slot.on {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+  border-color: var(--blue);
+  background: #f5f8fe;
 }
 
 /* Timeline */
@@ -506,8 +498,8 @@ main {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 3px solid var(--primary-soft);
-  border-top-color: var(--primary);
+  border: 3px solid #b9c9ec;
+  border-top-color: var(--blue);
   animation: spin 0.8s linear infinite;
 }
 @keyframes rise {
@@ -577,7 +569,7 @@ main {
   display: block;
 }
 .link {
-  color: var(--primary-dark);
+  color: var(--blue);
   font-weight: 600;
 }
 
@@ -685,7 +677,7 @@ main {
   padding: 10px 14px;
 }
 .area-result:hover:not(:disabled) {
-  background: var(--primary-soft);
+  background: var(--blue-soft);
 }
 .area-result:disabled {
   color: var(--muted);
@@ -695,7 +687,7 @@ main {
   padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--primary-soft);
+  background: var(--blue-soft);
 }
 
 /* Decisions: what each answer does, the list of questions, the answers given */
@@ -804,7 +796,7 @@ main {
 }
 .share > div {
   height: 100%;
-  background: var(--primary);
+  background: var(--blue);
 }
 .t tr.not-allowed td {
   color: var(--muted);
@@ -939,6 +931,6 @@ main {
   width: auto;
 }
 .digit-footer-words strong {
-  color: var(--primary-dark);
+  color: var(--blue-dark);
   letter-spacing: 0.04em;
 }

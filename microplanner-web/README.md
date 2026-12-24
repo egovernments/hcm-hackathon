@@ -94,8 +94,7 @@ CI also runs a secret scan (gitleaks). Add a test next to the code it covers (`*
   (`nginx.conf.template`): `API_URL` says where the API runs, `PORT` where the web app listens (8080). How to deploy it:
   `microplanner/docs/deploy.md` on the `microplan` branch.
 - `X-User-Id` comes from `VITE_USER_ID` (an HCM id token). It is not authentication; neither is the API's header.
-- The colours are DIGIT's (`DIGIT-UI-LIBRARIES/react/css/src/theme-variables.css`), as variables at the top of
-  `src/styles.css`. Every page ends with "Powered by DIGIT": DIGIT's footer image, kept in this app as
+- Every page ends with "Powered by DIGIT": DIGIT's footer image, kept in this app as
   `public/digit-footer.png` (`VITE_DIGIT_LOGO_URL` can point to another path or an https address). It links to a page
   only if `VITE_DIGIT_HOME_URL` is set. If the image can't load, the words show instead. No address is built in.
 - Raw rows can be seen from upload on: the API leaves out cells that look like names, phone numbers or e-mail

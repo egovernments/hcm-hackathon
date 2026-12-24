@@ -156,7 +156,7 @@ export function App() {
 function Logo() {
   return (
     <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-      <path d="M15 2 26.3 8.5v13L15 28 3.7 21.5v-13z" fill="var(--primary)" />
+      <path d="M15 2 26.3 8.5v13L15 28 3.7 21.5v-13z" fill="#2350B5" />
       <path
         d="M15 8.5l5.6 3.3v6.4L15 21.5l-5.6-3.3v-6.4zM15 2v6.5M26.3 21.5l-5.7-3.3M3.7 21.5l5.7-3.3"
         fill="none"
