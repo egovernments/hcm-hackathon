@@ -11,7 +11,8 @@ function askScript() {
 }
 const NOTE = "Answers use today's figures.";
 export function asksOf(report, r, here, a) {
-  const script = askScript(); if (!script) return null; if (!r.known) return { signIn: "/auth/login?next=" + encodeURIComponent(here) };
+  const script = askScript(); if (!script || r.me?.role === "partner") return null; // partners have no chat, so none is offered
+  if (!r.known) return { signIn: "/auth/login?next=" + encodeURIComponent(here) };
   return { script, url: here + (here.includes("?") ? "&" : "?") + "ask", questions: a.questions, note: report.sent || report.old ? NOTE : "" };
 }
 /** What the panel needs: the report as it is here, cut to the place on the page. The assistant applies the person's own limits again. */

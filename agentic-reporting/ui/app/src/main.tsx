@@ -15,7 +15,7 @@ import { getJson, loadPack, PackCtx, uid } from "./lib";
 import { inDates, modern, setDates } from "./dates";
 import type { Report } from "./types";
 import { AppCtx, FALLBACK_ROLES, fromReport, newSpec, reportsFor, openSaved, readFormats, type App, type Format, type Role, type Saved } from "./store";
-import { AskPlace, HomePlace, Shell, type At } from "./Shell";
+import { AskPlace, Closed, HomePlace, Shell, type At } from "./Shell";
 import { openPlace } from "./openReport";
 import { openDraft } from "./supersetParts";
 import { NoDraft, type Lost } from "./NoDraft";
@@ -51,7 +51,7 @@ function Root() {
   useEffect(() => { if (at !== "home" && g.model.value?.home) g.loadModel(); }, [at, g.model.value]);
   useEffect(() => { recheck(); g.loadModel(); const t = setInterval(recheck, 60000), m = setInterval(g.loadModel, 60000); return () => { clearInterval(t); clearInterval(m); }; }, []);
   const was = useRef(person.id); // the description of the data is cut to one person, so a new person gets a new one
-  useEffect(() => { g.me.value = null; g.inbox.value = []; g.loadMe(); if (was.current !== person.id) { was.current = person.id; g.model.value = null; g.pending.value = null; g.loadModel(); if (asked.current) { setPack(null); load(); } } }, [person.id]);
+  useEffect(() => { g.me.value = null; g.inbox.value = []; g.loadMe(); if (was.current !== person.id) { was.current = person.id; g.model.value = null; g.pending.value = null; g.closed.value = ""; g.loadModel(); if (asked.current) { setPack(null); load(); } } }, [person.id]);
   useEffect(() => { if (g.pending.value && at !== "ask") { g.model.value = g.pending.value; g.pending.value = null; } }, [g.pending.value, at]);
   const app: App = useMemo(() => ({ role: person.role, setRole: (r) => { g.personId.value = r; }, roles: svc.roles, me: me && me.role === person.role ? me : null, share: svc.share, formats: me?.files && svc.formats ? svc.formats.filter((f) => me.files!.includes(f.key)) : svc.formats, checked: svc.checked, theme, setTheme: (t) => { g.theme.value = t; }, toast, recheck }), [person.id, svc, me, theme]);
 
@@ -118,8 +118,8 @@ function Root() {
   const opening = <div className="boot"><p>Laying out the reports…</p></div>;
   return <AppCtx.Provider value={app}>
     <Shell at={at}>
-      {at === "home" ? <HomePlace /> : none ? <div className="boot"><h1>You have no reports to see here.</h1><p>{none}</p><a className="btn" href="#/">Go to the start page</a></div> : at === "ask" ? <AskPlace /> : at === "dashboards" ? <Suspense fallback={null}><Dashboards key={person.id} /></Suspense> : !pack ? opening : <PackCtx.Provider value={pack}>
-        <Suspense fallback={opening}>{at === "data" ? g.model.value?.home ? opening : <DataPage key={person.id} thing={thing} /> : at === "reports" && lost ? <NoDraft lost={lost} who={person.label || person.role} onAgain={() => draftFrom(lost.id)} onList={() => setLost(null)} /> : at === "reports" ? <Gallery key={person.id} draft={draft} onDraft={() => draft && edit(draft, null, false)} onUse={use} onOpen={(s) => edit(s.spec, s, false)} />
+      {at === "home" ? <HomePlace /> : none ? <Closed why={none} /> : at === "ask" ? <AskPlace /> : at === "dashboards" ? <Suspense fallback={null}><Dashboards key={person.id} /></Suspense> : !pack ? opening : <PackCtx.Provider value={pack}>
+        <Suspense fallback={opening}>{at === "data" ? g.model.value?.home ? opening : <DataPage key={person.id} thing={thing} /> : at === "reports" && lost ? <NoDraft lost={lost} who={person.label || person.role} onAgain={() => draftFrom(lost.id)} onList={() => setLost(null)} /> : at === "reports" ? <Gallery key={person.id} draft={draft} onDraft={() => draft && edit(draft, null, false)} onDrop={() => { const was = draft; setDraft(null); g.toast(`Thrown away: "${was?.title}".`, { label: "Undo", run: () => setDraft(was) }); }} onUse={use} onOpen={(s) => edit(s.spec, s, false)} />
           : open ? <Editor key={open.key} start={open.spec} savedStart={open.saved} fresh={open.fresh} send={open.send} onHome={() => g.go("reports")} onDraft={setDraft} onKeep={(s, saved) => { openRef.kept = s; if (openRef.current) openRef.current.saved = saved; }} /> : opening}</Suspense>
       </PackCtx.Provider>}
     </Shell>

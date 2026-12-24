@@ -9,6 +9,7 @@ import type { Spec } from "../types.ts";
 import { answer, askKey, limits, type Answer, type Ctx } from "./ask.ts";
 
 export { me, people, person, personId, type Person } from "../access.ts";
+/** This account may see no figures at all, and why. That is a rule and no fault, so nothing offers to try again. */ export const closed = signal("");
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
 
@@ -91,8 +92,9 @@ export async function loadModel() {
   try {
     const r = await again("/guide/model" + (short ? "?home=1" : ""));
     if (r.status === 503 && (await r.clone().json().catch(() => ({}))).error === "starting") { starting.value = true; later(2500); return; }
+    if (r.status === 403) { const why = (await r.json().catch(() => ({}))).error; if (asked === person.value.id) { closed.value = why || "This account sees no reports or numbers."; down.value = false; } return; }
     if (!r.ok) throw new Error(String(r.status));
-    const raw = await r.json(); if (asked !== person.value.id) return; const m: Model = { ...raw, measures: raw.measures.map((x: any) => ({ dims: [], no: {}, ...(x.availability === "now" ? raw.fits[x.entity] : {}), ...x })) }; if (m.limits) Object.assign(limits, m.limits); starting.value = false; down.value = false;
+    const raw = await r.json(); if (asked !== person.value.id) return; const m: Model = { ...raw, measures: raw.measures.map((x: any) => ({ dims: [], no: {}, ...(x.availability === "now" ? raw.fits[x.entity] : {}), ...x })) }; if (m.limits) Object.assign(limits, m.limits); starting.value = false; down.value = false; closed.value = "";
     if (!model.value || model.value.version === m.version || (model.value.home && !m.home)) { if (!model.value || (model.value.home && !m.home)) model.value = m; } else pending.value = m;
   } catch { down.value = true; if (!model.value) later(5000); } // nothing on the screen yet: don't wait for the next minute
 }

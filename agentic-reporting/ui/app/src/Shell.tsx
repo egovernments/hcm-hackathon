@@ -57,8 +57,11 @@ export function Shell({ at, children }: { at: At | "edit"; children: ReactNode }
     {note && <div className="toast" role="status">{note.text}{note.action && <button className="btn small quiet" onClick={() => { note.action!.run(); g.say.value = null; }}>{note.action.label}</button>}<button className="icon-btn tiny" aria-label="Dismiss" onClick={() => { g.say.value = null; }}>×</button></div>}
   </>;
 }
+/** For an account whose work is not reports, such as one that looks after people and access. */
+export const Closed = ({ why }: { why: string }) => <div className="boot"><h1>You have no reports to see here.</h1><p>{why}</p></div>;
 function Ready({ children, cls }: { children: ReactNode; cls: string }) {
   const c = g.ctx.value, t = g.s.value;
+  if (g.closed.value) return <Closed why={g.closed.value} />;
   if (!c && cls === "at-home" && !g.down.value) return <div className="gd at-home"><div className="gd-in frame"><HomeWait /></div></div>;
   if (!c || (c.m.home && cls !== "at-home")) return <div className="boot"><p>{g.down.value ? t.offline : g.starting.value ? t.starting : t.loading}</p></div>;
   return <div className={"gd " + cls}><div className="gd-in frame">{children}{t.frNote && <footer className="notes-foot">{t.frNote}</footer>}</div></div>;

@@ -11,5 +11,7 @@ try {
     await p.locator(".edbar").getByRole("button", { name: "Save", exact: true }).click(); await p.locator("dialog").getByRole("button", { name: /^Save/ }).last().click(); await p.waitForTimeout(400);
     await p.evaluate(() => { const i = document.querySelector(".copies button:nth-child(2)"); i?.click(); }); // the partner version, chosen meanwhile
     await p.locator("dialog[open]").waitFor({ state: "detached" }); await p.waitForTimeout(800); if (!/^Changed since version \d/.test(await state())) throw new Error(await state()); await list(); return await carry.count() === 1; }, p);
+  await step("thrown away: gone after a reload too, and Undo brings it back", async () => { await carry.getByRole("button", { name: "Throw away" }).click(); if (await carry.count()) throw new Error("still there"); await p.locator(".toast").getByRole("button", { name: "Undo" }).click(); if (await carry.count() !== 1) throw new Error("Undo did nothing");
+    await carry.getByRole("button", { name: "Throw away" }).click(); await p.waitForTimeout(1500); await p.reload(); await p.locator(".gallery").waitFor(); await p.waitForTimeout(1500); return await carry.count() === 0; }, p);
 } finally { await wipe("state", "Journey test saved"); }
 await end();

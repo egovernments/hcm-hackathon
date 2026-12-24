@@ -78,7 +78,7 @@ export default function Panel() {
       {l.length > 0 && on && <button className="dg-btn dg-btn-text dg-btn-small" onClick={() => { fresh(); box.current?.focus(); }}>{s.fresh}</button>}
       <button className="ch-x" aria-label={s.close} onClick={() => { isOpen.value = false; }}><span className="dg-i" data-i="close" /></button></header>
     {st?.notice && <p className="ch-notice" role="note">{st.notice}</p>}
-    {!on ? <div className="ch-off">{st ? <><h3>{st.message ?? s.failed}</h3>{!/works/.test(st.message ?? "") && <p>{s.off}</p>}<button className="dg-btn dg-btn-small" onClick={() => { status.value = null; loadStatus(); }}>{st.code === "NO_KEY" ? s.checkAgain : s.retry}</button></> : <p className="ch-line"><i aria-hidden="true" />{s.checking}</p>}<Else /></div> : <>
+    {!on ? <div className="ch-off">{st ? <><h3>{st.message ?? s.failed}</h3>{!/works/.test(st.message ?? "") && <p>{s.off}</p>}{st.code !== "NOT_FOR_YOU" && <button className="dg-btn dg-btn-small" onClick={() => { status.value = null; loadStatus(); }}>{st.code === "NO_KEY" ? s.checkAgain : s.retry}</button>}</> : <p className="ch-line"><i aria-hidden="true" />{s.checking}</p>}<Else /></div> : <>
       <div className="ch-log" ref={log} role="log" aria-live="polite" aria-busy={busy()} tabIndex={0} aria-label={s.title}>
         {!l.length && <div className="ch-hello"><h3>{openReport.value ? s.helloReport : s.hello}</h3><ul>{first.map((q) => <li key={q}><button className="ch-q" onClick={() => go(q)}><span>{q}</span><Arrow /></button></li>)}</ul><p className="ch-scope">{st!.standIn ? s.standInNote : s.helloNote}</p><Else /></div>}
         {l.map((x, i) => <TurnView key={x.key} x={x} last={i === l.length - 1} />)}
