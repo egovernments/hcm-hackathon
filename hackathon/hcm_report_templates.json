@@ -27,7 +27,7 @@
         "locale": "USER"
       },
       "schedule": {"types": ["NOW", "ONCE", "DAILY", "WEEKLY", "MONTHLY"]},
-      "delivery": {"channels": ["IN_APP", "EMAIL", "SMS"]}
+      "delivery": {"channels": ["IN_APP"]}
     }
   },
   "campaignTypes": [

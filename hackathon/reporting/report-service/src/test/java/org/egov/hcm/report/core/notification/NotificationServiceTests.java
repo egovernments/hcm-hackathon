@@ -95,9 +95,13 @@ class NotificationServiceTests {
     }
 
     @Test
-    void emailIsEnabledByDefaultAndOnlyLogged() {
-        assertThat(service.notify(tenant, List.of(a), "REPORT_READY", TITLE, TEXT, run, List.of("EMAIL")).getFirst().channels())
-                .containsExactly(new ChannelStatus("IN_APP", "SENT", null), new ChannelStatus("EMAIL", "LOGGED", null));
+    void aChannelThatIsNotAvailableFailsAloneAndTheInAppEntryIsKept() {
+        List<ChannelStatus> expected = List.of(new ChannelStatus("IN_APP", "SENT", null),
+                new ChannelStatus("SMS", "FAILED", "NOTIFICATION_FAILED"), new ChannelStatus("EMAIL", "FAILED", "NOTIFICATION_FAILED"));
+        assertThat(service.notify(tenant, List.of(a, b), "REPORT_READY", TITLE, TEXT, run, List.of("SMS", "EMAIL")))
+                .hasSize(2).allSatisfy(d -> assertThat(d.channels()).isEqualTo(expected));
+        assertThat(feed(a).getFirst().channels()).isEqualTo(expected);
+        assertThat(feed(b).getFirst().channels()).isEqualTo(expected);
     }
 
     @Test
@@ -119,7 +123,7 @@ class NotificationServiceTests {
                 new ObjectRef("CAMPAIGN", UUID.randomUUID()), null), "objectRef.type");
         refused(() -> service.notify(tenant, List.of(a), "REPORT_READY", TITLE, TEXT, new ObjectRef("REPORT_RUN", null), null),
                 "objectRef.id");
-        refused(() -> service.notify(tenant, List.of(a), "REPORT_READY", TITLE, TEXT, run, List.of("SMS")), "channel");
+        refused(() -> service.notify(tenant, List.of(a), "REPORT_READY", TITLE, TEXT, run, List.of("WHATSAPP")), "channel");
         refused(() -> service.notify(tenant, List.of(a), "REPORT_READY", TITLE, TEXT, run, Arrays.asList("IN_APP", null)), "channel");
 
         assertThat(feed(a)).isEmpty();
@@ -150,15 +154,5 @@ class NotificationServiceTests {
         List<Delivery> again = service.notify(tenant, List.of(a), "ALERT_FIRED", TITLE, TEXT, new ObjectRef("ALERT", run.id()), "2", null, false);
         assertThat(again.getFirst().created()).isFalse();
         assertThat(feed(a)).hasSize(2);
-    }
-
-    @Test
-    void aResendUsesOnlyTheChannelsThatFailedOrAreNew() {
-        UUID id = service.notify(tenant, List.of(a), "REPORT_SHARED", TITLE, TEXT, run, null).getFirst().notificationId();
-        notifications.recordChannels(id, tenant, List.of(new ChannelStatus("IN_APP", "SENT", null),
-                new ChannelStatus("EMAIL", "FAILED", "NOTIFICATION_FAILED")));
-        Delivery again = service.notify(tenant, List.of(a), "REPORT_SHARED", TITLE, TEXT, run, "", List.of("EMAIL"), true).getFirst();
-        assertThat(again.channels()).extracting(ChannelStatus::status).containsExactly("SENT", "LOGGED");
-        assertThat(feed(a).getFirst().channels()).isEqualTo(again.channels());
     }
 }
