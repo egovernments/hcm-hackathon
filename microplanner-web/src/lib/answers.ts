@@ -71,6 +71,11 @@ export function farFromLast(
   return percent > warningPercent ? { percent: Math.round(percent), more: now > last } : null;
 }
 
+/** From 0 km the transport costs nothing, so it is asked while the person is there. Often it means "not known". */
+export function isAtDepot(site: Values): boolean {
+  return site.depot_distance_km === 0;
+}
+
 // ---------------------------------------------------------------- the whole answer
 export interface Problem {
   /** Where to look: a village by its code, a site or a new village by its place in the list. */

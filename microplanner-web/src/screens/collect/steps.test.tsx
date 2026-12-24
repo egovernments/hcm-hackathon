@@ -330,6 +330,16 @@ describe("the answers", () => {
     expect(button("Make the plan again")).toBeEnabled();
   });
 
+  it("points out a site at 0 km from the depot", async () => {
+    load(makeCollection({ areas: [sent] }));
+    const answer = makeAnswer();
+    const [round] = answer.rounds;
+    const answers = { ...round!.answers, sites: [{ name: "School", depot_distance_km: 0 }] };
+    vi.spyOn(collectApi, "answer").mockResolvedValue({ ...answer, rounds: [{ ...round!, answers }] });
+    showAnswers("ca_a");
+    expect(await screen.findByText("0 km from the depot, so transport costs nothing: School.")).toBeInTheDocument();
+  });
+
   it("shows what to look at, and sends it back with a comment", async () => {
     const user = userEvent.setup();
     load(makeCollection({ areas: [sent] }));

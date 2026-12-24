@@ -61,6 +61,23 @@ describe("the page behind a link", () => {
     expect(screen.queryByRole("button", { name: /Next|Send/ })).toBeNull(); // only to read
   });
 
+  it("asks about a depot at 0 km, which often means that nobody knows", async () => {
+    const user = userEvent.setup();
+    const depot = makeQuestion({
+      key: "depot_distance_km",
+      label: "Distance from the depot",
+      required: false,
+      unit: "km",
+    });
+    open({ answers: FULL, layout: { ...LAYOUT, sites: [{ ...depot, minimum: 0 }] } });
+    const input = await screen.findByLabelText("Distance from the depot, School");
+    expect(screen.queryByText(/0 km means/)).toBeNull();
+    await user.type(input, "0");
+    expect(screen.getByText(/0 km means that the goods are already at this site/)).toBeInTheDocument();
+    await user.type(input, "{Backspace}12");
+    expect(screen.queryByText(/0 km means/)).toBeNull();
+  });
+
   it("adds a village HCM does not have, but not twice", async () => {
     const user = userEvent.setup();
     open({ answers: FULL });

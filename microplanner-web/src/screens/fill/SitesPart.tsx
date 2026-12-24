@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Answers, Layout, Values } from "../../api/collectTypes";
-import { addNamed, NAME, removeListed, renameSite, sameName, setListed, siteNames } from "../../lib/answers";
+import { addNamed, isAtDepot, NAME, removeListed, renameSite, sameName, setListed, siteNames } from "../../lib/answers";
 import { AddByName } from "./AddByName";
 import { Questions } from "./Questions";
 
@@ -84,6 +84,11 @@ function SiteCard({
         {problem && <span className="problem">{problem}</span>}
       </label>
       <Questions questions={layout.sites} values={site} about={name} onChange={onValues} />
+      {isAtDepot(site) && (
+        <p className="far at-depot" role="status">
+          0 km means that the goods are already at this site. If you don&apos;t know the distance, leave it empty.
+        </p>
+      )}
       <button type="button" className="q" aria-label={`Remove ${name}`} onClick={onRemove}>
         Remove
       </button>

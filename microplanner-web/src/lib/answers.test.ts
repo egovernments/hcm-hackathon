@@ -4,6 +4,7 @@ import { LAYOUT, makeQuestion, NOTHING, VILLAGES } from "../test/collectFixtures
 import {
   addNamed,
   farFromLast,
+  isAtDepot,
   problemsOf,
   readNumber,
   removeListed,
@@ -111,6 +112,14 @@ describe("what is still to do", () => {
     };
     const answers = { ...NOTHING, villages: { TST_A_V1: { lat: 1 }, TST_A_V2: { lat: 1, lon: 2 } } };
     expect(problemsOf(answers, layout, VILLAGES).map((p) => p.item)).toEqual(["TST_A_V1"]);
+  });
+});
+
+describe("the distance from the depot", () => {
+  it("is only asked about when it is 0, not when it is empty", () => {
+    expect(isAtDepot({ name: "School", depot_distance_km: 0 })).toBe(true);
+    expect(isAtDepot({ name: "School", depot_distance_km: 12 })).toBe(false);
+    expect(isAtDepot({ name: "School" })).toBe(false);
   });
 });
 
