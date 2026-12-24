@@ -68,9 +68,6 @@ export const pollDelay = (notifications, expected, seconds, now) => {
   return waiting ? Math.min(SOON_MS, seconds * 1000) : seconds * 1000;
 };
 
-/** Whether to offer desktop messages: not answered in the browser yet, and not put off with "Not now". */
-export const offersDesktop = (permission, declined) => permission === "default" && !declined;
-
 /** A desktop message that stays until clicked or closed; null when the user has not allowed them or the browser cannot show one from a page. */
 export const raiseDesktop = (Desktop, message, onOpen) => {
   if (!message || Desktop?.permission !== "granted") return null;

@@ -7,7 +7,6 @@ import {
   freshNotifications,
   markRead,
   newlyFinished,
-  offersDesktop,
   pollDelay,
   raiseDesktop,
   reportNotification,
@@ -97,9 +96,3 @@ test("a desktop message needs permission and survives a browser that refuses it"
   expect(raiseDesktop(refuses, message, () => {})).toBeNull();
 });
 
-test("desktop messages are offered until the user answers or puts them off", () => {
-  expect(offersDesktop("default", null)).toBe(true);
-  expect(offersDesktop("default", "true")).toBe(false);
-  expect(offersDesktop("granted", null)).toBe(false);
-  expect(offersDesktop("denied", null)).toBe(false);
-});

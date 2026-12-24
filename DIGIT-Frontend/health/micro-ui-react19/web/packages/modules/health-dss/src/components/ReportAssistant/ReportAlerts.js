@@ -8,7 +8,6 @@ import useInbox, { useContexts } from "../../hooks/reportAssistant/useInbox";
 import { announcement, freshNotifications, raiseDesktop } from "../../services/reportAssistant/notifications";
 import { createReportClient, reportServiceUrl, session } from "../../services/reportAssistant/reportService";
 import { reportTenant } from "../../services/reportAssistant/tenant";
-import DesktopAsk from "./DesktopAsk";
 import "./reportAssistant.css";
 
 /** New notifications, shown on the page until closed and as a desktop message where that is allowed. */
@@ -81,14 +80,9 @@ const ServiceAlerts = ({ serviceUrl, tenantId }) => {
   const client = useMemo(() => createReportClient(serviceUrl, session), [serviceUrl]);
   const { data } = useContexts(client, tenantId);
   const limits = data?.contexts?.[0]?.limits;
-  // Someone without a campaign to report on gets no notifications, so nothing is asked for.
+  // Someone without a campaign to report on gets no notifications, so nothing is shown.
   if (!limits) return null;
-  return (
-    <>
-      <DesktopAsk />
-      <Alerts client={client} tenantId={tenantId} pollSeconds={limits.notificationPollSeconds} />
-    </>
-  );
+  return <Alerts client={client} tenantId={tenantId} pollSeconds={limits.notificationPollSeconds} />;
 };
 
 /** Report notifications on every dashboard page, where the deployment has a report service. */

@@ -2,6 +2,7 @@ import React, { useEffect, useState, lazy, Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import { Hooks, initLibraries } from "@egovernments/digit-ui-libraries";
 import "@egovernments/digit-ui-health-css";
+import { landOnReportAssistant } from "./landOnReportAssistant";
 
 window.Digit = window.Digit || {};
 window.Digit.Hooks = Hooks;
@@ -41,6 +42,7 @@ const initTokens = (stateCode) => {
 
 const initDigitUI = () => {
   window.contextPath = window?.globalConfigs?.getConfig("CONTEXT_PATH") || "payments-ui";
+landOnReportAssistant();
   const stateCode = window?.globalConfigs?.getConfig("STATE_LEVEL_TENANT_ID") || "mz";
 
   const root = ReactDOM.createRoot(document.getElementById("root"));

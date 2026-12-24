@@ -8,6 +8,19 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The workflow "UnifyHack images" builds Airflow, the report service and the dashboard on every push to `unifyhack` and pushes them to the GitHub registry, tagged with the commit. The server builds nothing.
 - Each `deploy.sh` takes the commit to run: `SANDBOX_SSH=<login> hackathon/reporting/report-service/deploy.sh <commit>`. Settings stay in the `.env` on the server.
 - The dashboard is a service of its own, `app`: it passes `/report-service/v1/` to the report service and every other request to HCM.
+### The submission says how each outcome is met
+- `SUBMISSION.md` has a table of the use case outcomes: what is met, what is partly met and what was done instead. It also names Portuguese among the screen languages.
+
+### The screen has the new summary wording
+- The screen's copy of the service's report wording includes the period and area sentences.
+
+### Log in straight to the Report Assistant
+- The "Older reports" link is gone from the Report Assistant: that page is not set up.
+- After login the dashboard opens the Report Assistant, where a report service is set up. A link to another page still opens that page.
+- The banner that asked to turn on desktop messages when a page loaded is gone. The report window still offers them.
+
+### No more resize error over the screen
+- The Report Assistant now reacts to a change of size one frame later, so the browser no longer reports "ResizeObserver loop completed with undelivered notifications".
 
 ### Period and areas in the report summary
 - The summary of a finished report now says the period it covers (its dates and number of days, or the whole campaign) and its areas by name, right after the row count.

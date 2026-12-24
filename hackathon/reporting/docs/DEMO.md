@@ -41,7 +41,7 @@ The story: a campaign manager needs numbers during a campaign and cannot write q
 - [ ] Set the alert and the schedule at least 10 minutes early: the schedule is checked every 5 minutes. Alerts are checked by a daily job, so start it by hand: `docker exec hcm-report-airflow-1 airflow dags trigger insight_refresh`.
 - [ ] Run the script twice on the demo machine and record the backup video.
 - [ ] Do not ask for "the last three days" of coverage: earlier cycles then show 0%.
-- [ ] Do not press "Create the full file anyway".
+- [ ] At the 4:45 step, do not tick the box that allows the large file, so it is not created.
 - [ ] No password, key or database address on screen.
 
 ## Not to claim

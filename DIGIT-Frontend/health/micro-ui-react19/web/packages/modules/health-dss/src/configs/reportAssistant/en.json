@@ -395,7 +395,6 @@
   "HCM_RA_ALERT_OFF_ENDED": "Alerts are not available because this campaign has ended.",
   "HCM_RA_ALERT_OFF_ROLE": "Your role cannot set alerts.",
   "HCM_RA_ALERT_OFF_COLUMN": "Alerts need a report with a percentage, such as coverage.",
-  "HCM_RA_OLDER_REPORTS": "Older reports",
   "HCM_RA_CAMPAIGN_NOT_FOUND": "We could not open the campaign you came from. Choose one to continue.",
   "HCM_RA_REPORT_NOT_VISIBLE": "You cannot open this report. It is about a campaign or an area you do not have access to, or it is no longer available.",
   "HCM_RA_SHARE_UNKNOWN": "We could not find these codes: {codes}",

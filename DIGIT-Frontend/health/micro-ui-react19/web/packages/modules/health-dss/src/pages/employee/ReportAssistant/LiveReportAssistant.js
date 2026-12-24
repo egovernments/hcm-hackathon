@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HeaderComponent } from "@egovernments/digit-ui-components";
 import AssistantTabs, { focusTab } from "../../../components/ReportAssistant/AssistantTabs";
@@ -24,7 +24,7 @@ import useDesktopPermission from "../../../hooks/reportAssistant/useDesktopPermi
 import useInbox, { useContexts } from "../../../hooks/reportAssistant/useInbox";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import usePolled from "../../../hooks/reportAssistant/usePolled";
-import { askedCampaign, campaignLink, findReport, pickContext, withOpened, withPicked } from "../../../services/reportAssistant/campaign";
+import { askedCampaign, findReport, pickContext, withOpened, withPicked } from "../../../services/reportAssistant/campaign";
 import { chooseFollowUp } from "../../../services/reportAssistant/greeting";
 import { saveBlob } from "../../../services/reportAssistant/files";
 import { shareWith } from "../../../services/reportAssistant/people";
@@ -445,19 +445,7 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, data]);
 
-  // Reports made before the assistant stay on their own page, for the campaign on screen or the one asked for.
-  const older = context ? [context.campaignNumber, context.campaignName] : [asked.number, asked.name];
-
-  const heading = (
-    <>
-      <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
-      {older[0] && (
-        <Link className="ra-link" to={campaignLink("campaign-reports", ...older)}>
-          {t(RA.OLDER_REPORTS)}
-        </Link>
-      )}
-    </>
-  );
+  const heading = <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>;
 
   return (
     <div className="ra">

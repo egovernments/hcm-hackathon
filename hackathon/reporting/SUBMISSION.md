@@ -30,7 +30,17 @@ How AI is used: Claude turns a request into a proposed report, and may reword a 
 - **Send:** sharing with colleagues, daily, weekly and monthly schedules, and alerts below a level, inside HCM.
 - **Notice:** "Needs attention" shows areas behind target and stock to watch without being asked.
 - **Stay in your area:** area and role come from the server. A request can only narrow them. Runs, shares and refusals are audited.
-- **Languages:** the screens are in English and French.
+- **Languages:** the screens are in English, French and Portuguese.
+
+## Against the use case outcomes
+
+| Outcome | Status | What we did, or did instead |
+| --- | --- | --- |
+| Plain-language reports | Met, with a limit | Words or the setup choose columns, filters, grouping and dates, and can be refined. Derived figures (such as coverage) are those built into the templates; a user cannot define a new one. Reports cover the data in the templates, not every HCM table. |
+| Find and reuse | Met | Standard and saved reports are found from the chat. Templates are saved for a person or a team. |
+| Derived insights | Met | A report's summary states trends across cycles, figures below a threshold and outliers, opened from **My reports**. "Needs attention" shows gaps unasked. The summary is not written into the file. |
+| Easy sharing | Met as in-app | Excel, CSV and PDF (PDF for short reports), schedules, alerts, and sharing by employee code with in-app notifications. E-mail, SMS and WhatsApp are not sent. |
+| Accurate and safe | Met | "How this was calculated" shows the logic; role and area are enforced by the server. Who generated and shared what is kept in an audit table in the service's Postgres and can be read through the API. A dashboard on it, for example in Grafana, is not set up and is a deployment step. The service relies on the HCM gateway for the login check (see Gaps). |
 
 ## Gaps
 
@@ -42,7 +52,7 @@ How AI is used: Claude turns a request into a proposed report, and may reword a 
 - **Stock:** older records do not say whether stock went back to a sender or is still on its way, so those two columns can be empty for them.
 - **No data source yet** for the checklist, voucher gap, duplicate household and stock flow by stage reports. They are switched off.
 - **Download links:** a link works until it expires, also for another signed-in user it is forwarded to.
-- **Not checked:** French wording by a native speaker, accessibility beyond control labels, and security by a penetration test.
+- **Not checked:** French and Portuguese wording by a native speaker, accessibility beyond control labels, and security by a penetration test.
 
 ## Assumptions
 
