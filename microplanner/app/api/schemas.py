@@ -1088,14 +1088,21 @@ def _villages(places: list[PlanVillage]) -> list[PlanVillageOut]:
     return [PlanVillageOut.model_validate(p) for p in places]
 
 
+class ShownChangeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    what: str = Field(min_length=1, max_length=1000)
+    state: Literal["open", "made", "undone"]
+
+
 class TurnIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     question: str = Field(min_length=1, max_length=QUESTION_MAX)
     answer: str = Field(min_length=1, max_length=4000)
+    changes: list[ShownChangeIn] = Field(default=[], max_length=10)  # shown below the answer
 
 
 class Ask(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(
         min_length=1, max_length=QUESTION_MAX, examples=["Which areas have the biggest gap?"]
     )
@@ -1105,17 +1112,21 @@ class Ask(BaseModel):
 class ProposedChangeOut(_FromRow):
     key: str
     location_id: str | None
-    value: float | None
+    area: str | None  # empty: the whole plan
+    unit: str | None
+    before: float
+    value: float
+    undo: float | None  # the value that takes it back; empty: the health area had no figure of its own
+    more_nets_percent: float | None  # a buffer, as it was asked for
 
 
 class ProposalOut(_FromRow):
-    what: str  # "People per net, HA Beta: 2 -> 1.818"
-    changes: list[ProposedChangeOut]  # for POST /rates/apply
+    changes: list[ProposedChangeOut]  # key, location_id and value go to POST /rates/apply
     totals: list[TotalChangeOut]
 
 
 class AssistantOut(_FromRow):
     text: str
     looked_at: list[str]  # in words: "the numbers of the plan"
-    proposal: ProposalOut | None
+    proposals: list[ProposalOut]  # more than one: alternatives
     by_ai: bool

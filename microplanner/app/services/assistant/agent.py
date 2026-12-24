@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import operator
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, TypedDict
@@ -25,17 +26,25 @@ from langsmith import tracing_context
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.session import transaction
-from app.adapters.llm import LLMError, LLMProvider, ToolCall, load_prompt
+from app.adapters.llm import LLMError, LLMProvider, LLMUnavailableError, ToolCall, load_prompt
 from app.services.assistant import basic
+from app.services.assistant.desk import Desk, Proposal
 from app.services.assistant.numbers import known_numbers, made_up
-from app.services.assistant.tools import SPECS, Desk, Looked, Proposal, use
+from app.services.assistant.tools import SPECS, Looked, use
 from app.services.microplans.commands import get_microplan
 
 log = logging.getLogger(__name__)
 
 ROUNDS = 6  # of looking things up for one question
+SECONDS = 75  # for one question; after that the code answers alone
 NOT_SURE = "I am not sure enough of the numbers to answer that. The pages Plan and Review show them all."
 TOO_LONG = "I could not find that out. Please ask about one thing at a time."
+
+
+@dataclass(frozen=True)
+class ShownChange:
+    what: str
+    state: Literal["open", "made", "undone"]
 
 
 @dataclass(frozen=True)
@@ -44,13 +53,14 @@ class Turn:
 
     question: str
     answer: str
+    changes: Sequence[ShownChange] = ()  # the changes below the answer, and what became of them
 
 
 @dataclass(frozen=True)
 class Answer:
     text: str
     looked_at: list[str]
-    proposal: Proposal | None
+    proposals: list[Proposal]  # more than one: alternatives
     by_ai: bool
 
 
@@ -68,16 +78,21 @@ class _Agent:
     def __init__(self, sessions: sessionmaker[Session], llm: LLMProvider, microplan_id: str) -> None:
         self._sessions, self._llm, self._plan_id = sessions, llm, microplan_id
         self.looked = Looked()
-        self.proposal: Proposal | None = None
+        self.proposals: list[Proposal] = []
         self._said: list[str] = []
+        self._limits: list[str] = []
+        self._until = time.monotonic() + SECONDS
 
     def answer(self, question: str, before: Sequence[Turn]) -> str:
-        self._said = [question, *(t.question for t in before), *(t.answer for t in before)]
         messages: list[Any] = []
+        note = ""
         for turn in before:
-            messages += [_user(turn.question), {"role": "assistant", "content": turn.answer}]
+            messages += [_user(note + turn.question), {"role": "assistant", "content": turn.answer}]
+            note = _what_became(turn.changes)
+        messages.append(_user(note + question))
+        self._said = [m["content"] for m in messages]
         start: _State = {
-            "messages": [*messages, _user(question)],
+            "messages": messages,
             "calls": [],
             "text": "",
             "rounds": 0,
@@ -98,6 +113,8 @@ class _Agent:
         return graph.compile()
 
     def _think(self, state: _State) -> dict[str, Any]:
+        if time.monotonic() > self._until:
+            raise LLMUnavailableError(f"no answer within {SECONDS} seconds")
         reply = self._llm.converse(system=load_prompt("assistant"), messages=state["messages"], tools=SPECS)
         said = {"role": "assistant", "content": reply.content}
         return {"messages": [said], "calls": reply.calls, "text": reply.text}
@@ -105,8 +122,9 @@ class _Agent:
     def _look_up(self, state: _State) -> dict[str, Any]:
         results = []
         with transaction(self._sessions) as session:
-            desk = Desk(session, get_microplan(session, self._plan_id), self.proposal)
+            desk = Desk(session, get_microplan(session, self._plan_id), self.proposals, self._limits)
             for call in state["calls"]:
+                desk.known = self._known()
                 worked, result = use(desk, call.name, call.input)
                 if worked:
                     self.looked.add(call.name, result)
@@ -118,21 +136,23 @@ class _Agent:
                         "is_error": not worked,
                     }
                 )
-            self.proposal = desk.proposal
         return {"messages": [{"role": "user", "content": results}], "rounds": state["rounds"] + 1}
+
+    def _known(self) -> set[float]:
+        return known_numbers(self.looked.results, [*self._said, *self._limits])
 
     def _check(self, state: _State) -> dict[str, Any]:
         if state["calls"] or not state["text"]:  # it still wants to look things up, or says nothing
-            return {"text": TOO_LONG, "messages": []}
-        wrong = made_up(state["text"], known_numbers(self.looked.results, self._said))
+            return {"text": basic.WORKED_OUT if self.proposals else TOO_LONG, "messages": []}
+        wrong = made_up(state["text"], self._known())
         if not wrong:
             return {"messages": []}
         log.warning("the assistant used %d number(s) that no tool gave", len(wrong))
         if state["corrected"]:
-            self.proposal = None
-            return {"text": NOT_SURE, "messages": []}
-        numbers = ", ".join(f"{n:g}" for n in wrong)
-        note = f"No tool gave these numbers: {numbers}. Answer again with numbers of the tool results only."
+            return {"text": basic.WORKED_OUT if self.proposals else NOT_SURE, "messages": []}
+        note = (
+            f"No tool gave these numbers: {', '.join(wrong)}. Answer again, only with numbers of the tools."
+        )
         return {"messages": [_user(note)], "text": "", "corrected": True}
 
 
@@ -142,6 +162,17 @@ def _after_thinking(state: _State) -> Literal["look_up", "check"]:
 
 def _after_checking(state: _State) -> Literal["think", "end"]:
     return "end" if state["text"] else "think"
+
+
+def _what_became(changes: Sequence[ShownChange]) -> str:
+    """Claude sees only the words of an earlier answer, not the changes below it."""
+    states = {
+        "open": "is shown below that answer with a button, not made",
+        "made": "was made by the planner",
+        "undone": "was made and then undone by the planner",
+    }
+    lines = [f"[The change “{c.what}” {states[c.state]}.]" for c in changes]
+    return "".join(f"{line}\n" for line in lines)
 
 
 def _user(text: str) -> dict[str, Any]:
@@ -163,5 +194,5 @@ def ask(
         with transaction(sessions) as session:
             desk = Desk(session, get_microplan(session, microplan_id))
             text, looked_at = basic.answer(desk, question)
-            return Answer(text, looked_at, desk.proposal, by_ai=False)
-    return Answer(text, agent.looked.labels, agent.proposal, by_ai=True)
+            return Answer(text, looked_at, desk.proposals, by_ai=False)
+    return Answer(text, agent.looked.labels, agent.proposals, by_ai=True)

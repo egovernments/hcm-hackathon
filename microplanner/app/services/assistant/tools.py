@@ -8,46 +8,27 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from math import floor
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-from rapidfuzz import fuzz, process
-from sqlalchemy.orm import Session
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.adapters.db.models import IssueStatus, Location, LocationLevel, Microplan
+from app.adapters.db.models import IssueStatus, ReferenceSource
 from app.adapters.llm import ToolSpec
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
+from app.services.assistant.calculate import Calculate, calculate
+from app.services.assistant.changes import TryChanges, try_changes
+from app.services.assistant.desk import PLACES, ROWS, Desk, alike
 from app.services.issues.commands import list_issues
 from app.services.outside_data.dashboard import dashboard_view
+from app.services.outside_data.queries import list_comparisons
 from app.services.planning.queries import list_places, list_rates, plan_view
-from app.services.planning.rates import RateChange
-from app.services.planning.story import TotalChange
-from app.services.planning.try_out import currency_of, try_rates
-from app.utils.text import norm
+from app.services.planning.try_out import currency_of
 
-ROWS = 30  # of a list; the answer says how many there are
-PLACES = 5000  # searched by name
-ALIKE = 85  # of 100: "Site Alfa" is "Site Alpha"
-PEOPLE_PER_NET = "people_per_net"
-
-
-@dataclass(frozen=True)
-class Proposal:
-    """A change that was worked out and not stored. The user makes it with ``POST /rates/apply``."""
-
-    what: str
-    changes: list[RateChange]
-    totals: list[TotalChange]
-
-
-@dataclass
-class Desk:
-    """The plan on the table, and the last change that was worked out."""
-
-    session: Session
-    plan: Microplan
-    proposal: Proposal | None = None
+SOURCES = {
+    ReferenceSource.GOLDEN_SET: "last_campaign",
+    ReferenceSource.WORLDPOP: "worldpop",
+    ReferenceSource.BUILDINGS: "buildings",
+}
 
 
 class _Input(BaseModel):
@@ -64,28 +45,6 @@ class PlanNumbers(_Input):
 
 class FindPlace(_Input):
     name: str = Field(min_length=1, max_length=200)
-
-
-class _Change(_Input):
-    area: str | None = Field(
-        None, max_length=200, description="name of one health area; empty: the whole plan"
-    )
-
-
-class TryFigure(_Change):
-    key: str = Field(max_length=200, description="key of a figure, as standard_figures gives it")
-    value: float | None = Field(None, description="the new value, if the planner said one")
-    percent: float | None = Field(None, description="or: this much more (10) or less (-10) than now, in %")
-
-    @model_validator(mode="after")
-    def _one_of_them(self) -> TryFigure:
-        if (self.value is None) == (self.percent is None):
-            raise ValueError("give a value or a percent, not both")
-        return self
-
-
-class TryMoreNets(_Change):
-    percent: float = Field(gt=-100, le=1000, description="10 for 10% more nets, -5 for 5% fewer")
 
 
 def plan_numbers(desk: Desk, asked: PlanNumbers) -> dict[str, Any]:
@@ -150,8 +109,21 @@ def open_questions(desk: Desk, _: NoInput) -> dict[str, Any]:
 
 def find_place(desk: Desk, asked: FindPlace) -> dict[str, Any]:
     places = list_places(desk.session, desk.plan.id, limit=PLACES)
-    names = {n: _plain(p.place.name) for n, p in enumerate(places)}
-    hits = process.extract(_plain(asked.name), names, scorer=fuzz.ratio, score_cutoff=ALIKE, limit=5)
+    outside = [
+        row
+        for row in list_comparisons(desk.session, desk.plan.id, limit=len(SOURCES) * PLACES)
+        if row.source in SOURCES and row.field == "population"
+    ]
+    questions = [i for i in list_issues(desk.session, desk.plan.id) if i.status is IssueStatus.OPEN]
+    not_in_plan = {row.boundary_name: row for row in outside if row.location_id is None}
+
+    def others(location_id: str) -> dict[str, Any]:
+        return {
+            SOURCES[row.source]: {"people": row.value, "gap_percent": row.gap_percent}
+            for row in outside
+            if row.location_id == location_id
+        }
+
     return {
         "found": [
             {
@@ -162,9 +134,15 @@ def find_place(desk: Desk, asked: FindPlace) -> dict[str, Any]:
                 "numbers": {
                     v.field: v.final_value for v in p.values if isinstance(v.final_value, int | float)
                 },
+                "people_in_other_sources": others(p.place.id),
+                "open_questions": [i.message for i in questions if i.location_id == p.place.id],
             }
-            for p in (places[index] for _, _, index in hits)
-        ]
+            for p in (places[n] for n in alike(asked.name, [p.place.name for p in places]))
+        ],
+        "known_to_other_sources_but_not_in_the_plan": [
+            {"name": name, SOURCES[not_in_plan[name].source]: not_in_plan[name].value}
+            for name in (list(not_in_plan)[n] for n in alike(asked.name, list(not_in_plan)))
+        ],
     }
 
 
@@ -173,7 +151,7 @@ def standard_figures(desk: Desk, _: NoInput) -> dict[str, Any]:
         "figures": [
             {
                 "key": r.rate.key,
-                "value": r.rate.value,
+                "value": round(float(r.rate.value), 4),
                 "unit": r.rate.unit,
                 "health_area": r.location_name or "whole plan",
             }
@@ -182,97 +160,11 @@ def standard_figures(desk: Desk, _: NoInput) -> dict[str, Any]:
     }
 
 
-def try_figure(desk: Desk, asked: TryFigure) -> dict[str, Any]:
-    area = find_area(desk, asked.area)
-    now = _figure(desk, asked.key, area)
-    value = asked.value if asked.value is not None else round(now * (1 + (asked.percent or 0) / 100), 4)
-    return _propose(desk, area, RateChange(asked.key, _id(area), value), asked.key.replace("_", " "))
-
-
-def try_more_nets(desk: Desk, asked: TryMoreNets) -> dict[str, Any]:
-    """A buffer. The plan has no figure for it, so fewer people share a net."""
-    area = find_area(desk, asked.area)
-    now = _figure(desk, PEOPLE_PER_NET, area)
-    more = f"{abs(asked.percent):g}% {'more' if asked.percent >= 0 else 'fewer'} nets (people per net)"
-    # Down to 4 decimals: never fewer nets than asked for, and applied it gives exactly what was tried.
-    value = floor(10_000 * now / (1 + asked.percent / 100)) / 10_000
-    change = RateChange(PEOPLE_PER_NET, _id(area), value)
-    return _propose(desk, area, change, more)
-
-
-def find_area(desk: Desk, name: str | None) -> Location | None:
-    """The health area the user means; None is the whole plan."""
-    if name is None or _plain(name) in ("", _plain(desk.plan.boundary_name)):
-        return None
-    areas = [
-        p.place
-        for p in list_places(desk.session, desk.plan.id, level=LocationLevel.HEALTH_AREA, limit=PLACES)
-    ]
-    hits = process.extract(
-        _plain(name),
-        {n: _plain(a.name) for n, a in enumerate(areas)},
-        scorer=fuzz.ratio,
-        score_cutoff=ALIKE,
-        limit=2,
-    )
-    if not hits:
-        some = ", ".join(a.name for a in areas[:ROWS])
-        raise NotFoundError(f"the plan has no health area {name!r}. It has: {some}")
-    if len(hits) > 1 and hits[0][1] == hits[1][1]:
-        raise InvalidInputError(f"{areas[hits[0][2]].name} or {areas[hits[1][2]].name}?")
-    return areas[hits[0][2]]
-
-
-def _plain(name: str) -> str:
-    """Without accents and capitals. A name in another script stays as it is."""
-    return norm(name) or name.casefold().strip()
-
-
-def _figure(desk: Desk, key: str, area: Location | None) -> float:
-    of = {
-        r.rate.location_id: float(r.rate.value)
-        for r in list_rates(desk.session, desk.plan.id)
-        if r.rate.key == key
-    }
-    if None not in of:
-        raise NotFoundError(f"the plan has no figure {key!r}; standard_figures lists them")
-    return of.get(_id(area), of[None])
-
-
-def _id(area: Location | None) -> str | None:
-    return area.id if area else None
-
-
-def _propose(desk: Desk, area: Location | None, change: RateChange, label: str) -> dict[str, Any]:
-    now = _figure(desk, change.key, area)
-    tried = try_rates(desk.session, desk.plan, [change])
-    where = area.name if area else "the whole plan"
-    desk.proposal = Proposal(
-        f"{label[:1].upper()}{label[1:]}, {where}: {now:g} → {change.value:.4g}", [change], tried.totals
-    )
-    return {
-        "saved": False,
-        "change": desk.proposal.what,
-        "money_is_in": tried.currency,
-        "totals_of_the_whole_plan": [
-            {
-                "label": t.label,
-                "unit": t.unit,
-                "now": t.before,
-                "then": t.after,
-                "difference": round(t.after - t.before, 2),
-            }
-            for t in tried.totals
-            if t.after != t.before
-        ],
-    }
-
-
 @dataclass(frozen=True)
 class Tool:
     description: str  # for the AI
     label: str  # for the user: what was looked at
-    input: type[_Input]
+    input: type[BaseModel]
     run: Callable[[Desk, Any], dict[str, Any]]
 
 
@@ -302,22 +194,24 @@ TOOLS: dict[str, Tool] = {
     ),
     "standard_figures": Tool(
         "The figures the plan is calculated with, for example people per net, nets per bale, days, what "
-        "a vehicle carries or costs. Needed before try_figure, for the key.",
+        "a vehicle carries or costs. Needed before try_changes, for the keys.",
         "the standard figures",
         NoInput,
         standard_figures,
     ),
-    "try_figure": Tool(
-        "Work out the plan with another value of one standard figure. Saves nothing.",
+    "try_changes": Tool(
+        "Work out the plan with other standard figures or a buffer of nets. Saves nothing. Everything the "
+        "planner wants together goes into one call. Call it once for each alternative they compare.",
         "what a change would do",
-        TryFigure,
-        try_figure,
+        TryChanges,
+        try_changes,
     ),
-    "try_more_nets": Tool(
-        "Work out the plan with a buffer or reserve: some percent more (or fewer) nets. Saves nothing.",
-        "what a change would do",
-        TryMoreNets,
-        try_more_nets,
+    "calculate": Tool(
+        "Add, subtract, multiply, divide or compare numbers of the plan, for example an average or a cost "
+        "per person.",
+        "a calculation with them",
+        Calculate,
+        calculate,
     ),
 }
 SPECS = [ToolSpec(name, t.description, t.input.model_json_schema()) for name, t in TOOLS.items()]
@@ -343,5 +237,9 @@ def use(desk: Desk, name: str, given: Any) -> tuple[bool, dict[str, Any]]:
         return False, {"error": f"there is no tool {name!r}"}
     try:
         return True, tool.run(desk, tool.input.model_validate(given))
-    except (NotFoundError, ConflictError, InvalidInputError, ValueError) as exc:
+    except ValidationError as exc:
+        problem = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
+        desk.limits.append(problem)
+        return False, {"error": problem}
+    except (NotFoundError, ConflictError, InvalidInputError) as exc:
         return False, {"error": str(exc)}

@@ -3135,13 +3135,14 @@ HA Beta"). `POST /microplans/{id}/ask` answers. **It has no table and stores not
 
 ### 15.1 How a question is answered
 
-A LangGraph agent (`services/assistant/agent.py`): `think → look_up → think → … → check → answer`, with at most 6 rounds.
+A LangGraph agent (`services/assistant/agent.py`): `think → look_up → think → … → check → answer`, with at most 6 rounds
+and 75 seconds. After that the code answers alone (15.3).
 
 | Step | Who | What |
 |---|---|---|
 | `think` | Claude | Reads the question and asks for tools, or answers |
 | `look_up` | our code | Runs the tools in one short transaction |
-| `check` | our code | Every number of the answer must be in a tool result or in what the user wrote. If not, Claude gets one more try; after that the answer is "I am not sure enough" |
+| `check` | our code | Every number of the answer must be in a tool result or in what the user wrote, however it is written ("2,141", "2.141", "2 141"). If not, Claude gets one more try; after that the answer is "I am not sure enough", or only the proposals |
 
 ### 15.2 The tools
 
@@ -3150,14 +3151,24 @@ A LangGraph agent (`services/assistant/agent.py`): `think → look_up → think 
 | `plan_numbers` | The totals, and those of each health area |
 | `population_gaps` | The gaps of each health area to the other sources, the largest first (Ch 10) |
 | `open_questions` | The open issues, the most important first (Ch 11) |
-| `find_place` | A village, site or health area by its name, also when it is spelled a bit differently |
+| `find_place` | A village, site or health area by its name, also when it is spelled a bit differently ("Site 1" is never "Site 2"), with what the other sources say about it and its open questions. Also villages that only the other sources know |
 | `standard_figures` | The rates of the plan (Ch 9) |
-| `try_figure` | What another value of one rate would give (the same code as `POST /try`) |
-| `try_more_nets` | A buffer: 10% more nets is `people_per_net / 1.10`, rounded down to 4 decimals |
+| `try_changes` | What other values of one or more rates would give together (the same code as `POST /try`). A buffer is one of them: 10% more nets is `people_per_net / 1.10`, rounded down to 4 decimals |
+| `calculate` | A sum, difference, product, share or average, only of numbers that a tool or the user gave |
 
-No tool writes. A `try_` tool leaves a **proposal** in the answer: what changes, and the totals before and after. The
-user makes it with a button, which calls `POST /rates/apply` with the question as the reason. So it is in the history
-(Ch 12) as a change by the user, like any other.
+No tool writes. Each call of `try_changes` leaves a **proposal** in the answer: the changes, and the totals before and
+after. Two to four proposals are alternatives ("compare 5%, 10% and 15%"). One that changes nothing is not offered.
+
+* **Whole plan and health areas.** A percent for the whole plan also changes the health areas with a rate of their own;
+  they would be left out otherwise. A new value for the whole plan leaves them, and the answer says which ones.
+* **Making it.** The user presses a button, which calls `POST /rates/apply` with the question as the reason. So it is in
+  the history (Ch 12) as a change by the user, like any other.
+* **Taking it back.** Each change has an `undo` value: the health area's own rate before it, or empty for none. The
+  screen applies it the same way, the last change first.
+* **Numbers that are not right any more.** Before both, the screen checks that the rates are still the ones the proposal
+  starts from. A proposal that was worked out before another change can't be made until that change is taken back.
+* **What Claude hears of it.** `before` has the earlier turns, each with its changes in words and what became of them
+  (`open`, `made`, `undone`), so "yes, do it" and "undo that" get the right answer.
 
 ### 15.3 Without the AI
 
@@ -3169,7 +3180,6 @@ the same tools (`services/assistant/basic.py`). The answer then has `by_ai: fals
 | Not here | Why |
 |---|---|
 | Changing people, villages or decisions | Each needs its own reason and proof; the page Review has them |
-| Several changes in one proposal | "Compare scenarios" does that |
 | Keeping the conversation | It can hold anything the user types |
 
 ---

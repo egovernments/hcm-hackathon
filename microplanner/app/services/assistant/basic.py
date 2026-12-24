@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.services.assistant.tools import TOOLS, Desk, use
+from app.services.assistant.desk import Desk
+from app.services.assistant.tools import TOOLS, use
 from app.utils.text import norm
 
 EXAMPLES = (
@@ -15,6 +16,7 @@ EXAMPLES = (
     "Add 10% more nets",
 )
 ONLY_THESE = "The AI is not available now. Without it I can answer: " + " ".join(EXAMPLES)
+WORKED_OUT = "This is what it would change. Nothing is saved yet."
 _MORE_NETS = re.compile(
     r"(\d+(?:\.\d+)?) ?(?:%|percent).*?(?: (?:in|for|to) (?!the plan|case)(?P<area>[^?.!]+))?[?.!]?$"
 )
@@ -27,8 +29,8 @@ def answer(desk: Desk, question: str) -> tuple[str, list[str]]:
     if any(w in asked for w in ("buffer", "reserve", "more nets", "extra nets")) and (
         found := _MORE_NETS.search(question.strip())
     ):
-        given = {"percent": float(found[1]), "area": _area(found["area"])}
-        return _say(desk, "try_more_nets", given, _change)
+        change = {"figure": "nets", "percent": float(found[1]), "area": _area(found["area"])}
+        return _say(desk, "try_changes", {"changes": [change]}, _change)
     if "gap" in asked or "differ" in asked:
         return _say(desk, "population_gaps", {}, _gaps)
     if any(w in asked for w in ("open", "decide", "left to do", "still")):
@@ -52,7 +54,7 @@ def _say(desk: Desk, tool: str, given: dict[str, Any], words: Any) -> tuple[str,
 
 
 def _change(result: dict[str, Any]) -> str:
-    return f"This is what it would change. {result['change']}."
+    return "That changes nothing." if isinstance(result["changes"], str) else WORKED_OUT
 
 
 def _gaps(result: dict[str, Any]) -> str:
