@@ -1615,6 +1615,7 @@ paths:
                             - { kind: format, key: format, labelCode: HCM_CHAT_FIELD_FORMAT, required: true, default: XLSX, options: [{ code: XLSX, text: Excel }, { code: CSV, text: CSV }, { code: PDF, text: PDF }] }
                             - { kind: timezone, key: timezone, labelCode: HCM_CHAT_FIELD_TIMEZONE, required: false, default: UTC }
                       createdAt: '2026-12-23T08:11:02Z'
+                    budget: { usedTokensToday: 52000, dailyTokens: 2000000 }
                 answerForm:
                   summary: Preview with buttons
                   value:
@@ -2011,7 +2012,7 @@ paths:
                           historyVisibility: SCOPE
                         boundaryRoots:
                           - { code: BND_PROVINCE_A, type: PROVINCE }
-                        features: [SCHEDULE, SHARE, CHAT]
+                        features: [SCHEDULE, SHARE, CHAT, AUDIT]
                         templates: [COVERAGE_BY_BOUNDARY, STOCK_MOVEMENTS, STOCK_RECONCILIATION, USER_PERFORMANCE]
                         formats: [XLSX, CSV, PDF]
                         channels: [IN_APP, EMAIL]
