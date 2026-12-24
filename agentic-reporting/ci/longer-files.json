@@ -1,6 +1,6 @@
 {
  "services/export/tests/test_export.py": 2470,
- "services/export/exporter/model.py": 1437,
+ "services/export/exporter/model.py": 1438,
  "services/share/engine.mjs": 1231,
  "platform/writer/tests/test_writer.py": 999,
  "ui/app/server/read.mjs": 978,
@@ -18,7 +18,7 @@
  "services/share/test/signin.test.mjs": 578,
  "services/export/exporter/superset_out.py": 531,
  "ui/app/src/styles.css": 517,
- "services/export/exporter/pdf.py": 503,
+ "services/export/exporter/pdf.py": 502,
  "ui/app/src/guide/strings.ts": 500,
  "platform/writer/writer/find.py": 499,
  "platform/writer/writer/run.py": 498,
@@ -34,7 +34,7 @@
  "ui/app/server/server.mjs": 439,
  "platform/engine/gate/test/heard.test.mjs": 435,
  "ui/app/src/lib.ts": 433,
- "platform/access/console/ui/app.js": 431,
+ "platform/access/console/ui/app.js": 433,
  "platform/writer/writer/outline.py": 424,
  "services/export/exporter/xlsx_out.py": 420
 }

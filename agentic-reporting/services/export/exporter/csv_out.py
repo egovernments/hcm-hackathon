@@ -43,7 +43,7 @@ def render(doc):
     facts = about(doc)
     if len(secs) == 1 and len(doc["sections"]) == 1:
         s = secs[0]
-        why = [] if s["status"] == "ok" else [f"No figures: {s['message']}"]
+        why = [] if s["status"] == "ok" else [s["message"] if s.get("none") else f"No figures: {s['message']}"]
         return text(section(s) if s["status"] == "ok" else [], why + ([s["message"]] if s["message"] and not why else []) + ([below(s)] if s["status"] == "ok" and below(s) else []) + [f"Section: {s['title']}"] + [f"{k}: {v}" for k, v in facts]), "csv"
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:

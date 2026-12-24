@@ -5,7 +5,7 @@ from datetime import datetime
 import xlsxwriter
 from xlsxwriter.utility import xl_col_to_name
 
-from . import charts
+from . import charts, nothing
 from .charts import BLUE, NAVY, PALE, SERIES, TONE, bar_fill, TONE_FILL
 from .fmt import cell, held, local, number, plain, status_cell, status_word, verdict
 from .model import below, chart_data, chartable, footline, meta, table_of, tone, totals
@@ -301,8 +301,8 @@ def render(doc):
                 fg, bg = TONE[tone(item[3]) or "none"]
                 ws.write_string(r, 2, item[3], F(bold=True, font_color=fg, bg_color=bg))
         elif s["status"] != "text":
-            ws.write_string(r, 0, s["title"], F(bold=True)); ws.write_string(r, 2, {"empty": "No data", "refused": "Not available", "error": "Could not be read"}[s["status"]], F(bold=True, font_color="#9E5F00"))
-            ws.write_string(r, 3, s["message"][:600], F(text_wrap=True)); ws.set_row(r, 15 * max(1, -(-len(s["message"][:600]) // 55)) + 2)
+            ws.write_string(r, 0, s["title"], F(bold=True)); ws.write_string(r, 2, nothing.head(s)[0], F(bold=True, **({} if s.get("none") else {"font_color": "#9E5F00"})))
+            ws.write_string(r, 3, nothing.head(s)[1][:600], F(text_wrap=True)); ws.set_row(r, 15 * max(1, -(-len(s["message"][:600]) // 55)) + 2)
         else:
             continue
         r += 1

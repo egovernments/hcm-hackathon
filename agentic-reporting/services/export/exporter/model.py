@@ -2,7 +2,7 @@
 import json, re
 from datetime import datetime, timedelta, timezone
 
-from . import answer, dashboard, fmt as words_, maps, places, policy, ranges, small, supplied
+from . import answer, dashboard, fmt as words_, maps, nothing, places, policy, ranges, small, supplied
 from .fmt import at, cell, clean, day, held, label_value, number, one_line, parse_time, printed, status_word, time_words, upto, when
 from .silent import CHANGE, COMPARED, COUNTS as RECORDS, CYCLE, FEW, LOST, NONE_SENT, SILENT, few_out
 from .lastdata import last_data, of_places
@@ -763,21 +763,18 @@ def write_out(spec, role, lens, fmt, now=None):
     partner = spec.get("audience") == "partner" or role == "partner"
     signed_in = getattr(getattr(lens, "who", None), "signed_in", False)
     pack = lens.pack()
-    # The partners' own tables hold totals only, and an empty number there was left out on purpose.
-    totals_only = "partner" in str(pack.get("pack"))
+    totals_only = "partner" in str(pack.get("pack"))  # the partners' own tables: an empty number there was left out on purpose
     w = Words(pack, policy.catalogue(), cfg)
     w.campaign = one_line(spec.get("campaign"), 120)
     cfg["bands"] = policy.limits([d.get("hint") for k, d in w.dims.items() if "status" in k], cfg["bands"])
     policy.use_bands(cfg["bands"])
     zone = policy.time_zone(one_line(spec.get("campaign"), 160))
     words_.use_zone(zone)
-    pack_yaml = ""
     pack_yaml = lens.pack_yaml()
     if pack_yaml:
         w.add_formulas(pack_yaml)
     defs = policy.definitions(pack, pack_yaml, cfg)
     c = pack["catalogue"]
-    w.raw_labels = {x["key"]: x["label"] for x in c["dimensions"] + c["measures"]}
     lc = policy.lens_config()
     data_time = parse_time(now or lc["now"] or datetime.now(timezone.utc).replace(microsecond=0).isoformat())
     now_s = data_time.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1079,6 +1076,8 @@ def write_out(spec, role, lens, fmt, now=None):
             when_ = s.get("days") if s.get("days") not in (None, ranges.NONE) else ""
             said = f"No records {'' if when_.startswith(('on ', 'up to ')) else 'for '}{when_}" if when_ else "No records match this section's dates and filters"
             s["message"] = said + (f" in {area[1]}, the only area this person may see." if area else ".") + ends
+            if not partner:
+                nothing.mark(s, filters, w.noun(s["query"].get("dimension")), lambda q: lens.ask(q, now_s)["data"])
     doc["parts_first"] = changed(spec, policy.catalogue())
     head = None if dates.mixed else answer.plan(spec, defs, w, cfg, partner, area[0] if area else None, [s for s in parts if s not in dates.odd] if dates.span else parts, dates)
     levels = ["state", *cfg["place_order"]]
@@ -1181,7 +1180,8 @@ def write_out(spec, role, lens, fmt, now=None):
             doc["notes"].append(("Zero", gone))
     doc["sections"] = dashboard.headings(doc["sections"])
     asked_ = [s for s in doc["sections"] if s["query"]]
-    if asked_ and not any(s["status"] in ("ok", "text") for s in doc["sections"]) and any(s["status"] == "empty" for s in asked_):
+    doc["answer"] = doc["answer"] or nothing.answer(doc, asked_, place_words(limits, w) or (area[1] if area else ""))
+    if asked_ and not any(s["status"] in ("ok", "text") for s in doc["sections"]) and any(s["status"] == "empty" and not s.get("none") for s in asked_):
         where = area[1] if area else doc["limits"]
         doc["parts_first"] = False
         doc["answer"] = {"line": f"{doc['campaign_name']}: no records" + (f" for {doc['days']}" if doc.get("days") and not dates.whole else "") + (f" in {area[1]}" if area else f" ({where})" if where else ""), "status": None, "title": "", "next": "", "places": [], "detail": (ends.strip() or "Nothing was recorded for these dates and filters.")}

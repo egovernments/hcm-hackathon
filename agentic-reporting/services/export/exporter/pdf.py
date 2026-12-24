@@ -10,7 +10,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Flowable, Frame, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle)
 from reportlab.platypus.tableofcontents import TableOfContents
 
-from . import charts, columns
+from . import charts, columns, nothing
 from .charts import BLUE, INK, MUTED, NAVY, PALE, TONE, runs, status_tone
 from .fmt import cell, rich, status_cell, tenths
 from .model import asked, below, chart_data, chartable, footline, meta, table_of, tone, totals
@@ -292,11 +292,11 @@ def wide(sec, w):
 
 
 def notice(sec, st, w):
-    kind = {"empty": ("none", "No data"), "refused": ("warn", "Not available"), "error": ("bad", "Could not be read")}[sec["status"]]
-    fg, bg = TONE[kind[0]]
+    head, why = nothing.head(sec)
+    fg, bg = TONE[{"empty": "none", "refused": "warn", "error": "bad"}[sec["status"]]]
     extra = {"refused": "The data service would not answer this question, so no figure is shown.", "error": "Try the export again in a few minutes.", "empty": ""}[sec["status"]]
-    why = esc(("Reason given: " if sec["status"] == "refused" else "") + sec["message"])
-    p = Paragraph(f'<font name="NSB" color="{fg}">{kind[1]}.</font> {extra} {why}', st["body"])
+    why = esc(("Reason given: " if sec["status"] == "refused" else "") + why)
+    p = Paragraph(f'<font name="NSB" color="{fg}">{head}.</font> {extra} {why}', st["body"])
     t = Table([[p]], colWidths=[w]); t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), HexColor(bg)), ("LEFTPADDING", (0, 0), (-1, -1), 10), ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
     return t
 

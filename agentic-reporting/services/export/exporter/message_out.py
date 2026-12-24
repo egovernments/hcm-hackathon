@@ -17,7 +17,7 @@ def parts(doc):
         elif s["status"] == "ok" and s.get("takeaway"):
             out.append(f"• {flat(s['title'])}: {flat(s['takeaway'])}.")
         elif s["status"] == "empty":
-            out.append(f"• {flat(s['title'])}: no records.")
+            out.append(f"• {flat(s['title'])}: {s['message'] if s.get('none') else 'no records.'}")
     a = doc.get("answer")
     L = [f"*{flat(doc['title'])}*", *([f"{doc['made_up']}, not real results"] if doc["synthetic"] else []), *(flat(x) + "." for x in doc["under"]), "", *out[:8]]
     if len(out) > 8:

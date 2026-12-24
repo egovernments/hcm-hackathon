@@ -211,7 +211,8 @@ def render(doc):
                 box(sl, 0.6, 6.72, 12, .3, ". ".join([*more, *([under] if under else [])]) + ("" if under else "."), 12, MUTED)
     if missing:
         one = len(missing) == 1
-        sl = slide(f"{len(missing)} {'section has' if one else 'sections have'} no figures", "Not shown in this briefing", "\n\n".join(f"{s['title']}: {s['message']}" for s in missing))
+        calm = all(s.get("none") for s in missing)
+        sl = slide(f"{len(missing)} {'list is' if one else 'lists are'} empty" if calm else f"{len(missing)} {'section has' if one else 'sections have'} no figures", "Nothing to follow up here" if calm else "Not shown in this briefing", "\n\n".join(f"{s['title']}: {s['message']}" for s in missing))
         for i, s in enumerate(missing[:6]):
             box(sl, 0.6, 1.8 + i * .85, 3.6, .7, s["title"], 16, NAVY, True)
             why = {"empty": s["message"], "refused": "The data service would not answer this question. The reason is in the speaker notes.", "error": "It could not be read. Try the export again."}[s["status"]]

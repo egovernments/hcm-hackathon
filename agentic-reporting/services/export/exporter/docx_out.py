@@ -10,7 +10,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Emu, Pt, RGBColor
 
-from . import charts, columns, native
+from . import charts, columns, native, nothing
 from .charts import BLUE, MUTED, NAVY, ON_WHITE, PALE, TONE, status_tone
 from .docx_contents import contents_field
 from .fmt import cell, number, rich, status_word
@@ -404,8 +404,8 @@ def render(doc):
             para(d, s["note"], "Report Note")
         written(d, s["text"])
         if s["status"] in ("empty", "refused", "error"):
-            head = {"empty": "No data. ", "refused": "Not available. The data service would not answer this question. Reason given: ", "error": "Could not be read. "}[s["status"]]
-            para(d, head + s["message"], "Report Notice")
+            head, why = nothing.head(s)
+            para(d, f"{head}. " + ("The data service would not answer this question. Reason given: " if s["status"] == "refused" else "") + why, "Report Notice")
             continue
         if s["status"] == "text":
             continue
