@@ -16,7 +16,7 @@
     "dev": "ts-node-dev --respawn src/server/index.ts",
     "prod": "if [ \"$DEBUG\" = \"true\" ]; then cp tsconfig.debug.json tsconfig.json; fi && yarn build && yarn serve",
     "watch-ts": "tsc --watch",
-    "lint": "eslint --max-warnings 0 src/server/config/models/integratedCampaign.ts src/server/service/integratedCampaignService.ts src/server/utils/{campaignMerge,integratedCampaign,intervention}Utils.ts \"src/server/__tests__/{campaignValidators.merge,integratedCampaign*,interventionUtils}.test.ts\""
+    "lint": "eslint --max-warnings 0 src/server/config/models/integratedCampaign.ts src/server/service/integratedCampaignService.ts src/server/utils/{campaignMerge,integratedCampaign,intervention,similarVillage}Utils.ts \"src/server/__tests__/{campaignValidators.merge,integratedCampaign*,interventionUtils,similarVillageUtils}.test.ts\""
   },
   "repository": {
     "type": "git",

@@ -1,17 +1,18 @@
 jest.mock('../utils/logger', () => ({ logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() }, getFormattedStringForDebug: jest.fn() }));
 jest.mock('../utils/redisUtils', () => ({ redis: { get: jest.fn(), set: jest.fn(), del: jest.fn(), expire: jest.fn() }, checkRedisConnection: jest.fn().mockResolvedValue(false) }));
-jest.mock('../api/coreApis', () => ({ searchMDMSDataViaV2Api: jest.fn() }));
+jest.mock('../api/coreApis', () => ({ searchMDMSDataViaV2Api: jest.fn(), searchBoundaryRelationshipData: jest.fn() }));
 jest.mock('../utils/campaignUtils', () => ({ searchProjectCampaignResourcData: jest.fn() }));
 jest.mock('../utils/onGoingCampaignUpdateUtils', () => ({ getAllBoundariesFromCampaign: jest.fn() }));
 
 import { mergeSourceCampaigns } from '../service/integratedCampaignService';
-import { searchMDMSDataViaV2Api } from '../api/coreApis';
+import { searchBoundaryRelationshipData, searchMDMSDataViaV2Api } from '../api/coreApis';
 import { searchProjectCampaignResourcData } from '../utils/campaignUtils';
 import { getAllBoundariesFromCampaign } from '../utils/onGoingCampaignUpdateUtils';
 import { findIntegratedCampaignErrors, resolveBoundaryTasks } from '../utils/integratedCampaignUtils';
 
 const searchMock = jest.mocked(searchProjectCampaignResourcData);
 const mdmsMock = jest.mocked(searchMDMSDataViaV2Api);
+const treeMock = jest.mocked(searchBoundaryRelationshipData);
 const expandMock = jest.mocked(getAllBoundariesFromCampaign);
 
 const rule = (code: string, beneficiaryType: string, condition: string, cycles: [number, number][]) => ({
@@ -120,6 +121,64 @@ describe('mergeSourceCampaigns', () => {
 
         it('writes a task entry only where it differs from the parent', async () =>
             expect((await merge()).additionalDetails.integratedCampaign.boundaryTasks.map((entry: any) => entry.boundaryCode)).toEqual(['ROOT', 'A', 'C']));
+    });
+
+    describe('campaigns of different hierarchies', () => {
+        // What boundary-crosswalk's /match answers for its made-up villages; A06 has no shape there
+        const villages = [
+        {boundaryCode: 'A01', similarVillage: [{hierarchyType: 'HEALTH', boundaryCode: 'H01', confidence: 1.0}]},
+        {boundaryCode: 'A04', similarVillage: [{hierarchyType: 'HEALTH', boundaryCode: 'H04', confidence: 1.0}]},
+        {boundaryCode: 'A02', similarVillage: [{hierarchyType: 'HEALTH', boundaryCode: 'H02', confidence: 0.8854}]},
+        {boundaryCode: 'A05', similarVillage: [{hierarchyType: 'HEALTH', boundaryCode: 'H05', confidence: 0.859}]},
+        ];
+        const node = (code: string, boundaryType: string, ...children: any[]): any => ({ code, boundaryType, children });
+        const wards = [['A_WARD_1', 'A01', 'A02', 'A03'], ['A_WARD_2', 'A04', 'A05', 'A06']];
+        const list = (codes: string[], parent: string, extra = {}) => codes.map(code => ({ code, type: 'VILLAGE', parent, ...extra }));
+        const given = (extra: any = { villages }) => ({ additionalDetails: { integratedCampaign: block(extra) } });
+
+        beforeEach(() => {
+            treeMock.mockResolvedValue({ TenantBoundary: [{ boundary: [node('ADM', 'STATE', ...wards.map(([ward, ...codes]) => node(ward, 'WARD', ...codes.map(code => node(code, 'VILLAGE')))))] }] } as any);
+            campaigns['CMP-P'].boundaries = [{ code: 'ADM', type: 'STATE' }, { code: 'A_WARD_1', type: 'WARD', parent: 'ADM' }, ...list(['A01', 'A02', 'A03'], 'A_WARD_1')];
+            Object.assign(campaigns['CMP-N'], { hierarchyType: 'HEALTH', boundaries: [{ code: 'HLT', type: 'STATE' }, { code: 'H_AREA_1', type: 'HEALTH_AREA', parent: 'HLT' }, ...list(['H01', 'H02', 'H04'], 'H_AREA_1')] });
+        });
+
+        it('gives a village both tasks when similarVillage says the two codes are the same place', async () => {
+            const merged = await merge(given());
+            expect(treeMock).toHaveBeenCalledWith('kb', 'ADMIN', true, true, false, undefined, expect.anything());
+            expect(merged.hierarchyType).toBe('ADMIN');
+            expect(findIntegratedCampaignErrors(merged)).toEqual([]);
+            const codes = Object.fromEntries([...resolveBoundaryTasks(merged, merged.boundaries)].map(([code, tasks]) => [code, tasks.map(task => task.code).join('+')]));
+            expect(codes).toEqual({ ADM: 'POLIO+NETS', A_WARD_1: 'POLIO+NETS', A01: 'POLIO+NETS', A02: 'POLIO+NETS', A03: 'POLIO', A_WARD_2: 'NETS', A04: 'NETS' });
+        });
+        it('keeps the villages, so saving again merges the same way', async () => {
+            const first = await merge(given());
+            expect(first.additionalDetails.integratedCampaign.villages).toEqual(villages);
+            const again = await merge({ additionalDetails: {} }, { campaignNumber: 'CMP-M', additionalDetails: first.additionalDetails });
+            expect(again.boundaries).toEqual(first.boundaries);
+        });
+        it('lists the villages behind a fully covered area that has no match itself', async () => {
+            campaigns['CMP-N'].boundaries = [{ code: 'HLT', type: 'STATE' }, { code: 'H_AREA_1', type: 'HEALTH_AREA', parent: 'HLT', includeAllChildren: true }];
+            expandMock.mockResolvedValue([...campaigns['CMP-N'].boundaries, ...list(['H01', 'H02'], 'H_AREA_1', { insertedAfter: true })] as any);
+            const merged = await merge(given());
+            expect(merged.boundaries.map((b: any) => b.code).sort()).toEqual(['A01', 'A02', 'A03', 'ADM', 'A_WARD_1']);
+        });
+        it('refuses a village without a match instead of dropping it', async () => {
+            campaigns['CMP-N'].boundaries.push(...list(['H06'], 'H_AREA_1'));
+            expect(await failure(given())).toMatch(/1 of the places CMP-N covers in HEALTH have no similar village in ADMIN: H06/);
+        });
+        it('refuses an unsure match, and different hierarchies without any villages', async () => {
+            const unsure = { boundaryCode: 'A03', similarVillage: [{ hierarchyType: 'HEALTH', boundaryCode: 'H03', confidence: 0.68 }] };
+            expect(await failure(given({ villages: [...villages, unsure] }))).toMatch(/confidence of 0.68/);
+            expect(await failure()).toMatch(/different boundary hierarchies: ADMIN, HEALTH; name the same villages/);
+        });
+        it('can use the hierarchy the merged campaign asks for', async () => {
+            treeMock.mockResolvedValue({ TenantBoundary: [{ boundary: [node('HLT', 'STATE', node('H_AREA_1', 'HEALTH_AREA', ...['H01', 'H02', 'H04'].map(code => node(code, 'VILLAGE'))))] }] } as any);
+            campaigns['CMP-P'].boundaries.pop();
+            const swapped = ['01', '02'].map(end => ({ boundaryCode: `H${end}`, similarVillage: [{ hierarchyType: 'ADMIN', boundaryCode: `A${end}`, confidence: 0.9 }] }));
+            const merged = await merge({ hierarchyType: 'HEALTH', ...given({ villages: swapped }) });
+            expect(merged.hierarchyType).toBe('HEALTH');
+            expect(merged.boundaries.map((b: any) => b.code)).toEqual(['HLT', 'H_AREA_1', 'H01', 'H02', 'H04']);
+        });
     });
 
     describe('saving again', () => {

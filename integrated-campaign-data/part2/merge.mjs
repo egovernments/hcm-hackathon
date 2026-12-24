@@ -15,7 +15,7 @@ const { campaigns, projectTypes } = JSON.parse(readFileSync(here("sources.json")
 const lookups = {
   campaignUtils: "export const searchProjectCampaignResourcData = async ({ campaignNumber }) => ({ responseData: [globalThis.lookup.campaigns[campaignNumber]].filter(Boolean) });",
   onGoingCampaignUpdateUtils: "export const getAllBoundariesFromCampaign = async () => { throw new Error('not needed: no campaign uses includeAllChildren'); };",
-  coreApis: "export const searchMDMSDataViaV2Api = async ({ MdmsCriteria }) => ({ mdms: globalThis.lookup.projectTypes.filter((t) => t.code === MdmsCriteria.filters.code).map((data) => ({ data })) });",
+  coreApis: "export const searchMDMSDataViaV2Api = async ({ MdmsCriteria }) => ({ mdms: globalThis.lookup.projectTypes.filter((t) => t.code === MdmsCriteria.filters.code).map((data) => ({ data })) }); export const searchBoundaryRelationshipData = async () => { throw new Error('not needed: all campaigns use one hierarchy'); };",
   genericUtils: "export const throwError = (module, status, code, description) => { throw Object.assign(new Error(code), { status, description }); };",
   logger: "export const logger = { info() {}, warn() {}, error() {} };",
 };

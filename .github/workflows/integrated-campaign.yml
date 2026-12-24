@@ -132,6 +132,7 @@ jobs:
           health-campaign-services/health-services/project-factory/src/server/utils/campaignMergeUtils.ts
           health-campaign-services/health-services/project-factory/src/server/utils/integratedCampaignUtils.ts
           health-campaign-services/health-services/project-factory/src/server/utils/interventionUtils.ts
+          health-campaign-services/health-services/project-factory/src/server/utils/similarVillageUtils.ts
 
   boundary-crosswalk:
     runs-on: ubuntu-latest
