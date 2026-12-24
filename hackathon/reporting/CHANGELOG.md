@@ -6,6 +6,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### A chat answer lost on the way is fetched again
 - When the connection drops before a chat answer arrives, the screen sends the message once more with the same key. The service returns the answer it already saved, so the user no longer sees "The report service could not be reached" for a message that was answered.
+
 ### Every report has its own icon
 - The reports for one campaign type, and the newer shared ones such as stock transactions and unsynced devices, showed the same document icon. Each now has its own icon and colour, on the report cards and in the chat.
 
