@@ -24,6 +24,12 @@ public class CalendarProperties {
      */
     private String timezone = "UTC";
 
+    /**
+     * Usage numbers from 1 up to this count are not shown (suppressed), so a small number cannot point to one
+     * organisation or person. 0 shows every number.
+     */
+    private int telemetryMinCount = 5;
+
     private Feed feed = new Feed();
 
     private Mail mail = new Mail();

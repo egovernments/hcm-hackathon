@@ -47,6 +47,7 @@ public class TelemetryService {
 
     private final TelemetryRepository repository;
     private final ObjectMapper objectMapper;
+    private final org.egov.calendar.config.CalendarProperties properties;
 
     /** The key events are counted under: the campaign's country, or "default" when it is not known. */
     public static String scope(String countryKey) {
@@ -96,6 +97,7 @@ public class TelemetryService {
         Map<String, Long> bySource = repository.countCampaignsBySource(tenantId);
         long total = bySource.values().stream().mapToLong(Long::longValue).sum();
         long outside = total - bySource.getOrDefault(CampaignMapper.DEFAULT_SOURCE_SYSTEM, 0L);
+        Small small = new Small(Math.max(0, properties.getTelemetryMinCount()));
 
         return TelemetrySummary.builder()
                 .responseInfo(ResponseInfoFactory.create(requestInfo, true))
@@ -103,20 +105,71 @@ public class TelemetryService {
                 .country(tenantId)
                 .fromDate(from)
                 .toDate(to)
-                .events(events)
-                .activeOrganisations(repository.countActiveOrganisations(tenantId, from, to))
-                .campaignsAdded(events.getOrDefault(CAMPAIGN_ADDED, 0L))
-                .campaignsUpdated(events.getOrDefault(CAMPAIGN_UPDATED, 0L))
-                .clashesFlagged(events.getOrDefault(CLASH_FLAGGED, 0L))
-                .clashesActedOn(repository.countClashesActedOn(tenantId, from, to))
-                .calendarFileDownloads(events.getOrDefault(CALENDAR_FILE_DOWNLOADED, 0L))
-                .calendarFeedFetches(events.getOrDefault(CALENDAR_FEED_FETCHED, 0L))
-                .subscriptionsConfirmed(events.getOrDefault(SUBSCRIBED, 0L))
-                .unsubscribes(events.getOrDefault(UNSUBSCRIBED, 0L))
-                .emailsSent(events.getOrDefault(EMAIL_SENT, 0L))
-                .campaignsInCalendarBySource(bySource)
-                .shareFromOutsideHcm(total == 0 ? 0.0 : Math.round(outside * 1000.0 / total) / 1000.0)
+                .events(small.map("events", events))
+                .activeOrganisations(small.of("activeOrganisations", repository.countActiveOrganisations(tenantId, from, to)))
+                .campaignsAdded(small.of("campaignsAdded", events.getOrDefault(CAMPAIGN_ADDED, 0L)))
+                .campaignsUpdated(small.of("campaignsUpdated", events.getOrDefault(CAMPAIGN_UPDATED, 0L)))
+                .clashesFlagged(small.of("clashesFlagged", events.getOrDefault(CLASH_FLAGGED, 0L)))
+                .clashesActedOn(small.of("clashesActedOn", repository.countClashesActedOn(tenantId, from, to)))
+                .calendarFileDownloads(small.of("calendarFileDownloads", events.getOrDefault(CALENDAR_FILE_DOWNLOADED, 0L)))
+                .calendarFeedFetches(small.of("calendarFeedFetches", events.getOrDefault(CALENDAR_FEED_FETCHED, 0L)))
+                .subscriptionsConfirmed(small.of("subscriptionsConfirmed", events.getOrDefault(SUBSCRIBED, 0L)))
+                .unsubscribes(small.of("unsubscribes", events.getOrDefault(UNSUBSCRIBED, 0L)))
+                .emailsSent(small.of("emailsSent", events.getOrDefault(EMAIL_SENT, 0L)))
+                .campaignsInCalendarBySource(small.map("campaignsInCalendarBySource", bySource))
+                // the share would give away a small count of campaigns from outside HCM (or from HCM)
+                .shareFromOutsideHcm(total == 0 ? Double.valueOf(0.0)
+                        : small.isSmall(outside) || small.isSmall(total - outside) ? small.hide("shareFromOutsideHcm")
+                        : Double.valueOf(Math.round(outside * 1000.0 / total) / 1000.0))
+                .smallCountsBelow(small.below() > 0 ? small.below() : null)
+                .suppressed(small.suppressed().isEmpty() ? null : small.suppressed())
                 .build();
+    }
+
+    /**
+     * Responsible data use: a count from 1 up to {@code below} is left out and named in {@code suppressed}, so a
+     * small number cannot point to one organisation or person. Zero is shown: it points to nobody.
+     */
+    static final class Small {
+        private final int below;
+        private final List<String> suppressed = new java.util.ArrayList<>();
+
+        Small(int below) {
+            this.below = below;
+        }
+
+        int below() {
+            return below;
+        }
+
+        List<String> suppressed() {
+            return suppressed;
+        }
+
+        boolean isSmall(long n) {
+            return n > 0 && n < below;
+        }
+
+        <T> T hide(String name) {
+            suppressed.add(name);
+            return null;
+        }
+
+        Long of(String name, long n) {
+            return isSmall(n) ? hide(name) : Long.valueOf(n);
+        }
+
+        Map<String, Long> map(String name, Map<String, Long> counts) {
+            Map<String, Long> out = new LinkedHashMap<>();
+            counts.forEach((k, v) -> {
+                if (v != null && isSmall(v)) {
+                    suppressed.add(name + "." + k);
+                } else {
+                    out.put(k, v);
+                }
+            });
+            return out;
+        }
     }
 
     private String json(Map<String, Object> details) {
