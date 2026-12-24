@@ -6,6 +6,29 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Campaign days
 - Fixed: the user performance and daywise reports cover the campaign's own dates unless the user picks others. A device with a wrong clock no longer adds day columns outside the campaign.
+### Names in another language
+- Fixed: an area or column with no wording in the user's language shows its name in the default language, not its code.
+### Report summaries
+- The summary names the largest gap to the target and counts the areas far from the rest.
+- Fixed: a report filtered on a figure no longer claims an "overall" value, a threshold count or a trend.
+- Fixed: a model reply that asks a question or only repeats the numbers is no longer used as the summary.
+### Report file names and PDF heading
+- File names carry the campaign's name and the date of the request instead of the campaign's id.
+- A PDF says under its title which campaign, areas, filters and date it covers, on every part.
+
+### Report file values
+- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
+- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
+- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
+### Notification channels
+- Fixed: a channel that is not available or fails no longer stops the in-app notification, and a failure for the owner no longer stops a schedule's other recipients.
+- A share is `SENT` when at least one channel sent it, with the status of every channel. A message that was only logged does not count.
+- Only the in-app channel is offered until e-mail and SMS can really be sent.
+### Contract for the next features
+- Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
+- The context answer carries `campaignNumber`, so a page can open the right campaign.
+- English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
+- The Report Assistant's own tests now run in the pull request checks.
 
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.

@@ -28,10 +28,10 @@ class AnalyticsLabelsTests {
     }
 
     @Test
-    void labelsBelongToOneTenantAndOneLocale() {
+    void labelsBelongToOneTenantAndFallBackToTheDefaultLocale() {
         assertThat(LABELS.labels("south", "en_IN", List.of("N_P1"))).isEqualTo(Map.of("N_P1", "Other tenant"));
-        assertThat(LABELS.labels("north", "fr_IN", List.of("N_P1", "N_D1")))
-                .isEqualTo(Map.of("N_P1", "Première province", "N_D1", "N_D1"));
+        assertThat(LABELS.labels("north", "fr_IN", List.of("N_P1", "N_D1", "N_NONE")))
+                .isEqualTo(Map.of("N_P1", "Première province", "N_D1", "River District", "N_NONE", "N_NONE"));
         assertThat(LABELS.labels("north", "en_IN", List.of())).isEmpty();
     }
 }

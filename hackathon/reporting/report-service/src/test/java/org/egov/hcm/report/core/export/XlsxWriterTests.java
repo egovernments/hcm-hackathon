@@ -98,7 +98,7 @@ class XlsxWriterTests {
         assertThat(row.getCellAsBoolean(4)).contains(true);
         assertThat(row.getCellAsString(5)).isEmpty();
         String styles = entry(file, "xl/styles.xml");
-        assertThat(styles).contains("formatCode=\"0.00\"").contains("formatCode=\"0.00&quot;%&quot;\"");
+        assertThat(styles).contains("formatCode=\"0.00####\"").contains("formatCode=\"0.00&quot;%&quot;\"");
     }
 
     @Test
@@ -166,6 +166,15 @@ class XlsxWriterTests {
         assertThat(row.getCellAsDate(2).orElseThrow()).isEqualTo(LocalDateTime.of(2026, 4, 1, 0, 0));
         assertThat(entry(file, "xl/styles.xml")).contains("formatCode=\"yyyy-mm-dd\"")
                 .contains("formatCode=\"yyyy-mm-dd hh:mm:ss\"").contains("formatCode=\"dd/mm/yyyy\"");
+    }
+
+    @Test
+    void columnsAreWideEnoughForTheirFirstRows() throws IOException {
+        Path file = write(UTC, sheet("Data", column("a", ColumnType.STRING), column("t", ColumnType.DATETIME),
+                column("n", ColumnType.INTEGER), column("l", ColumnType.STRING)),
+                new Object[] {"x".repeat(30), null, 1, "y".repeat(500)}, new Object[] {"x", null, 2, "y"});
+        Matcher widths = Pattern.compile("<col [^>]*width=\"(\\d+)").matcher(entry(file, "xl/worksheets/sheet1.xml"));
+        assertThat(widths.results().map(w -> Integer.parseInt(w.group(1)))).containsExactly(32, 20, 12, 50);
     }
 
     @Test
