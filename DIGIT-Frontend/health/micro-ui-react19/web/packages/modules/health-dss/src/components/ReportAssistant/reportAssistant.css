@@ -41,6 +41,11 @@
   color: #505a5f;
   font-size: 0.875rem;
 }
+.ra .ra-link {
+  align-self: flex-start;
+  color: #0b4b66;
+  text-decoration: underline;
+}
 .ra-row {
   display: flex;
   flex-wrap: wrap;

@@ -373,7 +373,11 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
         {loading && <p role="status">{t(RA.CAMPAIGNS_LOADING)}</p>}
         <ErrorNote error={error} onRetry={reload} />
         <ErrorNote error={failure} />
-        {older[0] && <Link to={campaignLink("campaign-reports", ...older)}>{t(RA.OLDER_REPORTS)}</Link>}
+        {older[0] && (
+          <Link className="ra-link" to={campaignLink("campaign-reports", ...older)}>
+            {t(RA.OLDER_REPORTS)}
+          </Link>
+        )}
         {data && !contexts.length && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
         {contexts.length > 0 && !context && (
           <section className="ra-panel" aria-label={t(RA.CAMPAIGN)}>
