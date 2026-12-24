@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Findings panel fixes
+- Fixed: the "Stock to watch" sentence stayed in English on a French or Portuguese screen.
+
 ### Browser pop-ups
 - Every dashboard page offers to turn on notifications until the user answers; "Not now" is remembered in the browser. A desktop message now has an icon and stays until it is clicked, closed or dealt with on the page.
 

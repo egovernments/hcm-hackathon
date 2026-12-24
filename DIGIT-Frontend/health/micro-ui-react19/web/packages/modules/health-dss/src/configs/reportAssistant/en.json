@@ -235,6 +235,8 @@
   "HCM_RA_INSIGHTS_CAPTION_FORECAST": "expected",
   "HCM_RA_INSIGHTS_BEHIND": "{area}: {behindCount} of {areaCount} areas are below {expectedPct}% coverage",
   "HCM_RA_INSIGHTS_FORECAST": "{area}: coverage is {coveragePct}% and heading for {forecastPct}%, with {daysLeft} days left",
+  "HCM_RA_INSIGHTS_STOCK": "{area}: of {balanceCount} stock balances, {lowCount} last less than {minDays} days at the usual rate and {negativeCount} are below zero",
+  "HCM_RA_INSIGHTS_CAPTION_STOCK": "balances at risk",
   "HCM_RA_CHOOSE_REPORT": "Choose a report",
   "HCM_RA_CHOOSE_QUESTION": "Choose a question",
   "HCM_RA_CHOOSE_OPTION": "Choose an option",
