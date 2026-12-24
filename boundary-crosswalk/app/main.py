@@ -22,6 +22,7 @@ from app.schemas import (
     ExamplesRequest,
     FootprintRequest,
     LocateRequest,
+    MatchRequest,
     Signed,
     SignInRequest,
     TenantsRequest,
@@ -195,6 +196,10 @@ def create_app(
     @app.post("/locate")
     def locate(request: LocateRequest) -> dict:
         return marked(request, service.locate(request))
+
+    @app.post("/match")
+    def match(request: MatchRequest) -> dict:
+        return marked(request, service.match(request))
 
     @app.post("/translate")
     def translate(request: TranslateRequest) -> dict:
