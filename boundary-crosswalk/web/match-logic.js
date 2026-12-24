@@ -56,8 +56,11 @@ export function sharesLine(row) {
   return `${percent(row.shareOfFirstInSecond)} of ${a} lies inside ${b}, and ${percent(row.shareOfSecondInFirst)} of ${b} inside ${a}.`;
 }
 
+// Nothing is said about a distance that rounds to nothing: "0 m apart" tells a reader less
+// than the picture beside it.
 export function distanceLine(row) {
-  return row.distanceMetres === null || row.distanceMetres === undefined ? "" : `Their centres are ${far(row.distanceMetres)} apart.`;
+  const metres = row.distanceMetres;
+  return metres === null || metres === undefined || Math.round(metres) === 0 ? "" : `Their centres are ${far(metres)} apart.`;
 }
 
 // What the picture shows, for someone who cannot see it: the same numbers as beside it.
@@ -122,6 +125,33 @@ export function leftOver(answer, config) {
 // The summary one sentence at a time, so a long one reads as a short list.
 export function sentences(summary) {
   return (summary.match(/[^.]+(?:\.\d[^.]*)*\.(?=\s|$)/g) || [summary]).map((sentence) => sentence.trim());
+}
+
+// A line of the service's summary with each map's code replaced by the name the cards use.
+// The codes are the answer's own sides; the names are the seed's.
+export function named(line, answer, config) {
+  const known = new Set([config.reference, ...config.others].map((map) => map.hierarchyType));
+  return answer.sides.reduce((text, side) => {
+    if (!known.has(side.hierarchyType)) return text; // no name for it: the code stays
+    const code = side.hierarchyType.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return text.replace(new RegExp(`(^|[^\\w-])${code}(?![\\w-])`, "g"), `$1the ${mapName(config, side.hierarchyType)}`);
+  }, line);
+}
+
+// The summary split for the top of the panel: the sentence about partners on each other map
+// is the headline, with how far apart the sure partners are when that is more than nothing.
+// Every other line, and a distance of nothing, goes under "More figures".
+export function headline(answer, config) {
+  const medians = answer.measures.bestPartners.map((found) => found.medianDistanceMetres).filter((metres) => metres !== null);
+  const lead = [];
+  const more = [];
+  sentences(answer.summary).forEach((sentence) => {
+    const line = named(sentence, answer, config);
+    if (/^Of \d+ places? on /.test(sentence)) lead.push(line);
+    else if (/^Partners at /.test(sentence) && Math.round(medians.shift()) > 0) lead.push(line);
+    else more.push(line);
+  });
+  return lead.length ? { lead, more } : { lead: more.slice(0, 1), more: more.slice(1) };
 }
 
 export function villagesText(answer) {

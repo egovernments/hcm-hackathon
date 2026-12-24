@@ -261,7 +261,9 @@ figcaption { font-size: 0.875rem; color: var(--text-quiet); margin-top: var(--s2
 .match-body { display: grid; gap: var(--s4); }
 .match-body[aria-busy="true"] { opacity: 0.6; }
 .match-summary { display: grid; gap: var(--s1); font-size: 1.25rem; font-weight: 700; color: var(--text-strong); line-height: 1.35; }
-.match-summary li + li { font-size: 1.0625rem; font-weight: 500; }
+.more-figures { margin-top: var(--s3); font-size: 0.9375rem; }
+.more-figures summary { color: var(--secondary); font-weight: 700; cursor: pointer; }
+.more-figures ul { margin-top: var(--s2); }
 .match-legend { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); font-size: 0.875rem; }
 .match-legend li { display: flex; gap: var(--s2); align-items: center; }
 .match-swatch { flex: none; border: 1px solid var(--text-quiet); border-radius: 2px; }

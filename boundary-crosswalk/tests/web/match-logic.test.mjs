@@ -50,6 +50,9 @@ test("the arithmetic is the service's own counts and confidence, in words", () =
   assert.equal(match.arithmetic(row("A01", "H01")), "1,929 cells in both ÷ 1,929 in either = 1.00");
   assert.equal(match.sharesLine(row("A04", "C04N")), "48% of A04 lies inside C04N, and 100% of C04N inside A04.");
   assert.equal(match.distanceLine(row("A02", "H02")), "Their centres are 79 m apart.");
+  assert.equal(match.distanceLine(row("A01", "H01")), ""); // nothing is said about 0 m
+  assert.equal(match.distanceLine({ distanceMetres: 0.4 }), "");
+  assert.equal(match.distanceLine({ distanceMetres: null }), "");
   assert.equal(match.far(2768.2), "2.8 km");
 });
 
@@ -125,4 +128,46 @@ test("the summary is read one sentence at a time, and a decimal point does not e
   assert.equal(read.join(" "), ANSWER.summary);
   assert.deepEqual(match.sentences("A02 and H02 overlap at 0.89 and their centres are 79 m apart."), ["A02 and H02 overlap at 0.89 and their centres are 79 m apart."]);
   assert.deepEqual(match.sentences("their centres are 2.8 km apart. Done."), ["their centres are 2.8 km apart.", "Done."]);
+});
+
+test("the headline is the partner sentence for each other map, in the names the cards use", () => {
+  const shown = match.headline(ANSWER, CONFIG);
+  assert.deepEqual(shown.lead, [
+    "Of 6 places on the Administrative map, 4 have a partner on the Health map at 0.8 or above and 1 more between 0.5 and 0.8.",
+    "Of 6 places on the Administrative map, 3 have a partner on the Census map at 0.8 or above.",
+  ]);
+  assert.deepEqual(shown.more, [
+    "Partners at 0.5 or above are 0 m apart on the median.",
+    "1 place has only a partner below 0.5.",
+    "Partners at 0.5 or above are 0 m apart on the median.",
+    "1 place has no partner on any other map.",
+    "4 places are on all 3 maps; together they overlap at 0.82 on the median.",
+  ]);
+  assert.equal(shown.lead.length + shown.more.length, match.sentences(ANSWER.summary).length); // nothing is dropped
+});
+
+test("a median distance of nothing stays out of the headline, and a real one is in it", () => {
+  const two = {
+    sides: ANSWER.sides.slice(0, 2),
+    summary: "Of 6 places on ADMIN, 4 have a partner on HEALTH at 0.8 or above and 1 more between 0.5 and 0.8. Partners at 0.5 or above are 0 m apart on the median. 1 place has no partner.",
+    measures: { bestPartners: [{ medianDistanceMetres: 0 }] },
+  };
+  assert.deepEqual(match.headline(two, CONFIG), {
+    lead: ["Of 6 places on the Administrative map, 4 have a partner on the Health map at 0.8 or above and 1 more between 0.5 and 0.8."],
+    more: ["Partners at 0.5 or above are 0 m apart on the median.", "1 place has no partner."],
+  });
+  const apart = { ...two, summary: two.summary.replace("0 m apart", "40 m apart"), measures: { bestPartners: [{ medianDistanceMetres: 40.2 }] } };
+  assert.deepEqual(match.headline(apart, CONFIG).lead.slice(1), ["Partners at 0.5 or above are 40 m apart on the median."]);
+  assert.deepEqual(match.headline(apart, CONFIG).more, ["1 place has no partner."]);
+});
+
+test("a map's code becomes its name only where it stands alone as a word", () => {
+  const sides = [{ hierarchyType: "ADMIN" }, { hierarchyType: "HEALTH" }];
+  assert.equal(match.named("on ADMIN, HEALTH. ADMINS and SUB-ADMIN stay", { sides }, CONFIG), "on the Administrative map, the Health map. ADMINS and SUB-ADMIN stay");
+  assert.equal(match.named("on WATER", { sides: [{ hierarchyType: "WATER" }] }, CONFIG), "on WATER"); // no name known: the code stays
+});
+
+test("a summary with no partner sentence still has a headline", () => {
+  const few = { sides: ANSWER.sides, summary: "A02 and H02 overlap at 0.89 and their centres are 79 m apart. Done.", measures: { bestPartners: [] } };
+  assert.deepEqual(match.headline(few, CONFIG), { lead: ["A02 and H02 overlap at 0.89 and their centres are 79 m apart."], more: ["Done."] });
 });

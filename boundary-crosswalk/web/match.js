@@ -5,7 +5,7 @@
 import { Problem, call } from "./api.js";
 import { byId, clear, el, svg } from "./dom.js";
 import { problem } from "./logic.js";
-import { leftOver, matchBody, matchCards, sentences, villagesText } from "./match-logic.js";
+import { headline, leftOver, matchBody, matchCards, villagesText } from "./match-logic.js";
 import { reuse } from "./results.js";
 
 const LEGEND = [
@@ -81,6 +81,13 @@ function villagesBox(answer) {
   ]);
 }
 
+// The partner sentences as the headline; the rest of the summary behind a closed disclosure.
+function summaryCard(answer) {
+  const { lead, more } = headline(answer, config);
+  const figures = more.length ? el("details", { className: "more-figures" }, [el("summary", { text: "More figures" }), el("ul", { className: "plain" }, more.map((line) => el("li", { text: line })))]) : null;
+  return el("div", { className: "card answer" }, [el("ul", { className: "match-summary" }, lead.map((line) => el("li", { text: line }))), figures]);
+}
+
 function message(title, next) {
   clear(body()).append(el("div", { className: "card empty" }, [el("h3", { text: title }), el("p", { text: next })]));
 }
@@ -110,7 +117,7 @@ async function ask() {
   const cards = matchCards(answer, config);
   const rest = leftOver(answer, config);
   clear(body()).append(
-    el("div", { className: "card answer" }, [el("ul", { className: "match-summary" }, sentences(answer.summary).map((sentence) => el("li", { text: sentence })))]),
+    summaryCard(answer),
     cards.length ? legend() : el("div", { className: "card empty" }, [el("p", { text: "No village of these maps could be compared." })]),
     el("ul", { className: "village-cards" }, cards.map(villageCard)),
     rest.length ? el("div", { className: "card" }, [el("h3", { text: "On the other maps, with no partner" }), el("ul", { className: "plain" }, rest.map((line) => el("li", { text: line })))]) : null,
