@@ -5,6 +5,7 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,10 +40,13 @@ final class RunSummarizer {
             Map.entry(PREFIX + "EMPTY", "No data matched the report."),
             Map.entry(PREFIX + "ROWS", "Rows in the report: {rows}."),
             Map.entry(PREFIX + "CYCLE", "The figures below are for cycle {cycle}."),
+            Map.entry(PREFIX + "FILTERED", "Only the rows that pass the filter on the figures are counted."),
             Map.entry(PREFIX + "OVERALL", "{measure} is {value} overall."),
             Map.entry(PREFIX + "THRESHOLD", "Rows with {measure} {comparison} {limit}: {count} of {total}."),
             Map.entry(PREFIX + "LOWEST", "Lowest is {place} at {value}."),
             Map.entry(PREFIX + "HIGHEST", "Highest is {place} at {value}."),
+            Map.entry(PREFIX + "GAP", "The largest gap between {planned} and {done} is {value}, in {place}."),
+            Map.entry(PREFIX + "OUTLIERS", "Areas with {measure} far from the rest: {count} of {total}."),
             Map.entry(PREFIX + "TREND", "{measure} was {first} in cycle {firstCycle} and {last} in cycle {lastCycle}."),
             Map.entry(PREFIX + "LT", "below"),
             Map.entry(PREFIX + "LE", "at or below"),
@@ -50,12 +54,15 @@ final class RunSummarizer {
             Map.entry(PREFIX + "GE", "at or above"),
             Map.entry(PREFIX + "EQ", "equal to"));
 
+    private static final int OUTLIER_MIN_VALUES = 8;
+    private static final int OUTLIER_MAX_VALUES = 10_000;
+
     private static final Logger log = LoggerFactory.getLogger(RunSummarizer.class);
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\w+)}");
     private static final String CYCLE = "cycle";
 
     private record Reader(OutputColumn measure, OutputColumn cycle, OutputColumn place, MeasureOp op,
-            List<OutputColumn> numerator, List<OutputColumn> denominator, BigDecimal scale) {
+            List<OutputColumn> numerator, List<OutputColumn> denominator, BigDecimal scale, boolean filtered) {
     }
 
     private record Extreme(BigDecimal value, String place, boolean tied) {
@@ -70,6 +77,8 @@ final class RunSummarizer {
         boolean incomplete;
         Extreme lowest;
         Extreme highest;
+        Extreme gap;
+        final List<Double> values = new ArrayList<>();
     }
 
     private final UUID run;
@@ -146,7 +155,7 @@ final class RunSummarizer {
         boolean ratio = measure.op() == MeasureOp.RATIO;
         return new Reader(value, cycle, place(sheet, columns), measure.op(),
                 ratio ? operand(measure.of().getFirst(), columns) : null, ratio ? operand(measure.of().getLast(), columns) : null,
-                measure.scale() == null ? BigDecimal.ONE : measure.scale());
+                measure.scale() == null ? BigDecimal.ONE : measure.scale(), sheet.rowFilter() != null);
     }
 
     private static OutputColumn plain(List<OutputColumn> columns, String key) {
@@ -199,7 +208,37 @@ final class RunSummarizer {
             String place = code == null ? null : code.toString();
             figures.lowest = extreme(figures.lowest, value, place, -1);
             figures.highest = extreme(figures.highest, value, place, 1);
+            if (measuresGap()) {
+                BigDecimal gap = sum(row, reader.denominator()).subtract(sum(row, reader.numerator()));
+                figures.gap = extreme(figures.gap, gap, place, 1);
+            }
+            if (figures.values.size() <= OUTLIER_MAX_VALUES) {
+                figures.values.add(value.doubleValue());
+            }
         }
+    }
+
+    private boolean measuresGap() {
+        return reader.op() == MeasureOp.RATIO && alert != null && (alert.op() == AlertOp.LT || alert.op() == AlertOp.LE)
+                && reader.numerator() != null && reader.numerator().size() == 1
+                && reader.denominator() != null && reader.denominator().size() == 1;
+    }
+
+    private static long outliers(List<Double> values) {
+        if (values.size() < OUTLIER_MIN_VALUES || values.size() > OUTLIER_MAX_VALUES) {
+            return 0;
+        }
+        List<Double> sorted = values.stream().sorted().toList();
+        double low = quartile(sorted, 0.25);
+        double high = quartile(sorted, 0.75);
+        double reach = 1.5 * (high - low);
+        return reach == 0 ? 0 : sorted.stream().filter(value -> value < low - reach || value > high + reach).count();
+    }
+
+    private static double quartile(List<Double> sorted, double share) {
+        double at = share * (sorted.size() - 1);
+        double below = sorted.get((int) Math.floor(at));
+        return below + (sorted.get((int) Math.ceil(at)) - below) * (at - Math.floor(at));
     }
 
     private static Extreme extreme(Extreme known, BigDecimal value, String place, int direction) {
@@ -238,24 +277,31 @@ final class RunSummarizer {
             return text.toString();
         }
         OutputColumn column = reader.measure();
-        String measure = label(labels, column.labelCode()).orElseGet(() -> RunExecutor.label(Map.of(), column.labelCode()));
+        String measure = heading(labels, column);
         Figures latest = cycles.lastEntry().getValue();
         BigDecimal overall = overall(latest);
         if (latest.valued > 0 && reader.cycle() != null) {
             say(text, labels, "CYCLE", Map.of("cycle", format(cycles.lastKey(), reader.cycle())));
         }
-        if (overall != null) {
+        if (reader.filtered()) {
+            say(text, labels, "FILTERED", Map.of());
+        } else if (overall != null) {
             say(text, labels, "OVERALL", Map.of("measure", measure, "value", format(overall, column)));
         }
-        if (alert != null && latest.valued > 0) {
+        if (!reader.filtered() && alert != null && latest.valued > 0) {
             say(text, labels, "THRESHOLD", Map.of("measure", measure, "comparison", pattern(labels, alert.op().name()),
                     "limit", format(alert.value(), column), "count", Long.toString(latest.crossing), "total", Long.toString(latest.rows)));
         }
         if (latest.valued > 1) {
             extreme(text, labels, "LOWEST", latest.lowest);
             extreme(text, labels, "HIGHEST", latest.highest);
+            gap(text, labels, latest.gap);
         }
-        BigDecimal first = cycles.size() < 2 ? null : overall(cycles.firstEntry().getValue());
+        long outliers = reader.filtered() ? 0 : outliers(latest.values);
+        if (outliers > 0) {
+            say(text, labels, "OUTLIERS", Map.of("measure", measure, "count", Long.toString(outliers), "total", Long.toString(latest.valued)));
+        }
+        BigDecimal first = reader.filtered() || cycles.size() < 2 ? null : overall(cycles.firstEntry().getValue());
         if (first != null && overall != null) {
             say(text, labels, "TREND", Map.of("measure", measure,
                     "first", format(first, column), "firstCycle", format(cycles.firstKey(), reader.cycle()),
@@ -268,6 +314,15 @@ final class RunSummarizer {
         if (extreme != null && !extreme.tied()) {
             label(labels, extreme.place()).ifPresent(place -> say(text, labels, sentence,
                     Map.of("place", place, "value", format(extreme.value(), reader.measure()))));
+        }
+    }
+
+    private void gap(StringBuilder text, Map<String, String> labels, Extreme gap) {
+        if (gap != null && !gap.tied() && gap.value().signum() > 0) {
+            OutputColumn planned = reader.denominator().getFirst();
+            label(labels, gap.place()).ifPresent(place -> say(text, labels, "GAP", Map.of("place", place,
+                    "planned", heading(labels, planned), "done", heading(labels, reader.numerator().getFirst()),
+                    "value", format(gap.value(), planned))));
         }
     }
 
@@ -291,6 +346,10 @@ final class RunSummarizer {
         DecimalFormat format = new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.ROOT));
         format.setRoundingMode(RoundingMode.HALF_UP);
         return format.format(value);
+    }
+
+    private static String heading(Map<String, String> labels, OutputColumn column) {
+        return label(labels, column.labelCode()).orElseGet(() -> RunExecutor.label(Map.of(), column.labelCode()));
     }
 
     private static Optional<String> label(Map<String, String> labels, String code) {
