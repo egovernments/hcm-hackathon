@@ -1,0 +1,127 @@
+1
+00:00:00,800 --> 00:00:05,300
+A polio campaign and a malaria campaign are planned for the same district.
+
+2
+00:00:05,880 --> 00:00:10,810
+Each was planned on its own map, with different boundaries, village names and codes.
+
+3
+00:00:11,820 --> 00:00:15,090
+Nobody can easily tell which villages are the same.
+
+4
+00:00:16,180 --> 00:00:21,530
+So the same family gets two visits, and teams, vehicles and supplies are duplicated.
+
+5
+00:00:22,720 --> 00:00:27,760
+We line the maps up, merge the campaigns, and serve the family in one visit.
+
+6
+00:00:29,550 --> 00:00:35,260
+Step one: match. Two maps of the same villages, with no shared names or codes.
+
+7
+00:00:35,850 --> 00:00:45,380
+Of 6 places on the administrative map, 4 have a partner on the health map at 0.8 or above, and 1 more between 0.5 and 0.8.
+
+8
+00:00:45,980 --> 00:00:52,840
+Every map is drawn on the same ground. Where houses of different colours stand together, the maps agree it is one village.
+
+9
+00:00:53,450 --> 00:01:03,050
+The number over a house is its confidence: how much the two shapes overlap, from 0 to 1. Here, 0.89: labelled Same.
+
+10
+00:01:04,050 --> 00:01:13,030
+The same shape scores 1.00. Shifted further: 0.68, labelled Close. The distance between centres is a second measure.
+
+11
+00:01:13,620 --> 00:01:17,440
+Same, Close and Weak are advice. A person decides.
+
+12
+00:01:19,600 --> 00:01:26,520
+Add a third map, the census. A04 is one village on the administrative map and two on the census map.
+
+13
+00:01:27,120 --> 00:01:37,140
+Each half scores under 0.5: 0.48 and 0.47, both Weak. They are shown side by side, and not joined.
+
+14
+00:01:38,550 --> 00:01:48,020
+Step two: merge. The match answers with a villages block: each village, and its similar village on every other map, with the confidence and the band.
+
+15
+00:01:48,620 --> 00:01:54,480
+A person reviews it, and it goes into the merged campaign's configuration in project-factory.
+
+16
+00:01:55,580 --> 00:01:58,380
+There, you name the campaigns to merge.
+
+17
+00:02:02,580 --> 00:02:10,320
+Project-factory fills in the rest: one campaign. The originals are only read, and it says what it had to decide.
+
+18
+00:02:13,080 --> 00:02:17,390
+Every ward gets the tasks of exactly the campaigns that selected it.
+
+19
+00:02:20,080 --> 00:02:25,510
+The same merge now also accepts campaigns from different maps, through the villages block.
+
+20
+00:02:25,760 --> 00:02:28,680
+A weak match is recorded in the campaign's notes.
+
+21
+00:02:30,080 --> 00:02:33,940
+Step three: deliver. The worker logs in on the phone.
+
+22
+00:02:34,180 --> 00:02:39,120
+Two campaigns cover Rampur, and the app has added a merged entry by itself.
+
+23
+00:02:43,680 --> 00:02:48,090
+One list: four tasks from two campaigns, each with its own dates.
+
+24
+00:02:50,680 --> 00:02:53,610
+One registration serves both campaigns.
+
+25
+00:02:55,950 --> 00:03:02,430
+Deliver all due. Two campaigns served in one visit. Without the merge: two visits to this door.
+
+26
+00:03:06,550 --> 00:03:11,610
+Delivery successful: each item, its quantity, and the campaign it came from.
+
+27
+00:03:13,550 --> 00:03:18,540
+A month later, Vitamin A and the malaria vaccine have opened, and are delivered.
+
+28
+00:03:23,550 --> 00:03:26,440
+Again, one item from each campaign.
+
+29
+00:03:31,050 --> 00:03:35,800
+Each delivery is saved under its own campaign, so reports need no change.
+
+30
+00:03:39,300 --> 00:03:46,260
+By lining up different maps of the same communities, programme managers can merge campaigns that looked unrelated,
+
+31
+00:03:46,510 --> 00:03:49,580
+and a worker serves a family once instead of twice.
+
+32
+00:03:49,830 --> 00:03:51,830
+A person reviews every match.

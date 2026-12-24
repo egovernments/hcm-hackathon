@@ -184,8 +184,12 @@ maps scroll sideways inside their frame.
 
 ## Video and slides
 
+- Demo video, 3 minutes 56 seconds, narrated: `integrated-campaign-data/integrated-health-campaigns-demo.mp4`,
+  with captions in `integrated-campaign-data/integrated-health-campaigns-demo.srt`. It follows match,
+  merge and deliver in that order.
+- Slides (18): https://claude.ai/artifact/63z3U1t4vNTR7XJCLhZ7mY
 - Field app recordings: `integrated-campaign-data/integrated-visit-demo.mp4`,
   `integrated-campaign-data/integrated-visit-demo-part2.mp4`, and
   `health-campaign-field-worker-app/apps/health_campaign_field_worker_app/test/integrated_campaign/recording/`.
-- The 4-minute video and the 8 slides (match, merge, deliver) are not in the repository yet.
-  They do not cover the calendar; `campaign-calendar/DEMO.md` is its three-minute walkthrough.
+- The video and the slides do not cover the calendar; `campaign-calendar/DEMO.md` is its
+  three-minute walkthrough.
