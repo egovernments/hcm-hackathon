@@ -1,6 +1,7 @@
 package org.egov.hcm.report.api;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.egov.hcm.report.core.alert.AlertChecker;
@@ -16,6 +17,7 @@ import org.egov.hcm.report.model.ExecuteRunRequest;
 import org.egov.hcm.report.model.InsightRefreshRequest;
 import org.egov.hcm.report.model.InsightRefreshResponse;
 import org.egov.hcm.report.model.RunResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,10 +30,13 @@ public class InternalController implements InternalApi {
     private final RunNotifier notifier;
     private final InsightRefresher insights;
     private final AlertChecker alerts;
+    private final boolean demonstration;
     private final Clock clock;
 
     public InternalController(RunExecutor executor, RunMapper mapper, ScheduleDispatcher dispatcher, RunNotifier notifier,
-            InsightRefresher insights, AlertChecker alerts, Clock clock) {
+            InsightRefresher insights, AlertChecker alerts, Clock clock,
+            @Value("${report.clock.start:}") String clockStart) {
+        this.demonstration = !clockStart.isBlank();
         this.alerts = alerts;
         this.insights = insights;
         this.clock = clock;
@@ -49,7 +54,12 @@ public class InternalController implements InternalApi {
 
     @Override
     public ResponseEntity<DispatchResponse> dispatchSchedules(DispatchRequest request) {
-        ScheduleDispatcher.Result result = dispatcher.dispatch(request.getDueBefore().toInstant(), request.getLimit());
+        Instant due = request.getDueBefore().toInstant();
+        // A service on a demonstration clock is behind its caller, and it is the service that knows the time.
+        if (demonstration && due.isAfter(clock.instant())) {
+            due = clock.instant();
+        }
+        ScheduleDispatcher.Result result = dispatcher.dispatch(due, request.getLimit());
         result.suspended().forEach(s -> notifier.suspended(s.tenantId(), s.id(), s.owner()));
         return ResponseEntity.ok(new DispatchResponse(Responses.ok(request.getRequestInfo()),
                 result.dispatched().stream().map(d -> new DispatchResponseDispatchedInner(d.scheduleId(),

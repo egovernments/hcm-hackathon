@@ -4,6 +4,13 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Demo gaps
+- A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
+- A preview carries the query behind it, with placeholders and no values.
+- The chat finds and opens the reports a user or their team saved.
+- `REPORT_CLOCK_START` runs the service as if it began at a given time, to show schedules and alerts on a campaign that is over. Leave it empty in any real deployment.
+- Fixed: a report summary showed a column's code where it had no wording.
+
 ### Demo plan
 - `docs/DEMO.md`: self-score against the judging criteria, demo script and what not to claim.
 

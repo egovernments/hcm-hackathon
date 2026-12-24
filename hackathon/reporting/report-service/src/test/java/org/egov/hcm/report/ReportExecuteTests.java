@@ -307,7 +307,7 @@ class ReportExecuteTests extends ReportFixture {
         long negative = new String(content(stock, 0), StandardCharsets.UTF_8).lines().skip(1)
                 .filter(line -> line.substring(line.lastIndexOf(',') + 1).startsWith("-")).count();
         assertThat(negative).isPositive();
-        assertThat(text).isEqualTo("Rows in the report: " + stock.writtenRows() + ". Rows with HCM_REPORT_COLUMN_IN_HAND below 0: "
+        assertThat(text).isEqualTo("Rows in the report: " + stock.writtenRows() + ". Rows with In hand below 0: "
                 + negative + " of " + stock.writtenRows() + ".");
     }
 
@@ -325,7 +325,7 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(broken).isTrue();
         assertThat(run.status()).isEqualTo("COMPLETED");
         assertThat(summary(run, NATIONAL).at("/text").asString()).isEqualTo("Rows in the report: " + run.writtenRows()
-                + ". Rows with HCM_REPORT_COLUMN_IN_HAND below 0: 1 of " + run.writtenRows() + ".");
+                + ". Rows with In hand below 0: 1 of " + run.writtenRows() + ".");
     }
 
     @Test

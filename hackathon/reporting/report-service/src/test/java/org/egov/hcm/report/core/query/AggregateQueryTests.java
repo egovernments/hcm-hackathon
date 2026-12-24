@@ -67,7 +67,7 @@ class AggregateQueryTests {
                 new Measure("coverage_pct", MeasureOp.RATIO, List.of(new Operand(List.of("received"), null),
                         new Operand(List.of("issued"), null)), new BigDecimal(100)), null));
         ResolvedSheet withRatio = new ResolvedSheet(sheet.key(), sheet.nameCode(), sheet.layout(), columns, sheet.groupBy(),
-                null, null, List.of(), sheet.filters(), sheet.boundaryLevel(), null);
+                null, null, List.of(), sheet.filters(), sheet.boundaryLevel(), null, null);
         List<Map<String, Object>> rows = run(spec, BUILDER.rows(spec, withRatio, null));
         Map<Object, Object> byHolder = new java.util.HashMap<>();
         rows.forEach(row -> byHolder.put(row.get("holder_name"), row.get("coverage_pct")));

@@ -68,7 +68,7 @@ class RunSummarizerTests {
             columns.add(new SpecColumn(key, new Column(key, ColumnType.STRING, null, null, null, null, null), null,
                     key.equals(measure.key()) ? measure : null, null));
         }
-        return new Table(new ResolvedSheet(sheet, null, layout, columns, groupBy, null, null, List.of(), Map.of(), 3, null), outputs);
+        return new Table(new ResolvedSheet(sheet, null, layout, columns, groupBy, null, null, List.of(), Map.of(), 3, null, null), outputs);
     }
 
     static Table coverage(List<String> keys) {

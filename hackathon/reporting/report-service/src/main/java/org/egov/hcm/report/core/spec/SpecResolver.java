@@ -1,5 +1,6 @@
 package org.egov.hcm.report.core.spec;
 
+import org.egov.hcm.report.core.config.TemplateCatalog.ColumnType;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -33,6 +34,7 @@ import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.model.FilterValue;
 import org.egov.hcm.report.model.ReportFormat;
 import org.egov.hcm.report.model.ReportSpec;
+import org.egov.hcm.report.model.RowFilter;
 import org.egov.hcm.report.model.RunnableSpec;
 import org.egov.hcm.report.model.SheetSpec;
 import org.egov.hcm.report.port.ConfigPort;
@@ -59,6 +61,8 @@ public class SpecResolver {
             Integer templateVersion, String dataset, List<String> boundaryCodes, Map<String, FilterValue> filters,
             List<SheetSpec> sheets, ReportFormat format, String locale, String timezone) {
     }
+
+    private static final Set<ColumnType> NUMBERS = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
 
     private final ConfigPort config;
     private final ScopeResolver scopes;
@@ -458,6 +462,16 @@ public class SpecResolver {
             splitBy = null;
         }
 
+        RowFilter rowFilter = override == null ? null : override.getRowFilter();
+        if (rowFilter != null) {
+            SpecColumn column = columns.stream().filter(c -> c.key().equals(rowFilter.getColumn())).findFirst().orElse(null);
+            if (sheet.layout() == Layout.PIVOT || column == null || column.personal() || column.repeatPer() != null
+                    || !NUMBERS.contains(column.definition().type())) {
+                throw invalid("rowFilter must name a selected number column that is not personal data or repeated.",
+                        field + ".rowFilter");
+            }
+        }
+
         Map<String, FilterSetting> filters = new LinkedHashMap<>(specFilters);
         sheet.params().forEach((key, value) -> filters.put(key, fixed(key, value, refs, dataset)));
         for (FilterRef ref : refs.values()) {
@@ -480,7 +494,7 @@ public class SpecResolver {
                 .orElse(dataset.dateFields().isEmpty() ? null : dataset.dateFields().keySet().iterator().next());
         return new ResolvedSheet(sheet.key(), sheet.nameCode(), sheet.layout(), columns,
                 sheet.groupBy().stream().filter(keys::contains).toList(), sheet.pivotBy(), splitBy, sort, bound, level,
-                dateField);
+                dateField, rowFilter);
     }
 
     private SpecColumn column(String key, List<Measure> measures, Dataset dataset) {

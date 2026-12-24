@@ -35,6 +35,12 @@ class ReportPreviewTests extends ReportFixture {
     }
 
     @Test
+    void aRowFilterMustNameASelectedNumberColumn() throws Exception {
+        preview(NATIONAL, spec("sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "cycle"),
+                "rowFilter", Map.of("column", "boundary", "op", "LT", "value", 1))))).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void personalColumnsAreMaskedAndNoStoredValueIsShown() throws Exception {
         String text = preview(NATIONAL, spec()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.preview.columns[-1].masked").value(true))

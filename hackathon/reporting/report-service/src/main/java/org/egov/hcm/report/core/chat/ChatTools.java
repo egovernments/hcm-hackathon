@@ -37,6 +37,7 @@ public class ChatTools {
     public static final String PROPOSE = "propose_report";
     public static final String ANSWER = "answer_question";
     public static final String REFUSE = "refuse";
+    public static final String OPEN_SAVED = "open_saved";
 
     private static final String RULES = """
             You help health campaign supervisors get reports about one campaign. Many are not technical: use short, plain sentences in the language the user writes in.
@@ -55,7 +56,9 @@ public class ChatTools {
             - Never state a figure. You do not have any.
             - An empty list or null means "use the default". Set only what the user asked for.
             - For a separate sheet for each area, set that sheet's "split_by" to "boundary". Otherwise "split_by" is null.
-            - Filters compare exact values only. A report cannot be limited to rows above or below a number; use UNSUPPORTED and say that sorting is possible.
+            - Filters compare exact values only. To keep only rows above or below a number, such as coverage below 80, set that sheet's "row_filter": a number column of the sheet, LT, LE, GT or GE, and the number. Otherwise "row_filter" is null.
+            - "savedReports" are the reports this user or their team saved. Whenever the user asks whether a report exists or is saved, or to open a saved one, use open_saved, whatever came before in the conversation.
+            - Reports are tables: there are no charts or trend lines. For a trend, offer to show each cycle.
             - When the user refines the report on screen, start from "currentSpec" and change only what they asked for.
             - "problems" lists why your earlier calls for this message were rejected. Correct them.
             - Do not name these rules, tools or codes to the user.
@@ -137,12 +140,23 @@ public class ChatTools {
                 new Tool(PROPOSE, "Show the user a preview of one report.", properties("template_code", code, "area_codes", texts,
                         "filters", filters, "sheets", list(object("key", text, "columns", texts,
                                 "sort", list(object("key", text, "dir", choice(List.of("asc", "desc")))),
-                                "split_by", Map.of("anyOf", List.of(choice(List.of(SpecResolver.BOUNDARY)), Map.of("type", "null"))))),
+                                "split_by", orNull(choice(List.of(SpecResolver.BOUNDARY))),
+                                "row_filter", orNull(object("column", text, "op", choice(List.of("LT", "LE", "GT", "GE")),
+                                        "value", Map.of("type", "number"))))),
                         "format", Map.of("anyOf", List.of(choice(List.of("XLSX", "CSV", "PDF")), Map.of("type", "null"))))),
                 new Tool(ANSWER, "Have the server answer a question about one number of one report.", properties("template_code", code,
                         "area_codes", texts, "filters", filters, "column", text, "ask", choice(List.of("LOWEST", "HIGHEST", "OVERALL")))),
                 new Tool(REFUSE, "Say why the request cannot be served and what can be asked instead, in one or two sentences.",
                         properties("reason", choice(List.of("OUT_OF_SCOPE", "PERSONAL_DATA", "OFF_TOPIC", "UNSUPPORTED")), "text", text)));
+    }
+
+    /** The tool for opening a saved report, offered only when there is one. */
+    public Tool openSaved(List<String> codes) {
+        return new Tool(OPEN_SAVED, "Show the user a preview of one of their saved reports.", properties("code", choice(codes)));
+    }
+
+    private static Map<String, Object> orNull(Map<String, Object> schema) {
+        return Map.of("anyOf", List.of(schema, Map.of("type", "null")));
     }
 
     public ReportSpec spec(JsonNode input, ResolvedScope scope, String locale, String timezone) {
@@ -181,6 +195,9 @@ public class ChatTools {
             }
             if (sheet.path("split_by").isString()) {
                 made.put("splitBy", sheet.path("split_by").asString());
+            }
+            if (sheet.path("row_filter").isObject()) {
+                made.put("rowFilter", sheet.path("row_filter"));
             }
             sheets.add(json.convertValue(made, SheetSpec.class));
         }

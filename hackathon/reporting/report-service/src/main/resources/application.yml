@@ -57,6 +57,8 @@ report:
   tree:
     project: ${REPORT_TREE_PROJECT_TABLE:rpt_project}
     address: ${REPORT_TREE_ADDRESS_TABLE:rpt_project_address}
+  clock:
+    start: ${REPORT_CLOCK_START:}
   localization:
     table: ${REPORT_LOCALIZATION_TABLE:rpt_boundary_label}
     default-locale: ${REPORT_LOCALIZATION_DEFAULT_LOCALE:en_IN}

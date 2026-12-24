@@ -238,7 +238,7 @@ final class RunSummarizer {
             return text.toString();
         }
         OutputColumn column = reader.measure();
-        String measure = label(labels, column.labelCode()).orElse(column.labelCode());
+        String measure = label(labels, column.labelCode()).orElseGet(() -> RunExecutor.label(Map.of(), column.labelCode()));
         Figures latest = cycles.lastEntry().getValue();
         BigDecimal overall = overall(latest);
         if (latest.valued > 0 && reader.cycle() != null) {

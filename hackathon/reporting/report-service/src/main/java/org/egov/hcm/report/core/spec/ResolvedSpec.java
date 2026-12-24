@@ -47,7 +47,7 @@ public record ResolvedSpec(String templateCode, Integer templateVersion, String 
                 .columns(new LinkedHashSet<>(sheet.columns().stream().map(SpecColumn::key).toList()))
                 .sort(sheet.sort().isEmpty() ? null : sheet.sort().stream()
                         .map(s -> new SortKey(s.key(), SortKey.DirEnum.fromValue(s.dir().name().toLowerCase()))).toList())
-                .splitBy(sheet.splitBy())).toList());
+                .splitBy(sheet.splitBy()).rowFilter(sheet.rowFilter())).toList());
         return spec;
     }
 }
