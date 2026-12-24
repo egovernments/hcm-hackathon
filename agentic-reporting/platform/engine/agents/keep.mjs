@@ -27,7 +27,9 @@ export function mayGo(event, input, places = [], check = healthOf, story = []) {
   const words = OURS.has(event.source) ? JSON.stringify(event.data) : freeText(event); // null: only numbers and codes
   if (words === null && !calledHealth(event)) return letThrough(input);
   const names = [...new Set([event.place, ...places].filter((p) => typeof p === "string").flatMap((p) => p.split("/")))];
-  let sign = "doubtful"; try { sign = calledHealth(event) || healthStory(story) ? "health" : check?.(words, { places: names }); } catch { /* a fault is a doubt */ }
+  let sign = "doubtful"; try { sign = calledHealth(event) ? "health" : check?.(words, { places: names }); } catch { /* a fault is a doubt */ }
+  // An answer in a story about somebody's health isn't a new sign by itself, or every answer would send the next person a health message and the story could never be closed.
+  if (sign !== "health" && healthStory(story)) sign = event.type === "reply.received" ? "doubtful" : "health";
   if (sign === "ordinary") return letThrough(input);
   throw Object.assign(new AgentProblem("kept_from_model", sign === "health" ? "Its words may be about somebody's health, so no AI model gets them." : "It isn't clear that its words are about everyday matters only, so no AI model gets them."), { sign: sign === "health" ? "health" : "doubtful" });
 }

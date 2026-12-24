@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createCore } from "../../core/api.mjs";
 import { world } from "../../gate/test/world.mjs";
-import { aboutHealth } from "../../ui/public/js/words.js";
+import { aboutHealth, healthOpen } from "../../ui/public/js/words.js";
 import { makeAgents } from "../agents.mjs";
 import { mayGo, wasCleared } from "../keep.mjs";
 import { loadAgents } from "../load.mjs";
@@ -54,6 +54,26 @@ test("whatever is written in a story about somebody's health stays away from the
     const about = w.all("action.done").find((e) => e.data.action === "message.staff");
     for (const [i, reply] of ["The road is blocked", "Yes, it has arrived"].entries()) w.add(i ? "report.received" : "reply.received", { text: reply, ...(i ? { channel: "sms" } : { action_id: about.data.action_id }) }, { ...person, cause: about.id });
     await w.rest(); assert.deepEqual(asked, [], type); assert.equal(w.all("agent.called").length, 0, type);
+  }
+});
+test("the officer's answer closes a story about somebody's health; only a new clear sign in it goes on as a health message", async () => {
+  const officer = { source: "capture", trust: "untrusted", actor: { kind: "person", id: "district", role: "district" } }, by = { role: "district", place: "Zemebodor/Belepim" };
+  for (const [type, text] of [["report.received", "A child vomited after the medicine"], ["side_effect.reported", "one report"]]) for (const [answer, sign] of [["Seen. Nothing to do", false], ["I am on my way", false], ["The road is blocked", false], ["He has fever now", true]]) {
+    const { w, asked } = set(), name = `${type}: ${answer}`; w.add(type, { channel: "sms", text }, person); await w.rest(); assert.equal(healthOpen(w.all()), true, name);
+    const about = w.all("action.done").find((e) => e.data.health === true && e.data.to.role === "district"), before = w.sent.length;
+    w.add("reply.received", { text: answer, asked: true, by, action_id: about.data.action_id }, { ...officer, cause: about.id }); await w.rest();
+    assert.deepEqual(asked, [], name); assert.equal(w.sent.slice(before).filter((m) => HEALTH.test(m.body)).length, sign ? 1 : 0, name); assert.ok(w.sent.length - before <= 1, name); assert.equal(healthOpen(w.all()), sign, name);
+  }
+});
+test("officer and state manager answer in turn: one message at most for an answer, none without one, and the first plain answer ends it", async () => {
+  const PLAIN = ["Seen. Nothing to do", "Thank you, I know", "The road is blocked"], SIGN = ["The child who vomited is fine now", "Seen, and a second child is vomiting now", "He has fever"];
+  const says = async (w, role, place, text) => { const about = w.all("action.done").findLast((e) => e.data.health === true && e.data.to.role === role), before = w.sent.length; if (!about) return null; w.add("reply.received", { text, asked: true, by: { role, place }, action_id: about.data.action_id }, { source: "capture", trust: "untrusted", actor: { kind: "person", id: role, role }, cause: about.id }); await w.rest(); return w.sent.slice(before); };
+  const officer = ["district", "Zemebodor/Belepim"], state = ["state", "Zemebodor"];
+  for (const plain of PLAIN) {
+    const { w, asked } = set(); w.add("report.received", { channel: "sms", text: "A child vomited after the medicine" }, person); await w.rest();
+    for (const [i, sign] of [...SIGN, ...SIGN].entries()) { const [role, place] = i % 2 ? state : officer, sent = await says(w, role, place, sign); assert.ok(sent && sent.length <= 1, `${role}: ${sign}`); await w.rest(); const n = w.sent.length; await w.rest(); assert.equal(w.sent.length, n, "nothing goes out by itself"); }
+    for (const [role, place] of [officer, state]) assert.deepEqual(await says(w, role, place, plain), [], `${role}: ${plain}`);
+    assert.equal(healthOpen(w.all()), false, plain); assert.deepEqual(asked, []);
   }
 });
 test("the end of a long text counts, a fault in the check is a doubt, and without the check nothing goes", () => {
