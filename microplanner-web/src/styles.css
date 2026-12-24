@@ -220,15 +220,15 @@ textarea.i {
   min-height: 72px;
   padding: 10px 14px;
 }
-label.f {
+.f {
   display: block;
   font-weight: 600;
   margin-bottom: 18px;
 }
-label.f .i {
+.f .i {
   margin-top: 6px;
 }
-label.f .hint {
+.f .hint {
   display: block;
   font-weight: 400;
   font-size: 15px;
@@ -768,10 +768,395 @@ main {
   margin: 0 0 18px;
   padding-left: 20px;
 }
+
+/* Collecting data: choices, the form of the field, the people */
+.choices {
+  border: 0;
+  margin: 0 0 18px;
+  padding: 0;
+}
+.choices legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.choice {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+.choice.on {
+  border-color: var(--blue);
+  background: #f5f8fe;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--blue);
+}
+.problem {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--red);
+}
+.i.wrong {
+  border-color: var(--red);
+}
+.far {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--amber-ink);
+}
+.t tr.look > * {
+  background: #fffaf0;
+}
+.i:disabled {
+  background: var(--grey-soft);
+}
+.add-name .i {
+  flex: 1 1 200px;
+  width: auto;
+}
+/* The form follows the width of its own box and not of the window, so the preview is what a phone shows. */
+.form-box {
+  container-type: inline-size;
+}
+.form-table tbody th {
+  font-weight: 600;
+  min-width: 130px;
+}
+/* The villages: a list, and the questions of one of them beside it. */
+.find-village {
+  grid-column: 1;
+  margin-bottom: 12px;
+}
+.villages {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 0 24px;
+}
+.village {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  scroll-margin: 12px 0 110px; /* not under the bar with "Next" */
+}
+.village:hover {
+  background: #fff;
+}
+.village[aria-current] {
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+}
+.in-short {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.village-form {
+  grid-column: 2;
+  grid-row-start: 1;
+  position: sticky;
+  top: 16px;
+  align-self: start;
+  max-height: calc(100vh - 110px);
+  overflow: auto;
+  padding: 22px 24px;
+}
+.try-form .village-form {
+  top: 84px;
+  max-height: calc(100vh - 180px);
+}
+.fields,
+.position .numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+  align-items: start;
+}
+.position {
+  grid-column: 1 / -1;
+}
+.position .ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+.position .my-position {
+  display: contents; /* its button beside the other one, and its words below both */
+}
+.position .my-position > span {
+  flex-basis: 100%;
+  order: 1;
+  margin: 0;
+}
+.position .pin-map,
+.position .numbers {
+  margin-top: 10px;
+}
 @media (pointer: coarse) {
   .with-a-mouse {
     display: none;
   }
+}
+.must,
+.optional {
+  margin-left: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+  font-size: 13px;
+}
+.optional {
+  background: var(--grey-soft);
+  color: var(--muted);
+  font-weight: 400;
+}
+.answers-left {
+  margin: 0 0 14px;
+  color: var(--amber-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.answers-left.done {
+  color: var(--green-dark);
+}
+.field {
+  display: block;
+  min-width: 0;
+}
+.field-name {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.if-known {
+  margin: 22px 0 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 15px;
+}
+.answer-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.answer-buttons button {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1.5px solid var(--field);
+  border-radius: 10px;
+  background: #fff;
+}
+.answer-buttons button[aria-pressed="true"] {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-weight: 600;
+}
+.village-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 16px;
+  margin-bottom: 14px;
+}
+.village-head h2 {
+  margin: 0;
+}
+.c.site {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: 14px 20px;
+  margin-bottom: 14px;
+  padding: 18px 20px;
+}
+.site .fields {
+  display: contents;
+}
+.site .if-known {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.site .field:nth-child(odd) {
+  grid-column: 1;
+}
+.site > .q {
+  grid-area: 1 / 3;
+  align-self: end;
+}
+.add-name {
+  max-width: 620px;
+}
+@container (max-width: 700px) {
+  .form-table,
+  .form-table tbody {
+    display: block;
+  }
+  .form-table thead {
+    display: none;
+  }
+  .form-table tr {
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+  }
+  .form-table th,
+  .form-table td,
+  .form-table td.r {
+    display: block;
+    border: 0;
+    padding: 6px 0;
+    text-align: left;
+    background: none;
+  }
+  .form-table tbody th {
+    font-size: 18px;
+  }
+  .form-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .wide-only {
+    display: none;
+  }
+  .villages {
+    display: block;
+  }
+  .village {
+    width: 100%;
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+  }
+  .village[aria-current] {
+    margin-bottom: 0;
+    border-radius: 12px 12px 0 0;
+    font-size: 18px;
+  }
+  .village-form,
+  .try-form .village-form {
+    position: static;
+    max-height: none;
+    margin-bottom: 12px;
+    padding: 14px;
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+  }
+  .village-head h2 {
+    display: none; /* it is right above */
+  }
+  .fields,
+  .c.site {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .site > .q {
+    grid-area: auto;
+    justify-self: start;
+  }
+  .fill-page h1 {
+    font-size: 27px;
+    margin-bottom: 4px;
+  }
+  .fill-page h2 {
+    font-size: 21px;
+  }
+  .fill-page .lead {
+    font-size: 16px;
+    margin-bottom: 14px;
+  }
+  .tabs.parts {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .tabs.parts button {
+    padding: 4px 6px;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .save-bar .row {
+    flex-wrap: nowrap;
+  }
+  .save-bar .b {
+    padding: 0 16px;
+  }
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.tabs button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid var(--field);
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 600;
+}
+.tabs button[aria-current="step"],
+.tabs button[aria-pressed="true"] {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+}
+.fill-page {
+  max-width: 1000px;
+  container-type: inline-size;
+}
+@media (max-width: 640px) {
+  main.fill-page {
+    padding: 18px 16px 40px;
+  }
+}
+.done-mark {
+  color: var(--green-dark);
+  font-size: 14px;
+  font-weight: 600;
+}
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  margin-top: 24px;
+  z-index: 5;
 }
 .drawer:focus {
   outline: none; /* the panel itself; everything in it shows its focus */

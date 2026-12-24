@@ -84,6 +84,7 @@ export function makePlan(overrides: Partial<Microplan> = {}): Microplan {
     boundary_type: "District",
     boundary_name: "Test District",
     status: "issue_review",
+    data_source: "files",
     level_map: null,
     reference_sources: [],
     created_by: "u_test",

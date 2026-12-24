@@ -1,22 +1,41 @@
 // The address bar is the state of navigation:
 //   #/                       your microplans
 //   #/new                    a new one
-//   #/p/<plan id>/<step>     a step of one plan; the plan step also takes ?area=<health area id>
+//   #/p/<plan id>/<step>     a step of one plan; plan and answers also take ?area=<health area id>
+//   #/fill/<token>           the form behind a link, for somebody in the field
 //   #/overview               every district next to the outside sources
 //   #/overview/<plan id>     one district, by health area
 
-export type Step = "files" | "columns" | "places" | "plan" | "decisions" | "suggestions" | "check" | "final";
+import type { DataSource } from "./api/types";
+
+type FromFiles = "files" | "columns" | "places";
+type FromTheField = "form" | "answers";
+export type Step = FromFiles | FromTheField | "plan" | "decisions" | "suggestions" | "check" | "final";
 export type Route =
   | { page: "home" }
   | { page: "new" }
+  | { page: "fill"; token: string }
   | { page: "plan"; id: string; step: Step | null; area?: string }
   | { page: "overview"; id: string | null };
 
-export const STEPS: { step: Step | "setup"; name: string }[] = [
-  { step: "setup", name: "Set up" },
-  { step: "files", name: "Files" },
-  { step: "columns", name: "Columns" },
-  { step: "places", name: "Places" },
+interface NamedStep {
+  step: Step | "setup";
+  name: string;
+}
+
+/** The steps after "Set up": where the numbers come from. The rest is the same for every plan. */
+const SOURCE_STEPS: Record<DataSource, NamedStep[]> = {
+  files: [
+    { step: "files", name: "Files" },
+    { step: "columns", name: "Columns" },
+    { step: "places", name: "Places" },
+  ],
+  collect: [
+    { step: "form", name: "Form" },
+    { step: "answers", name: "Answers" },
+  ],
+};
+const SHARED_STEPS: NamedStep[] = [
   { step: "plan", name: "First plan" },
   { step: "decisions", name: "Decisions" },
   { step: "suggestions", name: "Suggestions" },
@@ -24,21 +43,35 @@ export const STEPS: { step: Step | "setup"; name: string }[] = [
   { step: "final", name: "Final plan" },
 ];
 
-export function stepName(step: Step): string {
-  return STEPS.find((s) => s.step === step)?.name ?? step;
+export function stepsOf(source: DataSource): NamedStep[] {
+  return [{ step: "setup", name: "Set up" }, ...SOURCE_STEPS[source], ...SHARED_STEPS];
 }
 
+/** A step this plan has. A plan from the field has no files to put right, but answers; and the other way round. */
+export function stepFor(step: Step, source: DataSource): Step {
+  if (stepsOf(source).some((s) => s.step === step)) return step;
+  return source === "collect" ? "answers" : "files";
+}
+
+export function stepName(step: Step, source: DataSource): string {
+  const shown = stepFor(step, source);
+  return stepsOf(source).find((s) => s.step === shown)?.name ?? shown;
+}
+
+const ALL_STEPS = [...stepsOf("files"), ...stepsOf("collect")];
+
 /** Steps that had another name: old links and bookmarks still open the right page. */
-const RENAMED: Record<string, Step> = { output: "final" };
+const RENAMED: Record<string, Step> = { output: "final", people: "answers" };
 
 export function readHash(hash: string = window.location.hash): Route {
   const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
   const parts = path.split("/");
   if (parts[0] === "new") return { page: "new" };
+  if (parts[0] === "fill") return { page: "fill", token: parts[1] ?? "" };
   if (parts[0] === "overview") return { page: "overview", id: parts[1] || null };
   if (parts[0] === "p" && parts[1]) {
     const name = RENAMED[parts[2] ?? ""] ?? parts[2];
-    const step = STEPS.some((s) => s.step === name && s.step !== "setup") ? (name as Step) : null;
+    const step = ALL_STEPS.some((s) => s.step === name && s.step !== "setup") ? (name as Step) : null;
     const area = new URLSearchParams(query).get("area") ?? undefined;
     return { page: "plan", id: parts[1], step, ...(area ? { area } : {}) };
   }
@@ -51,6 +84,8 @@ export function hashOf(route: Route): string {
       return "/";
     case "new":
       return "/new";
+    case "fill":
+      return `/fill/${route.token}`;
     case "overview":
       return route.id ? `/overview/${route.id}` : "/overview";
     case "plan": {

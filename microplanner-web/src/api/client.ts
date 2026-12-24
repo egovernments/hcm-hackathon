@@ -65,8 +65,14 @@ function describe(detail: unknown): string {
   return "Something went wrong";
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { "X-User-Id": USER_ID };
+/** `who`: how the caller is known; the page behind a link has no user. */
+export async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  who: Record<string, string> = { "X-User-Id": USER_ID },
+): Promise<T> {
+  const headers: Record<string, string> = { ...who };
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) {
@@ -89,7 +95,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 /** A file from the API, saved by the browser under the name the server gives it. */
-async function download(method: string, path: string, body?: FormData): Promise<string> {
+export async function download(method: string, path: string, body?: FormData): Promise<string> {
   let response: Response;
   try {
     response = await fetch(BASE + path, { method, headers: { "X-User-Id": USER_ID }, body });
@@ -139,7 +145,7 @@ export async function allPages<T>(
   }
 }
 
-const plan = (id: string) => `/microplans/${encodeURIComponent(id)}`;
+export const plan = (id: string) => `/microplans/${encodeURIComponent(id)}`;
 const q = (params: Record<string, string | number | boolean | undefined | null>) => {
   const s = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) s.set(k, String(v));

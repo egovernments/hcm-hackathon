@@ -5,6 +5,7 @@ import { ErrorNote, Spinner } from "./components/ui";
 import { Columns } from "./screens/Columns";
 import { Files } from "./screens/Files";
 import { Home } from "./screens/Home";
+import { FillPage } from "./screens/fill/FillPage";
 import { FinalCheck } from "./screens/check/FinalCheck";
 import { Decisions } from "./screens/decisions/Decisions";
 import { Suggestions } from "./screens/suggestions/Suggestions";
@@ -13,7 +14,7 @@ import { Places } from "./screens/Places";
 import { OverviewPage } from "./screens/overview/OverviewPage";
 import { FirstPlan } from "./screens/plan/FirstPlan";
 import { Setup } from "./screens/Setup";
-import { go, readHash, STEPS, type Route, type Step } from "./route";
+import { go, readHash, stepFor, stepsOf, type Route, type Step } from "./route";
 
 /** Where a plan opens: the first step that still needs the user. */
 function firstStep(plan: Microplan): Step {
@@ -23,11 +24,18 @@ function firstStep(plan: Microplan): Step {
   return "plan";
 }
 
+/** It was built at least once. */
+function hasNumbers(plan: Microplan): boolean {
+  return plan.status !== "draft" && plan.status !== "mapping_review";
+}
+
 /** Steps the backend lets the user use in this status. The plan needs a build, which needs confirmed files. */
 function openSteps(plan: Microplan): Set<Step> {
-  if (plan.status === "draft") return new Set(["files"]);
-  if (plan.status === "mapping_review") return new Set(["files", "columns", "places"]);
-  const built: Step[] = ["files", "columns", "places", "plan", "decisions", "suggestions", "check"];
+  const collects = plan.data_source === "collect";
+  if (plan.status === "draft" && !collects) return new Set(["files"]);
+  const source: Step[] = collects ? ["form", "answers"] : ["files", "columns", "places"];
+  if (!hasNumbers(plan)) return new Set(source);
+  const built: Step[] = [...source, "plan", "decisions", "suggestions", "check"];
   return new Set(plan.status === "final" ? [...built, "final"] : built);
 }
 
@@ -58,7 +66,12 @@ export function App() {
     void refreshPlan();
   }, [refreshPlan]);
 
-  const step = route.page === "plan" && plan ? (route.step ?? firstStep(plan)) : null;
+  if (route.page === "fill") return <FillPage key={route.token} token={route.token} />;
+
+  const source = plan?.data_source ?? "files";
+  const steps = stepsOf(source);
+  const wanted = route.page === "plan" && plan ? (route.step ?? firstStep(plan)) : null;
+  const step = wanted && stepFor(wanted, source);
   const open = plan ? openSteps(plan) : new Set<Step>();
 
   return (
@@ -79,9 +92,9 @@ export function App() {
         </div>
         {(route.page === "new" || step) && (
           <nav className="steps" aria-label="Progress">
-            {STEPS.map((s, index) => {
+            {steps.map((s, index) => {
               const current = route.page === "new" ? "setup" : step;
-              const currentIndex = STEPS.findIndex((x) => x.step === current);
+              const currentIndex = steps.findIndex((x) => x.step === current);
               const usable = s.step !== "setup" && open.has(s.step) && planId;
               return (
                 <button
