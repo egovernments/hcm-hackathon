@@ -4,6 +4,7 @@ import { EmptyFlags } from "./EmptyFlags.jsx";
 import { Pager } from "./Pager.jsx";
 import { areaShort, formatDateTime, formatHappened, plural, timerFor } from "../utils/format.js";
 import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO, SEVERITY, STATUS, rowLabel } from "../utils/constants.js";
+import { isPassedOn, mayAct, passedOnText } from "../utils/rights.js";
 import "../styles/agent.css";
 
 /** The statuses behind each card above the list. */
@@ -101,10 +102,6 @@ export function FlagFilters({ filters, onChange, onReset, rules = [], areas = []
   );
 }
 
-/** The engine's list does not say who may act: someone with the area, once the flag has reached their level. */
-const mayAct = (item, me) => item.canAct
-  ?? me?.assignments?.some((a) => item.areaPath?.startsWith(a.areaPath) && a.level <= item.level) ?? true;
-
 function FlagRow({ item, now, tz, me, nameOf }) {
   const navigate = useNavigate();
   const href = useHref(`/flags/${item.id}`);
@@ -139,7 +136,7 @@ function FlagRow({ item, now, tz, me, nameOf }) {
         <span className="fw-tags">
           <StatusTag status={item.status} />
           {item.level > 1 && <span className="fw-tag escalated" title={`Escalated to ${LEVELS[item.level].toLowerCase()}`}>Escalated</span>}
-          {!canAct && OPEN_STATUSES.includes(item.status) && <span className="fw-tag readonly" title="You can read this flag but not change it">Read only</span>}
+          {!canAct && OPEN_STATUSES.includes(item.status) && <span className="fw-tag readonly" title={isPassedOn(item, me) ? passedOnText(item.level) : "You can read this flag but not change it"}>Read only</span>}
         </span>
       </td>
       <td data-label="Area">{item.areaName || nameOf(item.areaPath)}</td>

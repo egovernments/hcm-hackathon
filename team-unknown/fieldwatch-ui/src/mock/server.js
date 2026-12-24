@@ -27,6 +27,7 @@ import { decideGroup, formGroups, searchGroups } from "./groups.js";
 import { dayAdvice, decideLearned, newLearning, searchLearning, startLearning } from "./learning.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
 import { plural } from "../utils/format.js";
+import { passedOnText } from "../utils/rights.js";
 
 const ENGINE = import.meta.env.VITE_MOCK_PROFILE === "engine";
 const TENANT = "demo";
@@ -260,7 +261,7 @@ function release(f) {
 function escalate(f, time, why) {
   f.level += 1;
   const role = LEVEL_ROLE[f.level];
-  f.trail.push({ at: time, actor: "engine", action: "ESCALATED", comments: `${why}. Sent to the ${role} as well; the field supervisor keeps access.` });
+  f.trail.push({ at: time, actor: "engine", action: "ESCALATED", comments: `${why}. Sent to the ${role}, who decides now; the level below can only read it.` });
   if (!ENGINE) f.trail.push({ at: time, actor: "dispatcher", action: "EMAIL_SENT", comments: `Emailed the ${role}.` });
   markChanged(f, "escalated");
 }
@@ -318,7 +319,7 @@ function requireManager(user) {
 }
 const inAreas = (user, areaPath) => user.areas.some((p) => areaPath.startsWith(p));
 const canSee = (user, f) => f.released && inAreas(user, f.areaPath);
-const canAct = (user, f) => canSee(user, f) && f.level >= user.level;
+const canAct = (user, f) => canSee(user, f) && f.level === user.level; // stricter than the engine: see utils/rights.js
 function visibleFlag(user, id) {
   const f = db.flags.get(Number(id));
   if (!f || !canSee(user, f)) notFound();
@@ -449,6 +450,7 @@ function validCommentCheck(c, action) {
 }
 
 function readOnlyReason(user, f) {
+  if (f && f.level > user.level) return passedOnText(f.level);
   if (user.level === 2) return "Not escalated to you yet. The field supervisor is responsible for this flag; you can act once it is escalated.";
   if (user.level === 3) return "Not escalated to the campaign manager yet. You can read it; the supervisors are responsible.";
   return f && FINAL.has(f.status) ? "This flag is final." : "You can read this flag but not change it.";

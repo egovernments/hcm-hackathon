@@ -121,7 +121,7 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
   const action = actions[0]; // DISMISS is last in the order, so it leads only when it is all there is
   const final = FINAL_STATUSES.includes(flag.status);
   // The engine sends no reason: an open flag without actions has not reached the user's level.
-  const readOnly = flag.readOnlyReason || (!actions.length && !final
+  const readOnly = final ? null : flag.readOnlyReason || (!actions.length
     ? "This flag has not been escalated to your level. You can read it, and act on it once it is." : null);
   const timer = timerFor(flag, now, tz);
   const late = timer?.tone === "overdue";
@@ -130,7 +130,7 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
 
   return (
     <div className={`fw-next ${final ? "done" : ""}`}>
-      <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : "Nothing for you to do yet"}</h2>
+      <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : flag.passedOn ? "No longer yours to decide" : "Nothing for you to do yet"}</h2>
       {deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
       {action && <p className="help">{ACTIONS[action].askHelp}{action !== "DISMISS" && actions.includes("DISMISS") && " Dismiss it if there is an innocent reason."}</p>}
       {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}

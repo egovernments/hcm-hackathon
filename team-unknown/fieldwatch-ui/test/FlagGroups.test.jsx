@@ -246,7 +246,7 @@ test("a flag not escalated to the user has no box, and the page says why", async
   show("/groups/8");
   expect(await screen.findByText("Read only")).toBeTruthy();
   expect(screen.getAllByRole("checkbox")).toHaveLength(1);
-  expect(screen.getByText(/1 flag marked Read only has not been escalated to your level/)).toBeTruthy();
+  expect(screen.getByText(/1 flag marked Read only is not escalated to your level/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Start review (1)" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Open flag #1" })).toBeTruthy();
 });

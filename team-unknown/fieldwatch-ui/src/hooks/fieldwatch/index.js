@@ -8,7 +8,8 @@ import { openStream } from "../../services/fieldwatch/stream.js";
 import { CHANGED_CODES, isCode, isStatus, notBuilt } from "../../services/errors.js";
 import { USE_MOCK, apiBase } from "../../services/http.js";
 import { areaShort, isoDay } from "../../utils/format.js";
-import { PAGE_SIZE } from "../../utils/constants.js";
+import { FINAL_STATUSES, PAGE_SIZE } from "../../utils/constants.js";
+import { groupWithRights, withRights } from "../../utils/rights.js";
 
 export const keys = {
   me: ["me"],
@@ -161,14 +162,31 @@ export function useFlagList(filters, offset = 0, matches = null) {
   return { ...list, data };
 }
 
-export const useFlag = (id) => useQuery({ queryKey: keys.flag(id), queryFn: () => S.flag(id), enabled: id != null });
+export function useFlag(id) {
+  const qc = useQueryClient();
+  return useQuery({ queryKey: keys.flag(id), queryFn: () => S.flag(id), enabled: id != null, select: (flag) => withRights(flag, qc.getQueryData(keys.me)) });
+}
 export const useActivity = (id) => useQuery({ queryKey: keys.activity(id), queryFn: () => S.activity(id), enabled: id != null });
 /** Flags with this status, closed ones too: the engine's summary counts only open flags. */
 export const useFlagCount = (status) => useQuery({ queryKey: keys.flagCount(status), queryFn: () => S.countFlags({ status: [status] }) });
 /** Open flags in groups. null when the engine has no grouping. */
 export const useGroups = (area, enabled) =>
   useQuery({ queryKey: keys.groups(area), queryFn: optional(() => S.groups(area)), enabled, ...missingStays });
-export const useGroup = (id) => useQuery({ queryKey: keys.group(id), queryFn: () => S.group(id) });
+export function useGroup(id) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.group(id),
+    queryFn: async () => {
+      const group = await S.group(id);
+      if (!group?.escalated || !group.flags) return group;
+      // The group does not say which of its flags went up, so read their levels.
+      const ids = group.flags.filter((f) => !FINAL_STATUSES.includes(f.status)).map((f) => f.id);
+      const known = [];
+      for (let i = 0; i < ids.length; i += 50) known.push(...(await S.flagsInFull(ids.slice(i, i + 50))));
+      return groupWithRights(group, known, qc.getQueryData(keys.me));
+    },
+  });
+}
 
 /** One decision for a group: mutate({ group, flags, takeOut, sampleChecked, context, workflow }). */
 export function useGroupDecision() {

@@ -26,7 +26,7 @@ const DONE = { START_REVIEW: "Review started on", CONFIRM: "Validated", RECORD_A
 const SKIPPED = {
   CHANGED: "changed while you were looking",
   MOVE_NOT_ALLOWED: "not at this step",
-  NOT_ESCALATED: "not escalated to your level",
+  NOT_ESCALATED: "not with your level",
   NOT_IN_CASE: "no longer in this group",
 };
 const isFinal = (f) => FINAL_STATUSES.includes(f.status);
@@ -113,9 +113,10 @@ function Group({ group, tz, now }) {
   const kept = open.filter((f) => f.canAct && !out.has(f.id));
   const ready = (step) => kept.filter((f) => ACTION_FROM[step].includes(f.status)); // the flags a step can be saved for
   const locked = open.filter((f) => !f.canAct).length;
+  const passed = open.filter((f) => f.passedOn).length; // of the locked ones, those escalated past the user
   const takeOut = open.filter((f) => out.has(f.id)).map((f) => f.id);
   const actions = ACTION_ORDER.filter((a) => group.allowedActions.includes(a));
-  const [ask, help] = actions[0] ? ASK[actions[0]] ?? [ACTIONS[actions[0]].ask, ACTIONS[actions[0]].askHelp] : [finished ? "This group is finished" : "Nothing for you to do yet"];
+  const [ask, help] = actions[0] ? ASK[actions[0]] ?? [ACTIONS[actions[0]].ask, ACTIONS[actions[0]].askHelp] : [finished ? "This group is finished" : passed === open.length ? "No longer yours to decide" : "Nothing for you to do yet"];
   const timer = timerFor(group, now, tz);
   const late = timer?.tone === "overdue";
   const due = group.status === "NEW" && group.ackDueAt ? ["Start by", group.ackDueAt] : ["Close by", group.closeDueAt];
@@ -175,7 +176,7 @@ function Group({ group, tz, now }) {
             <p className="fw-small fw-muted">
               {!all && partly && "From the highest to the lowest value. "}
               {locked < open.length && "Untick a flag that does not belong here. It leaves the group with your decision and stays open. "}
-              {locked > 0 && locked < open.length && `${plural(locked, "flag")} marked Read only ${locked === 1 ? "has" : "have"} not been escalated to your level, so your decision leaves ${locked === 1 ? "it" : "them"} as before.`}
+              {locked > 0 && locked < open.length && `${plural(locked, "flag")} marked Read only ${locked === 1 ? "is" : "are"} ${passed === locked ? "now with a higher level" : passed ? "with another level" : "not escalated to your level"}, so your decision leaves ${locked === 1 ? "it" : "them"} as before.`}
             </p>
             <ul className="fw-group-flags">
               {(all ? flags : sample).map((f) => <FlagTick key={f.id} flag={f} groupId={group.id} showWorker={group.kind === "AREA"} ticked={f.canAct && !out.has(f.id)} onTick={(on) => tick(f, on)} />)}
@@ -189,7 +190,9 @@ function Group({ group, tz, now }) {
               <h2 ref={heading} tabIndex={-1}>{ask}</h2>
               {timer && <p className={`due ${late ? "late" : ""}`}>{late ? timer.text : `${due[0]} ${formatDateTime(due[1], tz)}`}</p>}
               {help && <p className="help">{help}{actions[0] !== "DISMISS" && actions.includes("DISMISS") && " Dismiss them if there is an innocent reason."}</p>}
-              {!actions.length && !finished && <Notice tone="info" title="Read only">These flags have not been escalated to your level. You can read them, and act on them once they are.</Notice>}
+              {!actions.length && !finished && <Notice tone="info" title="Read only">{passed === open.length ? "These flags were escalated to a higher level. You can read them, but no longer change them."
+                : passed ? "These flags are with another level now. You can read them, but not change them."
+                  : "These flags have not been escalated to your level. You can read them, and act on them once they are."}</Notice>}
               {skipped.length > 0 && (
                 <Notice tone="warn" title={`${plural(skipped.length, "flag")} left as before`}>
                   {skipped.map((s) => `#${s.id}: ${SKIPPED[s.reason] || s.reason}`).join(" · ")}
