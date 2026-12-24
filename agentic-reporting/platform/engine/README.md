@@ -83,6 +83,7 @@ Off unless you set `ENGINE_CALLS=on`. Supervisors then report by phone or on a c
 - **A release with its own copy of the shared code** gets a repair in the reader of the access rules or in the sign-in only with the next release of the engine. `/health` names what is behind. Access rules in a form it can't read lock everybody out until then.
 - Signing out in another tool ends an open engine page within seconds. If Keycloak doesn't answer, the page says that sign-in isn't available.
 - It has never run with real data or real channels, and no field user has tried it.
+- **Leave the real model off for real people's reports,** until a check keeps words about people's health away from it. The code doesn't have that check yet.
 - With a real model switched on, the text of field reports goes to its provider, Anthropic, or first to the LiteLLM server you name. It was only tried on made-up messages: [agents/README.md](agents/README.md#known-limits). The log keeps every report's text, also about a child's health, and has no end date yet.
 - Free text can hold names. Phone numbers and email addresses are masked before they are stored; names are not.
 - French and Hindi sentences have not been read by a native speaker.
