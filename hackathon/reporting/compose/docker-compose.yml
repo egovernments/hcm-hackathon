@@ -67,7 +67,6 @@ services:
       REPORT_SERVICE_EXECUTE_PATH: /internal/runs/_execute
       REPORT_SERVICE_STATUS_PATH: /internal/runs/_execute
       REPORT_RUN_POLL_SECONDS: 5
-      REPORT_INSIGHT_TENANTS: ${REPORT_INSIGHT_TENANTS:-}
       AIRFLOW__API__WORKERS: 1
       AIRFLOW__CORE__PARALLELISM: 2
     ports:

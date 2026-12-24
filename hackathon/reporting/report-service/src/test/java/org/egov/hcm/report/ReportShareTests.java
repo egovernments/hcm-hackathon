@@ -137,6 +137,29 @@ class ReportShareTests extends ReportFixture {
         assertThat(share(OWNER, DISTRICT, id, List.of(national), 200).at("/share/recipients/0/status").asString()).isEqualTo("FAILED");
     }
 
+    List<String> listed(String user, String role, boolean includeShared, String... ids) throws Exception {
+        Map<String, Object> criteria = Map.of("tenantId", "tenant.a", "contextId", "CTX-A", "mine", true,
+                "includeShared", includeShared, "ids", List.of(ids));
+        JsonNode runs = body(call("_search", user, role, Map.of("criteria", criteria)).andExpect(status().isOk())).get("runs");
+        return runs.valueStream().map(run -> run.get("id").asString()).toList();
+    }
+
+    @Test
+    void myReportsListIncludesRunsSharedWithMeThatMyScopeCovers() throws Exception {
+        String toNational = completed(OWNER, DISTRICT, withoutNames());
+        String unshared = completed(OWNER, DISTRICT, withoutNames());
+        String own = completed(national, NATIONAL, withoutNames());
+        share(OWNER, DISTRICT, toNational, List.of(national), 200);
+        jdbc.sql("INSERT INTO report_share (id, tenant_id, run_id, recipient_uuid, shared_by, created_at) VALUES (:id, 'tenant.a', :run, :to, :by, now())")
+                .param("id", UUID.randomUUID()).param("run", UUID.fromString(own)).param("to", UUID.fromString(district))
+                .param("by", UUID.fromString(national)).update();
+
+        assertThat(listed(national, NATIONAL, true, toNational, unshared, own)).containsExactlyInAnyOrder(toNational, own);
+        assertThat(listed(national, NATIONAL, false, toNational, unshared, own)).containsExactly(own);
+        assertThat(listed(district, DISTRICT, true, toNational, unshared, own)).isEmpty();
+        call("_get", district, DISTRICT, Map.of("tenantId", "tenant.a", "id", own)).andExpect(status().isNotFound());
+    }
+
     @Test
     void anUnfinishedRunCannotBeShared() throws Exception {
         String id = create(OWNER, DISTRICT, withoutNames());

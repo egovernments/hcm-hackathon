@@ -7,6 +7,15 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Every report has its own icon
 - The reports for one campaign type, and the newer shared ones such as stock transactions and unsynced devices, showed the same document icon. Each now has its own icon and colour, on the report cards and in the chat.
 
+### Insights for every campaign with a finished report
+- `/internal/insights/_refresh` no longer needs `tenantId`. Without it, the service refreshes every campaign that has at least one completed report run.
+- The report service refreshes those campaigns one by one; a campaign that fails is logged and the others go on. A report run that completes refreshes the insights of its own campaign in the background, without delaying or failing the run.
+- The DAG `insight_refresh` makes one call without a tenant. `REPORT_INSIGHT_TENANTS` is gone from Airflow, the local stack and the deploy notes.
+### Reports shared with you stay in your list
+- Run search takes `includeShared`: with `mine`, it also returns runs shared with the caller in that campaign, only while the caller's current areas still cover them (the same check as opening the run). It needs `contextId`.
+- New index on shares by recipient.
+- The Reports list asks for shared runs too, so a report shared with you is still there after a page refresh. A shared report opened from a notification is no longer counted twice.
+
 ### The submission says how each outcome is met
 - `SUBMISSION.md` has a table of the use case outcomes: what is met, what is partly met and what was done instead. It also names Portuguese among the screen languages.
 

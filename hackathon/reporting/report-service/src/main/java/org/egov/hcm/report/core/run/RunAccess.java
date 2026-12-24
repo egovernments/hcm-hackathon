@@ -68,6 +68,10 @@ public class RunAccess {
         return covers(tenantId, user, subject(run));
     }
 
+    public boolean covers(ResolvedScope scope, Run run) {
+        return covers(scope, subject(run));
+    }
+
     public boolean covers(String tenantId, UUID user, Subject run) {
         List<String> roles = directory.roles(tenantId, user.toString());
         if (roles.isEmpty()) {
