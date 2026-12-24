@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Fewer failed checks
+- Each commit is checked once, not twice, and a newer commit on a pull request stops the older check.
+- Maven waits and tries again up to 10 times when its registry refuses a download, and the image build reuses what the tests downloaded.
+
 ### Pinned headers
 - The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
 
