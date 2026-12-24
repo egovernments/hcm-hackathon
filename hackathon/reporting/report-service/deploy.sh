@@ -15,4 +15,4 @@ commit="${1:?Give the full id of the commit whose image to run}"
 ssh "$SANDBOX_SSH" "cd ~/report-service \
   && { [ -f .env ] || { echo 'No ~/report-service/.env on the server: write it first (see .env.example).' >&2; exit 1; }; } \
   && chmod 600 .env \
-  && hack-deploy api --port 8080 --image ghcr.io/egovernments/hcm-hackathon/report-service:$commit --env-file .env"
+  && hack-deploy api --port 8080 --image ghcr.io/egovernments/hcm-hackathon/report-api:$commit --env-file .env"

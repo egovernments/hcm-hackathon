@@ -28,7 +28,7 @@ jobs:
         include:
           - name: airflow
             build: docker build -t "$IMAGE" hackathon/airflow
-          - name: report-service
+          - name: report-api
             build: |
               docker build -f hackathon/reporting/report-service/Dockerfile -t report-service:tested hackathon/reporting
               docker build -f hackathon/reporting/report-service/Dockerfile.sandbox --build-arg BASE=report-service:tested -t "$IMAGE" hackathon
