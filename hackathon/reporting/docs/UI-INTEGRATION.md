@@ -114,6 +114,7 @@ QUEUED ──> RUNNING ──> COMPLETED
 | Campaign extended | The server picks it up; `effectiveEndDate` moves by itself |
 | Recipients | User ids, never emails or phone numbers |
 | Failed share | A recipient with status `FAILED` has no channel detail; offer "send again" |
+| Partly sent share | A recipient is `SENT` when at least one channel sent it; each channel has its own status, and a `FAILED` one can be sent again |
 | Status | `ACTIVE`, `SUSPENDED` (with `suspendedReason`), `CANCELLED`, `ENDED` |
 
 ## 8. Chat
