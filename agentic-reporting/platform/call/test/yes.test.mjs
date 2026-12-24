@@ -39,10 +39,10 @@ async function talk(s, hit = null, how = "spoken") {
   return n;
 }
 const ITEM = { text: `Medicine is short in Triavizu. ${ASK}`, question: ASK, place: "Triavizu" }, PLAIN = { text: "Two families refused in Triavizu. Nothing has to be decided.", question: "", place: "Triavizu" };
-const BRIEFS = [{ steps: ["Hm, one moment"] }, { steps: ["Who said that?"] }, { steps: ["Again."] }, { steps: [wait, wait] }, { steps: ["Yes, send 500."] }, { steps: ["Yes."] }, { early: "How many children are there?" }, ...[...Object.values(SAID), ...Object.values(HOW.in)].map((say) => ({ steps: ["And what about that?"], ...reply(say) }))].flatMap((s) => [{ ...s, step: { label: "Ask" } }, { ...s, step: null }]);
+const BRIEFS = [{ steps: ["Hm, one moment"] }, { steps: ["Who said that?"] }, { steps: ["Again."] }, { steps: [wait, wait] }, { steps: ["Yes, send 500."] }, { steps: ["Yes."] }, { steps: ["The road is blocked.", wait, wait] }, { steps: ["The road is blocked.", "Yes."] }, { steps: ["The road is blocked.", "Yes."], keeps: true }, { steps: ["Nobody can pass here. ".repeat(60), "Yes."], keeps: true }, { steps: ["Yes.", "The road is blocked."] }, { steps: ["Yes."], text: `A message from Triavizu may be about somebody's health. ${PLAIN.text}` }, { early: "How many children are there?" }, ...[...Object.values(SAID), ...Object.values(HOW.in)].map((say) => ({ steps: ["And what about that?"], ...reply(say) }))].flatMap((s) => [{ ...s, step: { label: "Ask" } }, { ...s, step: null }]);
 async function brief(s, hit = null) {
-  const did = []; let n = 0, due = null, free = () => {}, hitting = null, early = s.early; const item = { ...(s.step ? ITEM : PLAIN), step: s.step };
-  const b = makeBrief({ item, sorter: s.sorter ?? null, timers: { set: (f, ms) => (due = { f, ms }), clear: (x) => { if (due === x) due = null; } }, answer: async (w) => { did.push(w); return { ok: true, say: "Thank you." }; }, ended: async () => {},
+  const did = []; let n = 0, due = null, free = () => {}, hitting = null, early = s.early; const item = { ...(s.step ? ITEM : PLAIN), ...(s.text && !s.step && { text: s.text }), step: s.step };
+  const b = makeBrief({ item, sorter: s.sorter ?? null, timers: { set: (f, ms) => (due = { f, ms }), clear: (x) => { if (due === x) due = null; } }, answer: async (w) => { did.push(w); return { ok: true, kept: s.keeps === true, say: "Thank you. I have noted that." }; }, ended: async () => {},
     line: { say: (text, asking) => { heard.add(text); if (early && !n) { n++; const x = early; early = null; queueMicrotask(() => { b.started(); b.final(x, true); }); return new Promise((r) => { free = r; }); } if (n++ !== hit) { asking?.(); return Promise.resolve(); } hitting = text; return new Promise((r) => { free = r; }); }, hush() { free(); }, prepare() {}, finish: async () => null } });
   b.joined(); await soon(); for (const x of s.steps ?? []) { if (hitting) break; if (typeof x === "string") b.final(x, true); else due?.f(); await soon(); }
   if (hitting && hitting !== ASK) { const before = did.length; b.started(); b.final(s.step ? "Yes." : "Understood."); await soon(); assert.equal(did.length, before, `yes into ${hitting}`); }
@@ -51,7 +51,7 @@ async function brief(s, hit = null) {
 test("a yes into any sentence of a call confirms nothing: spoken, typed, or the last word before hanging up", async () => { for (const s of TALKS) { const n = await talk(s); for (let i = 0; i < n; i++) for (const how of ["spoken", "typed", "hanging up"]) await talk(s, i, how); } });
 test("the same for somebody who is called: only their question itself can collect the answer", async () => { for (const s of BRIEFS) { const n = await brief(s); for (let i = 0; i < n; i++) await brief(s, i); } });
 test("every sentence the desk has was played above", () => {
-  const known = [...heard].join("\n"), ELSEWHERE = { "I heard:": "stands in front of every reading back", [SAY.onScreen]: "said by the voice line when a voice breaks off; it reports no question then (test/voices.test.mjs)" };
+  const known = `${[...heard].join("\n")}\n${[...heard].join(" ")}`, ELSEWHERE = { "I heard:": "stands in front of every reading back", [SAY.onScreen]: "said by the voice line when a voice breaks off; it reports no question then (test/voices.test.mjs)" };
   const all = [SAY, DEPOT, ASIDE, SAID, ...Object.values(HOW)].flatMap((x) => Object.values(x)).filter((x) => typeof x === "string");
   assert.ok(all.length > 60); assert.deepEqual([...new Set(all)].filter((x) => !known.includes(x) && !(x in ELSEWHERE)), []);
 });

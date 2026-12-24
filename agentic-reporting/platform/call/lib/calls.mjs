@@ -35,7 +35,7 @@ export function makeCalls({ passed = () => {}, learn = null, door, unsent, limit
     catch (e) { if (!typing) limits.end(id); log("call_not_opened", { id: short(id), code: e.code ?? "error" }); throw new CallError(503, "line", "The voice line can't be reached. You can type your message instead."); }
     const sorter = mind && minded() ? (o) => mind(c, o) : null;
     void may?.then((d) => { c.depot = d; if (d) changed(c); }); if (about) c.depot = await may;
-    void learn?.(c); c.attach = open.attach; talk = c.talk = incoming ? makeBrief({ line: open, item: incoming, clean, sorter, log: (what, more) => log(what, { id: short(id), ...more }), answer: (which, by) => answered(c, which, by), ended: () => door.act(cookie, incoming.id, { do: "ended" }), changed: () => changed(c), note: (what, more) => log(what, { id: short(id), ...more }), ...(wait?.brief && { wait: wait.brief }) }) : makeTalk({ id, line: open, sorter, about, depot: () => c.depot ?? null, log: (what, more) => log(what, { id: short(id), ...more }), own: place ? place.split("/") : parts, places: parts, asked: (what) => log("place_asked", { id: short(id), ...what }), clean, wait, changed: () => changed(c), pass: (part) => pass(c, part) });
+    void learn?.(c); c.attach = open.attach; talk = c.talk = incoming ? makeBrief({ line: open, item: incoming, clean, sorter, log: (what, more) => log(what, { id: short(id), ...more }), answer: (which, by, own) => answered(c, which, by, own), ended: async (own) => { const r = await door.act(cookie, incoming.id, { do: "ended", ...own }); return { kept: r.status === 200 && r.json?.kept === true }; }, changed: () => changed(c), note: (what, more) => log(what, { id: short(id), ...more }), ...(wait?.brief && { wait: wait.brief }) }) : makeTalk({ id, line: open, sorter, about, depot: () => c.depot ?? null, log: (what, more) => log(what, { id: short(id), ...more }), own: place ? place.split("/") : parts, places: parts, asked: (what) => log("place_asked", { id: short(id), ...what }), clean, wait, changed: () => changed(c), pass: (part) => pass(c, part) });
     c.kind = open.browser.kind; calls.set(hold, c); for (const [name, a] of early) talk[name](...a);
     c.clocks.push(setTimeout(() => void end(c, "time"), given.seconds * 1000), setTimeout(() => { if (talk.view().phase === "calling") void end(c, "no_line"); }, NOT_ANSWERED)); left(c);
     log("call_started", { id: short(id), line: c.kind, typing, role: person.role, ...(incoming && { incoming: true }) });
@@ -45,10 +45,11 @@ export function makeCalls({ passed = () => {}, learn = null, door, unsent, limit
   /** The engine takes a report only for a place. Said, but none of this person's places: never guessed. */
   const NOWHERE = { ok: false, code: "no_place", drop: true, later: false, reason: "I couldn't tell which place this is about. Please call again and name the place." };
   const send = (cookie, place, places, part) => { const to = place ?? pathOf(part.text, places ?? []); return to ? door.capture(cookie, to, part) : NOWHERE; };
-  /** The answer to a call from the desk, through the same door as the button in Campaign live. */
-  async function answered(c, which, by) {
-    const { id, step } = c.incoming, r = await door.act(c.cookie, id, { do: "answered", answer: which, by, ...(which !== "understood" && { contents_hash: step.contents_hash }) });
-    if (r.status === 200) return { ok: true, say: r.json?.say ?? null }; const later = r.status === 0 || r.status === 401 || r.status === 429 || r.status >= 500;
+  /** The answer to a call from the desk, through the same door as the button in Campaign live. own: what the officer said beside it. The answer never fails because of those words. */
+  async function answered(c, which, by, own = null) {
+    const { id, step } = c.incoming, body = { do: "answered", answer: which, by, ...(which !== "understood" && { contents_hash: step.contents_hash }) };
+    let r = await door.act(c.cookie, id, { ...body, ...own }); if (own && ([400, 429].includes(r.status) || (r.status === 409 && r.json?.error?.code === "key"))) r = await door.act(c.cookie, id, body);
+    if (r.status === 200) return { ok: true, say: r.json?.say ?? null, kept: r.json?.kept === true }; const later = r.status === 0 || r.status === 401 || r.status === 429 || r.status >= 500;
     return { ok: false, later, reason: later ? "Your answer didn't get through. Please press again." : r.json?.error?.text ?? "This call is over." };
   }
   async function pass(c, part) {

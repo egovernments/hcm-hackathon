@@ -1,0 +1,70 @@
+// The desk calls an officer. Whatever they say beyond their answer goes into the story with it; the desk says that it's noted only when the engine has kept it.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ASIDE, makeBrief, meaning, mostlyOwn, MOST, saysMore } from "../lib/brief.mjs";
+
+const soon = (n = 8) => new Promise((r) => setTimeout(r, n)), ASK = "Shall I ask the warehouse for more medicine for Belozu?", END = "If you have understood, please say so.";
+const HEALTH = `One supervisor has called. A message from Belozu may be about somebody's health. Please read it now. There is nothing to decide. ${END}`, PLAIN = `One supervisor has called. Two families refused in Belozu. There is nothing to decide. ${END}`;
+/** end: hangs up after the words instead of waiting for the desk. */
+async function call(texts, { text = HEALTH, step = null, typed = false, end = false, report, keeps = true, after = [] } = {}) {
+  const said = [], did = [], own = []; const b = makeBrief({ wait: { answer: end ? 5000 : 15, buttons: 50, bye: after.length ? 60 : 2 }, item: { text: step ? `Medicine is short in Belozu. ${ASK}` : text, question: step ? ASK : "", place: "Belepim", step, report }, line: { say: async (t, asking) => { said.push(t); asking?.(); }, hush() {}, prepare() {}, finish: async () => null }, answer: async (a, _by, o) => { did.push(a); own.push(o); return { ok: true, kept: Boolean(o) && keeps, say: a === "yes" ? "I'm asking the warehouse for more medicine for Belozu now. Goodbye." : "Thank you. I have noted that. Goodbye." }; }, ended: async (o) => { did.push("ended"); own.push(o); return { kept: Boolean(o) && keeps }; } });
+  b.joined(); await soon(3); for (const t of texts) { b.final(t, typed); await soon(3); } for (const t of after) b.final(t, typed); if (!end) for (let i = 0; i < 40 && b.view().phase !== "over"; i++) await soon(); else await b.hangUp("caller"); return { said, did, own: own.at(-1), all: said.join(" "), view: b.view() };
+}
+const CARE = ["I'm looking after it.", "I'm on my way.", "We are dealing with it.", "I'll go there now.", "Will do.", "The nurse is with the child.", "The child is already in the clinic.", "My colleague is looking into it."];
+test("to a mere notice, somebody who is on it has answered; to a question they haven't", () => {
+  for (const t of CARE) { assert.equal(meaning(t, null), "understood", t); assert.equal(meaning(t, { label: "Ask" }, ASK), null, t); }
+  for (const t of ["I'm not looking after it.", "Who is looking after it?", "A child is ill there too.", "Nobody is with the child.", "I'm on my way, but the road is blocked.", "The road is blocked."]) assert.equal(meaning(t, null), null, t);
+});
+test("the engine hasn't kept the words: the desk says what was noted, what wasn't, and where the rest can go", async () => {
+  for (const typed of [false, true]) for (const t of ["Okay, the child is already in the clinic.", "Understood, I'll go there tomorrow.", "Yes. A second child is vomiting.", ...CARE.filter((x) => x !== "Will do.")]) {
+    const r = await call([t], { typed, keeps: false }); assert.deepEqual(r.did, ["understood"], t); assert.ok(r.all.includes(`${ASIDE.understood_only} ${ASIDE.not_passed}`), `${t} -> ${r.all}`); assert.doesNotMatch(r.all, /noted that\./, t); assert.equal(r.said.at(-1), "Goodbye."); assert.ok(r.view.result.say.includes(ASIDE.not_passed), "and the page shows it");
+  }
+});
+test("words the desk couldn't use before the answer count too, also those said while it was still telling", async () => { const r = await call(["A second child fell ill.", "Yes."]); assert.deepEqual(r.did, ["understood"]); assert.ok(r.all.includes(ASIDE.words_noted)); assert.deepEqual(r.own, { words: "A second child fell ill.", typed: false }); });
+test("beside a request: the engine's sentence stays, and the rest is named", async () => { const r = await call(["The road is blocked.", "Yes, please."], { step: { label: "Ask" } }); assert.deepEqual(r.did, ["yes"]); assert.match(r.all, /I'm asking the warehouse.*I have also noted what else you said/); assert.deepEqual(r.own, { words: "The road is blocked.", typed: false }); assert.equal(r.said.at(-1), "Goodbye."); });
+test("a mere answer: nothing is said about other words", async () => { for (const t of ["Yes.", "Understood.", "Okay, thank you.", "I understand, goodbye."]) { const r = await call([t], { text: PLAIN }); assert.deepEqual(r.did, ["understood"]); assert.equal(r.own, null); assert.match(r.all, /Thank you\. I have noted that\. Goodbye\.$/, t); } assert.equal(saysMore("Hm, one moment"), false); });
+test("a report about somebody's health: the officer hears that the question stays open", async () => {
+  const r = await call(["Yes."]); assert.match(r.all, /I have noted that you have understood\. The question about health stays open until you answer it in Campaign live\. Goodbye\.$/); assert.ok(!r.all.includes(ASIDE.not_passed));
+  const k = await call(["Yes."], { text: PLAIN, report: { kinds: [{ id: "health", count: 1 }] } }); assert.ok(k.all.includes(ASIDE.health_open));
+});
+test("reached, but nothing the desk could take as an answer: it says so, and the page doesn't claim that they didn't answer", async () => {
+  for (const [step, sentence] of [[null, ASIDE.unclear_end_plain], [{ label: "Ask" }, ASIDE.unclear_end_step]]) { const r = await call(["The road is blocked."], { step }); assert.deepEqual(r.did, ["ended"]); assert.equal(r.said.at(-1), sentence); assert.equal(r.view.unclear, true); assert.equal(r.own.words, "The road is blocked."); assert.equal(r.view.kept, true); }
+  const h = await call(["The road is blocked."], { end: true }); assert.deepEqual(h.did, ["ended"]); assert.equal(h.view.unclear, true); const s = await call([]); assert.equal(s.said.at(-1), ASIDE.silent_plain); assert.equal(s.view.unclear, false);
+});
+test("the engine keeps them: every sentence that held more goes along whole, and the desk says so", async () => {
+  for (const typed of [false, true]) for (const t of ["Okay, the child is already in the clinic.", "Understood, but a second child has fainted.", "Yes. A second child is vomiting.", "Okay, who takes the child to the clinic?"]) {
+    const r = await call([t, "Understood."], { typed }); assert.equal(r.did[0], "understood", t); assert.deepEqual(r.own, { words: t, typed }, t); assert.ok(r.all.includes(`${ASIDE.understood_only} ${ASIDE.words_noted}`), r.all); assert.ok(!r.all.includes(ASIDE.not_passed));
+  }
+});
+test("too long for the engine: it gets the first part, and the desk says that the rest is missing", async () => {
+  const t = `Understood. ${"The road to the river is closed again. ".repeat(40)}`.trim(), r = await call([t], { typed: true }); assert.ok(r.own.words.length <= MOST && t.startsWith(r.own.words)); assert.ok(r.all.includes(ASIDE.words_partly)); assert.ok(!r.all.includes(ASIDE.words_noted));
+  const e = await call([`The road is blocked. ${"Nobody can pass here. ".repeat(60)}`], { typed: true, end: true }); assert.equal(e.view.kept, "partly");
+});
+test("said only after the answer: it can't go along any more, and the desk says so instead of hanging up over it", async () => {
+  const r = await call(["Yes."], { text: PLAIN, after: ["A second child has fainted."] }); assert.deepEqual(r.did, ["understood"]); assert.ok(r.all.includes(ASIDE.late) || r.all.includes(ASIDE.not_passed), r.all); assert.match(r.view.result.say, /isn't passed on/);
+  const q = await call(["Yes."], { text: PLAIN, after: ["Thank you, goodbye."] }); assert.doesNotMatch(q.all, /passed on/);
+});
+test("hanging up after speaking: everything goes along with the end; after silence nothing does", async () => {
+  const r = await call(["The road is blocked.", "Who is there?"], { end: true }); assert.deepEqual(r.did, ["ended"]); assert.deepEqual(r.own, { words: "The road is blocked. Who is there?", typed: false });
+  const lost = await call(["The road is blocked."], { end: true, keeps: false }); assert.equal(lost.view.kept, false); const s = await call([], { end: true }); assert.equal(s.own, null); assert.equal(s.view.unclear, false);
+});
+test("a contradiction beside the answer is never dropped: it goes along, and the desk says so", async () => {
+  for (const [step, last] of [[null, "Understood."], [{ label: "Ask" }, "Yes."]]) for (const typed of [false, true]) for (const t of ["The report is not correct.", "That is not right.", "It is not good.", "Not today.", "One more, please.", "The medicine is not good.", "I don't know, maybe it is not right."]) { const r = await call([t, last], { step, typed }); assert.ok(r.own?.words.includes(t), `${t} ${JSON.stringify(r.own)}`); assert.ok(r.all.includes(ASIDE.words_noted), t); }
+});
+test("a mere notice: only a clear yes, a thank you or being on it is understood; everything else is asked again", () => {
+  for (const t of ["The problem is with the phones.", "Please send somebody to the clinic.", "Take the child to the hospital.", "I'll call you later.", "We will see.", "I would be on my way if I had a car.", "He will do nothing.", "Another child is in the hospital.", "Thank you, please send somebody.", "Yes, a second child fell ill.", "Okay, the medicine is finished too.", "Fine, the child is already dead.", "The people here have understood nothing.", "I will look at it when I have time."]) assert.equal(meaning(t, null), null, t);
+  for (const t of ["Yes.", "Okay, thank you.", "I have understood.", "Understood, a second child has fainted.", "Yes. A second child is vomiting.", "Okay, I'm looking after it.", ...CARE]) assert.equal(meaning(t, null), "understood", t);
+});
+test("the desk's own voice, heard back with a word wrong, stays out of the story; new words beside it don't", () => {
+  const own = "A child vomited after the medicine in Belozu. Please read it now. There is nothing to decide."; for (const t of ["A child tomato after the medicine in Belozu.", "There is tomato to decide.", "Please read it now. There is"]) assert.equal(mostlyOwn(t, own), true, t);
+  for (const t of ["A second child is ill.", "The medicine made two children sick.", "Yes, a child vomited after the medicine.", "Nothing works in Belozu now, please come."]) assert.equal(mostlyOwn(t, own), false, t);
+});
+test("what might be the desk's own voice but tells of illness: asked again, and if nothing comes, the officer hears that it isn't passed on", async () => {
+  const item = `One supervisor has called. A child vomited in Belozu. ${END}`, r = await call(["A child vomited again in Belozu.", "Understood."], { text: item }); assert.ok(r.all.includes(ASIDE.not_passed), r.all);
+  const again = await call(["A child vomited again in Belozu.", "A child vomited again in Belozu.", "Understood."], { text: item }); assert.equal(again.own?.words, "A child vomited again in Belozu.", again.all);
+});
+test("that something isn't passed on is said at most twice in a call, also into a loudspeaker that gives it back", async () => {
+  const r = await call(["Yes."], { text: PLAIN, after: Array.from({ length: 30 }, (_, i) => `A second child number ${i} has fainted.`) }); assert.ok((r.all.match(/isn't passed on/g) ?? []).length <= 2, r.all);
+});
+test("the engine takes no answer any more: the other words are named as not passed on, too", async () => { const said = []; const b = makeBrief({ wait: { answer: 40, buttons: 50, bye: 2 }, item: { text: PLAIN, question: "", place: "Belepim", step: null }, line: { say: async (t, a) => { said.push(t); a?.(); }, hush() {}, prepare() {}, finish: async () => null }, answer: async () => ({ ok: false, later: false, reason: "This call is over." }), ended: async () => ({}) }); b.joined(); await soon(3); b.final("The road is blocked."); await soon(3); b.final("Understood."); await soon(20); assert.ok(said.join(" ").includes(`This call is over. ${ASIDE.not_passed}`)); assert.ok(b.view().result.say.includes(ASIDE.not_passed)); await b.hangUp("caller"); });
+test("hanging up in mid-sentence: what was recognised so far goes along with the end", async () => { let own; const b = makeBrief({ wait: { answer: 5000, buttons: 50, bye: 2 }, item: { text: PLAIN, question: "", place: "Belepim", step: null }, line: { say: async (_t, a) => { a?.(); }, hush() {}, prepare() {}, finish: async () => null }, answer: async () => ({ ok: true }), ended: async (o) => { own = o; return { kept: true }; } }); b.joined(); await soon(3); b.started(); b.partial("A second child has fainted and"); await b.hangUp("caller"); assert.equal(own.words, "A second child has fainted and"); assert.equal(b.view().unclear, true); });

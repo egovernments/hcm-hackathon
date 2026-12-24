@@ -74,7 +74,7 @@ async function brief(ui, c, started, mic) {
 
 function ended(ui, v) {
   const link = ui.desk.engine.url && !(location.protocol === "https:" && !ui.desk.engine.url.startsWith("https:")) ? `${ui.desk.engine.url.replace(/\/$/, "")}/` : null, a = v.result?.answer;
-  const box = a ? alertBox("success", SAID[a], v.result.say && h("p", null, v.result.say)) : v.result?.over ? alertBox("info", "This call is over", h("p", null, v.result.say)) : alertBox("warning", "You didn't answer", h("p", null, v.step ? "The question stays open for you in Campaign live." : "The report stays in Campaign live."));
+  const box = a ? alertBox("success", SAID[a], v.result.say && h("p", null, v.result.say)) : v.result?.over ? alertBox("info", "This call is over", h("p", null, v.result.say)) : alertBox("warning", v.unclear ? "The desk couldn't take what you said as an answer" : "You didn't answer", v.unclear && h("p", null, v.kept === true ? "Your words stand in Campaign live, with this call." : v.kept === "partly" ? "The first part of your words stands in Campaign live, with this call. Please write the rest there." : "Your words weren't passed on. Please write them in Campaign live, or call the desk and report them."), h("p", null, v.step ? "The question stays open for you in Campaign live." : "The report stays in Campaign live."));
   ui.show("ended", ui.face(), h("h1", { tabindex: "-1" }, "Call ended"), h("p", { class: "lead" }, ui.placeName(v.place)), box,
     link && h("p", null, h("a", { class: "dg-link", href: link }, "Open Campaign live")), h("button", { class: "dg-btn dg-btn-primary wide", type: "button", onclick: () => ui.back() }, "Back"), conversation(v.said), ui.demo());
 }
