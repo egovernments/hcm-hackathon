@@ -48,14 +48,16 @@ const ReportPane = ({
   const formats = template.formats.filter((item) => context.formats.includes(item));
   /** The report as chosen here: its columns, in this order. */
   const chosen = (format) => withColumns(specFor(format, patch), template, columns);
+  // Leaving out the filtered column lifts the row filter, which changes the figures.
+  const filtered = Boolean(chosen(formats[0]).sheets[0].rowFilter);
 
   const preview = useLoad(
     useMemo(
       // Every column of the template is asked for, so that one left out can be ticked again.
-      () => (waiting ? null : () => client.preview(withColumns(specFor(formats[0], patch), template, template.sheets[0].columns))),
+      () => (waiting ? null : () => client.preview(withColumns(chosen(formats[0]), template, template.sheets[0].columns))),
       // The first format only shapes the preview; formats is derived from the template and campaign.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [client, template, specFor, patch, waiting]
+      [client, template, specFor, patch, waiting, filtered]
     )
   );
   // The service accepts no schedule for a campaign that is over.

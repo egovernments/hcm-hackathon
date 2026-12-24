@@ -31,8 +31,18 @@ test("a saved template runs as its base, a variant of the service under its own 
 });
 
 test("changing the columns keeps what else a sheet asks for", () => {
-  const spec = { sheets: [{ key: "a", columns: ["x"], rowFilter: { column: "x" } }] };
-  expect(withColumns(spec, template, ["y"]).sheets).toEqual([{ key: "a", columns: ["y"], rowFilter: { column: "x" } }]);
+  const sheet = { key: "a", columns: ["x"], sort: [{ key: "x", dir: "desc" }], splitBy: "x", rowFilter: { column: "x" } };
+  expect(withColumns({ sheets: [sheet] }, template, ["y", "x"]).sheets).toEqual([{ ...sheet, columns: ["y", "x"] }]);
+});
+
+test("nothing is left that needs a removed column", () => {
+  const sort = [
+    { key: "x", dir: "desc" },
+    { key: "y", dir: "asc" },
+  ];
+  const spec = { sheets: [{ key: "a", columns: ["x", "y"], sort, splitBy: "x", rowFilter: { column: "x" } }] };
+  expect(withColumns(spec, template, ["y"]).sheets).toEqual([{ key: "a", columns: ["y"], sort: [{ key: "y", dir: "asc" }] }]);
+  expect(withColumns(spec, template, ["z"]).sheets).toEqual([{ key: "a", columns: ["z"] }]);
 });
 
 test("the row limit of a file type is the service's", () => {
