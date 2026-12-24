@@ -34,4 +34,11 @@ class AnalyticsLabelsTests {
                 .isEqualTo(Map.of("N_P1", "Première province", "N_D1", "River District", "N_NONE", "N_NONE"));
         assertThat(LABELS.labels("north", "en_IN", List.of())).isEmpty();
     }
+
+    @Test
+    void ourOwnWordingFillsWhatTheStoreLacksInTheLanguageOfTheUserFirst() {
+        String cycle = "HCM_REPORT_COLUMN_CYCLE";
+        assertThat(LABELS.labels("north", "pt_MZ", List.of(cycle, "N_D1"))).isEqualTo(Map.of(cycle, "Ciclo", "N_D1", "River District"));
+        assertThat(LABELS.labels("north", "sw_TZ", List.of(cycle))).isEqualTo(Map.of(cycle, "Cycle"));
+    }
 }
