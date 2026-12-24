@@ -67,7 +67,7 @@ class SuggestionApiController {
         SuggestionBulkResponse.Run run = learning.lastRun().map(SuggestionMapper::run).orElse(null);
         List<Suggestion> found = learning.suggestions().stream().map(s -> SuggestionMapper.suggestion(s, names)).toList();
         return SuggestionBulkResponse.builder().responseInfo(ResponseInfoFactory.createResponseInfo(asked, true)).totalCount((long) found.size())
-                .campaignNumber(learning.campaign()).ready(learning.isReady()).aiOn(learning.hasAgent())
+                .campaignNumber(learning.campaign()).campaignType(learning.campaignType()).ready(learning.isReady()).aiOn(learning.hasAgent())
                 .lastRun(run).areaRules(learning.areaRules()).suggestions(found)
                 .memory(learning.memory().stream().map(SuggestionMapper::learned).toList()).build();
     }

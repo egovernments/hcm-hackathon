@@ -54,7 +54,7 @@ public class StateRules {
                     ? hcm.query(ENTRIES, Map.of("schema", schema), (rs, n) -> rs.getString("entry")) : List.of();
             if (!entries.equals(last)) {
                 List<Rule> rules = usable(entries);
-                store.seed(rules, "From MDMS, " + schema);
+                store.seedForState(rules, "From MDMS, " + schema);
                 log.info("MDMS has {} rules of this state, {} can run", entries.size(), rules.size());
                 last = entries;
             }

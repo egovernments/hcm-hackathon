@@ -117,3 +117,12 @@ test("a brief that is not JSON is shown as it is and does not break the page", a
   show();
   expect(await screen.findByText("Made-up rule")).toBeTruthy();
 });
+
+test("a limit an earlier campaign of the same kind accepted is offered, and says where it comes from", async () => {
+  const earlier = { ...RULE, id: 2, source: "EARLIER", learnedFrom: "CMP-EARLIER-1", campaignType: "MR-DN", reason: "A limit of 26 was accepted after the earlier MR-DN campaign." };
+  S.learning.mockResolvedValue({ ...DATA, campaignType: "MR-DN", Suggestions: [earlier] });
+  show();
+  expect(await screen.findByText("From an earlier MR-DN campaign")).toBeTruthy();
+  expect(screen.getByText(/Learned in campaign CMP-EARLIER-1/).textContent).toContain("keeps the default rule until you accept");
+  expect(screen.getByRole("heading", { name: "one · MR-DN" })).toBeTruthy();
+});

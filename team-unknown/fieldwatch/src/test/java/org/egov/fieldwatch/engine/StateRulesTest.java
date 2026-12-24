@@ -78,7 +78,7 @@ class StateRulesTest {
         entry("bb", "FIELDWATCH.Rules", "3", json(RATE.toBuilder().version(52).build()), true);
         entry("aa", "HCM.Other", "4", "{}", true);
         read("FIELDWATCH.Rules", Duration.ZERO).refresh();
-        verify(store).seed(List.of(RATE), FROM);
+        verify(store).seedForState(List.of(RATE), FROM);
     }
 
     @Test
@@ -90,7 +90,7 @@ class StateRulesTest {
         entry("aa", "FIELDWATCH.Rules", "2", json(wrong), true);
         entry("aa", "FIELDWATCH.Rules", "3", json(RATE), true);
         read("FIELDWATCH.Rules", Duration.ZERO).refresh();
-        verify(store).seed(List.of(RATE), FROM);
+        verify(store).seedForState(List.of(RATE), FROM);
     }
 
     @Test
@@ -99,13 +99,13 @@ class StateRulesTest {
         entry("aa", "FIELDWATCH.Rules", "1", json(RATE), true);
         StateRules always = read("FIELDWATCH.Rules", Duration.ZERO), hourly = read("FIELDWATCH.Rules", Duration.ofHours(1));
         for (int i = 0; i < 2; i++) always.refresh();
-        verify(store, times(1)).seed(any(), any());
+        verify(store, times(1)).seedForState(any(), any());
         hourly.refresh();
         entry("aa", "FIELDWATCH.Rules", "2", json(RATE.toBuilder().id("R-RATE-02").build()), true);
         hourly.refresh();
-        verify(store, times(2)).seed(List.of(RATE), FROM);
+        verify(store, times(2)).seedForState(List.of(RATE), FROM);
         always.refresh();
-        verify(store).seed(List.of(RATE, RATE.toBuilder().id("R-RATE-02").build()), FROM);
+        verify(store).seedForState(List.of(RATE, RATE.toBuilder().id("R-RATE-02").build()), FROM);
     }
 
     @Test
@@ -113,7 +113,7 @@ class StateRulesTest {
         read("FIELDWATCH.Rules", Duration.ZERO).refresh(); // no such table
         table();
         read("", Duration.ZERO).refresh(); // switched off
-        verify(store, never()).seed(any(), any());
+        verify(store, never()).seedForState(any(), any());
         assertThat(hcm.query("SELECT 1 AS one", (rs, n) -> rs.getInt("one"))).containsExactly(1); // a failed read would make this one rest
     }
 

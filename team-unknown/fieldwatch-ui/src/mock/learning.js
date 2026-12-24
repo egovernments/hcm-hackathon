@@ -74,7 +74,7 @@ export function searchLearning(state, { campaign }) {
   const done = state.startedAt != null && !running;
   const Suggestions = done ? FOUND.map((s) => ({ ...s, status: "PENDING", comments: null, decidedBy: null, decidedAt: null, ...state.decided.get(s.id) })) : [];
   return {
-    TotalCount: Suggestions.length, campaignNumber: campaign, ready: true, aiOn: false, Suggestions, Memory: MEMORY, areaRules: AREA_RULES,
+    TotalCount: Suggestions.length, campaignNumber: campaign, campaignType: "MR-DN", ready: true, aiOn: false, Suggestions, Memory: MEMORY, areaRules: AREA_RULES,
     lastRun: state.startedAt == null ? null : {
       status: running ? "RUNNING" : "DONE", startedAt: state.startedAt, finishedAt: running ? null : state.startedAt + RUN_MS,
       days: running ? DAYS / 2 : DAYS, workerDays: running ? WORKER_DAYS / 2 : WORKER_DAYS, suggested: done ? FOUND.length : 0,

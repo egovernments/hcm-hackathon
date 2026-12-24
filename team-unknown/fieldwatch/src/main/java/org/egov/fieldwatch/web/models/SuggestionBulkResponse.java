@@ -25,6 +25,10 @@ public class SuggestionBulkResponse {
     @JsonProperty("campaignNumber")
     private String campaignNumber;
 
+    /** This campaign's kind, such as MR-DN. Only what campaigns of the same kind learned is offered. Empty when unknown. */
+    @JsonProperty("campaignType")
+    private String campaignType;
+
     /** False while the campaign data is still loading. */
     @JsonProperty("ready")
     private boolean ready;

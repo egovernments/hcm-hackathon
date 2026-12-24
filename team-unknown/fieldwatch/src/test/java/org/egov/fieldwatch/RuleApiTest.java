@@ -132,9 +132,16 @@ class RuleApiTest {
         assertThat(limitThatRuns()).isEqualTo(35);
         call("/rule/v1/_search", "'Rule':{'id':['R-RATE-01'],'includeHistory':true}")
                 .andExpect(jsonPath("$.Rules[*].version").value(contains(VERSION + 1, VERSION)))
-                .andExpect(jsonPath("$.Rules[*].status").value(contains("ACTIVE", "REPLACED")));
+                .andExpect(jsonPath("$.Rules[*].status").value(contains("ACTIVE", "ACTIVE")));
+        call("/rule/v1/_search", "'Rule':{'id':['R-RATE-01']}").andExpect(jsonPath("$.TotalCount").value(1))
+                .andExpect(jsonPath("$.Rules[0].version").value(VERSION + 1));
         store.seed(rules.rules()); // the next start of the engine
         assertThat(limitThatRuns()).isEqualTo(35);
+        // The default stays as it was, for every other campaign.
+        assertThat(db.sql("SELECT status FROM rule_version WHERE rule_id = 'R-RATE-01' AND version = ?").param(VERSION).query(String.class).single())
+                .isEqualTo("ACTIVE");
+        assertThat(db.sql("SELECT campaign FROM rule_version WHERE rule_id = 'R-RATE-01' AND version = ?").param(VERSION + 1).query(String.class).single())
+                .isNotEmpty();
     }
 
     @Test
@@ -152,11 +159,16 @@ class RuleApiTest {
 
     @Test
     void aPausedRuleStopsAndCanRunAgain() throws Exception {
-        decide(VERSION, "PAUSE").andExpect(jsonPath("$.Rule.status").value("PAUSED"));
+        // A default is not changed: this campaign gets a copy that is switched off, and the default runs on for other campaigns.
+        decide(VERSION, "PAUSE").andExpect(jsonPath("$.Rule.status").value("PAUSED")).andExpect(jsonPath("$.Rule.version").value(VERSION + 1))
+                .andExpect(jsonPath("$.Rule.basedOnVersion").value(VERSION));
         assertThat(rules.enabled()).noneMatch(r -> r.id().equals(RATE));
         fails(decide(VERSION, "PAUSE"), 400, "MOVE_NOT_ALLOWED");
-        decide(VERSION, "ACTIVATE").andExpect(jsonPath("$.Rule.status").value("ACTIVE"));
+        fails(decide(VERSION + 1, "PAUSE"), 400, "MOVE_NOT_ALLOWED");
+        decide(VERSION + 1, "ACTIVATE").andExpect(jsonPath("$.Rule.status").value("ACTIVE"));
         assertThat(rules.enabled()).anyMatch(r -> r.id().equals(RATE));
+        assertThat(db.sql("SELECT status FROM rule_version WHERE rule_id = 'R-RATE-01' AND version = ?").param(VERSION).query(String.class).single())
+                .isEqualTo("ACTIVE");
     }
 
     @Test

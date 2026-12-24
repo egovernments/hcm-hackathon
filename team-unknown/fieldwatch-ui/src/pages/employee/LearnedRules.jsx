@@ -172,10 +172,13 @@ function Suggestion({ s, onDecide, busy, aiUsed, rules }) {
     <Card className="fw-learned" aria-labelledby={`fw-learned-${s.id}`}>
       <div className="fw-card-head">
         <h3 id={`fw-learned-${s.id}`}>{s.title}</h3>
-        <div className="tags">{s.source === "AI" && <AiTag />} <span className="fw-tag">{KIND[s.kind]}</span> <SeverityTag severity={s.severity} /></div>
+        <div className="tags">{s.source === "AI" && <AiTag />}
+          {s.source === "EARLIER" && <span className="fw-tag fw-tag-earlier">From an earlier {s.campaignType || ""} campaign</span>}
+          <span className="fw-tag">{KIND[s.kind]}</span> <SeverityTag severity={s.severity} /></div>
       </div>
       <p>{s.reason}</p>
-      <p className="fw-small fw-muted">{s.source === "AI" ? "Chosen and explained by AI, which can be wrong. The numbers below are counted by the engine."
+      <p className="fw-small fw-muted">{s.source === "EARLIER" ? `Learned in campaign ${s.learnedFrom}. The numbers below are from that campaign. This campaign keeps the default rule until you accept.`
+        : s.source === "AI" ? "Chosen and explained by AI, which can be wrong. The numbers below are counted by the engine."
         : aiUsed ? "Counted and worded by the engine. The AI did not pick it, or its reason was not usable." : "Counted by the engine, without AI."}</p>
       <Field label={s.kind === "NEW_RULE" || !s.op || ["GT", "GTE"].includes(s.op) ? (s.kind === "NEW_RULE" ? "Flag above" : `Flag above (now ${s.limitNow})`)
         : `Flag below (now ${s.limitNow})`} required>
@@ -309,11 +312,11 @@ export default function LearnedRules() {
     <>
       <div className="fw-page-head"><div>
       <h1>Learned rules</h1>
-      <p>At the end of a campaign, FieldWatch looks back at it and suggests rules for the next one. You decide. No rule is removed, and nothing changes in the campaign that is running.</p>
+      <p>At the end of a campaign, FieldWatch looks back at it and suggests limits. You decide. An accepted rule is a draft for this campaign only. Every new campaign starts with the default rules, and is offered what earlier campaigns of the same kind accepted. No rule is removed.</p>
       </div></div>
       <Card>
         <div className="fw-card-head">
-          <h2>{data.campaignNumber || "This campaign"}</h2>
+          <h2>{data.campaignNumber || "This campaign"}{data.campaignType ? ` · ${data.campaignType}` : ""}</h2>
           <Button variation="primary" label={running ? "Analysing…" : last ? "Analyse again" : "Analyse this campaign"} disabled={!data.ready || running} onClick={() => run.mutate()} />
         </div>
         {!data.ready && <Notice tone="warn">The campaign data is not loaded yet.</Notice>}
