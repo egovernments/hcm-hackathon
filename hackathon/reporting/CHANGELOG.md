@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Campaign days
+- Fixed: the user performance and daywise reports cover the campaign's own dates unless the user picks others. A device with a wrong clock no longer adds day columns outside the campaign.
+
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
 - A preview carries the query behind it, with placeholders and no values.
