@@ -119,7 +119,7 @@ The calls are `POST` and need the login token of a health facility supervisor. W
 It has lists for past days of AZT and MR-DN campaigns, made from the sandbox data.
 
 ## Demo video and deck
-- Demo video (3-5 min, link): not ready yet
+- Demo video (3-5 min, link): [`submission/amina-story.mp4`](https://github.com/egovernments/hcm-hackathon/blob/the-daily-dozen/submission/amina-story.mp4), 4 min 23 s
 - Slide deck (link, and/or a PDF/PPTX in `submission/`): `submission/the-daily-dozen-deck.pptx`, 12 slides with speaker notes. It follows one problem from the family's doorstep to the supervisor's list, the answer and the changed rule. The examples are made up
 
 ## Data use
@@ -154,7 +154,7 @@ This is our proposal, in this order.
 We will measure three numbers in the pilot: how many recommendations are accepted, how many problems are solved the next day, and on how many days the list was ready before 18:00.
 
 ## What changed since last feedback
-- New: the slide deck, in `submission/`.
+- New: the demo video and the slide deck, in `submission/`.
 - The app page now reads and saves through our service. Before, it had sample data.
 - The daily run starts by itself and includes the penalty.
 - The app page has filters by severity, and sends all answers with one Submit.
