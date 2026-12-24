@@ -6,7 +6,7 @@ import { openStore } from "../lib/store.js";
 
 const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
 
-/** Made-up workers with past campaigns, and approximate map points, for "Who to tell". Adding them twice changes nothing. */
+/** Made-up workers with past campaigns, and approximate map points, for "Find workers". Adding them twice changes nothing. */
 export const seedWorkers = (store, today) => {
   const districts = store.districts();
   if (!districts.length) return 0;
