@@ -12,6 +12,7 @@ import * as g from "./guide/store.ts";
 import { Notices } from "./Notices";
 import { PARED } from "./pared.ts";
 import type { Lang } from "./guide/strings.ts";
+import { beside } from "./frame/beside.ts";
 
 export type At = "home" | "ask" | "reports" | "dashboards" | "data" | "templates" | "schedules" | "inbox" | "campaigns" | "integrations";
 /** The pages about reports, under one entry of the menu. */
@@ -36,7 +37,7 @@ export function Shell({ at, children }: { at: At | "edit"; children: ReactNode }
   const lang = g.lang.value, tabs = tabsOf({ lang, dashboards: hasDashboards.value }), here = at === "edit" || isAbout(at) ? "reports" : at, one = at === "edit" || (at === "templates" && /^#\/setup\/./.test(location.hash)), admin = p.role === "admin";
   const place = areaName(p.code, lang), shut = () => { who?.focus(); setWho(null); }, roleName = t.roles?.[p.role as keyof typeof t.roles] ?? ROLE[p.role] ?? p.role;
   const nav = (cls: string) => <nav className={cls} aria-label={t.app}>{tabs.map((x) => <a key={x.key} href={"#/" + x.key} aria-current={here === x.key ? "page" : undefined}>{cls === "nav-low" && <i dangerouslySetInnerHTML={{ __html: x.icon }} />}<span>{x.label}</span></a>)}</nav>;
-  const note = g.say.value;
+  const note = g.say.value, old = beside(before.value, admin);
   return <>
     <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>{t.skip}</a>
     <header className="top"><a className="brand" href="#/home"><i dangerouslySetInnerHTML={{ __html: MARK }} /><span>{t.app}</span></a>
@@ -45,7 +46,7 @@ export function Shell({ at, children }: { at: At | "edit"; children: ReactNode }
       <Inbox key={p.id + lang} who={p.id} label={lang === "fr" ? "Messages reçus" : "Inbox"} />
       <button className="who-btn" onClick={(e) => setWho(who ? null : e.currentTarget)} aria-haspopup="dialog"><b><span className="long">{roleName}</span><span className="short">{t.today.short[p.role] ?? roleName}</span></b><small>{place}</small></button>
     </header>
-    <p className="being-checked">New version, still being checked.{before.value.app && !admin && <> <a href={before.value.app}>Reports as before</a></>}{before.value.setup && <> <a href={before.value.setup}>Report setup as before</a></>}</p>
+    {old.length > 0 && <p className="being-checked">New version, still being checked.{old.map(([to, name]) => <a key={to} href={to}>{name}</a>)}</p>}
     <Notices />
     {who && <Pop anchor={who} label="Who is looking" wide tall onClose={shut}><div className="pop-roles"><p className="pop-note">{t.dataNote.replace("{label}", g.dataLabel.value).replace("{last}", c ? date(c, c.m.lastRecord, true) : "").replace(".", g.dataVersion.value + ".")} {signedIn.value ? "" : t.roleNote}</p>
       {signedIn.value ? <div className="signed"><b>{signedIn.value.name}</b><span>{roleName}{place && `, ${place}`}</span><div className="row-btns"><a className="btn small" href="/auth/logout" onClick={leave}>{t.signOut}</a>{inHouse && <a className="btn small quiet" href={FRONT}>{t.frontDoor}</a>}</div></div> : <><Choices value={p.id} options={g.people.value.map((x) => ({ key: x.id, label: t.roles?.[x.role as keyof typeof t.roles] ?? ROLE[x.role] ?? x.role, plain: areaName(x.code, lang) }))} onPick={(k) => { g.personId.value = k; g.turns.value = []; shut(); }} />

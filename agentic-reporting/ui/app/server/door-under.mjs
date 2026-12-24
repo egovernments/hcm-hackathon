@@ -2,6 +2,9 @@
 // Only a sign-in counts here: there is no menu of demo people. The library at the root of a name is platform/identity/lib/node/door.mjs.
 import { createSignIn, SignInError } from "../../../platform/identity/lib/node/index.mjs";
 
+/** Where to after the sign-in: only an address of this app, with the part after "#", which says what is open there (a draft from Superset, a report being set up). */
+export const nextIn = (next, home) => { let n; try { n = new URL(next ?? home, "http://x"); } catch { return home; } return n.host === "x" && n.pathname.startsWith(home) ? n.pathname + n.search + n.hash : home; };
+
 export function doorUnder({ client, baseUrl, base, private: guarded }) {
   if (!/^\/[a-z][a-z-]*$/.test(base) || process.env.SIGN_IN !== "token") throw new Error("A path of its own needs a plain BASE_PATH and SIGN_IN=token");
   const signIn = createSignIn({ client, baseUrl, path: `${base}/auth`, ...(process.env.SIGN_IN_COOKIE ? { cookieName: process.env.SIGN_IN_COOKIE, home: `${base}/` } : {}) }), home = `${base}/`;
@@ -10,7 +13,7 @@ export function doorUnder({ client, baseUrl, base, private: guarded }) {
     const url = new URL(req.url, "http://x");
     if (url.pathname.startsWith("/auth/")) {
       // After the sign-in people come back to this app, never to whatever else lives at that name.
-      if (url.pathname === "/auth/login") { const n = new URL(url.searchParams.get("next") ?? home, "http://x"); url.searchParams.set("next", n.host === "x" && n.pathname.startsWith(home) ? n.pathname + n.search : home); }
+      if (url.pathname === "/auth/login") { url.searchParams.set("next", nextIn(url.searchParams.get("next"), home)); }
       req.url = base + url.pathname + url.search; return signIn.handle(req, res);
     }
     if (!guarded.test(url.pathname)) return false;

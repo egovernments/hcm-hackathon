@@ -1,6 +1,7 @@
 // The app under a path of its own: what comes in loses the path, what goes out has it, and nothing outside it is answered.
 import test from "node:test"; import assert from "node:assert/strict"; import http from "node:http"; import { readFileSync } from "node:fs";
 import { atBase, inPage, under } from "../server/base.mjs";
+import { nextIn } from "../server/door-under.mjs";
 import { inHtml, under as inBrowser } from "../src/base.ts";
 
 test("one rule on both sides", () => {
@@ -20,4 +21,8 @@ test("a reading page asks, loads and saves nothing outside the path", () => {
   const script = (f) => readFileSync(new URL(`../src/read/${f}`, import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, ""), page = `<a href="/r/x">x</a><form action="/r/x/file"></form><div data-ask="/r/x?ask" data-script="/assets/ask.js"></div><i data-drill="/r/x"></i><a href="/superset/d/1/">s</a><a href="//else.org">e</a><script>${script("page.js")}${script("drill-page.js")}</script>`;
   const left = [...inPage(page, "/one").matchAll(/["'`]\/(?!\/|one\/|superset\/)[a-z][^"'`]{0,40}/g)].map((m) => m[0]); assert.deepEqual(left, []); assert.equal(inPage(page, ""), page);
   assert.match(inPage(page, "/one"), /data-drill="\/one\/r\/x"/); assert.match(inPage(page, "/one"), /a\.href = "\/one\/r\/files\/"/);
+});
+test("after the sign-in people are where they wanted to go, with what stands after #, and never outside the app", () => {
+  for (const to of ["/one/#/reports?draft=abc", "/one/#/setup/r_1?campaign=SMC%202026", "/one/r/smc-2026?place=A/B", "/one/?template=t_x&campaign=y#/reports"]) assert.equal(nextIn(to, "/one/"), to);
+  for (const to of [null, "/", "/#/reports", "/superset/", "/one/../superset/", "//elsewhere.org/one/#/x", "https://elsewhere.org/one/", "http://", "/onestep/#/x"]) assert.equal(nextIn(to, "/one/"), "/one/", String(to));
 });
