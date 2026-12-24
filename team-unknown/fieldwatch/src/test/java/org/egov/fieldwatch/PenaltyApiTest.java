@@ -43,6 +43,7 @@ class PenaltyApiTest {
         registry.add("fieldwatch.auth.users", () -> String.join(",", List.of("s1", "s2", "block", "d", "d2", "m", "both").stream()
                 .map(u -> u + ":" + TestUsers.hash()).toList()));
         registry.add("fieldwatch.tenant", () -> "aa");
+        registry.add("fieldwatch.campaign", () -> "c1");
     }
 
     @Autowired MockMvc mvc;
@@ -158,5 +159,14 @@ class PenaltyApiTest {
         give("d", asked + "x".repeat(501) + "'").andExpect(jsonPath("$.Errors[0].code").value("INVALID_ENTITY"))
                 .andExpect(jsonPath("$.Errors[0].params").value(contains("Penalty.comments")));
         give("d", asked + "x".repeat(500) + "'").andExpect(status().isAccepted());
+    }
+
+    /** This engine checks the records by itself, so the dashboard hides its button. */
+    @Test
+    void nobodyStartsAnAnalysisOfAnEngineThatRunsByItself() throws Exception {
+        DigitCalls.call(mvc, "m", "aa", "/analysis/v1/_search?limit=5&offset=0", "'Analysis':{'campaignNumber':'c1'}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.Current.mode").value("AUTOMATIC")).andExpect(jsonPath("$.Current.mayStart").value(false))
+                .andExpect(jsonPath("$.TotalCount").value(0));
+        fails(DigitCalls.call(mvc, "m", "aa", "/analysis/v1/_create", "'Analysis':{'tenantId':'aa','campaignNumber':'c1'}"), 400, "ANALYSIS_AUTOMATIC");
     }
 }

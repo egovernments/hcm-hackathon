@@ -26,6 +26,7 @@ import org.egov.fieldwatch.checks.SignalInfo;
 import org.egov.fieldwatch.checks.SignalInput;
 import org.egov.fieldwatch.config.Limits;
 import org.egov.fieldwatch.engine.HcmDatabase;
+import org.egov.fieldwatch.engine.Window;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -44,7 +45,10 @@ public class ConfiguredSignal implements Signal {
     private final HcmDatabase hcm;
     private final JdbcClient own;
     /** Rows as JSON lists by the name of the read, for the last settings used. */
-    private final Map<Map<String, Object>, Map<String, String>> kept = new LinkedHashMap<>(4, 0.75f, true);
+    private final Map<Map<String, Object>, Kept> kept = new LinkedHashMap<>(4, 0.75f, true);
+
+    /** @param by the analysis on demand that read them, or null */
+    private record Kept(Map<String, String> rows, Window by) {}
 
     public ConfiguredSignal(SignalFile file, HcmDatabase hcm, JdbcClient own) {
         this.file = file;
@@ -56,6 +60,11 @@ public class ConfiguredSignal implements Signal {
     @Override
     public SignalInfo info() {
         return info;
+    }
+
+    @Override
+    public Integer hoursAfterDay() {
+        return file.hoursAfterDay();
     }
 
     @Override
@@ -80,21 +89,25 @@ public class ConfiguredSignal implements Signal {
         return file.overLimitAs() == null ? Map.of() : Map.of(file.overLimitAs(), hit.readings());
     }
 
-    /** The rows of every read, by name. Empty when a required read found nothing. Read once for the same settings and campaign day. */
+    /** The rows of every read, by name. Empty when a required read found nothing. Read once for the same settings and campaign day,
+     * but an analysis on demand adds what is new, as long as the signal measures while the records arrive. */
     synchronized Map<String, String> rows(Map<String, Object> settings, Instant from) {
         Map<String, Object> used = settings.entrySet().stream().filter(s -> file.read().stream().anyMatch(r -> SignalFile.used(r.sql()).contains(s.getKey())))
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, HashMap::new));
         used.put("campaign_day", hcm.day());
-        Map<String, String> rows = kept.get(used);
-        if (rows == null) {
-            rows = load(used, from);
-            if (kept.size() >= Limits.current().checks().signalDaysKept()) kept.remove(kept.keySet().iterator().next());
-            kept.put(used, rows);
-        }
+        Kept before = kept.get(used);
+        Window window = hcm.window();
+        if (before != null && (window == null || window == before.by())) return before.rows();
+        boolean follows = before != null && before.by() != null && window.follows(before.by().until());
+        if (follows && file.hoursAfterDay() != null) return before.rows();
+        Map<String, String> rows = follows && !window.changed() ? before.rows() : load(used, from, follows ? before.rows() : Map.of());
+        if (before == null && kept.size() >= Limits.current().checks().signalDaysKept()) kept.remove(kept.keySet().iterator().next());
+        kept.put(used, new Kept(rows, window));
         return rows;
     }
 
-    private Map<String, String> load(Map<String, Object> settings, Instant from) {
+    /** @param before the rows of an earlier analysis: of a read by account only the workers with new records are read again. Empty: there are none */
+    private Map<String, String> load(Map<String, Object> settings, Instant from, Map<String, String> before) {
         List<Map.Entry<String, String>> areas = List.copyOf(hcm.areas().entrySet());
         Map<String, Object> values = new HashMap<>(settings);
         values.put("projects", areas.stream().map(Map.Entry::getKey).toArray(String[]::new));
@@ -102,7 +115,10 @@ public class ConfiguredSignal implements Signal {
         values.put("measured_from", from.toEpochMilli());
         Map<String, String> rows = new HashMap<>();
         for (SignalFile.Read read : file.read()) {
-            List<String> found = hcm.rows(read.sql(), read.accountsPerQuery() == null ? HcmDatabase.ALL : read.accountsPerQuery(), values);
+            int accounts = read.accountsPerQuery() == null ? HcmDatabase.ALL : read.accountsPerQuery();
+            List<String> old = read.sql().contains(":accounts") ? byWorker(before.get(read.name())) : null;
+            List<String> found = old == null ? hcm.rows(read.sql(), accounts, values)
+                    : hcm.window().join(old, hcm.onlyChanged(() -> hcm.rows(read.sql(), accounts, values)), row -> parse(row).path("worker").textValue());
             if (found.isEmpty() && read.required()) {
                 log.info("{}: this campaign has no {} in HCM, so there is nothing to measure", file.code(), read.name());
                 return Map.of();
@@ -111,6 +127,17 @@ public class ConfiguredSignal implements Signal {
             values.put(read.name(), rows.get(read.name()));
         }
         return rows;
+    }
+
+    /** The rows one by one, or null when there are none yet or one of them is not about a worker. */
+    private List<String> byWorker(String rows) {
+        if (rows == null) return null;
+        List<String> found = new ArrayList<>();
+        for (JsonNode row : parse(rows)) {
+            if (!row.path("worker").isTextual()) return null;
+            found.add(row.toString());
+        }
+        return found;
     }
 
     /** How many deliveries of each worker had arrived, the same ones every other rule sees. */

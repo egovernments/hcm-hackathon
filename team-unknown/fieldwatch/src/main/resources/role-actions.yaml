@@ -23,6 +23,9 @@
 /rule/v1/_create: &manager [CAMPAIGN_MANAGER]
 /rule/v1/_preview: *manager
 /rule/v1/_update: *manager
+# Everybody sees how fresh the flags are. Only the campaign manager starts an analysis.
+/analysis/v1/_search: *everyone
+/analysis/v1/_create: *manager
 /advice/v1/_search: *everyone
 # Ask FieldWatch. It only reads, and only flags in the user's own areas.
 /question/v1/_search: *everyone

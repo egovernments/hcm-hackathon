@@ -58,7 +58,8 @@ class FlagApiController {
                                             @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         FlagSearch f = request.getFlag();
         FlagFilter filter = new FlagFilter(orEmpty(f.getId()), orEmpty(f.getRuleId()), orEmpty(f.getStatus()), orEmpty(f.getSeverity()), f.getAreaPath(),
-                f.getEscalated(), f.getFromDay(), f.getToDay(), url.getLastChangedSince() == null ? null : Instant.ofEpochMilli(url.getLastChangedSince()));
+                f.getEscalated(), f.getFromDay(), f.getToDay(), url.getLastChangedSince() == null ? null : Instant.ofEpochMilli(url.getLastChangedSince()),
+                orEmpty(f.getAnalysisId()));
         Dto.FlagPage page = service.search(filter, f.getSortBy() == FlagSearch.Sort.SUGGESTED, url.getLimit(), url.getOffset(), viewer);
         List<Flag> flags = filter.ids().isEmpty() ? page.items().stream().map(FlagMapper::row).toList()
                 : page.items().stream().map(item -> FlagMapper.full(service.get(item.id(), viewer))).toList();

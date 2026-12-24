@@ -56,6 +56,8 @@ public class Flag {
     @Schema(description = Dto.PRIORITY_HELP)
     private String priority;
     private List<String> because;
+    /** The analysis on demand that raised it. */
+    private Long analysisId;
 
     private LocalDate day;
     private Integer ruleVersion;

@@ -29,6 +29,9 @@ public class FlagSearch {
     private Boolean escalated;
     private LocalDate fromDay;
     private LocalDate toDay;
+    /** Flags that these analyses raised, not the ones they only updated. */
+    @Size(max = 50)
+    private Set<Long> analysisId;
     @Schema(description = "SUGGESTED: in the order the AI agent suggests. Only when suggestedOrder is true in the answer; otherwise the most urgent come first")
     private Sort sortBy;
 

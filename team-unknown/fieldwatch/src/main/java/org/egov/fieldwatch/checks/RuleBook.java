@@ -3,6 +3,7 @@ package org.egov.fieldwatch.checks;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import org.egov.fieldwatch.store.RuleStore;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,6 +44,12 @@ public class RuleBook {
     /** The rules that run now. */
     public List<Rule> enabled() {
         return store.active();
+    }
+
+    /** Whether the rule can say something at this time, or first needs the day to be over. */
+    public boolean canJudge(Rule rule, RunContext context) {
+        Integer hours = runner.signals().stream().filter(s -> s.info().code().equals(rule.signal())).findFirst().map(Signal::hoursAfterDay).orElse(null);
+        return hours == null || !context.now().isBefore(context.day().plusDays(1).atStartOfDay(context.zone()).toInstant().plus(Duration.ofHours(hours)));
     }
 
     public List<Finding> run(Rule rule, RunContext context) {

@@ -69,7 +69,8 @@ public class Asker {
         /** The part that the flag list can filter by too. */
         FlagFilter filter() {
             return new FlagFilter(Set.copyOf(flags), rules.stream().map(RuleName::rule).collect(Collectors.toSet()), state.statuses,
-                    severity == Severity.ANY ? Set.of() : Set.of(severity.name().toLowerCase(Locale.ROOT)), null, escalated ? true : null, period.from(), period.to(), null);
+                    severity == Severity.ANY ? Set.of() : Set.of(severity.name().toLowerCase(Locale.ROOT)), null, escalated ? true : null, period.from(), period.to(), null,
+                    Set.of());
         }
     }
 

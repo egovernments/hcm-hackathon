@@ -40,7 +40,7 @@ public final class Dto {
                            @Schema(description = WORKER_NAME_HELP) String workerName, String areaPath,
                            @Schema(description = NAME_HELP) String areaName, Instant eventAt, Instant ackDueAt,
                            @JsonIgnore String ruleId, @JsonIgnore int rowVersion,
-                           @Schema(description = PRIORITY_HELP) String priority, List<String> because) {}
+                           @Schema(description = PRIORITY_HELP) String priority, List<String> because, @JsonIgnore Long analysisId) {}
 
     /** suggestedOrder: whether sort=suggested can be asked for. */
     public record FlagPage(List<FlagItem> items, long total, String nextCursor, boolean suggestedOrder) {}
@@ -57,11 +57,12 @@ public final class Dto {
                        BigDecimal measured, BigDecimal threshold, @Schema(type = "object") JsonNode evidence,
                        @Schema(type = "object") JsonNode context, Instant eventAt, Instant detectedAt, Instant ackDueAt,
                        Instant closeDueAt, List<Move> allowedActions, List<TrailItem> trail,
-                       @JsonIgnore Instant createdAt, @JsonIgnore Instant changedAt, @JsonIgnore Penalty penalty) {
+                       @JsonIgnore Instant createdAt, @JsonIgnore Instant changedAt, @JsonIgnore Penalty penalty,
+                       @JsonIgnore Long analysisId) {
         Flag with(List<TrailItem> items, Penalty given) {
             return new Flag(id, status, severity, level, rowVersion, title, explanation, innocentReason, tenant, campaign, workerRef, workerName,
                     areaPath, areaName, day, rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items,
-                    createdAt, changedAt, given);
+                    createdAt, changedAt, given, analysisId);
         }
     }
 

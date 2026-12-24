@@ -39,6 +39,12 @@ public class CampaignDay {
     private final boolean clockGoesOn;
     private final List<LocalDate> nextDays;
     private volatile Loaded loaded;
+    /** Null while the engine runs by itself. */
+    private volatile Clock onDemand;
+    private volatile Instant analysedUntil;
+
+    /** The campaign clock of a campaign that is analysed on demand: it showed this time at that moment, and goes on from there. */
+    private record Clock(Instant shows, Instant at) {}
 
     CampaignDay(FieldWatchProperties properties, TuningProperties tuning) {
         this.properties = properties;
@@ -57,6 +63,41 @@ public class CampaignDay {
     void loadNext(List<Delivery> rows) {
         int next = place() + 1;
         loaded = new Loaded(next, List.copyOf(rows), Instant.now(), endOf(next), loaded.without());
+    }
+
+    /**
+     * From now on somebody starts each analysis. Without a replay the clock begins when all records of the day are in, else at the start of the day.
+     *
+     * @param last what the clock showed before a restart, or null
+     */
+    void onDemand(Instant last) {
+        onDemand = new Clock(last != null ? last : properties.replaySpeed() <= 0 ? endOf(0) : startOf(properties.day()), Instant.now());
+    }
+
+    public boolean isOnDemand() {
+        return onDemand != null;
+    }
+
+    /** An analysis looks at the records up to this time. Only the first one may set the clock back, because no flag has a time yet. */
+    void analysing(Instant until) {
+        Instant now = now();
+        onDemand = new Clock(analysedUntil == null || until.isAfter(now) ? until : now, Instant.now());
+    }
+
+    /** The records of the campaign day up to this time are there. */
+    void analysed(List<Delivery> rows, Instant until) {
+        analysedUntil = until;
+        loaded = new Loaded(0, List.copyOf(rows), Instant.now(), until, null);
+    }
+
+    /** The time up to which an analysis on demand has read, or null: nothing yet, or the engine runs by itself. */
+    public Instant analysedUntil() {
+        return analysedUntil;
+    }
+
+    /** What a rule sees when it runs at the given time. */
+    RunContext context(List<Delivery> rows, LocalDate date, Instant time) {
+        return new RunContext(rows.stream().filter(d -> !d.arrivedAt().isAfter(time)).toList(), properties.campaign(), time, date, properties.timezone());
     }
 
     /** What a rule sees when it looks at the day before once more, because the last record of that day has arrived. Null when there is nothing to do. */
@@ -112,7 +153,7 @@ public class CampaignDay {
     }
 
     /** Midnight at the start of a day, in the campaign's own time zone. */
-    private Instant startOf(LocalDate day) {
+    Instant startOf(LocalDate day) {
         return day.atStartOfDay(properties.timezone()).toInstant();
     }
 
@@ -123,6 +164,8 @@ public class CampaignDay {
     public Instant now() {
         if (properties.day() == null) return Instant.now();
         double speed = properties.replaySpeed();
+        Clock asked = onDemand;
+        if (asked != null) return onDemandNow(asked, speed);
         Loaded on = loaded;
         if (on == null) return speed <= 0 ? endOf(0) : startOf(properties.day());
         boolean goesOn = clockGoesOn && on.place() == nextDays.size();
@@ -134,8 +177,17 @@ public class CampaignDay {
         return goesOn ? end.plus(elapsed.minus(replay)) : end;
     }
 
-    /** The time up to which the rules see records: now, but never past the end of the replay. */
+    private Instant onDemandNow(Clock asked, double speed) {
+        Duration elapsed = Duration.between(asked.at(), Instant.now()), left = Duration.between(asked.shows(), endOf(0));
+        Duration replay = speed <= 0 || left.isNegative() ? Duration.ZERO : Duration.ofMillis((long) (left.toMillis() / speed));
+        if (elapsed.compareTo(replay) < 0) return asked.shows().plusMillis((long) (elapsed.toMillis() * speed));
+        Instant from = replay.isZero() ? asked.shows() : endOf(0);
+        return clockGoesOn ? from.plus(elapsed.minus(replay)) : from;
+    }
+
+    /** The time up to which the rules see records: now, but never past the end of the replay. On demand: what the last analysis read. */
     public Instant dataTime() {
+        if (analysedUntil != null) return analysedUntil;
         Instant now = now();
         return properties.day() != null && now.isAfter(end()) ? end() : now;
     }

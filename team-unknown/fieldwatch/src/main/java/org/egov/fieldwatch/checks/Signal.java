@@ -19,6 +19,11 @@ public interface Signal {
         return false;
     }
 
+    /** It can only judge a finished day: this many hours after its end. Null: it measures while the records arrive. */
+    default Integer hoursAfterDay() {
+        return null;
+    }
+
     /**
      * The worst reading of a worker or area that broke the rule.
      *

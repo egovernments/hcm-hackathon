@@ -1,5 +1,6 @@
 package org.egov.fieldwatch.engine;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -133,10 +134,11 @@ public class StockSource {
             CROSS JOIN LATERAL jsonb_path_query(p.additionaldetails,
                 '$.projectType.cycles[*].deliveries[*].doseCriteria[*].ProductVariants[*] ? (@.quantity.double() > 1)') AS v
             WHERE c.tenantid = :tenant AND c.campaignnumber = :campaign""";
-    /** Up to four months of records, so a big state is read in small parts. With 300 accounts one part took over 60 seconds. */
-
+    /** This long after midnight every record of the day is in the table. Only the day itself counts here, so later ones change nothing. */
+    private static final Duration ALL_WRITTEN = Duration.ofHours(1);
 
     private final HcmDatabase hcm;
+    /** Up to four months of records, so a big state is read in small parts. With 300 accounts one part took over 60 seconds. */
     private final int accountsPerQuery;
     private final String openShipmentsSql;
     private final String movementsSql;
@@ -150,10 +152,10 @@ public class StockSource {
 
     StockSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
-        this.scanReceived = new PerDay<>(hcm::day);
-        this.movements = new PerDay<>(hcm::day);
-        this.given = new PerDay<>(hcm::day);
-        this.openShipments = new PerDay<>(hcm::day);
+        this.scanReceived = new PerDay<>(hcm);
+        this.movements = new PerDay<>(hcm);
+        this.given = new PerDay<>(hcm);
+        this.openShipments = new PerDay<>(hcm);
         this.accountsPerQuery = tuning.stock().accountsPerQuery();
         String days = String.valueOf(tuning.stock().lookbackDays());
         this.openShipmentsSql = OPEN_SHIPMENTS.replace("{lookback_days}", days);
@@ -169,7 +171,7 @@ public class StockSource {
 
     /** What this campaign's workers gave out, by worker, product and round. */
     public synchronized List<Given> given() {
-        return given.get(() -> List.copyOf(loadGiven(hcm.areas())));
+        return given.getUntil(hcm.dayEnd().plus(ALL_WRITTEN), () -> List.copyOf(loadGiven(hcm.areas())));
     }
 
     /** Shipments of this campaign that the receiver had not confirmed by the end of the day, oldest first. */

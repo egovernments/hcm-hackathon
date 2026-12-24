@@ -158,4 +158,32 @@ class CampaignDayTest {
         assertThat(none.now()).isBetween(before, Instant.now());
         assertThat(none.standsStill()).isFalse(); // so waiting times on the scoreboard are real too
     }
+
+    /** On demand: the campaign clock runs from the start of the day, and an analysis up to an earlier time never sets it back. */
+    @Test
+    void withoutARunningEngineTheClockGoesOnBetweenAnalyses() {
+        CampaignDay day = at(60);
+        day.onDemand(null);
+        assertThat(day.isOnDemand()).isTrue();
+        assertThat(day.now()).isBetween(START, START.plusSeconds(600));
+        assertThat(day.analysedUntil()).isNull();
+
+        Instant eleven = START.plus(Duration.ofHours(11)), six = START.plus(Duration.ofHours(18));
+        day.analysing(six);
+        day.analysed(List.of(), six);
+        assertThat(day.now()).isBetween(six, six.plusSeconds(600));
+        assertThat(day.dataTime()).isEqualTo(six);
+        day.analysing(eleven);
+        assertThat(day.now()).isAfterOrEqualTo(six);
+    }
+
+    @Test
+    void afterARestartOnDemandTheClockGoesOnWhereItWas() {
+        CampaignDay day = at(0);
+        day.onDemand(null);
+        assertThat(day.now()).as("a finished day").isBetween(END, END.plusSeconds(5));
+        Instant last = END.plus(Duration.ofHours(5));
+        day.onDemand(last);
+        assertThat(day.now()).isBetween(last, last.plusSeconds(5));
+    }
 }
