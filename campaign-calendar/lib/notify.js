@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { addDays, readable, readableRange, startOfWeek } from "./dates.js";
+import { REMIND_DAYS } from "./emergency.js";
 import { buildIcs } from "./ics.js";
 import { REASONS } from "./replies.js";
 import { SHARED, actsFor, withRounds } from "./rounds.js";
@@ -49,9 +50,33 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
       text: `Hello ${worker.name},\n\n${message}\n\nCampaign: ${campaign.name}\nDates: ${readableRange(campaign.start, campaign.end)}\nWhere: ${campaign.districts.map(districtName).join(", ")}\n\nSent by ${by}. If this is not meant for you, please tell them.`,
     }),
 
+    /** An emergency alert to one person or organisation: "new", "update" when its message changed, or "over". */
+    tellEmergency: (person, { title, districts, message, by }, news = "new") => {
+      const where = listed(districts.map(districtName)), isOver = news === "over";
+      return send({
+        to: person.email, subject: `${{ new: "EMERGENCY", update: "EMERGENCY, new message", over: "Over" }[news]}: ${title}, ${where}`,
+        text: `${person.name ? `Hello ${person.name},` : "Hello,"}\n\n${isOver ? `The emergency alert "${title}" in ${where} is over.` : message}${news === "new" && person.campaigns ? `\n\nYou have a campaign there soon. Check with ${by} whether its dates still work:\n${person.campaigns.map((c) => `- ${c.name}, ${readableRange(c.start, c.end)}`).join("\n")}` : ""}\n\nWhere: ${where}\nSent by ${by} from the campaign calendar: ${publicUrl}\nIf this is not meant for you, please tell them.`,
+      });
+    },
+
+    /** Tells coordinators that an alert goes away soon, so that a real emergency is not forgotten. Once for each last day. */
+    remindEmergencies: async () => {
+      const day = today();
+      store.forgetEmergencies(day);
+      if (!mailer) return;
+      for (const e of store.emergencies(day).filter((x) => x.until <= addDays(day, REMIND_DAYS) && x.reminded !== x.until)) {
+        const where = listed(e.districts.map(districtName)), to = [...new Set(store.all("SELECT id FROM orgs WHERE role = 'coordinator'").map((o) => store.alertEmail(o.id)).filter(Boolean))];
+        const sent = await Promise.all(to.map((email) => send({
+          to: email, subject: `Still an emergency? ${e.title} shows until ${readable(e.until)}`,
+          text: `Hello,\n\nThe emergency alert "${e.title}" in ${where} shows on the calendar until ${readable(e.until)}. After that day it goes away by itself. That does not mean that the emergency is over, and nobody is told.\n\nIs it still going on? Open the alert, choose Change, and pick a later day.\nIs it over? Open the alert and choose End this alert. The people who were warned can then hear it.\n\n${publicUrl}`,
+        }).then(() => true, (x) => { console.error("Emergency reminder failed:", x.code || x.name); return false; })));
+        if (sent.includes(true)) store.remindedOfEmergency(e.id, e.until);
+      }
+    },
+
     /** Runs one at a time: two runs at once could both send an alert before either marks it as sent. */
     run: () => {
-      const result = queue.then(() => notifier.sendAlerts());
+      const result = queue.then(async () => { await notifier.remindEmergencies(); return notifier.sendAlerts(); });
       queue = result.catch(() => {});
       return result;
     },
