@@ -42,6 +42,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The context answer carries `campaignNumber`, so a page can open the right campaign.
 - English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
 - The Report Assistant's own tests now run in the pull request checks.
+### Schedules after the campaign ended
+- Every schedule type works for a campaign that has ended. A repeating one needs an end date, at most `REPORT_SCHEDULE_AFTER_END_DAYS` (30) days ahead, and stops there. Alerts still stop at the campaign end.
 
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.

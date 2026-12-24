@@ -158,7 +158,7 @@ public class ScheduleDispatcher {
         boolean repeating = ScheduleViews.REPEATING.contains(type);
         if (repeating) {
             LocalDate campaignEnd = scope.campaign() == null ? null : scope.campaign().endDate();
-            Optional<EffectiveEnd> end = ScheduleTiming.effectiveEnd(s.endDate(), campaignEnd);
+            Optional<EffectiveEnd> end = ScheduleTiming.effectiveEnd(s.endDate(), campaignEnd, LocalDate.ofInstant(s.createdAt(), zone));
             LocalDate endDate = end.map(EffectiveEnd::date).orElse(null);
             String endReason = end.map(e -> e.reason().getValue()).orElse(null);
             if (!Objects.equals(endDate, s.effectiveEndDate()) || !Objects.equals(endReason, s.endReason())) {

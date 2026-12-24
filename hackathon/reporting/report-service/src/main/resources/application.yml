@@ -129,6 +129,8 @@ report:
     retry-delay: ${REPORT_RUN_RETRY_DELAY:PT5S}
     retry-multiplier: ${REPORT_RUN_RETRY_MULTIPLIER:2.0}
     leftover-age: ${REPORT_RUN_LEFTOVER_AGE:PT24H}
+  schedule:
+    after-end-days: ${REPORT_SCHEDULE_AFTER_END_DAYS:30}
   filestore:
     adapter: ${REPORT_FILESTORE_ADAPTER:}
     idle-timeout: ${REPORT_FILESTORE_IDLE_TIMEOUT:60s}

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -83,5 +84,42 @@ class ScheduleCreateTests extends ScheduleTestSupport {
         JsonNode earlier = created(owner, "key-end-02", schedule);
         assertThat(earlier.get("effectiveEndDate").asString()).isEqualTo("2031-02-01");
         assertThat(earlier.get("endReason").asString()).isEqualTo("USER");
+    }
+
+    @Test
+    void aRepeatingScheduleForAnEndedCampaignNeedsAnEndDateWithinTheLimit() throws Exception {
+        access.put(owner, new Access("NATIONAL_SUPERVISOR", 1, "BND_COUNTRY_A", LocalDate.parse("2031-01-04")));
+        Map<String, Object> schedule = daily("08:00", "UTC");
+        for (String refused : new String[] {null, "2031-02-05"}) {
+            schedule.put("endDate", refused);
+            create(owner, "key-after-01", schedule).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.Errors[0].code").value("INVALID_REQUEST"))
+                    .andExpect(jsonPath("$.Errors[0].params.field").value("schedule.endDate"))
+                    .andExpect(jsonPath("$.Errors[0].params.campaignEndDate").value("2031-01-04"))
+                    .andExpect(jsonPath("$.Errors[0].params.latestEndDate").value("2031-02-04"));
+        }
+        schedule.put("endDate", "2031-02-04");
+        JsonNode last = created(owner, "key-after-02", schedule);
+        assertThat(last.get("effectiveEndDate").asString()).isEqualTo("2031-02-04");
+        assertThat(last.get("endReason").asString()).isEqualTo("USER");
+    }
+
+    @Test
+    void theCampaignHasEndedOnlyWhenItsLastDayIsOverInTheScheduleTimezone() throws Exception {
+        access.put(owner, new Access("NATIONAL_SUPERVISOR", 1, "BND_COUNTRY_A", LocalDate.parse("2031-01-04")));
+        JsonNode lastDay = created(owner, "key-after-03", daily("21:00", "Pacific/Honolulu"));
+        assertThat(lastDay.get("endReason").asString()).isEqualTo("CAMPAIGN_END");
+    }
+
+    @Test
+    void aOneOffScheduleForAnEndedCampaignNeedsNoEndDate() throws Exception {
+        access.put(owner, new Access("NATIONAL_SUPERVISOR", 1, "BND_COUNTRY_A", LocalDate.parse("2031-01-04")));
+        Map<String, Object> schedule = daily("08:00", "UTC");
+        schedule.put("type", "NOW");
+        schedule.put("parameters", Map.of());
+        assertThat(created(owner, "key-after-04", schedule).get("status").asString()).isEqualTo("ACTIVE");
+        schedule.put("type", "ONCE");
+        schedule.put("parameters", Map.of("runAt", "2031-01-10T08:00:00Z"));
+        assertThat(created(owner, "key-after-05", schedule).get("status").asString()).isEqualTo("ACTIVE");
     }
 }

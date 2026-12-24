@@ -51,10 +51,12 @@ public class ScheduleCreation {
     private final JsonMapper json;
     private final Clock clock;
     private final Duration idempotencyWindow;
+    private final int afterEndDays;
 
     public ScheduleCreation(ScopeService scopes, SpecResolver specs, ScheduleTiming timing, ScheduleRepository schedules,
             ScheduleViews views, ConfigPort config, Audit audit, JsonMapper json, Clock clock,
-            @Value("${report.idempotency.window}") Duration idempotencyWindow) {
+            @Value("${report.idempotency.window}") Duration idempotencyWindow,
+            @Value("${report.schedule.after-end-days}") int afterEndDays) {
         this.scopes = scopes;
         this.specs = specs;
         this.timing = timing;
@@ -65,6 +67,7 @@ public class ScheduleCreation {
         this.json = json;
         this.clock = clock;
         this.idempotencyWindow = idempotencyWindow;
+        this.afterEndDays = afterEndDays;
     }
 
     @Transactional
@@ -93,8 +96,9 @@ public class ScheduleCreation {
         Optional<EffectiveEnd> end = Optional.empty();
         if (ScheduleViews.REPEATING.contains(type)) {
             LocalDate campaignEnd = scope.campaign() == null ? null : scope.campaign().endDate();
-            ScheduleTiming.checkUserEndDate(input.getEndDate(), campaignEnd);
-            end = ScheduleTiming.effectiveEnd(input.getEndDate(), campaignEnd);
+            LocalDate today = LocalDate.ofInstant(now, zone);
+            ScheduleTiming.checkUserEndDate(input.getEndDate(), campaignEnd, today, afterEndDays);
+            end = ScheduleTiming.effectiveEnd(input.getEndDate(), campaignEnd, today);
         }
         Instant first = timing.first(type, input.getParameters(), zone, now).orElseThrow();
         if (end.isPresent() && ScheduleTiming.pastEnd(first, end.get(), zone)) {
