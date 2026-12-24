@@ -21,11 +21,14 @@ import { describeTables, readChosen, tableOf } from "./lib/columns.js";
 import { SheetProblem, fetchSheet as readLinkedSheet, sheetUrl } from "./lib/sheet.js";
 import { isCalendar, readEvents } from "./lib/events.js";
 import { aboutPage } from "./lib/about.js";
-import { CAUSES, PRIVATE, WEAK, coverOf, fitsGap, gapsOf, lessonView, lessonsFor, readResults, resultView, totalsOf } from "./lib/insights.js";
+import { movesView, outcomeOf } from "./lib/report.js";
+import { CAUSES, PRIVATE, WEAK, coverOf, fitsGap, gapsOf, lessonView, lessonsFor, levelOf, readResults, resultView, tipFor, totalsOf } from "./lib/insights.js";
 import { guidePage } from "./lib/guide.js";
 import { planState } from "./lib/plans.js";
 import { SHARED, activeRoundOf, actsFor, termsOf, withRounds } from "./lib/rounds.js";
 import { findOverlaps, overlapsWith, suggestClearDates } from "./lib/overlaps.js";
+import { alertWarning, joinResults } from "./lib/learned.js";
+import { KINDS as EMERGENCIES, REMIND_DAYS, concerns, reachOf, readChange, readDistricts, readEmergency } from "./lib/emergency.js";
 import { KINDS, NEARBY, WITHIN, findWorkers, kindOf, typeKey } from "./lib/workers.js";
 
 import { typeOf } from "./public/parts.js";
@@ -143,6 +146,22 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   const limitSheet = createLimiter(12, 600000);
   const checkRoom = (org) => {
     if (store.one("SELECT count(*) n FROM campaigns WHERE org_id = ?", org.id).n > MAX_CAMPAIGNS) throw new HttpError(400, `An organisation can have at most ${MAX_CAMPAIGNS} campaigns`);
+  };
+
+  /** Whose earlier dates and report this person may see: the organisation's own, and all for coordinators. */
+  const mayReview = (org, c) => Boolean(org) && (org.role === "coordinator" || c.orgId === org.id);
+  const movesFor = (org) => {
+    const changes = store.dateChanges();
+    return (c) => { const moved = mayReview(org, c) && changes.get(c.id); return moved ? { moves: movesView(moved, config.timeZone) } : {}; };
+  };
+  /** One page about a finished campaign: what was planned, what moved, what was reached, and what the next one should know. */
+  const reportOn = (org, id) => {
+    const campaigns = store.campaigns(), c = campaigns.find((x) => x.id === id);
+    if (!c || !mayReview(org, c)) throw new HttpError(403, "This report is for the organisation and coordinators");
+    if (c.end >= today() || c.status === "cancelled") throw new HttpError(409, "There is a report once the campaign has finished");
+    const { moves = [] } = movesFor(org)(c), rows = store.allResults().filter((r) => r.campaign_id === c.id), first = rows[0];
+    const joined = store.rounds(today()).filter((r) => r.agreedAt && r.status !== "ended" && r.accepted.some((m) => m.campaignId === c.id)).flatMap((r) => r.accepted.filter((m) => m.campaignId !== c.id).map((m) => ({ name: m.campaign.name, org: m.campaign.org })));
+    return { id: c.id, first: moves[0]?.from ?? [c.start, c.end], moves, outcome: outcomeOf(rows, campaigns, resultView), cause: first ? resultView(first).cause : null, note: first?.note ?? "", worked: first?.worked ?? "", tip: first ? tipFor(first.cause) : "", joined };
   };
 
   const saveOne = (org, input, id = null) => {
@@ -376,6 +395,16 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     const all = org ? store.allResults() : [], isVerified = Boolean(org) && !store.unverified().has(org.id);
     return { own: all.filter((r) => org.role === "coordinator" || r.org_id === org.id), others: isVerified && org.role !== "coordinator" ? all.filter((r) => r.org_id !== org.id && r.shared !== PRIVATE) : [] };
   };
+  const gapsFor = (org, { own, others }) => gapsOf([...own, ...others], store.campaigns(), (r) => org?.role === "coordinator" || r.org_id === org?.id);
+  /** The same for Ask AI. Someone who is not signed in gets only the sums that Insights shows everyone. */
+  const learnedBy = (org) => {
+    const seen = learnsFrom(org), isCoordinator = org?.role === "coordinator";
+    return {
+      access: !org ? null : isCoordinator ? "all" : store.unverified().has(org.id) ? "own" : "shared",
+      results: joinResults(seen.own.map((r) => ({ ...resultView(r), org: r.org, tip: tipFor(r.cause) })), seen.others.filter(isLesson).map(lessonView), levelOf), gaps: gapsFor(org, seen), totals: totalsOf(store.allResults(), isCoordinator),
+    };
+  };
+  const isLesson = (r) => (r.cause && r.cause !== "none") || r.note || r.worked || r.missed;
   /** "We will cover this": a campaign takes over places that an earlier one missed. Without a campaign, the promise is taken back. */
   const coverGap = (org, key, body) => {
     const { own, others } = learnsFrom(org), gap = [...own, ...others].find((r) => r.key === key && r.missed && !r.closed), campaigns = store.campaigns();
@@ -400,15 +429,15 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   const askContext = (body, org) => {
     const campaigns = store.campaigns(), districts = store.districts(), rounds = store.rounds(today());
     return {
-      campaigns, districts, orgs: [...new Set(campaigns.map((c) => c.org))], me: org?.name || null, overlaps: withRounds(store.overlaps(config.windowDays), rounds), fixed: inRounds(rounds), today: today(), windowDays: config.windowDays,
+      campaigns, districts, orgs: [...new Set(campaigns.map((c) => c.org))], me: org?.name || null, overlaps: withRounds(store.overlaps(config.windowDays), rounds), fixed: inRounds(rounds), today: today(), windowDays: config.windowDays, learned: learnedBy(org), asker: org ?? null, alerts: openEmergencies(org),
       find: districtFinder(districts), nameOf: districtName, here: districtExists(String(body.here ?? "")) ? body.here : null, shown: Array.isArray(body.shown) ? body.shown : [],
     };
   };
   const listOf = (v) => (Array.isArray(v) ? v.slice(-MAX_ENTRIES) : []);
-  /** What a special search runs on. It holds only what everyone can see in the calendar. */
+  /** What a special search runs on. It holds only what the person asking can see in the calendar. */
   const searchCopy = (context) => {
     const facts = factsFor(null, []), rounds = store.rounds(today()).filter((r) => r.members.length > 1);
-    return copyFor({ ...context, campaigns: context.campaigns.map((c) => ({ ...c, targets: facts(c).targets })), rounds, replies: store.replies(today()), added: store.addedOn(), orgName: store.orgName });
+    return copyFor({ ...context, moves: movesFor(context.asker), campaigns: context.campaigns.map((c) => ({ ...c, targets: facts(c).targets })), rounds, replies: store.replies(today()), added: store.addedOn(), orgName: store.orgName });
   };
 
   /* What HCM's project service adds to a campaign, once it is launched there. */
@@ -458,7 +487,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     return { ok: true };
   };
 
-  /* Who to tell: workers by the campaigns they were assigned to before. They are HCM's people, so only coordinators see them, and only for a campaign that is in HCM. */
+  /* Find workers: workers by the campaigns they were assigned to before. They are HCM's people, so only coordinators see them, and only for a campaign that is in HCM. */
   const isHcm = (c) => c.source === "HCM";
   const mayTell = (org, c) => org?.role === "coordinator" && isHcm(c) && canRun(c) && c.districts.length > 0;
   const toldState = (org, c, messages) => {
@@ -514,6 +543,78 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     store.log("workers_told", org.id, { workers: ids.length, emailed });
     return { count: ids.length, emailed, failed: sent.length - emailed };
   };
+
+  /* Emergency alerts: a coordinator warns a whole district at once, until a day it chooses. Only coordinators send, change and end, and only they see how many it reached. */
+  const limitEmergency = createLimiter(6, 600000, "That is a lot of alerts. Try again in a few minutes.");
+  const readOr400 = (read) => { try { return read(); } catch (e) { throw new HttpError(400, e.message); } };
+  /** `onTop`: the notice shows on every page. For coordinators, and for an organisation with a campaign there soon until it closes the notice. Others see it where they look at the district. */
+  const openEmergencies = (org) => {
+    const list = store.emergencies(today()), isPartner = org?.role === "partner", campaigns = isPartner && list.length ? store.campaigns() : [], closed = isPartner ? store.closedEmergencies(org.id) : new Set();
+    return list.map(({ id, kind, title, districts, at, until, workers, emailed, message, by }) => ({
+      id, kind, title, districts, at, until, day: dayInZone(at, config.timeZone), onTop: org?.role === "coordinator" || (isPartner && !closed.has(id) && concerns(org.id, campaigns, districts, today())),
+      ...(org ? { message, by } : {}), ...(org?.role === "coordinator" ? { workers, emailed } : {}),
+    }));
+  };
+  const reachIn = (districts) => reachOf({ districts, today: today(), workers: store.workers(), campaigns: store.campaigns(), partners: store.partners(), alertEmail: store.alertEmail, followers: store.districtFollowers() });
+  /** Ten at a time, so that a large district does not flood the mail server. A failed one does not stop the others. Gives back who got it. */
+  const mailAll = async (people, work) => {
+    const sent = [];
+    for (let i = 0; notifier.enabled && i < people.length; i += 10) sent.push(...(await Promise.all(people.slice(i, i + 10).map((p) => work(p).then(() => p, (e) => { console.error("Emergency email failed:", e.code || e.name); return null; })))).filter(Boolean));
+    return sent;
+  };
+  const openEmergency = (id) => { const e = store.emergencies(today()).find((x) => x.id === id); if (!e) throw new HttpError(404, "This alert has already ended"); return e; };
+  /** Who heard about an alert. One that is older than this list falls back on whoever would hear today. */
+  const warned = (e) => { const told = store.emergencyTold(e.id); return told.length || !e.emailed ? told : reachIn(e.districts).mail; };
+  const isOut = (e) => { if (store.emergencies(today()).some((x) => x.id !== e.id && x.title.toLowerCase() === e.title.toLowerCase() && x.districts.some((d) => e.districts.includes(d)))) throw new HttpError(409, "This alert is already out in one of these districts. End it first, or give the new one another title."); };
+  /** Who hears of a change: the people it newly reaches, and those already warned when the message is new. */
+  const changeReach = (e, districts) => {
+    const told = warned(e), known = new Set(told.map((p) => p.email.toLowerCase())), reach = reachIn(districts);
+    return { told, reach, fresh: districts.length > e.districts.length ? reach.mail.filter((p) => !known.has(p.email.toLowerCase())) : [] };
+  };
+  const sendEmergency = async (org, body) => {
+    const e = { ...readOr400(() => readEmergency(body, districtExists, today())), by: requireCoordinator(org).name };
+    isOut(e);
+    limitEmergency(org.id);
+    const reach = reachIn(e.districts), id = store.addEmergency(e);
+    if (e.until <= addDays(today(), REMIND_DAYS)) store.remindedOfEmergency(id, e.until); // chosen a moment ago, so no reminder is needed
+    const sent = await mailAll(reach.mail, (p) => notifier.tellEmergency(p, e));
+    store.tellEmergency(id, sent);
+    store.countEmergency(id, reach.workers, sent.length);
+    store.log("emergency_sent", org.id, { kind: e.kind, districts: e.districts.length, workers: reach.workers, emailed: sent.length });
+    return { id, workers: reach.workers, emailed: sent.length, failed: notifier.enabled ? reach.mail.length - sent.length : 0 };
+  };
+  const changeEmergency = async (org, id, body) => {
+    requireCoordinator(org);
+    const e = openEmergency(id), { next, isNew, isWider, isLonger } = readOr400(() => readChange(e, body, districtExists, today()));
+    if (!isNew && !isWider && next.until === e.until) throw new HttpError(400, "Nothing has changed yet");
+    isOut(next);
+    const { told, reach, fresh } = changeReach(e, next.districts), again = isNew && body.tell ? told : [];
+    if (fresh.length + again.length) limitEmergency(org.id);
+    if (!store.changeEmergency(next)) throw new HttpError(404, "This alert has already ended");
+    if (isNew || isWider || isLonger) store.reopenEmergency(id);
+    if (next.until !== e.until && next.until <= addDays(today(), REMIND_DAYS)) store.remindedOfEmergency(id, next.until);
+    const by = { ...next, by: org.name }, first = await mailAll(fresh, (p) => notifier.tellEmergency(p, by)), second = await mailAll(again, (p) => notifier.tellEmergency(p, by, "update"));
+    store.tellEmergency(id, first);
+    store.countEmergency(id, reach.workers, e.emailed + first.length);
+    store.log("emergency_changed", org.id, { message: isNew, districts: next.districts.length, emailed: first.length + second.length });
+    return { emailed: first.length + second.length, failed: notifier.enabled ? fresh.length + again.length - first.length - second.length : 0 };
+  };
+  const endEmergency = async (org, id, body) => {
+    requireCoordinator(org);
+    const e = openEmergency(id), told = body.tell ? warned(e) : [];
+    if (!store.endEmergency(id)) throw new HttpError(404, "This alert has already ended");
+    const emailed = (await mailAll(told, (p) => notifier.tellEmergency(p, { ...e, by: org.name }, "over"))).length;
+    store.forgetEmergencies(today());
+    store.log("emergency_ended", org.id, { emailed });
+    return { emailed };
+  };
+  /** Hides the notice for one organisation. It still shows where someone looks at the district or plans there. */
+  const closeEmergency = (org, id) => {
+    if (org.role === "coordinator") throw new HttpError(400, "End the alert instead. A coordinator sees every open alert.");
+    store.closeEmergency(openEmergency(id).id, org.id);
+    return {};
+  };
+  const EMERGENCY = { end: endEmergency, change: changeEmergency, close: closeEmergency };
 
   /** What anyone may see of a joint round. */
   const openRound = (r) => ({
@@ -663,7 +764,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
 
   const routes = {
     "GET /api/bootstrap": ({ org }) => ({
-      org: org && { ...org, verified: !store.unverified().has(org.id), email: store.account(org.id).email, confirmed: Boolean(store.account(org.id).confirmed), sheet: sheetFor(org), alertEmail: store.alertEmail(org.id), follows: store.follows(store.alertEmail(org.id)), contact: store.one("SELECT email, confirmed, shared FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, causes: CAUSES.map(([code, label]) => [code, label]), categories: CATEGORIES, statuses: STATUSES, districts: store.districts(),
+      org: org && { ...org, verified: !store.unverified().has(org.id), email: store.account(org.id).email, confirmed: Boolean(store.account(org.id).confirmed), sheet: sheetFor(org), alertEmail: store.alertEmail(org.id), follows: store.follows(store.alertEmail(org.id)), contact: store.one("SELECT email, confirmed, shared FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, causes: CAUSES.map(([code, label]) => [code, label]), categories: CATEGORIES, statuses: STATUSES, districts: store.districts(), emergencies: openEmergencies(org), emergencyKinds: EMERGENCIES,
       emailEnabled: notifier.enabled, askEnabled: Boolean(readQuestion), adviceEnabled: Boolean(advise), planEnabled: Boolean(readPlan), publicUrl: config.publicUrl, hcm: { live: Boolean(sync), lastSync: syncState.at || null, error: syncState.error || null, hidden: syncState.hidden || 0 },
     }),
     /** The microplan link goes only to its owner, coordinators, and the sides of a joint round that accepted. */
@@ -671,18 +772,18 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       const links = org ? store.microplans() : new Map();
       const partners = new Set(org ? store.rounds(today()).filter((r) => r.agreedAt && r.status !== "ended" && r.accepted.some((m) => m.campaign.orgId === org.id)).flatMap((r) => r.accepted.map((m) => m.campaignId)) : []);
       const unverified = store.unverified(), answers = planState(store, today()), unsure = new Set(org?.role === "coordinator" && notifier.enabled ? store.partners().filter((p) => p.email && !p.confirmed).map((p) => p.id) : []), hidden = (c) => (org && (org.role === "coordinator" || c.orgId === org.id) ? {} : { reference: undefined }); // an owner's own number is not public
-      const messages = org && store.hasWorkers() ? store.messages() : null, all = store.campaigns(), facts = factsFor(org, org ? findOverlaps(all, config.windowDays) : []);
+      const messages = org && store.hasWorkers() ? store.messages() : null, all = store.campaigns(), facts = factsFor(org, org ? findOverlaps(all, config.windowDays) : []), moves = movesFor(org);
       const results = org ? store.allResults().filter((r) => org.role === "coordinator" || r.org_id === org.id) : [], learned = (c) => {
         if (!org || (org.role !== "coordinator" && c.orgId !== org.id)) return {};
         const saved = results.filter((r) => r.campaign_id === c.id), lessons = c.status !== "cancelled" && c.end >= today() ? lessonsFor(c, results) : [];
         return { ...(lessons.length ? { lessons } : {}), ...(saved.length ? { results: { rows: saved.map(resultView), cause: saved[0].cause, note: saved[0].note, worked: saved[0].worked, shared: saved[0].shared } } : {}) };
       };
-      return { campaigns: all.map((c) => ({ ...c, ...learned(c), ...hidden(c), ...(unverified.has(c.orgId) ? { unverified: true } : {}), ...(unsure.has(c.orgId) ? { unconfirmed: true } : {}), ...answers(c, org), ...facts(c), ...toldState(org, c, messages), ...(links.has(c.id) && (org.role === "coordinator" || c.orgId === org.id || partners.has(c.id)) ? { microplan: links.get(c.id) } : {}) })) };
+      return { campaigns: all.map((c) => ({ ...c, ...learned(c), ...hidden(c), ...(unverified.has(c.orgId) ? { unverified: true } : {}), ...(unsure.has(c.orgId) ? { unconfirmed: true } : {}), ...answers(c, org), ...facts(c), ...moves(c), ...toldState(org, c, messages), ...(links.has(c.id) && (org.role === "coordinator" || c.orgId === org.id || partners.has(c.id)) ? { microplan: links.get(c.id) } : {}) })) };
     },
     /** Results of earlier campaigns: an organisation's own (coordinators: all), and sums that name nobody. */
     "GET /api/insights": ({ org }) => {
       const all = store.allResults(), isCoordinator = org?.role === "coordinator", { own, others } = learnsFrom(org), byDate = (a, b) => b.month.localeCompare(a.month);
-      return { verified: Boolean(org) && !store.unverified().has(org.id), shared: others.filter((r) => (r.cause && r.cause !== "none") || r.note || r.worked || r.missed).map(lessonView).sort(byDate), gaps: gapsOf([...own, ...others], store.campaigns(), (r) => isCoordinator || r.org_id === org?.id).map((g) => ({ ...g, mine: g.mine && !isCoordinator })), weak: WEAK, sample: !all.length ? null : all.every((r) => r.sample) ? "all" : all.some((r) => r.sample) ? "some" : null, totals: totalsOf(all, isCoordinator), results: own.map((r) => ({ ...resultView(r), campaign: r.campaign_id, ...(isCoordinator ? { org: r.org } : {}) })).sort((a, b) => a.percent - b.percent) };
+      return { verified: Boolean(org) && !store.unverified().has(org.id), shared: others.filter(isLesson).map(lessonView).sort(byDate), gaps: gapsFor(org, { own, others }).map((g) => ({ ...g, mine: g.mine && !isCoordinator })), weak: WEAK, sample: !all.length ? null : all.every((r) => r.sample) ? "all" : all.some((r) => r.sample) ? "some" : null, totals: totalsOf(all, isCoordinator), results: own.map((r) => ({ ...resultView(r), campaign: r.campaign_id, ...(isCoordinator ? { org: r.org } : {}) })).sort((a, b) => a.percent - b.percent) };
     },
     "GET /api/rounds": () => ({ rounds: store.rounds(today()).filter((r) => r.members.length > 1).map(openRound) }),
     "POST /api/merge/advice": ({ org, body, ip }) => adviceOn(requireOrg(org), body, ip),
@@ -723,6 +824,11 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       saveReply(orgTopic(org.id), org.name, body, String(body.district));
       return { ok: true };
     },
+    /** How many an alert would reach, before it is sent. No address leaves the server. */
+    "POST /api/emergencies/reach": ({ org, body }) => { requireCoordinator(org); const districts = readOr400(() => readDistricts(body, districtExists)), e = body.id ? openEmergency(String(body.id)) : null;
+      if (e) { const all = [...new Set([...e.districts, ...districts])], { told, fresh } = changeReach(e, all); return { fresh: fresh.length, told: told.length }; }
+      const { mail, ...r } = reachIn(districts); return { ...r, addresses: mail.length }; },
+    "POST /api/emergencies": ({ org, body }) => sendEmergency(requireCoordinator(org), body),
     "POST /api/workers/find": ({ org, body }) => workersFor(requireOrg(org), body),
     "POST /api/workers/suggest": ({ org, body, ip }) => suggestKind(requireOrg(org), body, ip),
     "POST /api/workers/tell": ({ org, body }) => tellWorkers(requireOrg(org), body),
@@ -737,7 +843,8 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       const campaigns = store.campaigns();
       const draft = { id, category: String(category), start, end, districts };
       const overlaps = overlapsWith(draft, campaigns, config.windowDays).map(({ other, type, reason, districts }) => ({ type, reason, districts, other: { name: other.name, org: other.org, category: other.category, status: other.status, start: other.start, end: other.end } }));
-      return { overlaps, suggestion: overlaps.length ? suggestClearDates(draft, campaigns, config.windowDays, addDays(today(), 1)) : null };
+      const warning = alertWarning(openEmergencies(null), districts, districtName);
+      return { ...(warning ? { warning } : {}), overlaps, suggestion: overlaps.length ? suggestClearDates(draft, campaigns, config.windowDays, addDays(today(), 1)) : null };
     },
 
     /** The AI turns the question into a form. Only the question, earlier questions and district names go to it. */
@@ -1011,14 +1118,14 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       if (!c) throw new HttpError(404, "This campaign can no longer be changed here");
       const start = input.get("start"), end = input.get("end");
       if (input.get("action") !== "move" || (start === c.start && end === c.end)) { confirmOne(org, c.id); store.log("updated_by_email", org.id); return `Thank you. ${c.name} is marked as checked today.`; }
-      saveOne(org, { ...c, start, end }, c.id);
+      saveOne(org, { ...c, start, end, moveReason: input.get("reason") }, c.id);
       store.log("updated_by_email", org.id);
       const met = overlapsWith({ ...c, start, end }, store.campaigns(), config.windowDays).filter((o) => o.other.end >= today());
       return `Saved. ${c.name} now runs ${readableRange(start, end)}. ${met.length ? `It meets ${met.slice(0, 3).map((o) => `${o.other.name} (${o.other.org}), ${readableRange(o.other.start, o.other.end)}: ${o.type === "clash" ? "a clash" : "a chance to combine"}`).join("; ")}${met.length > 3 ? `; and ${met.length - 3} more` : ""}.` : "It overlaps nothing."}`;
     }) : "";
     const rows = mine().map((c) => `<li class="card t-${typeOf(c.category)}"><strong>${html(c.name)}</strong><p class="muted">${html(readableRange(c.start, c.end))} · ${html(c.category)} · ${html(c.districts.map(districtName).join(", "))}</p>
       <div class="answers"><form method="post" action="/plans?token=${encodeURIComponent(token)}"><input type="hidden" name="campaign" value="${html(c.id)}"><button class="primary" name="action" value="keep">Still correct</button></form>
-      <details><summary>The dates changed</summary><form method="post" action="/plans?token=${encodeURIComponent(token)}"><input type="hidden" name="campaign" value="${html(c.id)}"><div class="two"><label class="field"><span>Start date</span><input type="date" name="start" value="${c.start}" required></label><label class="field"><span>End date</span><input type="date" name="end" value="${c.end}" required></label></div><button name="action" value="move">Save new dates</button></form></details></div></li>`).join("");
+      <details><summary>The dates changed</summary><form method="post" action="/plans?token=${encodeURIComponent(token)}"><input type="hidden" name="campaign" value="${html(c.id)}"><div class="two"><label class="field"><span>Start date</span><input type="date" name="start" value="${c.start}" required></label><label class="field"><span>End date</span><input type="date" name="end" value="${c.end}" required></label></div><label class="field"><span>Why? (optional)</span><small class="muted">Only you and coordinators see this.</small><input name="reason" maxlength="200"></label><button name="action" value="move">Save new dates</button></form></details></div></li>`).join("");
     return htmlPage(`Plans of ${org.name}`, `${message}<p>Are these dates still correct? Everyone sees your answer straight away.</p>${rows ? `<ul class="cards">${rows}</ul>` : "<p>There are no plans to check.</p>"}`);
   };
 
@@ -1101,8 +1208,10 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
         const request = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/request(?:\/(reply|close))?$/.exec(url.pathname);
         const cover = method === "POST" && /^\/api\/gaps\/([\w-]+)\/cover$/.exec(url.pathname);
         const results = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/results$/.exec(url.pathname);
+        const report = method === "GET" && /^\/api\/campaigns\/([\w-]+)\/report$/.exec(url.pathname);
+        const alarm = method === "POST" && /^\/api\/emergencies\/([\w-]+)\/(end|change|close)$/.exec(url.pathname);
         const onRound = method === "POST" && /^\/api\/rounds\/([\w-]+)\/(answer|invite)$/.exec(url.pathname);
-        const route = cover ? ({ org, body }) => coverGap(requireOrg(org), cover[1], body) : results ? ({ org, body }) => saveResultsOf(requireOrg(org), results[1], body) : onRound ? ({ org, body }) => (onRound[2] === "answer" ? answerRound : inviteToRound)(requireOrg(org), onRound[1], body) : request ? ({ org, body }) => onRequest(requireOrg(org), request[1], request[2] || "ask", body) : confirm ? ({ org, body }) => confirmOne(requireOrg(org), confirm[1], body) : edit ? ({ org, body }) => saveOne(requireOrg(org), body, edit[1]) : routes[`${method} ${url.pathname}`];
+        const route = report ? ({ org }) => reportOn(requireOrg(org), report[1]) : alarm ? ({ org, body }) => EMERGENCY[alarm[2]](requireOrg(org), alarm[1], body) : cover ? ({ org, body }) => coverGap(requireOrg(org), cover[1], body) : results ? ({ org, body }) => saveResultsOf(requireOrg(org), results[1], body) : onRound ? ({ org, body }) => (onRound[2] === "answer" ? answerRound : inviteToRound)(requireOrg(org), onRound[1], body) : request ? ({ org, body }) => onRequest(requireOrg(org), request[1], request[2] || "ask", body) : confirm ? ({ org, body }) => confirmOne(requireOrg(org), confirm[1], body) : edit ? ({ org, body }) => saveOne(requireOrg(org), body, edit[1]) : routes[`${method} ${url.pathname}`];
         if (!route) throw new HttpError(404, "Not found");
         if (method !== "GET") {
           // A JSON content type cannot be sent by another site's form, and the cookie is SameSite=Strict
