@@ -91,7 +91,7 @@ def receive_file(
     )
     session.add(file)
     session.flush()
-    saved = [(_save_sheet(session, file, index, sheet), sheet) for index, sheet in enumerate(sheets)]
+    saved = [(save_sheet(session, file, index, sheet), sheet) for index, sheet in enumerate(sheets)]
     _report_formulas(session, file, saved)
     record(
         session,
@@ -154,7 +154,8 @@ def _open(file_id: str, name: str, data: bytes, limits: ReadLimits) -> tuple[lis
     return sheets, None
 
 
-def _save_sheet(session: Session, file: UploadedFile, index: int, raw: RawSheet) -> FileSheet:
+def save_sheet(session: Session, file: UploadedFile, index: int, raw: RawSheet) -> FileSheet:
+    """Every row exactly as it is; nothing is interpreted."""
     sheet = FileSheet(
         microplan_id=file.microplan_id,
         uploaded_file_id=file.id,

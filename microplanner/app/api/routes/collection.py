@@ -1,4 +1,4 @@
-"""The planner's side of collecting data: the form, the people and the answers (Ch 14)."""
+"""The planner's side of collecting data: the form, the people, the answers and the build (Ch 14)."""
 
 from __future__ import annotations
 
@@ -22,9 +22,10 @@ from app.api.collect_schemas import (
     SetForm,
     VillageOut,
 )
-from app.api.deps import Boundaries, CurrentUser, Db, Hcm, TenantPlan
+from app.api.deps import Boundaries, CurrentUser, Db, Files, Grid, Hcm, Roofs, TenantPlan
 from app.api.downloads import XLSX, attachment
-from app.api.schemas import CODE_MAX, CODE_PATTERN
+from app.api.routes.plan import OutsideSources, build_with_outside_data
+from app.api.schemas import CODE_MAX, CODE_PATTERN, PlanOut
 from app.core.config import get_settings
 from app.services.collecting.answers import area_answers, area_facts, area_outlines
 from app.services.collecting.collection import (
@@ -40,6 +41,7 @@ from app.services.collecting.form_commands import change_form, finish_form, set_
 from app.services.collecting.forms import questions_of, site_questions
 from app.services.collecting.people import people_from_file, people_workbook
 from app.services.collecting.review import accept_answer, send_back_answer
+from app.services.collecting.to_plan import use_answers
 from app.services.mapping.sheets import plan_profile
 
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["collect data"])
@@ -171,6 +173,24 @@ def send_back(plan: TenantPlan, area_id: AreaId, body: SendBack, db: Db, user: C
     """The person sees the comment above their form and can correct it with the same link."""
     send_back_answer(db, plan.id, area_id, user, comment=body.comment)
     return _area(plan, area_id, db)
+
+
+@router.post("/collection/build", response_model=PlanOut)
+def build_from_answers(
+    *,
+    plan: TenantPlan,
+    db: Db,
+    store: Files,
+    user: CurrentUser,
+    boundaries: Boundaries,
+    hcm: Hcm,
+    grid: Grid,
+    roofs: Roofs,
+) -> PlanOut:
+    """Build the plan from every accepted answer. Can run again when more answers come in: what the planner
+    changed stays. A health area without an accepted answer is not in the plan and becomes a question."""
+    use_answers(db, store, get_settings(), plan.id, user, boundaries=boundaries)
+    return build_with_outside_data(plan, db, user, OutsideSources(boundaries, hcm, grid, roofs))
 
 
 def _collection(plan: TenantPlan, db: Db) -> CollectionOut:

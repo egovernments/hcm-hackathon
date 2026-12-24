@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, status
 from sqlalchemy.orm import Session
 
 from app.adapters.db.models import LocationLevel, Microplan
+from app.adapters.geo import PopulationGrid, RoofSource
 from app.adapters.hcm.boundary import BoundarySource
 from app.adapters.hcm.tables import HcmData
 from app.api.deps import Boundaries, CurrentUser, Db, Grid, Hcm, Roofs, TenantPlan
@@ -28,6 +30,7 @@ from app.api.schemas import (
     SetRate,
 )
 from app.core.config import get_settings
+from app.domain.actor import Actor
 from app.services.outside_data.commands import collect
 from app.services.outside_data.from_hcm import refresh_from_hcm
 from app.services.planning.build import build_plan
@@ -77,9 +80,26 @@ def build(
 
     409 until every sheet is confirmed and every place decided, and during the review (reopen first).
     """
+    return build_with_outside_data(plan, db, user, OutsideSources(boundaries, hcm, grid, roofs))
+
+
+@dataclass(frozen=True)
+class OutsideSources:
+    """What this server can compare a plan with."""
+
+    boundaries: BoundarySource
+    hcm: HcmData | None
+    grid: PopulationGrid | None
+    roofs: RoofSource | None
+
+
+def build_with_outside_data(plan: Microplan, db: Session, user: Actor, sources: OutsideSources) -> PlanOut:
+    """The same build for a plan from files and a plan from answers of the field."""
+    boundaries, hcm = sources.boundaries, sources.hcm
     if hcm is not None:
         refresh_from_hcm(db, get_settings(), plan.id, boundaries, hcm)
-    build_plan(db, plan.id, user, outside=collect(db, plan.id, boundaries, grid, roofs))
+    outside = collect(db, plan.id, boundaries, sources.grid, sources.roofs)
+    build_plan(db, plan.id, user, outside=outside)
     if hcm is not None:
         suggest_last_places(db, plan.id, _earlier_places(plan, db, boundaries, hcm))
     return PlanOut.model_validate(plan_view(db, plan))
