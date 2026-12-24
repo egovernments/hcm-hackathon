@@ -15,7 +15,7 @@ flowchart LR
     bot["Kalenda chatbot<br/>(assistant)"]
     admin["Administrator"]
     svc["campaign-calendar-service<br/>Spring Boot · Java 17"]
-    db[("PostgreSQL<br/>calendar-db")]
+    db[("PostgreSQL<br/>shared_calendar_db")]
     google["Google Sign-In"]
     dhis2["DHIS2 server<br/>(partner's)"]
     osm["OpenStreetMap<br/>Overpass API"]
@@ -47,7 +47,7 @@ flowchart LR
 | Service | Image | Address |
 |---|---|---|
 | `calendar` | this service (`Dockerfile`) | `https://calendar-<team>.hack.digit.org/campaign-calendar` |
-| `calendar-db` | `postgres:15-alpine` | `calendar-db:5432` (internal only) |
+| `shared_calendar_db` | Postgres 16 with a permanent disk, from the organisers | `teamdb:5432` (internal only) |
 | `console` | website + HCM Console build | `https://console-<team>.hack.digit.org` (calls this service under `/campaign-calendar`) |
 | `assistant` | Kalenda chatbot | `https://assistant-<team>.hack.digit.org` |
 
