@@ -245,7 +245,7 @@ class ChatTests {
         assertThat(past.at("/0/report").asString()).isEqualTo("COVERAGE_BY_BOUNDARY");
         assertThat(past.at("/0/areaTypes/0").asString()).isEqualTo("DISTRICT");
         assertThat(sent.getLast().toString()).doesNotContain(own);
-        assertThat(message.get("text").asString()).startsWith("Yes. The report \"coverage by boundary\" for all your areas was created on ");
+        assertThat(message.get("text").asString()).startsWith("Yes. The report \"Coverage by area\" for all your areas was created on ");
         assertThat(message.at("/actions/0/action").asString()).isEqualTo("OPEN_REPORT");
         assertThat(message.at("/actions/0/ref").asString()).isEqualTo(own);
     }

@@ -21,6 +21,7 @@ import java.util.stream.Stream;
 import org.egov.hcm.report.adapter.projecttree.BoundaryChildren;
 import org.egov.hcm.report.core.Idempotency;
 import org.egov.hcm.report.core.audit.Audit;
+import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Template;
 import org.egov.hcm.report.core.insight.InsightService;
@@ -87,6 +88,7 @@ public class ChatService {
     private static final int MAX_OPTIONS = 6;
     private static final int MAX_AREAS_SHOWN = 50;
     private static final String DATES = "date_range";
+    private static final String SENTENCE = "HCM_CHAT_";
     private static final String REWORD = "I did not understand that. Which report do you need, and for which area?";
 
     private static final Map<String, SuggestedQuestion> QUESTIONS = Map.of(
@@ -275,7 +277,7 @@ public class ChatService {
         offered.add(tools.openSaved(Stream.concat(mine.stream().map(f -> f.saved().code()), past.keySet().stream()).toList()));
         facts.put("savedReports", mine.stream().map(f -> Map.of("code", f.saved().code(), "name", f.saved().name(),
                 "report", f.base().code(), "for", f.saved().visibility())).toList());
-        facts.put("pastReports", past.entrySet().stream().map(p -> described(scope, session, p.getKey(), p.getValue())).toList());
+        facts.put("pastReports", described(scope, session, past));
         List<Map<String, Object>> found = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         for (int round = 0; round < settings.rounds(); round++) {
@@ -439,21 +441,29 @@ public class ChatService {
         return past;
     }
 
-    private Map<String, Object> described(ResolvedScope scope, Session session, String code, Run run) {
-        List<String> levels = new ArrayList<>();
-        run.spec().path("filters").forEachEntry((key, value) -> {
-            if (config.filter(key).filter(f -> f.type() == FilterType.BOUNDARY_LEVEL).isPresent()) {
-                levels.addAll(ChatTools.strings(value.path("values")));
-            }
-        });
-        return Map.of("code", code, "report", run.templateCode(), "areas", areaNames(scope, session, run), "areaTypes", levels,
-                "format", run.format(), "date", createdOn(run));
+    private List<Map<String, Object>> described(ResolvedScope scope, Session session, Map<String, Run> past) {
+        List<String> codes = past.values().stream().flatMap(run -> areaCodes(run).stream()).distinct().toList();
+        Map<String, String> names = codes.isEmpty() ? Map.of() : labels.labels(scope.tenantId(), session.locale(), codes);
+        return past.entrySet().stream().map(entry -> {
+            Run run = entry.getValue();
+            List<String> levels = new ArrayList<>();
+            run.spec().path("filters").forEachEntry((key, value) -> {
+                if (config.filter(key).filter(f -> f.type() == FilterType.BOUNDARY_LEVEL).isPresent()) {
+                    levels.addAll(ChatTools.strings(value.path("values")));
+                }
+            });
+            return Map.<String, Object>of("code", entry.getKey(), "report", run.templateCode(), "areas", areaNames(session, run, names),
+                    "areaTypes", levels, "format", run.format(), "date", createdOn(run));
+        }).toList();
     }
 
-    private List<String> areaNames(ResolvedScope scope, Session session, Run run) {
-        List<String> codes = ChatTools.strings(run.spec().path("boundaryCodes")).stream().limit(MAX_OPTIONS).toList();
-        return codes.isEmpty() ? List.of(ChatWording.text("HCM_CHAT_ALL_AREAS"))
-                : named(scope, session, codes, scope.boundaryType()).stream().map(a -> a.get("name")).toList();
+    private static List<String> areaCodes(Run run) {
+        return ChatTools.strings(run.spec().path("boundaryCodes")).stream().limit(MAX_OPTIONS).toList();
+    }
+
+    private static List<String> areaNames(Session session, Run run, Map<String, String> names) {
+        List<String> codes = areaCodes(run);
+        return codes.isEmpty() ? List.of(words(session, "ALL_AREAS")) : codes.stream().map(code -> names.getOrDefault(code, code)).toList();
     }
 
     private static String createdOn(Run run) {
@@ -461,15 +471,18 @@ public class ChatService {
     }
 
     private Outcome openPast(ResolvedScope scope, Session session, Run run) {
-        String text = ChatWording.text("HCM_CHAT_PAST_REPORT", Map.of("report", run.templateCode().toLowerCase(Locale.ROOT).replace('_', ' '),
-                "areas", String.join(", ", areaNames(scope, session, run)), "date", createdOn(run), "format", run.format()));
+        String title = config.template(run.templateCode()).map(Template::titleCode).orElse(run.templateCode());
+        Map<String, String> names = labels.labels(scope.tenantId(), session.locale(),
+                Stream.concat(Stream.of(title), areaCodes(run).stream()).toList());
+        String text = Messages.text(session.locale(), SENTENCE + "PAST_REPORT", Map.of("report", names.getOrDefault(title, title),
+                "areas", String.join(", ", areaNames(session, run, names)), "date", createdOn(run), "format", run.format()));
         return new Outcome(message(session, TypeEnum.ANSWER, Grounding.plain(text, MAX_TEXT),
                 List.of(button(ButtonActionCode.OPEN_REPORT, run.id().toString(), "OPEN_REPORT").labelCode("HCM_RA_USAGE_OPEN"))), null, null);
     }
 
     private Outcome noneSaved(Session session, boolean empty) {
-        return new Outcome(message(session, TypeEnum.QUESTION, ChatWording.text(empty ? "HCM_CHAT_NONE_SAVED" : "HCM_CHAT_NONE_LIKE_IT"),
-                List.of(choices(List.of(ChatWording.text("HCM_CHAT_MAKE_IT"))))), null, null);
+        return new Outcome(message(session, TypeEnum.QUESTION, words(session, empty ? "NONE_SAVED" : "NONE_LIKE_IT"),
+                List.of(choices(List.of(words(session, "MAKE_IT"))))), null, null);
     }
 
     private Outcome openSaved(Identity identity, ResolvedScope scope, Session session, List<TemplateService.Found> mine, String code) {
@@ -531,6 +544,10 @@ public class ChatService {
     private ChatMessage message(Session session, TypeEnum type, String text, List<Action> actions) {
         return new ChatMessage(UUID.randomUUID(), session.id(), RoleEnum.ASSISTANT, clock.instant().atOffset(ZoneOffset.UTC))
                 .type(type).text(text).actions(actions);
+    }
+
+    private static String words(Session session, String code) {
+        return Messages.text(session.locale(), SENTENCE + code, Map.of());
     }
 
     private static ChoiceAction choices(List<String> texts) {
