@@ -4,6 +4,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Names in another language
+- Fixed: an area or column with no wording in the user's language shows its name in the default language, not its code.
 ### Report summaries
 - The summary names the largest gap to the target and counts the areas far from the rest.
 - Fixed: a report filtered on a figure no longer claims an "overall" value, a threshold count or a trend.

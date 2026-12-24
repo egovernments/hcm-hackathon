@@ -196,14 +196,14 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 
 ### Labels
 
-`AnalyticsLabels` implements `LocalizationPort`: codes and a locale give texts, for one tenant. A code can appear in several modules; the newest value that is not empty wins, and a code with no text is its own label.
+`AnalyticsLabels` implements `LocalizationPort`: codes and a locale give texts, for one tenant. A code can appear in several modules; the newest value that is not empty wins. A code with no text in the asked locale is looked up in the default locale, and one with none there is its own label.
 
 | Property | Environment variable | Default |
 |---|---|---|
 | `report.tree.project`, `report.tree.address` | `REPORT_TREE_PROJECT_TABLE`, `REPORT_TREE_ADDRESS_TABLE` | `rpt_project`, `rpt_project_address`: the campaigns a user sees and their areas. Load a campaign with `ddl/20` |
 | `report.clock.start` | `REPORT_CLOCK_START` | empty (real time). A date-time such as `2025-02-15T09:00:00+05:30` makes the service run as if it began then, for a demonstration on a campaign that is over |
 | `report.localization.table` | `REPORT_LOCALIZATION_TABLE` | `rpt_boundary_label` |
-| `report.localization.default-locale` | `REPORT_LOCALIZATION_DEFAULT_LOCALE` | `en_IN`, used when a request names none |
+| `report.localization.default-locale` | `REPORT_LOCALIZATION_DEFAULT_LOCALE` | `en_IN`, used when a request names none and for codes the asked locale lacks |
 | `report.localization.batch-size` | `REPORT_LOCALIZATION_BATCH_SIZE` | `200` codes per query; the codes travel in the request address, which the store limits |
 
 ### Area picker
