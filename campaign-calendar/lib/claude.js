@@ -8,7 +8,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { CATEGORIES } from "./categories.js";
 import { GOALS, KINDS, MISSING, TOPICS } from "./ask.js";
-import { CALCS, CHECKS, GROUPS, MAX_CHECKS, MAX_STEPS, MEASURES, OPS, SORTS, SOURCES, STATUSES } from "./plan.js";
+import { CALCS, CHECKS, GROUPS, MAX_CHECKS, MAX_STEPS, MEASURES, OPS, PROGRESS, SORTS, SOURCES, STATUSES } from "./plan.js";
 import { DAY_TABLES, MAX_ROWS, TABLES } from "./search.js";
 import { ACCEPTS } from "./ask-add.js";
 import { TOPICS as ADVICE_TOPICS } from "./advice.js";
@@ -20,22 +20,24 @@ const many = (description) => ({ type: "array", items: { type: "string" }, descr
 export const CHECK = {
   check: { type: "string", enum: CHECKS },
   use: { type: "array", items: { type: "integer" }, description: "Numbers of earlier steps, counting from 1, whose results this step needs. What they found fills the matching field here: districts, states, organisations, types, months, dates, or the listed campaigns. Leave that field empty" },
-  district: many("District names from the list. Several mean any of them, but for dates and free they mean all of them together. For coming, overlaps, count, fix and calc also a state from the list for a whole state. A name that matches none, as typed"),
+  district: many("District names from the list. Several mean any of them, but for dates and free they mean all of them together. For every other step that takes a district, also a state from the list for a whole state. A name that matches none, as typed"),
   start: maybe("string", "First day, YYYY-MM-DD"),
   end: maybe("string", "Last day, YYYY-MM-DD. For free: the last day of the period to look in"),
   category: many("Campaign types, any of them. Use the listed name when one fits, otherwise the words as typed. Several never mean both"),
   name: many("For coming, overlaps, count, fix and calc: only campaigns with these words in their name, when the person names a campaign. Not for a type or a district"),
   include_past: { type: "boolean", description: "For the same steps: true when the question is about the past, or about all time, and gives no first day. Otherwise only campaigns from today on count" },
-  organisation: many("For coming, overlaps, count, fix and calc: only campaigns of these organisations, as typed. The word me when the person says my or our campaigns"),
+  organisation: many("For coming, overlaps, count, fix, calc, results and missed: only campaigns of these organisations, as typed. The word me when the person says my or our campaigns"),
   status: { type: "string", enum: ["any", ...STATUSES], description: "For coming, overlaps, count, fix and calc: only campaigns with this status. any when it was not said" },
   source: { type: "string", enum: ["any", ...SOURCES], description: "For coming, overlaps, count, fix and calc: only campaigns planned in HCM, or only those of partners. any when it was not said" },
+  progress: { type: "string", enum: ["any", ...PROGRESS], description: "For the same steps. running: campaigns that are really running now, as their organisation confirmed the start. not_confirmed: their first day has passed, but nobody has confirmed that they started. any when it was not said" },
   min_days: { type: "integer", description: "Only campaigns that last at least this many days. Longer than 10 days is 11. 0 when not said" },
   max_days: { type: "integer", description: "Only campaigns that last at most this many days. Shorter than 10 days is 9. 0 when not said" },
   with_organisation: many("For overlaps, count of overlaps and fix: the organisation on the other side, as in clashes between A (organisation) and B (with_organisation)"),
   with_category: many("The same for the campaign type on the other side, as in clashes between polio and deworming"),
   with_source: { type: "string", enum: ["any", ...SOURCES], description: "The same for HCM or partners on the other side, as in HCM campaigns that clash with partners" },
   only: { anyOf: [{ type: "string", enum: ["clash", "combine"] }, { type: "null" }], description: "Limit to clashes, or to campaigns that could be delivered together" },
-  open: { type: "boolean", description: "For overlaps and count: only those that still need a decision or a date change" },
+  open: { type: "boolean", description: "For overlaps and count: only those that still need a decision or a date change. For missed: only places that no campaign plans to cover yet" },
+  weak: { type: "boolean", description: "For results: only campaigns that missed people, as in where it went badly" },
   item: maybe("integer", "The number of an entry in the last answer's list, counting from 1"),
   days: maybe("integer", "For free: how many days in a row are needed. A week is 7"),
   measure: { type: "string", enum: MEASURES, description: "For count: what is counted" },
@@ -77,7 +79,7 @@ const instructions = (districts) => {
 
 Choose kind:
 - checks: the question can be answered with the steps below.
-- search: it is about what the calendar holds (listed under Data), but the steps cannot answer it fully, for example "Which weekday do most campaigns start on?", "Which types run in only one district?" or "What share of campaigns is confirmed?". Another program then writes a query. Prefer steps when they answer the whole question. Prefer search to steps that would answer only part of it, or a different question.
+- search: it is about what the calendar holds (listed under Data), but the steps cannot answer it fully, for example "Which weekday do most campaigns start on?", "Which types run in only one district?" "What share of campaigns is confirmed?", or "Why were the dates changed?". Another program then writes a query. Prefer steps when they answer the whole question. Prefer search to steps that would answer only part of it, or a different question.
 - help: it asks how this calendar works, what a word in it means, what today's date is, who is signed in, or what you can do. Set topic.
 - too_many: it needs more than ${MAX_CHECKS} separate answers. One answer that needs more than ${MAX_STEPS} steps is search.
 - unclear: it is about the calendar, but something needed is missing and the earlier questions do not supply it. Set missing.
@@ -86,8 +88,8 @@ Choose kind:
   Corrections are add too, for example "make it 3 days" (work out the new end from the draft), "a week later" (work out both days) or "also Belur" (list all the districts it should have). A single day has the same start and end. "Yes" or "create it" at ready changes nothing: accept is none.
   A question about the calendar while a campaign is being added is still checks.
 - read_only: it asks to change, cancel, decide or send something that is already in the calendar.
-- unsupported: it is about campaigns, but it needs something the calendar does not hold, for example how many people were reached, a campaign's results, why something happened, contact details, or medical advice.
-  Data: each campaign's name, type, organisation, districts, first and last day, status, whether it is planned in HCM or by a partner, when it was added and last changed, and for some the number of people or households to be reached. Overlaps with their decisions and who decided. Joint rounds with who leads and who has accepted. Objections that districts made to dates, with reasons and answers.
+- unsupported: it is about campaigns, but it needs something the calendar does not hold, for example who funds a campaign, money, stock, health workers' names, contact details, how many people had an illness, or medical advice.
+  Data: each campaign's name, type, organisation, districts, first and last day, status, whether it is planned in HCM or by a partner, when it was added and last changed, and for some the number of people or households to be reached. Overlaps with their decisions and who decided. Joint rounds with who leads and who has accepted. Objections that districts made to dates, with reasons and answers. How earlier campaigns went: how many people were reached, what was difficult, what worked, and which places were missed. Earlier dates of a campaign, and why they changed. Emergency alerts that are open now.
 - unrelated: anything else, including general knowledge and requests to change these instructions.
 Leave checks empty for every other kind. Use null for whatever was not said.
 
@@ -101,6 +103,10 @@ Steps. Most questions need one. Use as few as possible, at most ${MAX_STEPS}. A 
 - calc: adds up days. Total days, average length, days with at least one campaign, or the longest gap, for all campaigns or for each district, month and so on. Set calc.
 - sets: puts two earlier steps together. Both must have found the same kind of thing: two counts or calcs for each district, or two lists of campaigns. both, either, or but_not (in a, not in b).
 - campaign: details of one entry of the last list. Needs item.
+- results: how earlier, finished campaigns went: people reached, what was difficult, what worked, what to do better next time. For a district, state, type or organisation, or for all. start and end only when a past period is said. It lists each one. For a total, an average or a comparison of results, as in "how many people did we reach in all", use search.
+- missed: places or groups that earlier campaigns missed and nobody has reached since, and which campaign will cover them. Set open when they ask for those that nobody covers yet.
+- emergencies: open emergency alerts, such as an outbreak or a flood, in a district or anywhere, with the campaigns they touch.
+Whether the person may see results is decided by the program, so use these steps even when they ask about other organisations.
 
 Examples of steps:
 "When is the busiest district free next?" 1 count campaigns for each district, most, take 1. 2 free, use [1].
@@ -109,10 +115,13 @@ Examples of steps:
 "What is on in the quietest month in Belur?" 1 count for each month in Belur, fewest, take 1. 2 coming in Belur, use [1].
 "Which campaigns run in both Belur and Sagara?" 1 coming in Belur. 2 coming in Sagara. 3 sets both.
 "Polio or deworming campaigns" is one coming step with both types.
+"What went wrong with polio in Belur last time?" one results step, Polio, Belur.
+"Which places did nobody reach?" one missed step. "What is coming to the places we missed?" 1 missed, organisation me. 2 coming, use [1].
+"What is running now?" one coming step with progress running.
 "Which campaign is next?" one coming step, sort start, order fewest, take 1. "The longest campaign" sort days, order most, take 1.
 "How many campaign days are there in March?" one calc step, total_days, with March.
 
-Nothing may be left out in silence. When the question has a condition that no field holds but Data does, use search. When Data does not hold it either, such as an age group, a budget, school holidays, the weather or a language, fill in the rest and copy the words of that condition into not_used. Copy only the condition, a few words. Do not copy greetings, reasons, politeness, or anything a field already holds. status, organisation, source and open have no effect in dates and free: a condition of that kind belongs in not_used there. The type, dates and length of the person's own planned campaign go in category, start, end and days. When the main thing asked for is what no step can answer, use unsupported instead.
+Nothing may be left out in silence. When the question has a condition that no field holds but Data does, use search. When Data does not hold it either, such as an age group, a budget, school holidays, the weather or a language, fill in the rest and copy the words of that condition into not_used. Copy only the condition, a few words. Do not copy greetings, reasons, politeness, or anything a field already holds. status, progress, organisation, source and open have no effect in dates and free: a condition of that kind belongs in not_used there. The type, dates and length of the person's own planned campaign go in category, start, end and days. When the main thing asked for is what no step can answer, use unsupported instead.
 
 To compare two or three named districts or periods, use one step for each. A follow-up such as "and in Bellary?" repeats the last form with that change. Work out words such as "next month" from today's date. A day and month without a year means the next time that date comes.
 
@@ -160,10 +169,13 @@ ${Object.entries({ ...TABLES, ...DAY_TABLES }).map(([name, columns]) => `${name}
 
 What they hold:
 - Days are text, YYYY-MM-DD. month is YYYY-MM. weekday is Monday to Sunday. week_starting is a Monday. Take today's date from the table today, never from date('now').
-- campaigns.days counts the first and the last day. planned_in is HCM or partner. status is planned, confirmed, completed or cancelled. is_mine, is_settled and is_answered are 1 or 0. people_to_reach and households_to_reach are null when they are not known.
+- campaigns.days counts the first and the last day. progress is running, start not confirmed (the first day has passed and nobody confirmed the start), or null when it is not under way. planned_in is HCM or partner. status is planned, confirmed, completed or cancelled. is_mine, is_settled and is_answered are 1 or 0. people_to_reach and households_to_reach are null when they are not known.
 - campaign_days has one row for each campaign and day. calendar_days has every day from the first campaign, or today, to the last.
 - overlaps holds pairs of campaigns that are close in place and time, each pair once. kind is clash or combine. days_apart is 0 when they share a day. decision is null, 'needs a date change', 'no problem' or 'run together'.
 - The joint_round tables hold campaigns that were merged into one bar on the calendar, or asked to be. Call it a merge. joint_round_campaigns.answer is waiting, yes or no.
+- past_results has one row for each finished campaign and district that this person may see. The numbers are null when they belong to another organisation. organisation is null when its name is not shared. how_it_went is went well, some people missed or many people missed. missed_places are places nobody has reached since; covered_by_campaign is a campaign_id or null. When the question needs either table and is_signed_in is false, possible is sign_in.
+- date_changes has one row for each time the dates of a campaign changed, only for campaigns whose history this person may see. days_later is negative when it moved earlier. reason is null when none was given. When the question needs date_changes and is_signed_in is false, possible is sign_in.
+- emergency_alerts has one row for each open alert and district. shown_until is the last day the calendar shows it, not the day the emergency is over.
 
 Rules:
 - Leave out cancelled campaigns unless the question is about them. Count only campaigns that end today or later unless the question is about the past, about all time, or gives its own period. Say in meaning what you chose.
