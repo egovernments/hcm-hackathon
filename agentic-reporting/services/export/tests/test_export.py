@@ -1,5 +1,5 @@
 """Renders every format through the running service, opens each file again, and compares its numbers with the data API asked separately.
-    .venv/bin/python -m unittest discover -s tests -v        (needs hack-export on 8514 and the data service on 8510)"""
+    .venv/bin/python -m unittest discover -s tests -v        (needs EXPORT_URL and EXPORT_LENS, see tests/where.py)"""
 import copy
 import base64, collections, concurrent.futures, csv, io, json, math, os, re, sys, time, unittest, urllib.error, urllib.request, zipfile
 from pathlib import Path
@@ -16,7 +16,7 @@ from exporter import fmt, model, policy, ranges, small, superset_out
 from exporter.lens import Lens, Person
 from tests.kinds import kinds
 
-SERVICE, LENS = os.environ.get("EXPORT_URL", "http://127.0.0.1:8514"), policy.LENS
+from tests.where import LENS, SERVICE
 PROJECT = policy.CATALOGUE.parents[2]
 SAMPLES = {p.stem: json.loads(p.read_text()) for p in sorted((ROOT / "samples").glob("*.json"))}
 FORMATS = ["pdf", "xlsx", "docx", "pptx", "csv", "superset", "phone", "message", "checklist"]

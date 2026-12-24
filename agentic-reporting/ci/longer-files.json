@@ -19,7 +19,7 @@
  "services/export/exporter/superset_out.py": 531,
  "ui/app/src/styles.css": 517,
  "ui/console/src/setup.tsx": 517,
- "services/export/exporter/pdf.py": 502,
+ "services/export/exporter/pdf.py": 458,
  "ui/app/src/guide/strings.ts": 500,
  "platform/writer/writer/find.py": 499,
  "platform/writer/writer/run.py": 498,

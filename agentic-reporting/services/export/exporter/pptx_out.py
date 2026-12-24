@@ -11,7 +11,7 @@ from . import charts, columns, native
 from .charts import BLUE, INK, MUTED, NAVY, PALE, TONE, TONE_FILL, ON_WHITE, status_tone
 from .fmt import cell, plain, rich, status_word
 from .model import asked, below, chartable, footline, table_of, tone
-from .pdf import groups, kpi
+from .layout import groups, kpi
 
 RGB = lambda h: RGBColor.from_string(h.lstrip("#"))
 I = Inches

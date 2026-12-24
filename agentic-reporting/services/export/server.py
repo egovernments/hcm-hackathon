@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from exporter import finished, model, policy, worker
+from exporter import finished, model, policy, layout, wording, worker
 from exporter.formats import FORMATS
 from exporter.lens import Denied, Lens, Person, Unavailable
 
@@ -18,7 +18,7 @@ DEMO_HEADERS = os.environ.get("EXPORT_DEMO_HEADERS", "on") != "off"
 # Files being drawn lie here, readable by this account only. Emptied at each start: a stop in the middle of a drawing leaves nothing behind for long.
 TMP = Path(os.environ.get("EXPORT_TMP") or policy.ROOT / "state" / f"tmp-{PORT}")
 running, waiting = threading.BoundedSemaphore(LIM["concurrent"]), threading.BoundedSemaphore(LIM["concurrent"] + LIM["queue"])
-MIME = {"pdf": "application/pdf", "csv": "text/csv; charset=utf-8", "zip": "application/zip", "png": "image/png", "txt": "text/plain; charset=utf-8", **{f: FORMATS[f][3] for f in ("xlsx", "docx", "pptx")}}
+MIME = {"json": "application/json", "pdf": "application/pdf", "csv": "text/csv; charset=utf-8", "zip": "application/zip", "png": "image/png", "txt": "text/plain; charset=utf-8", **{f: FORMATS[f][3] for f in ("xlsx", "docx", "pptx")}}
 
 
 def own_folder(folder):
@@ -115,8 +115,11 @@ def make_finished(body, role=None):
         return doc["title"], data, ext, f"(wait {waited:.1f}, draw {time.monotonic()-t:.1f})"
 
 
-def make(body, who):
-    kind, spec = body.get("format"), body.get("spec")
+def make(body, who, words=False, page=False):
+    """The document and its file. words: no file, only the texts as this reader gets them; page: no file, the same blocks as the PDF for the web page to draw (layout.py); "texts" beside a PDF: also where each text stands on the page."""
+    kind, spec, texts = "pdf" if words or page else body.get("format"), body.get("spec"), body.get("texts") is True
+    if isinstance(spec, dict):
+        spec = {**{k: v for k, v in spec.items() if k != "texts"}, **({"texts": True} if texts and kind == "pdf" else {})}
     role = who.role
     if kind not in FORMATS:
         raise Problem(400, "unknown_format", f"format must be one of {', '.join(FORMATS)}")
@@ -139,7 +142,13 @@ def make(body, who):
             t1 = time.monotonic()
             doc = model.build(spec, role, Lens(who, deadline), kind)
             t2 = time.monotonic()
+            if words:
+                return doc, json.dumps(wording.words(doc, spec), ensure_ascii=False).encode(), "json", f"(wait {waited:.1f}, data {t2-t1:.1f})"
+            if page:
+                return doc, json.dumps(layout.page(doc), ensure_ascii=False).encode(), "json", f"(wait {waited:.1f}, data {t2-t1:.1f})"
             data, ext = draw(kind, tmp, doc, deadline)
+            if "texts" in doc:
+                data, ext = json.dumps({"file": base64.b64encode(data).decode(), **doc["texts"], "places": json.loads(Path(tmp, "places.json").read_text())}, ensure_ascii=False).encode(), "json"
             return doc, data, ext, f"(wait {waited:.1f}, data {t2-t1:.1f}, draw {time.monotonic()-t2:.1f})"
     except model.BadSpec as e:
         raise Problem(400, "bad_spec", str(e))
@@ -177,7 +186,8 @@ class H(BaseHTTPRequestHandler):
         kind, who, report = "?", None, "-"
         noted = lambda: f"who={who.noted() if who else '-'} report={report}"  # who opened what, never a title or a figure
         try:
-            if urlsplit(self.path).path != "/render":
+            path = urlsplit(self.path).path
+            if path not in ("/render", "/words", "/page"):
                 self.close_connection = True
                 raise Problem(404, "not_found", "Try POST /render")
             # A JSON body only: a web page elsewhere can't send one here without a browser check this service never passes.
@@ -199,17 +209,17 @@ class H(BaseHTTPRequestHandler):
                 assert isinstance(body, dict)
             except (ValueError, AssertionError, RecursionError):
                 raise Problem(400, "bad_json", "The request is not a JSON object")
-            kind = str(body.get("format"))[:20]
+            kind = path[1:] if path in ("/words", "/page") else str(body.get("format"))[:20]
             if isinstance(body.get("report"), str) and re.fullmatch(r"[\w.:-]{1,80}", body["report"]):
                 report = body["report"]  # the caller's own id for the report
-            if "document" in body:
+            if "document" in body and path == "/render":
                 from_writer(self.headers, self.client_address[0])
                 title, data, ext, took = make_finished(body, (who := person(self.headers)).role)
                 ascii_name, utf = names(title, "docx", ext, time.strftime("%Y-%m-%d"))
                 self.send(200, data, MIME[ext], Content_Disposition=f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{utf}")
                 print(f"ok finished {len(data)} bytes {time.monotonic()-t:.1f}s {took} {noted()}", flush=True)
                 return
-            doc, data, ext, took = make(body, who := person(self.headers))
+            doc, data, ext, took = make(body, who := person(self.headers), path == "/words", path == "/page")
             ascii_name, utf = names(doc["title"] + (" whole campaign" if doc.get("whole") and (kind == "csv" or doc["audience"] == "partner") else ""), kind, ext, doc["now"][:10])
             bad = [{"id": s["id"], "title": s["title"], "status": s["status"], "message": s["message"]} for s in doc["sections"] if s["status"] in ("empty", "refused", "error")]
             self.send(200, data, MIME[ext], Content_Disposition=f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{utf}", X_Report_Audience=doc["audience"], X_Report_Synthetic=str(bool(doc["synthetic"])).lower(),

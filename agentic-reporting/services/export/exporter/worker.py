@@ -21,7 +21,12 @@ def work(kind, folder, lim):
         if kind != "finished":
             policy.use_bands(doc["bands"])
             fmt.use_zone(doc.get("zone"))
-        body, ext = renderer(kind)(doc)
+        if "texts" in doc and kind == "pdf":
+            from . import wording
+            (body, ext), places = wording.recorded(renderer(kind), doc)
+            (folder / "places.json").write_text(json.dumps(places))
+        else:
+            body, ext = renderer(kind)(doc)
         (folder / "out").write_bytes(body)
         (folder / "ext").write_text(ext)
     except BaseException as e:

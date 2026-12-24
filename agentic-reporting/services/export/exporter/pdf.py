@@ -10,10 +10,11 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Flowable, Frame, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle)
 from reportlab.platypus.tableofcontents import TableOfContents
 
-from . import charts, columns, nothing
+from . import charts, columns, layout
 from .charts import BLUE, INK, MUTED, NAVY, PALE, TONE, runs, status_tone
-from .fmt import cell, rich, status_cell, tenths
-from .model import asked, below, chart_data, chartable, footline, meta, table_of, tone, totals
+from .fmt import cell, rich, status_cell
+from .layout import HOW, kpi
+from .model import asked, footline, meta, table_of, tone, totals
 
 M = 16 * mm
 
@@ -130,22 +131,6 @@ class Tiles(Flowable):
             x = (i % self.per) * (self.cw + 8)
             y = self.height - (i // self.per + 1) * (self.th + 8) + 8
             tile(c, x, y, self.cw, self.th, s)
-
-
-def kpi(sec):
-    """(value, unit words, change words, tone) of a one-number section."""
-    if sec["status"] != "ok":
-        return "–", sec["message"], "", None
-    r, cols = sec["rows"][0], sec["columns"]
-    i = next(i for i, c in enumerate(cols) if c["kind"] == "measure")
-    ch = next((j for j, c in enumerate(cols) if c["key"] == "change"), None)
-    words, t = "", None
-    if ch is not None and isinstance(r[ch], (int, float)):
-        v = r[ch]
-        words = f"{'▲' if v > 0 else '▼'} {tenths(abs(v), False)}% {'higher' if v > 0 else 'lower'} than {sec.get('before', 'the period before')}" if v else f"= same as {sec.get('before', 'the period before')}"
-        if v and sec["good"] in ("up", "down"):
-            t = "good" if (v > 0) == (sec["good"] == "up") else "bad"
-    return cell(r[i], cols[i]), cols[i]["label"], words, t
 
 
 def tile(c, x, y, w, h, s, scale=1.0):
@@ -291,26 +276,11 @@ def wide(sec, w):
     return len(cols) > 11 or (len(cols) > 9 and len(rows) > 30) or (len(cols) > 3 and not columns.size_for(sec, w, (7,), needs))
 
 
-def notice(sec, st, w):
-    head, why = nothing.head(sec)
-    fg, bg = TONE[{"empty": "none", "refused": "warn", "error": "bad"}[sec["status"]]]
-    extra = {"refused": "The data service would not answer this question, so no figure is shown.", "error": "Try the export again in a few minutes.", "empty": ""}[sec["status"]]
-    why = esc(("Reason given: " if sec["status"] == "refused" else "") + why)
-    p = Paragraph(f'<font name="NSB" color="{fg}">{head}.</font> {extra} {why}', st["body"])
+def notice(x, st, w):
+    fg, bg = TONE[x["tone"]]
+    p = Paragraph(f'<font name="NSB" color="{fg}">{x["head"]}.</font> {esc(x["why"])}', st["body"])
     t = Table([[p]], colWidths=[w]); t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), HexColor(bg)), ("LEFTPADDING", (0, 0), (-1, -1), 10), ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
     return t
-
-
-def groups(doc):
-    """Sections in order, with neighbouring one-number sections taken together."""
-    out = []
-    for s in doc["sections"]:
-        one = s["show"] == "kpi" and s["query"].get("kind") == "value" and len([c for c in s["columns"] if c["key"] not in ("_n", "previous", "change")]) <= 1
-        if one and out and out[-1][0] == "tiles":
-            out[-1][1].append(s)
-        else:
-            out.append(("tiles", [s]) if one else ("section", s))
-    return out
 
 
 class Doc(BaseDocTemplate):
@@ -381,17 +351,14 @@ def top(doc, st, W):
 
 
 def story(doc, W, HW, contents=False, tight=0):
+    """The blocks of the template (layout.py) as they stand on paper. What a part shows is decided there; here is only where it goes on a page."""
     st = styles()
-    after = doc.get("parts_first")
-    body, n, side = [Cover(doc, W), Spacer(1, 12), *([] if after else top(doc, st, W))], 0, "tall"
-    gs = groups(doc)
-    first_tiles = gs and gs[0][0] == "tiles"
+    plan, side = layout.blocks(doc), "tall"
+    first = next((b["type"] for b in plan if b["type"] != "answer"), "")
     toc = None
     if contents:
         t = TableOfContents(dotsMinLevel=0, levelStyles=[P("toc", fontSize=9, leading=15, textColor=HexColor(NAVY))])
         toc = [Paragraph("Contents", st["h1"]), t, Spacer(1, 10)]
-        if not first_tiles:
-            body += toc; toc = None
 
     def turn(to):
         nonlocal side
@@ -400,9 +367,14 @@ def story(doc, W, HW, contents=False, tight=0):
             return [NextPageTemplate(to), PageBreak()]
         return []
 
-    tab = []  # a heading from a dashboard waits for the part under it, so it never stands alone on a page
-    for kind, g in gs:
-        if kind == "tiles":
+    body, tab = [Cover(doc, W), Spacer(1, 12)], []  # tab: a heading from a dashboard waits for the part under it, so it never stands alone on a page
+    if plan[0]["type"] == "answer":
+        body += top(doc, st, W); plan = plan[1:]
+    if toc and first != "tiles":
+        body += toc; toc = None
+    for b in plan:
+        if b["type"] == "tiles":
+            g = [doc["sections"][i] for i in b["at"]]
             body += turn("tall")
             body += [KeepTogether([*tab, Tiles(g, W)]), Spacer(1, 6)]
             tab = []
@@ -412,66 +384,48 @@ def story(doc, W, HW, contents=False, tight=0):
             if toc:
                 body += toc; toc = None
             continue
-        s = g
-        if s.get("heading"):
-            tab = [Heading(esc(s["title"], "NSB"), st["tab"], s["title"], f"t{len(body)}"), Spacer(1, 4)]
+        if b["type"] == "tab":
+            tab = [Heading(esc(b["title"], "NSB"), st["tab"], b["title"], f"t{len(body)}"), Spacer(1, 4)]
             continue
-        n += 1
-        title = f"{n}.  {s['title']}"
+        if b["type"] == "answer":
+            body += turn("tall") + [CondPageBreak(200), Heading(b["title"], st["h1"], b["title"], "summary"), Spacer(1, 6), *top(doc, st, W)]
+            continue
+        if b["type"] == "how":
+            body += turn("tall") + appendix(doc, st, W, tight)
+            continue
+        s, title = doc["sections"][b["at"]], f"{b['n']}.  {b['title']}"
         is_wide = s["status"] == "ok" and wide(s, W) and s["show"] != "map"
         body += turn("wide" if is_wide else "tall")
         w = HW if is_wide else W
-        head = [*tab, Heading(esc(title, "NSB"), st["h1"], title, f"s{n}")]; tab = []
-        if s.get("takeaway") and s["status"] == "ok":
-            head.append(Paragraph(esc(s["takeaway"], "NSB") + ".", st["take"]))
-        if s["note"]:
-            head.append(Paragraph(esc(s["note"]), st["small"]))
+        head = [*tab, Heading(esc(title, "NSB"), st["h1"], title, f"s{b['n']}")]; tab = []
+        if b["finding"]:
+            head.append(Paragraph(esc(b["finding"], "NSB"), st["take"]))
+        for t in (b["note"], b["before"]):
+            if t:
+                head.append(Paragraph(esc(t), st["small"]))
         head.append(Spacer(1, 6))
-        ck = chartable(s)
         if s["text"]:
-            paras = [Paragraph("".join(f'<font name="NSB">{esc(t, "NSB")}</font>' if b else esc(t) for t, b in bits), st["li"] if item else st["body"], bulletText="•" if item else None) for item, bits in rich(s["text"])]
+            paras = [Paragraph("".join(f'<font name="NSB">{esc(t, "NSB")}</font>' if b1 else esc(t) for t, b1 in bits), st["li"] if item else st["body"], bulletText="•" if item else None) for item, bits in rich(s["text"])]
             body += [KeepTogether(head + paras[:1])]
             for t in paras[1:]:
                 body += [Spacer(1, 5), t]
             body.append(Spacer(1, 8))
             head = []
-        if s["status"] in ("empty", "refused", "error"):
-            body += [KeepTogether(head + [notice(s, st, w)]), Spacer(1, 14)]
+        if b["notice"]:
+            body += [KeepTogether(head + [notice(b["notice"], st, w)]), Spacer(1, 14)]
             continue
         if s["status"] == "text":
             body.append(Spacer(1, 6))
             continue
-        if s["show"] == "map" and ck != "map":
-            head.insert(-1, Paragraph("This answer has no recorded locations to map, so it is shown as bars.", st["small"]))
-        if ck:
-            block = head + [Drawing(s, w)]
-            d = chart_data(s) if ck != "map" else {"left_out_groups": 0, "left_out_series": 0}
-            left = []
-            if d["left_out_groups"]:
-                left.append(f"The chart shows {len(d['cats'])} of {len(d['cats'])+d['left_out_groups']}; the table below has them all.")
-            if d["left_out_series"]:
-                left.append(f"{d['left_out_series']} smaller groups are only in the table.")
-            if s["message"]:
-                left.append(s["message"])
-            if left:
-                block.append(Paragraph(esc(" ".join(left)), st["small"]))
-            body += [KeepTogether(block), Spacer(1, 8)]
+        if b["chart"]:
+            body += [KeepTogether(head + [Drawing(s, w)] + ([Paragraph(esc(" ".join(b["remarks"])), st["small"])] if b["remarks"] else [])), Spacer(1, 8)]
             head = []
-        cols, rows = table_of(s)
-        # A chart with every value printed on it needs no second copy, unless there is more to say.
-        plain = [c for c in cols if c["key"] != "_n"]
-        need = not ck or (ck != "map" and (len(plain) > 2 or d["left_out_groups"] or (ck == "line" and len(rows) <= 40)))
-        if need:
-            pre = head + ([Paragraph(esc(s["message"]), st["small"]), Spacer(1, 3)] if s["message"] and not ck else [])
+        if b["table"]:
             body.append(CondPageBreak(110))
-            body += pre + tables(s, w, st)
-        if below(s):
-            body += [Spacer(1, 3), Paragraph(esc(below(s)), st["small"])]
+            body += head + ([Paragraph(esc(b["lead"]), st["small"]), Spacer(1, 3)] if b["lead"] else []) + tables(s, w, st)
+        if b["below"]:
+            body += [Spacer(1, 3), Paragraph(esc(b["below"]), st["small"])]
         body.append(Spacer(1, 16))
-    body += turn("tall")
-    if after and doc.get("answer"):
-        body += [CondPageBreak(200), Heading("Summary", st["h1"], "Summary", "summary"), Spacer(1, 6), *top(doc, st, W)]
-    body += appendix(doc, st, W, tight)
     return body
 
 
@@ -481,7 +435,7 @@ MOSTLY_EMPTY = 0.6  # of the last page
 def appendix(doc, st, W, tight=0):
     """The notes. tight=1 and 2 set them closer, for when their last lines would stand alone on a page."""
     size, lead, gap, pad = ((8.5, 12, 4, 5), (8.5, 11, 2, 3), (8, 10, 1, 2))[tight]
-    out = [CondPageBreak((260, 110, 70)[tight]), Heading("How the numbers were worked out", st["h1"], "How the numbers were worked out", "how"),
+    out = [CondPageBreak((260, 110, 70)[tight]), Heading(HOW, st["h1"], HOW, "how"),
            Paragraph(f"Every figure was read from {esc(doc['source_words'])}. Nothing was typed in by hand or written by AI.", st["body"]), Spacer(1, 2 * gap)]
     if doc["definitions"]:
         rows = [[Paragraph(x, st["ch"]) for x in ("Measure", "What it means", "How it is worked out")]]

@@ -1,6 +1,6 @@
 """Short text for a messaging app: the finding first, then the places, a few numbers, and what it covers."""
 from .fmt import verdict
-from .pdf import kpi
+from .layout import kpi
 
 
 def flat(s):

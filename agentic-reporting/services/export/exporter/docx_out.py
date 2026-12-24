@@ -15,7 +15,7 @@ from .charts import BLUE, MUTED, NAVY, ON_WHITE, PALE, TONE, status_tone
 from .docx_contents import contents_field
 from .fmt import cell, number, rich, status_word
 from .model import asked, below, chart_data, chartable, footline, meta, table_of, tone
-from .pdf import kpi
+from .layout import kpi
 
 RGB = lambda h: RGBColor.from_string(h.lstrip("#"))
 
