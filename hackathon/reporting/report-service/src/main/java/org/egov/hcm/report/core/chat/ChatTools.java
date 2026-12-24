@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.egov.hcm.report.core.config.TemplateCatalog.Column;
 import org.egov.hcm.report.core.config.TemplateCatalog.Dataset;
 import org.egov.hcm.report.core.config.TemplateCatalog.Filter;
@@ -38,6 +39,7 @@ public class ChatTools {
     public static final String ANSWER = "answer_question";
     public static final String REFUSE = "refuse";
     public static final String OPEN_SAVED = "open_saved";
+    public static final String NONE = "NONE";
 
     private static final String RULES = """
             You help health campaign supervisors get reports about one campaign. Many are not technical: use short, plain sentences in the language the user writes in.
@@ -57,7 +59,7 @@ public class ChatTools {
             - An empty list or null means "use the default". Set only what the user asked for.
             - For a separate sheet for each area, set that sheet's "split_by" to "boundary". Otherwise "split_by" is null.
             - Filters compare exact values only. To keep only rows above or below a number, such as coverage below 80, set that sheet's "row_filter": a number column of the sheet, LT, LE, GT or GE, and the number. Otherwise "row_filter" is null.
-            - "savedReports" are the reports this user or their team saved. Whenever the user asks whether a report exists or is saved, or to open a saved one, use open_saved, whatever came before in the conversation.
+            - "savedReports" are the reports this user or their team saved. "pastReports" are the files created before in this campaign, newest first. You can always check both. Whenever the user asks whether a report exists, is saved or was made before, or to open one, use open_saved with its code, whatever came before in the conversation. Several fit: a saved one first, then the newest. None fits, or both lists are empty: use the code NONE, and the server offers to make one. Never say that you cannot check or open saved reports.
             - Reports are tables: there are no charts or trend lines. For a trend, offer to show each cycle.
             - When the user refines the report on screen, start from "currentSpec" and change only what they asked for.
             - "problems" lists why your earlier calls for this message were rejected. Correct them.
@@ -150,9 +152,10 @@ public class ChatTools {
                         properties("reason", choice(List.of("OUT_OF_SCOPE", "PERSONAL_DATA", "OFF_TOPIC", "UNSUPPORTED")), "text", text)));
     }
 
-    /** The tool for opening a saved report, offered only when there is one. */
+    /** The tool for opening a saved or earlier report; NONE is the answer when no report fits. */
     public Tool openSaved(List<String> codes) {
-        return new Tool(OPEN_SAVED, "Show the user a preview of one of their saved reports.", properties("code", choice(codes)));
+        return new Tool(OPEN_SAVED, "Open one saved or past report, or NONE when no report fits.",
+                properties("code", choice(Stream.concat(codes.stream(), Stream.of(NONE)).toList())));
     }
 
     private static Map<String, Object> orNull(Map<String, Object> schema) {

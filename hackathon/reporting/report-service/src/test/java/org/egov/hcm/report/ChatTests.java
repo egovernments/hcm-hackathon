@@ -108,7 +108,7 @@ class ChatTests {
     }
 
     String role(String user) {
-        return user.equals(national) ? "NATIONAL_SUPERVISOR" : user.equals(district) ? "DISTRICT_SUPERVISOR" : "UNKNOWN_ROLE";
+        return user.equals(district) ? "DISTRICT_SUPERVISOR" : user.equals(viewer) ? "UNKNOWN_ROLE" : "NATIONAL_SUPERVISOR";
     }
 
     ResultActions call(String path, String user, Map<String, Object> body) throws Exception {
@@ -207,6 +207,47 @@ class ChatTests {
         assertThat(message.get("type").asString()).isEqualTo("preview");
         assertThat(message.get("text").asString()).startsWith("Yes, \"Ward coverage\" is saved.");
         assertThat(sent.getLast().at("/savedReports/0/name").asString()).isEqualTo("Ward coverage");
+    }
+
+    @Test
+    void withNothingSavedTheChatSaysSoAndOffersToMakeOne() throws Exception {
+        String session = open(district);
+        model("open_saved", Map.of("code", "NONE"));
+        JsonNode message = say(district, session, "Is there a district coverage report saved?");
+        assertThat(sent.getLast().get("savedReports").isEmpty() && sent.getLast().get("pastReports").isEmpty()).isTrue();
+        assertThat(message.get("text").asString()).startsWith("No report is saved yet.");
+        model("propose_report", coverage("sheets", List.of(), "format", "CSV"));
+        send(district, session, Map.of("reply", Map.of("actionId", message.at("/actions/0/id").asString(), "optionCodes", List.of("1"))))
+                .andExpect(status().isOk());
+        assertThat(sent.getLast().get("message").asString()).isEqualTo("Yes, make this report");
+        assertThat(sent.getLast().at("/history/0/user").asString()).isEqualTo("Is there a district coverage report saved?");
+    }
+
+    String finishedRun(String user, boolean hidden) throws Exception {
+        String id = body(call("reports/_create", user, Map.of("idempotencyKey", "run-" + UUID.randomUUID(), "private", hidden,
+                "spec", Map.of("tenantId", "north", "contextId", "n0", "templateCode", "COVERAGE_BY_BOUNDARY", "format", "CSV",
+                        "filters", Map.of("boundary_level", Map.of("values", List.of("DISTRICT")))))).andExpect(status().isOk()))
+                .at("/run/id").asString();
+        jdbc.sql("UPDATE report_run SET status = 'COMPLETED' WHERE id = CAST(:id AS uuid)").param("id", id).update();
+        return id;
+    }
+
+    @Test
+    void anEarlierReportIsFoundByAskingButNeverAPrivateOneOfSomebodyElse() throws Exception {
+        String colleague = UUID.randomUUID().toString();
+        finishedRun(colleague, true);
+        String own = finishedRun(national, true);
+        String session = open(national);
+        model("open_saved", Map.of("code", "past-a"));
+        JsonNode message = say(national, session, "Open the district coverage report I made");
+        JsonNode past = sent.getLast().get("pastReports");
+        assertThat(past.size()).isEqualTo(1);
+        assertThat(past.at("/0/report").asString()).isEqualTo("COVERAGE_BY_BOUNDARY");
+        assertThat(past.at("/0/areaTypes/0").asString()).isEqualTo("DISTRICT");
+        assertThat(sent.getLast().toString()).doesNotContain(own);
+        assertThat(message.get("text").asString()).startsWith("Yes. The report \"coverage by boundary\" for all your areas was created on ");
+        assertThat(message.at("/actions/0/action").asString()).isEqualTo("OPEN_REPORT");
+        assertThat(message.at("/actions/0/ref").asString()).isEqualTo(own);
     }
 
     @Test
