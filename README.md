@@ -59,6 +59,7 @@ Several campaigns become one, so a family gets one visit for everything planned 
 | Demo web app, runs without a backend | `integrated-campaign-app/` |
 | Matching the same villages across two boundary hierarchies | `boundary-crosswalk/` |
 | Synthetic data, demo videos, privacy note | `integrated-campaign-data/` |
+| Shared campaign calendar (use case 01): flags two campaigns in the same district within 7 days | `campaign-calendar/` |
 | What was built, test results, gaps and next steps | `SUBMISSION.md` |
 
 **Campaigns planned on different boundary hierarchies** can be merged too:
