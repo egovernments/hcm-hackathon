@@ -7,6 +7,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### The submission says how each outcome is met
 - `SUBMISSION.md` has a table of the use case outcomes: what is met, what is partly met and what was done instead. It also names Portuguese among the screen languages.
 
+### The tags of the report window open their own list
+- Dates and Area at the top of the report window are now lists: an answer is picked right there, and custom dates are filled in right under the tag. The chat no longer asks the question again. While the chat asks for a report's choices, what is picked on a tag counts as the answer there.
+
 ### The screen has the new summary wording
 - The screen's copy of the service's report wording includes the period and area sentences.
 
