@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { compare, judge } from "../lib/compare.mjs";
-import { run, supersetFormulas } from "../lib/formulas.mjs";
+import { metricsDiffer, run, supersetFormulas } from "../lib/formulas.mjs";
 import { sift } from "../lib/known.mjs";
 import { SCOPES, measures, span, where } from "../lib/list.mjs";
 import { catalogueNames, dataUpTo, differ } from "../lib/names.mjs";
@@ -93,4 +93,12 @@ test("without lenspack, Superset's formulas are said to be unchecked: no pass an
     writeFileSync(join(dir, "broken.mjs"), 'import "./nowhere.mjs";'); assert.match(run("broken.mjs", [], dir), /Cannot find module/);
     mkdirSync(join(dir, "lenspack")); const broken = supersetFormulas(dir); assert.equal(broken.skipped, null); assert.equal(broken.bad.length, 1); // lenspack is there, but the script fails: that is red
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test("Superset's saved measures: another name, explanation, format or order is found, not only another formula", () => {
+  const m = (name, more = {}) => ({ name, formula: `SUM(${name})`, label: name, description: null, format: ",d", ...more }), set = (...metrics) => ({ datasets: { partner: { metrics } } }), saved = set(m("treated"), m("target"));
+  assert.deepEqual(metricsDiffer(saved, set(m("treated"), m("target"))), []);
+  assert.deepEqual(metricsDiffer(saved, set(m("treated", { label: "Treated, counted in coverage" }), m("target"))), ["partner, treated: Superset's saved name is not the pack's"]);
+  assert.deepEqual(metricsDiffer(saved, set(m("treated", { description: "x", format: ".1%" }), m("target", { formula: "SUM(x)" }))).length, 3);
+  assert.deepEqual(metricsDiffer(saved, set(m("treated"))), ["partner, target: only saved for Superset"]);
+  assert.match(metricsDiffer(saved, set(m("target"), m("treated")))[0], /another order/);
 });

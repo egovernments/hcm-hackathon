@@ -34,7 +34,7 @@
      "formula": "SUM(treated)",
      "format": ",d",
      "label": "Treated",
-     "description": "SMC: treatments given; a child treated in every cycle counts three times. Bed nets: households given nets. Duplicates included, as in the field reports."
+     "description": "SMC: treatments given, not children; a child treated in every cycle counts three times, and a second record of the same visit counts again, as in the field reports. Bed nets: households given nets."
     },
     {
      "name": "target",
@@ -115,7 +115,7 @@
      "formula": "SUM(treated)",
      "format": ",d",
      "label": "Treated",
-     "description": "SMC: treatments given; a child treated in every cycle counts three times. Bed nets: households given nets. Duplicates included, as in the field reports."
+     "description": "SMC: treatments given, not children; a child treated in every cycle counts three times, and a second record of the same visit counts again, as in the field reports. Bed nets: households given nets."
     },
     {
      "name": "target",
@@ -196,7 +196,7 @@
      "formula": "SUM(treated)",
      "format": ",d",
      "label": "Treated",
-     "description": "SMC: treatments given; a child treated in every cycle counts three times. Bed nets: households given nets. Duplicates included, as in the field reports."
+     "description": "SMC: treatments given, not children; a child treated in every cycle counts three times, and a second record of the same visit counts again, as in the field reports. Bed nets: households given nets."
     },
     {
      "name": "treated_without_target",
@@ -240,21 +240,28 @@
      "formula": "(CAST((CASE WHEN COUNT(*) = COUNT(cov_treated) THEN SUM(cov_treated) END) AS DOUBLE PRECISION) / NULLIF((CASE WHEN COUNT(*) = COUNT(target) THEN SUM(target) END), 0))",
      "format": ".1%",
      "label": "Target achievement",
-     "description": "Treated ÷ target."
+     "description": "Treated / target. Facilities without a target are left out of both."
     },
     {
      "name": "treated_in_coverage",
      "formula": "(CASE WHEN COUNT(*) = COUNT(cov_treated) THEN SUM(cov_treated) END)",
      "format": ",d",
-     "label": "Treated, counted in coverage",
-     "description": null
+     "label": "Treated, facilities with a target",
+     "description": "The top of a coverage percentage: only facilities that have a target in that cycle."
     },
     {
      "name": "treated",
      "formula": "(CASE WHEN COUNT(*) = COUNT(treated) THEN SUM(treated) END)",
      "format": ",d",
      "label": "Treated",
-     "description": null
+     "description": "SMC: treatments given, not children; a child treated in every cycle counts three times, and a second record of the same visit counts again, as in the field reports. Bed nets: households given nets."
+    },
+    {
+     "name": "target",
+     "formula": "(CASE WHEN COUNT(*) = COUNT(target) THEN SUM(target) END)",
+     "format": ",d",
+     "label": "Target",
+     "description": "Children to treat (SMC) or households to serve (Bed nets), from the microplan. Over several cycles each child counts once per cycle."
     },
     {
      "name": "not_treated",
@@ -268,14 +275,7 @@
      "formula": "(CASE WHEN COUNT(*) = COUNT(records) THEN SUM(records) END)",
      "format": ",d",
      "label": "Visit records",
-     "description": null
-    },
-    {
-     "name": "target",
-     "formula": "(CASE WHEN COUNT(*) = COUNT(target) THEN SUM(target) END)",
-     "format": ",d",
-     "label": "Target",
-     "description": null
+     "description": "Every record, duplicates included."
     }
    ]
   }

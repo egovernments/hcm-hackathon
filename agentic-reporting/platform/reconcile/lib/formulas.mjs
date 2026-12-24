@@ -11,14 +11,18 @@ export function run(file, args = [], root = ROOT) {
   catch (e) { const lines = String(e.stderr || e.message).trim().split("\n"); return `${file}: ${lines.find((l) => /^\w*Error\b/.test(l)) ?? lines[0]}`; }
 }
 
+/** What differs between Superset's saved measures and those made from the pack: not only the formula but also what people read, and the order. */
+export function metricsDiffer(saved, made) {
+  const read = (x) => new Map(Object.entries(x.datasets).flatMap(([d, y]) => y.metrics.map((m) => [`${d}, ${m.name}`, m]))), now = read(saved), due = read(made), SAYS = { formula: "formula", label: "name", description: "explanation", format: "number format" };
+  const bad = [...new Set([...now.keys(), ...due.keys()])].flatMap((k) => { const a = now.get(k), b = due.get(k); return !a || !b ? [`${k}: only ${a ? "saved for Superset" : "made from the pack"}`] : Object.keys(SAYS).filter((f) => a[f] !== b[f]).map((f) => `${k}: Superset's saved ${SAYS[f]} is not the pack's`); });
+  return bad.length || [...now.keys()].join() === [...due.keys()].join() ? bad : ["The saved measures stand in another order than the pack gives"];
+}
 /** `skipped` is a sentence when the formulas couldn't be compared because lenspack, another project, isn't here. That is neither a pass nor a difference. */
 export function supersetFormulas(root = ROOT) {
   if (!existsSync(join(root, "lenspack"))) return { bad: [], skipped: "Superset's formulas not checked: lenspack isn't installed" };
   const dir = mkdtempSync(join(tmpdir(), "reconcile-")), fresh = join(dir, "metrics.json");
   try {
     const failed = run("platform/superset-dashboards/metrics.mjs", ["--out", fresh], root); if (failed) return { bad: [failed], skipped: null };
-    const read = (f) => new Map(Object.entries(JSON.parse(readFileSync(f, "utf8")).datasets).flatMap(([d, x]) => x.metrics.map((m) => [`${d}, ${m.name}`, m.formula])));
-    const now = read(join(root, "platform/superset-dashboards/metrics.json")), due = read(fresh);
-    return { bad: [...new Set([...now.keys(), ...due.keys()])].filter((k) => now.get(k) !== due.get(k)).map((k) => `${k}: Superset's saved formula is not the pack's`), skipped: null };
+    return { bad: metricsDiffer(...[join(root, "platform/superset-dashboards/metrics.json"), fresh].map((f) => JSON.parse(readFileSync(f, "utf8")))), skipped: null };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
