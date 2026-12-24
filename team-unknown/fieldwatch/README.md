@@ -289,9 +289,9 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 - Once the campaign day is over the clock goes on in real time, so a flag that nobody opens moves up after its real 30 minutes or 4 hours.
   After a restart it goes on from the last entry of the audit trail. `FIELDWATCH_TUNING_ENGINE_CLOCK_GOES_ON=false` holds it.
 - To play a whole campaign day by day, list the days after `FIELDWATCH_DAY` in `FIELDWATCH_TUNING_ENGINE_NEXT_DAYS`, for example
-  `2026-06-13,2026-06-14`, and set `FIELDWATCH_REPLAY_SPEED`. At midnight the engine loads the next day by itself and nobody has to sign in
-  again. The clock waits while it loads, and it skips the days between two rounds. Records that arrive after midnight are not
-  seen, only the last day has the usual two days. Start with an empty flag database: a restart begins with the first day again.
+  `2026-01-16,2026-01-17`, and set `FIELDWATCH_REPLAY_SPEED`. At midnight the engine loads the next day by itself and nobody has to sign in
+  again. The clock waits while it loads, and it skips the days between two rounds. When the last late records of a day have
+  arrived, a day later, the rules look at that day once more. Start with an empty flag database: a restart begins with the first day again.
 - To see escalation faster, set `FIELDWATCH_REPLAY_SPEED`, for example 600 for ten campaign minutes a second, or shorter waiting times:
   `FIELDWATCH_TUNING_REVIEW_HIGH`, `_MEDIUM`, `_HIGH_CLOSE` and `_MEDIUM_CLOSE_DAYS`.
 

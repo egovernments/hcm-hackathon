@@ -1,14 +1,16 @@
 package org.egov.fieldwatch.engine;
 
 import java.time.LocalDate;
-import java.util.Objects;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Supplier;
 
-/** Something read from HCM once for a campaign day and kept in memory. The next day of a replay reads it again. */
+/** Something read from HCM once for a campaign day and kept in memory. Two days are kept, because the last records of a day arrive on the next one. */
 final class PerDay<T> {
+    private static final int DAYS = 2;
+
     private final Supplier<LocalDate> today;
-    private LocalDate day;
-    private T value;
+    private final Map<LocalDate, T> kept = new LinkedHashMap<>();
 
     PerDay(Supplier<LocalDate> today) {
         this.today = today;
@@ -16,10 +18,11 @@ final class PerDay<T> {
 
     synchronized T get(Supplier<T> read) {
         LocalDate now = today.get();
-        if (value == null || !Objects.equals(day, now)) {
-            value = null; // the old day's rows are not needed while the new ones are read
+        T value = kept.get(now);
+        if (value == null) {
+            if (kept.size() >= DAYS) kept.remove(kept.keySet().iterator().next()); // before the read, so three days are never in memory
             value = read.get();
-            day = now;
+            kept.put(now, value);
         }
         return value;
     }

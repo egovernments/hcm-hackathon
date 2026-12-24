@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -119,12 +120,21 @@ class EngineRunnerTest {
         verify(rules, times(1)).run(eq(changed), any());
     }
 
-    /** The rules see the whole first day before the second one is loaded. A day that cannot be read is tried again. */
+    /**
+     * The rules see the whole first day before the second one is loaded, and once more when its last late record has arrived.
+     * A day that cannot be read is tried again.
+     */
     @Test
     void theReplayGoesOnWithTheNextDay() {
         LocalDate next = LocalDate.of(2026, 1, 16);
         Instant midnight = Instant.parse("2026-01-15T18:30:00Z");
+        Delivery late = new Delivery("W-1", "d1/b1/a1/", Instant.parse("2026-01-15T05:00:00Z"), midnight.plusSeconds(60));
         Delivery later = new Delivery("W-2", "d1/b1/a1/", midnight.plusSeconds(60), midnight.plusSeconds(90));
+        when(source.loadDay()).thenReturn(List.of(DELIVERY, late));
+        doAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return null;
+        }).when(hcm).about(eq(DAY), any());
         TuningProperties.Engine usual = TestSettings.TUNING.engine();
         TuningProperties tuning = mock(TuningProperties.class);
         when(tuning.engine()).thenReturn(new TuningProperties.Engine(Duration.ZERO, usual.replayLength(), true, List.of(next)));
@@ -141,7 +151,9 @@ class EngineRunnerTest {
         replay.tick();
         verify(rules, times(1)).run(FINDING.rule(), new RunContext(List.of(DELIVERY), "CMP-1", midnight, DAY, ZONE));
         verify(rules, times(1)).run(FINDING.rule(), new RunContext(List.of(later), "CMP-1", Instant.parse("2026-01-17T18:30:00Z"), next, ZONE));
-        verify(rules, times(2)).run(any(), any());
+        verify(rules, times(1)).run(FINDING.rule(), new RunContext(List.of(DELIVERY, late), "CMP-1", CLOCK, DAY, ZONE));
+        replay.tick();
+        verify(rules, times(3)).run(any(), any());
     }
 
     @Test

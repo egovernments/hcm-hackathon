@@ -13,13 +13,26 @@ import org.springframework.stereotype.Component;
 /**
  * The replayed day and its clock. Rows live in memory only and are never written to disk.
  * All engine and API times come from now(), never from the system clock. A day that another day follows ends at midnight, and the clock
- * waits there until the next day is loaded. After the last day the clock goes on in real time, so review deadlines pass, while the rules
- * keep looking at the end of the replay: dataTime().
+ * waits there until the next day is loaded. Its last late records arrive while the next day runs: late().
+ * After the last day the clock goes on in real time, so review deadlines pass, while the rules keep looking at the end of the replay:
+ * dataTime().
  */
 @Component
 public class CampaignDay {
-    /** What is loaded now. One object, so nobody ever sees the rows of one day with the clock of another. */
-    private record Loaded(int place, List<Delivery> deliveries, Instant startedAt, Instant resumedAt) {}
+    /**
+     * What is loaded now. One object, so nobody ever sees the rows of one day with the clock of another.
+     *
+     * @param before the day before, until its last late records have been looked at, or null
+     */
+    private record Loaded(int place, List<Delivery> deliveries, Instant startedAt, Instant resumedAt, Loaded before) {
+        Loaded without() {
+            return new Loaded(place, deliveries, startedAt, resumedAt, null);
+        }
+
+        List<Delivery> arrivedBy(Instant time) {
+            return deliveries.stream().filter(d -> !d.arrivedAt().isAfter(time)).toList();
+        }
+    }
 
     private final FieldWatchProperties properties;
     private final Duration replayLength;
@@ -37,13 +50,27 @@ public class CampaignDay {
     /** lastEvent: the newest entry in the audit trail, or null. The clock goes on from there, so it never runs backwards after a restart. */
     void load(List<Delivery> rows, Instant lastEvent) {
         Instant end = end();
-        loaded = new Loaded(place(), List.copyOf(rows), Instant.now(), lastEvent == null || lastEvent.isBefore(end) ? end : lastEvent);
+        loaded = new Loaded(place(), List.copyOf(rows), Instant.now(), lastEvent == null || lastEvent.isBefore(end) ? end : lastEvent, null);
     }
 
     /** Goes on to the next day, which starts at its midnight. */
     void loadNext(List<Delivery> rows) {
         int next = place() + 1;
-        loaded = new Loaded(next, List.copyOf(rows), Instant.now(), endOf(next));
+        loaded = new Loaded(next, List.copyOf(rows), Instant.now(), endOf(next), loaded.without());
+    }
+
+    /** What a rule sees when it looks at the day before once more, because the last record of that day has arrived. Null when there is nothing to do. */
+    RunContext late(Instant time) {
+        Loaded before = loaded.before();
+        if (before == null) return null;
+        LocalDate day = dayAt(before.place());
+        Instant last = startOf(day).plus(replayLength);
+        return time.isBefore(last) ? null : new RunContext(before.arrivedBy(last), properties.campaign(), last, day, properties.timezone());
+    }
+
+    /** The rules have seen the late records. */
+    void lateIsDone() {
+        loaded = loaded.without();
     }
 
     public boolean isLoaded() {
@@ -126,6 +153,6 @@ public class CampaignDay {
     /** Only what the server had received by the given time. */
     public List<Delivery> arrivedBy(Instant time) {
         Loaded now = loaded;
-        return now == null ? List.of() : now.deliveries().stream().filter(d -> !d.arrivedAt().isAfter(time)).toList();
+        return now == null ? List.of() : now.arrivedBy(time);
     }
 }

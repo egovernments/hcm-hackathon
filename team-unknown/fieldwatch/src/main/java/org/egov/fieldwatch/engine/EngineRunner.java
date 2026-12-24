@@ -74,9 +74,14 @@ public class EngineRunner {
             Instant data = day.dataTime();
             List<Rule> active = rules.enabled();
             if (!data.equals(lastRun) || !active.equals(lastRules)) {
-                runChecks(data, active);
+                runChecks(day.context(data), active);
                 lastRun = data;
                 lastRules = active;
+            }
+            RunContext late = day.late(data);
+            if (late != null) { // such as a phone that sent the visits of yesterday only today
+                hcm.about(late.day(), () -> runChecks(late, active));
+                day.lateIsDone();
             }
             store.checkAvailable();
             state = "ready";
@@ -102,8 +107,7 @@ public class EngineRunner {
     }
 
     /** A check that cannot read its own data does not hold back the others. The run still counts as failed, so it is repeated. */
-    private void runChecks(Instant data, List<Rule> active) {
-        RunContext context = day.context(data);
+    private void runChecks(RunContext context, List<Rule> active) {
         Instant now = day.now(); // a flag's deadlines start when it is raised, also when a rule changes long after the campaign day
         RuntimeException failure = null;
         List<Rule> order = active.stream().sorted(Comparator.comparing(r -> failedAt.getOrDefault(r.id(), Instant.MIN))).toList();
@@ -112,7 +116,7 @@ public class EngineRunner {
                 List<Finding> findings = team.only(rules.run(rule, context));
                 long created = findings.stream().filter(f -> store.save(f, now)).count();
                 failedAt.remove(rule.id());
-                log.info("{} at {}: {} findings, {} new flags", rule.id(), data, findings.size(), created);
+                log.info("{} at {}: {} findings, {} new flags", rule.id(), context.now(), findings.size(), created);
             } catch (HcmDatabase.RestingException e) {
                 failure = failure == null ? e : failure; // not this check's fault, so it keeps its place
             } catch (RuntimeException e) {

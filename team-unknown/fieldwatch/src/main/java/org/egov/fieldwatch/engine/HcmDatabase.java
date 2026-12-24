@@ -68,6 +68,7 @@ public class HcmDatabase {
     /** All teams share that database, so it gets a rest after a failed read. */
     Duration rest;
     private volatile Instant restUntil = Instant.MIN;
+    private final ThreadLocal<LocalDate> otherDay = new ThreadLocal<>();
     private HikariDataSource pool;
     private Map<String, String> areas;
 
@@ -158,7 +159,18 @@ public class HcmDatabase {
 
     /** The campaign day that every query is about, unless it brings times of its own. */
     public LocalDate day() {
-        return day.day();
+        LocalDate other = otherDay.get();
+        return other == null ? day.day() : other;
+    }
+
+    /** Everything that is read in here is about another day of the campaign. */
+    void about(LocalDate date, Runnable reads) {
+        otherDay.set(date);
+        try {
+            reads.run();
+        } finally {
+            otherDay.remove();
+        }
     }
 
     /** The values of :day_start, :day_end and :replay_end for a day of the campaign. */
@@ -172,7 +184,7 @@ public class HcmDatabase {
     <T> List<T> query(String sql, Map<String, Object> more, RowMapper<T> row) {
         if (!properties.hasSource()) throw new IllegalStateException("Set DATABASE_URL, FIELDWATCH_TENANT, FIELDWATCH_CAMPAIGN and FIELDWATCH_DAY");
         if (properties.salt().length() < 16) throw new IllegalStateException("Set FIELDWATCH_SALT to 16 characters or more");
-        Map<String, Object> values = new HashMap<>(timesOf(day.day()));
+        Map<String, Object> values = new HashMap<>(timesOf(day()));
         values.putAll(Map.of("salt", properties.salt(), "tenant", properties.tenant(), "campaign", properties.campaign()));
         values.putAll(more);
         HikariDataSource source = pool();

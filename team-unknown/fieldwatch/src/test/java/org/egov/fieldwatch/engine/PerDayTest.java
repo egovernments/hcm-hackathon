@@ -24,6 +24,20 @@ class PerDayTest {
         assertThat(kept.get(reads::incrementAndGet)).isEqualTo(2);
     }
 
+    /** The late records of a day are looked at on the next one, so that day is not read again. The day before it is. */
+    @Test
+    void theDayBeforeIsKept() {
+        kept.get(reads::incrementAndGet);
+        today.set(DAY.plusDays(1));
+        kept.get(reads::incrementAndGet);
+        today.set(DAY);
+        assertThat(kept.get(reads::incrementAndGet)).isEqualTo(1);
+        today.set(DAY.plusDays(2));
+        kept.get(reads::incrementAndGet);
+        today.set(DAY);
+        assertThat(kept.get(reads::incrementAndGet)).isEqualTo(4);
+    }
+
     /** Yesterday's rows must not be used today, also not after a failed read. */
     @Test
     void aFailedReadIsTriedAgain() {
