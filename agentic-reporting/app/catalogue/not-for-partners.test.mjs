@@ -29,7 +29,8 @@ after(() => { server.close(); server.closeAllConnections(); rmSync(dir, { recurs
 /** Builds the catalogue in a folder of its own. file: the text of the decisions, or null for no file at all. */
 async function build(name, file) {
   const copy = join(dir, name, "catalogue"), packs = join(dir, name, "packs/campaign"); mkdirSync(copy, { recursive: true }); mkdirSync(packs, { recursive: true });
-  for (const f of ["build.mjs", "lib.mjs", "ranges.mjs", "anomalies.mjs", "source"]) cpSync(join(here, f), join(copy, f), { recursive: true });
+  for (const f of ["build.mjs", "lib.mjs", "settings.mjs", "ranges.mjs", "anomalies.mjs", "source"]) cpSync(join(here, f), join(copy, f), { recursive: true });
+  cpSync(join(here, "../lenspack.yaml"), join(dir, name, "lenspack.yaml")); // the date of the data
   if (file !== null) writeFileSync(join(packs, "visibility.json"), file);
   const child = spawn(process.execPath, ["build.mjs"], { cwd: copy, env: { ...process.env, LENS_URL: `http://127.0.0.1:${server.address().port}/api/campaign`, LENS_CAMPAIGN: "" } });
   let said = ""; for (const s of [child.stdout, child.stderr]) s.on("data", (x) => { said += x; });
