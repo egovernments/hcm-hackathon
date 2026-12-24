@@ -131,14 +131,13 @@ want to wire it into a hook of your own. Nobody will install one for you.
 
 | Area | Points | Measured |
 |---|---|---|
-| Code quality | 20 | tests alongside code. Assertion counts are published next to the file count so a suite's substance is visible, but are not scored — see below. The lint half is not scored until a linter actually runs and reports issues — a config file on its own is not code quality |
-| Builds | 15 | share of the team's own CI runs that pass. **Counted only when it helps you**: adopting CI can never lower your score |
+| Code quality | 10 | tests alongside code. Assertion counts are published next to the file count so a suite's substance is visible, but are not scored — see below. Lint is not part of this area: it was never scored, and carrying a weight for it advertised ten points nobody could win |
+| Builds | 20 | share of the team's own CI runs that pass. **Counted only when it helps you**: adopting CI can never lower your score |
 | Security & privacy | 20 | **10** for being clean — credentials are checked by **trivy**, run over the lines you added; personal data by pattern, because no scanner looks for Aadhaar or Indian mobile numbers. **10** for evidence you actually check: a dependency or secret scan running in CI (gitleaks, osv-scanner, pip-audit, trivy, semgrep…), or a written privacy note |
 | Reusability | 15 | a real call or import against an HCM/DIGIT service in your own code — a path containing "hcm" is not integration; settings externalised; no hardcoded environment URLs |
 | Commit quality | 10 | structured messages, focused commits, issue references |
 | Hygiene | 10 | no build output or huge files committed, work goes through a PR |
-| Steady progress | 10 | **7** for work spread across the event rather than one burst, measured in three-hour blocks from your first commit. **3** for how much of the team was in it: the share of your listed members who have committed, counted across every branch your team works on, not only the one named after you |
-| Delivery evidence | 5 | what a judge can open rather than take on trust: **2** for a submission or demo document, **2** for an address it actually runs at, **1** for a walkthrough or screenshots |
+| Steady progress | 15 | **10** for work spread across the event rather than one burst, measured in three-hour blocks from your first commit. **5** for how much of the team was in it: the share of your listed members who have committed, counted across every branch your team works on, not only the one named after you |
 
 **Red flags are not points.** A committed credential or real personal data
 raises a flag for a judge to review. Health campaign data must be synthetic.
@@ -181,13 +180,19 @@ comparable, and a quarter of the rubric going unmeasured still read as near
 perfect. Points that cannot be earned yet are simply not earned; nothing is
 deducted, so adopting CI remains purely additive.
 
-**Delivery evidence was added on the final day, and only adds.** Five of the
-seven areas had saturated -- every team held a full bar on code quality,
-security, reusability, commit quality and hygiene, and the whole field sat
-inside eight points, so the board had stopped telling anyone apart. Nothing
-was taken away and no existing area was re-scored: a team that had already
-earned a point still has it. Teams were producing this evidence anyway, which
-is the point -- it is what a judge opens.
+**All 100 points are earnable.** Code quality carried a weight of 20 while
+only ever awarding 10: the lint half was never scored for anyone, so the
+board advertised ten points nobody could win and every team read ten short of
+a ceiling it could actually reach. The weight now matches what is measured,
+and the ten move to the two areas that were not saturated, builds and steady
+progress.
+
+**Scaling those two did not spread the field, it compressed it.** Four teams
+now share the top score where one led before, because the teams at the top
+were already at or near full marks in both. It is recorded here because the
+change was made deliberately and with that outcome known: the rubric is
+honest about its ceiling, and the ranking it produces at the top is for
+judges to break.
 
 **Participation counts people, not commits.** Coverage alone could not tell
 one person working through the night from six people pacing themselves: one

@@ -22,14 +22,19 @@ BASE = "main"
 # scores.json so the dashboard never keeps its own copy of these keys — an
 # earlier version did, and six of the seven bars silently rendered empty
 # after the rubric changed under it.
-AREAS = [("code_quality", 20, "code quality", "quality"),
-         ("builds", 15, "builds", "ci"),
+# Weights sum to 100 and all 100 are earnable. Code quality was carrying 20
+# while only ever awarding 10 -- the lint half was never scored for anyone --
+# so the board advertised ten points nobody could win and every team read ten
+# short of a ceiling it could reach. The weight now matches what is measured,
+# and the ten move to the two areas that still tell teams apart: builds and
+# steady progress were the only ones not saturated.
+AREAS = [("code_quality", 10, "code quality", "quality"),
+         ("builds", 20, "builds", "ci"),
          ("security", 20, "security & privacy", "security"),
          ("reusability", 15, "reusability", "reuse"),
          ("commit_quality", 10, "commit quality", "commits"),
          ("hygiene", 10, "hygiene", "hygiene"),
-         ("progress", 10, "steady progress", "pace"),
-         ("delivery", 5, "delivery evidence", "demo")]
+         ("progress", 15, "steady progress", "pace")]
 MIN_COMMITS = 5          # agreed bar: "5 commits + 1 build"
 # Rank movement. The cron runs every five minutes, so comparing against the
 # previous run would make arrows flicker on and off all day; six hours is long
@@ -105,18 +110,6 @@ PII = [
                                             r"localhost|foo|bar)[\w-]{3,}\.[a-z]{2,}")),
 ]
 PII_SAFE = re.compile(r"(?i)(example|sample|dummy|fake|mock|test|fixture|placeholder|lorem)")
-
-# Delivery evidence: can a judge open the thing, or only read about it?
-# Added on the final day because the other six areas had saturated -- five of
-# the seven bars were full for every team and the field sat inside eight
-# points. This is additive, so it can only raise a score, and every input is
-# something a judge would go looking for regardless.
-SUBMISSION = re.compile(r"(?i)(^|/)(submission|demo)[^/]*\.md$")
-DEPLOYED = re.compile(r"(?i)https?://[\w.-]*(hack\.digit|azmk8s|\.org\.in|"
-                      r"herokuapp|vercel|netlify|onrender|github\.io)")
-WALKTHROUGH = re.compile(r"(?i)(youtu\.be|youtube\.com|loom\.com|"
-                         r"drive\.google\.com/file|\.mp4)")
-SCREENS = re.compile(r"(?i)(^|/)(screens?|screenshots?|mock)/.*\.(png|jpe?g|gif)$")
 
 # Platform fit: is the work wired into HCM/DIGIT, and is it configurable?
 PLATFORM = re.compile(r"(?i)(egov|digit|health-?campaign|hcm|mdms|project-?factory|"
@@ -506,10 +499,10 @@ def score_team(slug, name, usecase, members=()):
     team_runs = [r for r in (wr.get("workflow_runs") or []) if r.get("name") not in OURS][:10]
     if team_runs:
         ok = sum(1 for r in team_runs if r.get("conclusion") == "success")
-        area("builds", 15, round(15 * ok / len(team_runs)), f"{ok}/{len(team_runs)} green")
+        area("builds", 20, round(20 * ok / len(team_runs)), f"{ok}/{len(team_runs)} green")
     else:
-        area("builds", 15, 0, "no CI yet — not counted", counted=False)
-        tips.append(("Add a CI workflow that builds and tests", 15))
+        area("builds", 20, 0, "no CI yet — not counted", counted=False)
+        tips.append(("Add a CI workflow that builds and tests", 20))
 
     # 3. Security & privacy 20 — half for being clean, half for evidence that
     #    the team actually checks. Previously this started at 20 and only
@@ -652,50 +645,27 @@ def score_team(slug, name, usecase, members=()):
             if cand & ids:
                 took_part += 1
 
-    cover = 7 * active / available
+    cover = 10 * active / available
     if took_part is None:
         # No login data: score coverage over the full ten rather than charge
         # a team three points for an API that did not answer.
-        pr_pts = min(10, round(10 * active / available))
+        pr_pts = min(15, round(15 * active / available))
         pnote = "participation not measured"
     else:
-        pr_pts = min(10, round(cover + 3 * took_part / listed))
+        pr_pts = min(15, round(cover + 5 * took_part / listed))
         pnote = f"{took_part} of {listed} members committed"
         if took_part < listed:
-            tips.append(("Get everyone on the team committing", 
-                         min(3, listed - took_part)))
+            tips.append(("Get everyone on the team committing",
+                         min(5, listed - took_part)))
     if active < available:
         tips.append(("Keep committing through the event, not in one burst",
-                     max(1, round(7 * (available - active) / available))))
-    area("progress", 10, pr_pts,
+                     max(1, round(10 * (available - active) / available))))
+    area("progress", 15, pr_pts,
          f"active in {active} of {available} three-hour blocks since you "
          f"started; {pnote}")
     areas["progress"]["blocks"] = [active, available]
     if took_part is not None:
         areas["progress"]["members"] = [took_part, listed]
-
-    # 8. Delivery evidence 5 — what a judge can open, not what they must take
-    #    on trust. Two for a written submission, two for somewhere it runs,
-    #    one for a walkthrough or screenshots.
-    dl, dn = 0, []
-    md = "\n".join("\n".join(added_lines(f.get("patch")))
-                   for f in authored if f["filename"].endswith(".md"))
-    if any(SUBMISSION.search(f["filename"]) for f in authored):
-        dl += 2
-    else:
-        dn.append("no submission or demo document")
-        tips.append(("Write a SUBMISSION.md a judge can read in two minutes", 2))
-    if DEPLOYED.search(md):
-        dl += 2
-    else:
-        dn.append("no deployed address")
-        tips.append(("Put the address it runs at in your README", 2))
-    if WALKTHROUGH.search(md) or any(SCREENS.search(f["filename"]) for f in authored):
-        dl += 1
-    else:
-        dn.append("no walkthrough or screenshots")
-        tips.append(("Add screenshots or a short walkthrough", 1))
-    area("delivery", 5, dl, "; ".join(dn) or "submission, address and a walkthrough")
 
     # Points earned out of the full 100, NOT rescaled to what each team
     # happens to have measurable. Rescaling put teams on different
