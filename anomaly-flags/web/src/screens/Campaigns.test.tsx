@@ -43,7 +43,7 @@ const team = (id: string, dup: number, odd: number) => ({
   flags: dup + odd,
   problems: [problem("DUPLICATE_BENEFICIARY", dup), problem("ODD_HOURS", odd)]
     .filter((p) => p.count)
-    .sort((a, b) => b.count - a.count),
+    .sort((a, b) => (b.count ?? 0) - (a.count ?? 0)),
 });
 
 async function show(routes: Record<string, Reply>, props: { campaign?: string; team?: string } = {}) {
@@ -116,6 +116,7 @@ describe("one campaign", () => {
   const body: CampaignDetail = {
     ...summary("new"),
     problems: summary("new").problems.map((p) => ({ ...p, pattern: "spread" as const, half_from: 1, areas: [] })),
+    teams_hidden: 0,
     team_list: [team("T1", 1, 9), team("T2", 49, 1), team("T3", 0, 0)],
   };
 
@@ -138,6 +139,15 @@ describe("one campaign", () => {
     expect(names()).toEqual(["Team T2", "Team T1", "Team T3"]);
     fireEvent.change(teams.getByLabelText("Problem"), { target: { value: "ODD_HOURS" } });
     expect(names()).toEqual(["Team T1", "Team T2"]);
+  });
+
+  it("says how many small teams are left out, and shows few instead of a small count", async () => {
+    const t1 = team("T1", 60, 9);
+    t1.problems = t1.problems.map((p) => (p.count === 9 ? { ...p, count: null, workers: null, per_1000: null } : p));
+    await show({ "GET /campaigns/new": { body: { ...body, team_list: [t1], teams_hidden: 3 } } }, { campaign: "new" });
+    const teams = await screen.findByRole("region", { name: "Teams" });
+    expect(teams).toHaveTextContent("3 teams with fewer than 5 workers are not listed");
+    expect(within(teams).getByRole("row", { name: /Team T1/ })).toHaveTextContent("few");
   });
 
   it("shows the reason when it cannot be opened", async () => {
@@ -175,11 +185,10 @@ describe("one team", () => {
     const link = await screen.findByRole("link", { name: "W-01, Same child twice: open flag" });
     expect(link).toHaveAttribute("href", "#/flags/7");
   });
-  it("shows only a count for an HCM worker", async () => {
+  it("shows no single worker for an HCM team, even if one arrives", async () => {
     await show({ "GET /campaigns/c/teams/T1": { body: body("hcm") } }, { campaign: "c", team: "T1" });
-    const row = await screen.findByRole("row", { name: /W-01/ });
-    expect(within(row).queryByRole("link")).toBeNull();
-    expect(screen.getByText(/cannot be traced to a person/)).toBeInTheDocument();
+    expect(await screen.findByText(/No single worker is shown/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("W-01");
   });
 });
 

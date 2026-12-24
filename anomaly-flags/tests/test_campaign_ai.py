@@ -100,7 +100,7 @@ def test_only_totals_leave_the_machine(ai, monkeypatch):
         assert set(json.loads(text)) == {"facts", "not_known"}
         for word in ("Worker ", "W-0", "S-1", "real-1", "Real one", C.CAMPAIGN_ID, "SMC 2026", "beneficiary", "B-0"):
             assert word not in text
-    assert "10 flags, 10 per 1000 deliveries. 2 of 3 workers have it." in real and "No one has reviewed" in real
+    assert "20 flags, 12.5 per 1000 deliveries. 7 of 15 workers have it." in real and "No one has reviewed" in real
 
 
 def changed(path, value):
@@ -176,4 +176,4 @@ def test_a_round_is_compared_only_with_earlier_rounds(ai):
         json.dump(snapshot(campaigns=[{**base, "id": i, "name": n, "start": s} for i, n, s in named]), f)
     first, second = (A.payload(main.campaign_advisor._pack(c, [])[1]) for c in "ab")
     assert "by round" not in first and "Round" not in first
-    assert "Round 1 5, Round 2 5. This campaign is Round 2." in second and "Round 3" not in second
+    assert "Round 1 12.5, Round 2 12.5. This campaign is Round 2." in second and "Round 3" not in second

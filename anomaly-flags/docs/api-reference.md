@@ -210,7 +210,7 @@ Which problems happen most, by campaign, team and worker. All need a sign-in.
 | `GET /api/campaigns` | every campaign this user may see: totals and `problems`, most common first |
 | `GET /api/campaigns/{campaign}` | the same for one campaign, with `team_list` and `not_checked` rules |
 | `GET /api/campaigns/{campaign}/problems/{rule}` | one problem by area, team and worker, and in the other rounds of the same campaign |
-| `GET /api/campaigns/{campaign}/teams/{team}` | the same for one team, with `worker_list` |
+| `GET /api/campaigns/{campaign}/teams/{team}` | the same for one team, with `worker_list` (always empty for HCM campaigns; an HCM team with fewer than 5 workers is 404) |
 
 `source` is `demo` (this application's synthetic day; dismissed and superseded flags are left out) or `hcm` (totals from HCM). A
 supervisor gets only their own team in the demo campaign and no HCM campaign; anything else is 404.
@@ -219,6 +219,10 @@ HCM totals come from an optional file, `data/hcm_campaigns.json` (or `NIRAMAYA_H
 hand with `data-platform/campaign_snapshot.py`, which reads HCM in a read-only session and brings back counts only: worker and area ids
 are replaced by running numbers inside the query. Which campaigns it reads is in `data/hcm_campaign_list.json` (or
 `NIRAMAYA_HCM_CAMPAIGN_LIST`), also never committed; `data-platform/campaigns.example.json` shows the format. `hcm_error` is set when the file is damaged; it is then ignored as a whole.
+
+**Small counts in HCM totals.** These are real people, so no worker is listed (`worker_list` and `top_workers` are empty), a team with
+fewer than 5 workers is left out (`teams_hidden` says how many), and a count of 1 to 4 is `null` together with its rate and share. The
+`flags` total does not include hidden counts. The simulated campaign is not changed.
 
 ### AI review of a campaign (optional)
 

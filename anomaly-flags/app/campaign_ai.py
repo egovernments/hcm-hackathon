@@ -57,26 +57,29 @@ SCHEMA = _obj({
 
 
 def _n(x):
-    return f"{x:g}" if isinstance(x, float) else str(x)
+    return "fewer than 5" if x is None else f"{x:g}" if isinstance(x, float) else str(x)
 
 
 def build_pack(head, problems):
     """Numbered facts from a campaign's totals. `problems` are Campaigns.problem() results."""
     facts = [f"The campaign type is {head['type']}. {head['deliveries']} deliveries were recorded by {head['workers']} workers in {head['teams']} "
-             f"teams. {head['flagged_workers']} workers have at least one flag."]
+             f"teams. {_n(head['flagged_workers'])} workers have at least one flag."]
     for p in problems:
         name = PROBLEMS[p["rule_id"]]
         short = name.split(":")[0]
-        facts.append(f"{name}. {p['count']} flags, {_n(p['per_1000'])} per 1000 deliveries. {p['flagged_workers']} of {p['workers']} workers have it. "
-                     f"Half of these flags come from {p['half_from']} workers. {PATTERNS[p['pattern']]}")
+        if p["count"] is None:          # HCM data: a small count is not shown to anyone, see campaigns.py
+            facts.append(f"{name}. Fewer than 5 flags. {PATTERNS['too_few']}")
+            continue
+        facts.append(f"{name}. {p['count']} flags, {_n(p['per_1000'])} per 1000 deliveries. {_n(p['flagged_workers'])} of {p['workers']} workers have it. "
+                     f"Half of these flags come from {_n(p['half_from'])} workers. {PATTERNS[p['pattern']]}")
         high = [a for a in p["areas"] if a["high"]]
         if high:
             facts.append(f"{short}, by district: {len(high)} of {len(p['areas'])} districts have at least 1.5 times the campaign's rate: "
                          + ", ".join(f"{a['name']} ({_n(a['per_1000'])} per 1000)" for a in high)
-                         + f". The lowest rate is {_n(p['areas'][-1]['per_1000'])} per 1000.")
+                         + f". The lowest rate is {_n(min(a['per_1000'] for a in p['areas'] if a['per_1000'] is not None))} per 1000.")
         here = next((i for i, r in enumerate(p["rounds"]) if r["id"] == head["id"]), 0)
         if here:            # only this round and the ones before it: a later round says nothing about what to do in this one
-            facts.append(f"{short}, by round, per 1000 deliveries: " + ", ".join(f"{r['name']} {_n(r['per_1000'])}" for r in p["rounds"][:here + 1])
+            facts.append(f"{short}, by round, per 1000 deliveries: " + ", ".join(f"{r['name']} {_n(r['per_1000'])}{' flags in total' if r['per_1000'] is None else ''}" for r in p["rounds"][:here + 1])
                          + f". This campaign is {p['rounds'][here]['name']}.")
     missing = ["No one has reviewed these flags, so they may include false alarms."] if head["source"] == "hcm" else []
     if head["not_checked"]:

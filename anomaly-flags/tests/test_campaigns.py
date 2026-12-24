@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import config as C
 from app import main
+from app.campaign_ai import build_pack
 from app.campaigns import ALL_RULES, Snapshot, _spread
 from db_support import login
 from helpers import build_main_day
@@ -17,8 +18,9 @@ RULES = ["ODD_HOURS", "RATE", "DUPLICATE_BENEFICIARY"]
 
 
 def snapshot(**over):
-    # district, team, worker, deliveries, odd hours, rate, duplicate. Worker 1 worked in two teams.
-    rows = [[1, 1, 1, 100, 4, 0, 1], [1, 1, 2, 300, 0, 0, 0], [2, 2, 1, 100, 1, 0, 0], [2, 2, 3, 500, 0, 2, 9]]
+    # district, team, worker, deliveries, odd hours, rate, duplicate. Worker 1 worked in two teams. Team 3 is too small to be listed.
+    rows = [[1, 1, w, 100, 2, 0, 0] for w in range(1, 7)] + [[2, 2, 1, 100, 1, 0, 0]] + [[2, 2, w, 50, 0, 0, 2] for w in range(7, 13)]
+    rows += [[2, 2, 13, 200, 0, 3, 0], [3, 3, 14, 400, 7, 0, 0], [3, 3, 15, 0, 0, 0, 2]]
     c = {"id": "real-1", "name": "Real one", "type": "Deworming", "start": "2026-02-01", "end": "2026-03-01", "rows": rows}
     return {"format": 1, "data_class": "hcm_snapshot", "taken": "2026-12-24T10:00:00+05:30", "rules": RULES, "campaigns": [c], **over}
 
@@ -96,15 +98,51 @@ def test_a_supervisor_sees_only_their_own_team_and_no_real_campaign(env, real):
 def test_real_campaign_numbers(env, real):
     assert [c["id"] for c in get(env, "M-1", "")["campaigns"]] == [C.CAMPAIGN_ID, "real-1"]
     c = get(env, "M-1", "/real-1")
-    assert (c["workers"], c["deliveries"], c["flags"], c["teams"], c["source"]) == (3, 1000, 17, 2, "hcm")
+    # 20 odd hours, 14 duplicates; the 3 of RATE are few and are not in the total either.
+    assert (c["workers"], c["deliveries"], c["flags"], c["teams"], c["source"]) == (15, 1600, 34, 3, "hcm")
     assert [{k: p[k] for k in ("rule_id", "count", "workers", "workers_pct", "per_1000")} for p in c["problems"]] == [
-        {"rule_id": "DUPLICATE_BENEFICIARY", "count": 10, "workers": 2, "workers_pct": 66.7, "per_1000": 10.0},
-        {"rule_id": "ODD_HOURS", "count": 5, "workers": 1, "workers_pct": 33.3, "per_1000": 5.0},
-        {"rule_id": "RATE", "count": 2, "workers": 1, "workers_pct": 33.3, "per_1000": 2.0}]
+        {"rule_id": "ODD_HOURS", "count": 20, "workers": 7, "workers_pct": 46.7, "per_1000": 12.5},
+        {"rule_id": "DUPLICATE_BENEFICIARY", "count": 14, "workers": 7, "workers_pct": 46.7, "per_1000": 8.75},
+        {"rule_id": "RATE", "count": None, "workers": None, "workers_pct": None, "per_1000": None}]
     assert set(c["not_checked"]) == set(ALL_RULES) - set(RULES)
-    assert [(t["id"], t["flags"]) for t in c["team_list"]] == [("T2", 12), ("T1", 5)]
-    t = get(env, "M-1", "/real-1/teams/T2")
-    assert [(w["id"], w["total"], w["flags"]) for w in t["worker_list"]] == [("Worker 3", 11, []), ("Worker 1", 1, [])]
+    assert [(t["id"], t["flags"]) for t in c["team_list"]] == [("T1", 12), ("T2", 12)] and c["teams_hidden"] == 1
+
+
+def test_no_real_worker_or_small_team_or_small_count_is_ever_sent(env, real):
+    pages = [get(env, "M-1", p) for p in ("/real-1", "/real-1/teams/T1", "/real-1/teams/T2", *(f"/real-1/problems/{r}" for r in RULES))]
+    listed = [x for x in get(env, "M-1", "")["campaigns"] if x["source"] == "hcm"]
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in ("count", "flagged_workers", "half_from") or (k == "workers" and not isinstance(v, list)):
+                    assert v is None or v == 0 or v >= 5, (k, v)
+                yield from walk(v)
+            if x.get("count", 0) is None:
+                assert x.get("per_1000") is None and x.get("workers_pct") is None       # the count could be worked out from these
+        elif isinstance(x, list):
+            for v in x:
+                yield from walk(v)
+        else:
+            yield x
+
+    for page in pages + listed:
+        assert not any(isinstance(v, str) and v.startswith("Worker ") for v in walk(page)), "a single worker"
+    assert "T3" not in json.dumps([p.get("team_list", []) + p.get("top_teams", []) for p in pages])
+    assert all(p.get("worker_list", []) == [] == p.get("top_workers", []) for p in pages)
+    get(env, "M-1", "/real-1/teams/T3", 404)                    # not by typing the address either
+
+
+def test_the_simulated_campaign_still_names_who_to_speak_to(env):
+    c = demo(env, "M-1")
+    assert c["teams_hidden"] == 0 and any(p["count"] < 5 for p in c["problems"] if p["count"] is not None)
+    assert get(env, "M-1", f"/{C.CAMPAIGN_ID}/teams/T-SOUTH")["worker_list"]
+
+
+def test_the_ai_gets_no_small_count(env, real):
+    problems = [main.campaign_totals.problem("real-1", r, [], True) for r in RULES]
+    text = " ".join(f["statement"] for f in build_pack(main.campaign_totals.campaign("real-1", [], True), problems)["facts"])
+    assert "None" not in text and "Fewer than 5 flags" in text
 
 
 def test_unknown_campaign_or_team_is_not_found(env, real):
@@ -186,11 +224,12 @@ def test_half_of_the_flags_and_the_areas_that_stand_out():
 
 def test_one_problem_adds_up_and_follows_access(env, real):
     p = get(env, "M-1", "/real-1/problems/DUPLICATE_BENEFICIARY")
-    assert (p["count"], p["workers"], p["flagged_workers"], p["per_1000"], p["pattern"], p["rounds"]) == (10, 3, 2, 10.0, "too_few", [])
-    assert [(t["id"], t["count"]) for t in p["top_teams"]] == [("T2", 9), ("T1", 1)]
-    assert [(w["id"], w["count"], w["deliveries"]) for w in p["top_workers"]] == [("Worker 3", 9, 500), ("Worker 1", 1, 200)]
+    assert (p["count"], p["workers"], p["flagged_workers"], p["per_1000"], p["pattern"], p["rounds"]) == (14, 15, 7, 8.75, "too_few", [])
+    assert [(t["id"], t["count"]) for t in p["top_teams"]] == [("T2", 12)] and p["teams_hit"] == 1
     one = get(env, "M-1", "/real-1/problems/ODD_HOURS")
-    assert (one["count"], one["flagged_workers"]) == (5, 1)       # worker 3 has flags too, but not of this kind
+    assert [(a["name"], a["count"], a["per_1000"]) for a in one["areas"]] == [("District 1", 12, 20.0), ("District 3", 7, 17.5), ("District 2", None, None)]
+    few = get(env, "M-1", "/real-1/problems/RATE")
+    assert (few["count"], few["per_1000"], few["flagged_workers"], few["top_teams"]) == (None, None, None, [])
     get(env, "M-1", "/real-1/problems/GEOFENCE", 404)           # not checked there, so no page that could be read as "none"
     get(env, "M-1", "/real-1/problems/NOPE", 404)
     get(env, "S-1", "/real-1/problems/ODD_HOURS", 404)
@@ -206,9 +245,9 @@ def test_rounds_compare_only_the_same_campaign(env, real):
     base = snapshot()["campaigns"][0]
     named = [("b", "Azt, round 2", "2026-02-01"), ("a", "Azt, round 1", "2025-02-01"), ("c", "Other, round 1", "2025-02-01"), ("d", "Azt", "2025-01-01")]
     real.write_text(json.dumps(snapshot(campaigns=[{**base, "id": i, "name": n, "start": s} for i, n, s in named])), encoding="utf-8")
-    assert [(r["id"], r["name"], r["count"]) for r in get(env, "M-1", "/a/problems/ODD_HOURS")["rounds"]] == [("a", "Round 1", 5), ("b", "Round 2", 5)]
+    assert [(r["id"], r["name"], r["count"]) for r in get(env, "M-1", "/a/problems/ODD_HOURS")["rounds"]] == [("a", "Round 1", 20), ("b", "Round 2", 20)]
     assert get(env, "M-1", "/c/problems/ODD_HOURS")["rounds"] == [] == get(env, "M-1", "/d/problems/ODD_HOURS")["rounds"]
 
 
 def test_workers_with_any_flag_are_counted_once(env, real):
-    assert get(env, "M-1", "/real-1")["flagged_workers"] == 2
+    assert get(env, "M-1", "/real-1")["flagged_workers"] == 15

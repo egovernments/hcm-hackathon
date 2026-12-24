@@ -118,6 +118,7 @@ it("shows for each problem where it sits, bars by district and the kind of actio
       { ...problem("RATE", 1, { workers_pct: 0, per_1000: 0 }), ...spread({ pattern: "too_few" }) },
     ],
     team_list: [],
+    teams_hidden: 0,
   };
   show({ "GET /campaigns/new": { body } }, { campaign: "new" });
   const card = within(await screen.findByRole("region", { name: "Problems in this campaign" }));
@@ -191,6 +192,28 @@ describe("one problem", () => {
     open({ pattern });
     expect(await sits()).toHaveTextContent(title);
     expect(await sits()).toHaveTextContent(next);
+  });
+
+  it("shows a small HCM count as few, and no worker", async () => {
+    open({
+      count: null,
+      per_1000: null,
+      flagged_workers: null,
+      half_from: null,
+      top_teams: [],
+      top_workers: [],
+      pattern: "too_few",
+    });
+    expect(await sits()).toHaveTextContent("fewer than 5 of 10");
+    expect(document.body).toHaveTextContent("fewer than 5 flags");
+    expect(document.body).toHaveTextContent("No single worker is shown");
+    expect(screen.queryByRole("region", { name: "Workers with most flags" })).toBeNull();
+    expect(document.body).not.toHaveTextContent(/null|NaN/);
+  });
+
+  it("still lists workers of the simulated campaign", async () => {
+    open({ campaign: { ...detail.campaign, source: "demo" } });
+    expect(await screen.findByRole("region", { name: "Workers with most flags" })).toHaveTextContent("Worker 4");
   });
 
   it("says so when there is nothing", async () => {
