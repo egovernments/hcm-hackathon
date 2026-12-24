@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### The chat button speaks up
+- The closed chat button can say one useful thing: a report is ready, areas are behind, or a report made often could be scheduled. "Yes" leads straight there.
+- At most once per visit, never over a window or while the user types, and closed with "No, thanks" or Escape. With nothing useful to say it stays quiet.
 ### Chat screen: the report window
 - The Create a report window talks to the real assistant, which is told the area, period and columns set there. It no longer matches keywords.
 - Where the chat is off for the role, the window says so and keeps the tags.
