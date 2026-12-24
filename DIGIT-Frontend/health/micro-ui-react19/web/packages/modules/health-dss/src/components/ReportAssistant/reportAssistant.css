@@ -1234,6 +1234,16 @@
   }
 }
 
+/* The offer to turn on desktop messages, above the page's own content. */
+.ra-row.ra-offer {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid #c84c0e;
+}
+
 /* A new notification, on any dashboard page. */
 .ra-alert {
   position: fixed;

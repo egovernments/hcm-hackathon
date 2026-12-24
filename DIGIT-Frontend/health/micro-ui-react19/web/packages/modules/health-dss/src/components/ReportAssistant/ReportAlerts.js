@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -8,6 +8,7 @@ import useInbox, { useContexts } from "../../hooks/reportAssistant/useInbox";
 import { announcement, freshNotifications, raiseDesktop } from "../../services/reportAssistant/notifications";
 import { createReportClient, reportServiceUrl, session } from "../../services/reportAssistant/reportService";
 import { reportTenant } from "../../services/reportAssistant/tenant";
+import DesktopAsk from "./DesktopAsk";
 import "./reportAssistant.css";
 
 /** New notifications, shown on the page until closed and as a desktop message where that is allowed. */
@@ -16,6 +17,7 @@ const Alerts = ({ client, tenantId, pollSeconds }) => {
   const navigate = useNavigate();
   const { data, reload } = useInbox(client, tenantId, pollSeconds);
   const [pending, setPending] = useState([]);
+  const onDesktop = useRef([]);
   const list = data?.notifications;
   const seenKey = `HCM_RA_SEEN_${tenantId}_${session().user?.uuid}`;
 
@@ -38,16 +40,22 @@ const Alerts = ({ client, tenantId, pollSeconds }) => {
     window.sessionStorage.setItem(seenKey, seen);
     if (!fresh.length) return;
     setPending((ids) => [...ids, ...fresh.map((item) => item.id)]);
-    raiseDesktop(window.Notification, announcement(fresh, t), () => {
+    const shown = raiseDesktop(window.Notification, announcement(fresh, t), () => {
       window.focus();
       open(fresh);
     });
+    if (shown) onDesktop.current.push(shown);
     // Only a new list can bring something new.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list]);
 
   const waiting = (list || []).filter((item) => pending.includes(item.id) && !item.readAt);
   const message = announcement(waiting, t);
+  const settled = !message;
+  useEffect(() => {
+    // Desktop messages stay until closed, so those dealt with on the page are taken away.
+    if (settled) onDesktop.current.splice(0).forEach((shown) => shown.close());
+  }, [settled]);
 
   return (
     <div className={message ? "ra ra-alert" : "ra"}>
@@ -75,7 +83,12 @@ const ServiceAlerts = ({ serviceUrl, tenantId }) => {
   const limits = data?.contexts?.[0]?.limits;
   // Someone without a campaign to report on gets no notifications, so nothing is asked for.
   if (!limits) return null;
-  return <Alerts client={client} tenantId={tenantId} pollSeconds={limits.notificationPollSeconds} />;
+  return (
+    <>
+      <DesktopAsk />
+      <Alerts client={client} tenantId={tenantId} pollSeconds={limits.notificationPollSeconds} />
+    </>
+  );
 };
 
 /** Report notifications on every dashboard page, where the deployment has a report service. */
