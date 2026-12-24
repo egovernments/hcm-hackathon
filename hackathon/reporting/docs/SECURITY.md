@@ -50,16 +50,17 @@ Design: [DESIGN.md](DESIGN.md). Rules: [RULEBOOK.md](RULEBOOK.md).
 | 19 | Secret or address committed to the public repository | Disclosure | Environment files outside the repository; secret scan in CI | S-1, S-2 |
 | 20 | Mock or test data contains real records | Disclosure | Synthetic data only; loopback-only mocks | M-1 to M-4 |
 | 21 | Share response reveals who has access to a run | Disclosure | A recipient without access looks the same as a failed delivery; no channel detail on failure | — |
-| 22 | Oversized request inflates model cost or store load | Denial of service | Bounded arrays, maps, strings and offsets in the contract | — |
+| 22 | Oversized request inflates model cost or store load | Denial of service | Bounded arrays, maps, strings and offsets in the contract; AI token and cost limits | — |
 | 23 | A run id is probed to learn that it exists | Disclosure | Not visible answers `NOT_FOUND` | — |
 | 24 | Usage insights reveal what one colleague asked for | Disclosure | Counts only, from at least 3 different people (configurable, never below 2); same campaign and areas; private and scheduled runs left out; no name returned | — |
+| 25 | A valid user runs up model cost | Denial of service | Daily tokens per user, turns per session, monthly cost cap per tenant; every call recorded in `llm_call` | L-9 |
 
 ## 4. Privacy note
 
 | Topic | Position |
 |---|---|
 | Data read | Only what a report needs, from the analytics store, with a read-only account |
-| Data stored by the service | Report specs, run status, schedules, chat turns, audit rows, notifications. No beneficiary rows |
+| Data stored by the service | Report specs, run status, schedules, chat turns, audit rows, model usage rows (no text), notifications. No beneficiary rows |
 | Generated files | Held in the file store; removed on failure or cancel; retention is a deployment setting |
 | Personal columns | Masked unless the role mapping allows them; flagged per column in the template file |
 | Preview | Sample rows are made up, never read from the store |
@@ -72,7 +73,7 @@ Design: [DESIGN.md](DESIGN.md). Rules: [RULEBOOK.md](RULEBOOK.md).
 
 | ID | Item | Owner decision needed |
 |---|---|---|
-| O-3 | Audit retention, and whether chat text is stored or only its outcome | Product |
+| O-3 | Audit retention. Chat text is decided: `llm_call` holds sizes only, `chat_turn` keeps the visible messages | Product |
 | P-1 | Retention period of generated files | Deployment |
 | P-2 | Whether the model provider's data terms fit the deployment's country rules | Deployment |
 | P-3 | Threat 2 depends on network isolation of the service | Integration phase |
@@ -82,6 +83,6 @@ Design: [DESIGN.md](DESIGN.md). Rules: [RULEBOOK.md](RULEBOOK.md).
 
 ## 6. Not covered
 
-- Gateway, authentication and rate limits: owned by the platform.
+- Gateway, authentication and request rate limits: owned by the platform.
 - Security of the analytics store and its data loading.
 - Penetration testing: none has been done.

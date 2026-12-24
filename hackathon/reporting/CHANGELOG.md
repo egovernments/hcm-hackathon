@@ -256,6 +256,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A share answer names the failure code of each channel that failed.
 ### AI usage and limits
 - Contract: `AI_QUOTA_EXCEEDED` (429) on chat messages, `meta/usage/_search` for roles with `AUDIT`, and the caller's `budget` on a chat answer.
+- Usage log: every model call writes one `llm_call` row with tokens, cost estimate, latency and status, and no prompt or chat text.
+- Limits: daily tokens per user, turns per chat session and monthly model cost per tenant, all configuration.
+- Usage search: totals by user, session, day, model or task, for cost checks.
+- Docs: design, threat model and rulebook cover usage, limits and cost.
 
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
