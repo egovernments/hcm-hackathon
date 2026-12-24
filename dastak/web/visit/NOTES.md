@@ -32,10 +32,14 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   one closing line (`lines.close` in `config/sops/smc.json`). Words said after
   "Dastak" in the same breath belong to the new visit; words before it do not.
 - While a visit is open, "Dastak" starts nothing. A visit closes only on
-  confirm, skip or cancel. "Revisit or new house" is asked at most once a visit
-  and never after an answer (#314). While it waits, a bare "Dastak" says
-  nothing (often the earphone's own words heard back); done or confirm get
-  "Say Dastak revisit or Dastak new house first.", never the question again.
+  confirm, skip or cancel. "Revisit or new house" is asked at most once a
+  visit, whether or not an answer is recognised (#314, #461). While it waits,
+  a bare "Dastak" says nothing (often the earphone's own words heard back).
+  The answer counts in a segment with other words, when the engine already
+  acted on its "Dastak" from a partial, and when "Dastak" and "new house"
+  arrive as two segments; a segment with both answers is the question heard
+  back and counts as neither. Done or confirm with no answer recognised goes
+  on as a new house and checks the visit; it never asks again.
 - "Cancel" hushes the voice engine first: the line being said is cut off and
   nothing queued is said; only the cancel line is.
 - "Dastak confirm" with an open reminder never heard at this door reads up to
@@ -54,7 +58,9 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   only if nothing has been said yet; once the worker is talking it is held and
   asked at the next "Dastak done", before any must-fix, and the answer goes
   straight on to that check (#314). A fix that comes after "Dastak done" is
-  dropped. The test log records what the check answered (`duplicateCheck`).
+  dropped. The test log records what the check answered (`duplicateCheck`)
+  and the question's state (`duplicateQuestion`: asked, askedAt, askedAtDone,
+  answered, answer, answeredAt), shown in the Runs tab.
 - `analyse` gets the whole transcript, up to 15 frames from all rounds, the
   latest result that named anyone as `previous`, and `remindersHeard`: every
   reminder line heard at this visit, from any result or at confirm.
