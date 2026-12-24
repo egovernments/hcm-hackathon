@@ -358,7 +358,6 @@ const profileDialog = () => {
     el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Sign out"), el("div", { class: "muted" }, "You need your password to sign in again.")),
       el("button", { type: "button", onclick: async () => { try { await api("POST", "/api/logout", {}); importing.forget(); await refresh(); $("dialog").close(); render(); toast("Signed out"); } catch (e) { toast(e.message); } } }, "Sign out")));
 };
-const needOrg = (action) => (boot.org ? action() : signInDialog(action));
 
 /** Choosing districts: what is chosen as chips, a search, and boxes to tick. */
 const districtPicker = (chosen, changed, { without = [], legend = "Districts " } = {}) => {
@@ -960,7 +959,6 @@ const mergePicker = (c) => {
 /** A merge, wherever it is shown: what is in it, who still has to agree, and how to take it apart. */
 const mergeCard = (r) => {
   const live = r.members.filter((m) => m.answer !== "no" && byId(m.campaign)), parts = live.map((m) => byId(m.campaign)).sort((x, y) => x.start.localeCompare(y.start)), mine = live.filter((m) => actsFor(byId(m.campaign))), asked = r.status === "proposed" && mine.some((m) => m.answer === "waiting");
-  const reason = el("input", { required: true, maxlength: 300, "aria-label": "Why not", placeholder: "Why not, for the other side" });
   const act = (fn) => async (e) => { e.target.disabled = true; try { await fn(); } catch (x) { e.target.disabled = false; toast(x.message); } };
   const answer = async (body, message) => { await api("POST", `/api/rounds/${r.id}/answer`, body); await refresh(); $("dialog").close(); render(); toast(message); };
   const no = r.members.find((m) => m.answer === "no"), alone = parts.filter((c) => c.districts.length > r.districts.length), waiting = [...new Set(live.filter((m) => m.answer === "waiting").map((m) => actorFor(byId(m.campaign))))];
@@ -1141,7 +1139,7 @@ const emergencyDialog = () => {
   const kind = select(boot.emergencyKinds, "outbreak", { name: "kind", onchange: (e) => { title.placeholder = TITLES[e.target.value] ? `For example ${TITLES[e.target.value]}` : ""; } });
   const node = form([
     field("What kind of emergency?", kind), field("What has happened?", title, "A few words. Anyone who looks at the district sees them."),
-    districtPicker(state.district ? [state.district] : [], () => { touched = true; count(); }), who, field("Message", message), field("Show until", until, UNTIL_HINT), sure], "Send emergency alert", async (f) => {
+    districtPicker(state.district ? [state.district] : [], () => { touched = true; count(); }), who, field("Message", message), field("Show until", until, UNTIL_HINT), sure], "Send emergency alert", async () => {
     const districts = chosen();
     if (!districts.length) throw new Error("Choose at least one district");
     if (!reach) throw new Error("Wait a moment until the number of people is shown");
