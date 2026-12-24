@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Chat screen: the report window
+- The Create a report window talks to the real assistant, which is told the area, period and columns set there. It no longer matches keywords.
+- Where the chat is off for the role, the window says so and keeps the tags.
+
 ### Straight to the Report Assistant
 - "View reports" on a campaign opens the Report Assistant. "Older reports" there leads to the campaign reports page, which stays as it was.
 - Fixed: a link carries the campaign's number, but the screen compared it with another id and opened the first campaign without a word. It now matches the number and asks the user to choose when none fits.

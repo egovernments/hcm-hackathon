@@ -140,7 +140,6 @@ const ChatThread = ({
   userId,
   intro,
   children,
-  onText = (text) => chat.send({ text }, text),
   onGenerate,
   onSave,
   onOpenReport,
@@ -161,7 +160,7 @@ const ChatThread = ({
     event.preventDefault();
     const text = typed.trim();
     setTyped("");
-    onText(text);
+    send({ text }, text);
   };
 
   const press = async (action, message, format) => {
@@ -242,7 +241,6 @@ ChatThread.propTypes = {
   userId: PropTypes.string.isRequired,
   intro: PropTypes.node,
   children: PropTypes.node,
-  onText: PropTypes.func,
   onGenerate: PropTypes.func.isRequired,
   onSave: PropTypes.func.isRequired,
   onOpenReport: PropTypes.func.isRequired,
