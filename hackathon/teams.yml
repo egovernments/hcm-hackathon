@@ -43,7 +43,7 @@
 - slug: the-outliers
   name: The Outliers
   lead: Varun Reddy
-  usecase: null
+  usecase: "07"
   members:
     - { name: Varun Reddy,   github: varunreddy-egov }
     - { name: Mithun Hegde,  github: mithunhegde-egov }
