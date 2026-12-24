@@ -14,6 +14,14 @@ Turns messy microplanning spreadsheets into a clean, explained, reviewable micro
 Needs Docker (for Postgres + PostGIS) and [uv](https://docs.astral.sh/uv/). On a minimal Linux image (`-slim`), also
 `apt-get install libexpat1`: the library that reads WorldPop's grid needs it.
 
+**Only to see it.** Docker is enough: this builds the API and the screens, and starts them with an invented district.
+
+```bash
+cd microplanner
+docker compose -f docker-compose.demo.yml up --build        # http://localhost:8080/demo/index.html
+docker compose -f docker-compose.demo.yml down -v           # stop it and forget the data
+```
+
 **With all demo data, in one step.** Ask the team for `kimpangu_seed.zip` (real villages, buildings and population
 of a health zone in DR Congo, invented households, staff and files; it stays out of Git), and start Docker Desktop:
 

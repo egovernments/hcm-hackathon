@@ -1,0 +1,77 @@
+# Everything in one step, with invented data, to try the tool on one computer:
+#
+#   docker compose -f docker-compose.demo.yml up --build      then open http://localhost:8080/demo/index.html
+#   docker compose -f docker-compose.demo.yml down -v         stops it and deletes its data
+#
+# It has its own database, so it never touches the one of docker-compose.yml. The passwords below are no secrets:
+# nothing but the web app can be reached, and only from this computer. For a server see docs/deploy.md.
+name: microplanner-demo
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: microplanner
+      POSTGRES_PASSWORD: microplanner
+      POSTGRES_DB: microplanner
+    healthcheck:
+      # Over the network: while the image prepares the database, it only listens on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "microplanner"]
+      interval: 3s
+      retries: 40
+    volumes: [db:/var/lib/postgresql/data]
+
+  # Runs once, before the API: the invented district, as HCM's tables.
+  district:
+    build: .
+    image: microplanner-demo-api
+    command: python scripts/demo_district.py district
+    environment: &settings
+      MP_DATABASE_URL: postgresql+psycopg://microplanner:microplanner@db:5432/microplanner
+      MP_LLM_PROVIDER: fake # no AI and no key needed: the code reads the files alone
+      MP_LINK_SECRET: only-for-the-demo-on-one-computer
+      MP_WORLDPOP_FILE: demo/worldpop.asc
+      MP_WORLDPOP_YEAR: "2025"
+      MP_BUILDINGS_FILE: demo/buildings.csv
+      MP_BUILDINGS_YEAR: "2023"
+      PYTHONPATH: /srv/microplanner
+    volumes:
+      - ./scripts:/srv/microplanner/scripts:ro
+      - ./tests/fixtures:/srv/microplanner/tests/fixtures:ro
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    image: microplanner-demo-api
+    environment: *settings
+    depends_on:
+      district: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 3s
+      start_period: 60s
+      retries: 40
+
+  # Runs once, after the API started: two plans to go on with, and the page with their links.
+  plans:
+    image: microplanner-demo-api
+    command: python scripts/demo_district.py plans --api http://api:8080 --page /page/index.html
+    environment: *settings
+    user: root # the volume of the page belongs to root
+    volumes:
+      - ./scripts:/srv/microplanner/scripts:ro
+      - ./tests/fixtures:/srv/microplanner/tests/fixtures:ro
+      - page:/page
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    build: ../microplanner-web
+    ports: ["127.0.0.1:${DEMO_PORT:-8080}:8080"]
+    volumes: [page:/usr/share/nginx/html/demo:ro]
+    depends_on:
+      plans: { condition: service_completed_successfully }
+
+volumes:
+  db:
+  page:
