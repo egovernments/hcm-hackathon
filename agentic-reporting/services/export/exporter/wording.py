@@ -99,7 +99,7 @@ def figures(sec, w):
             i = max(range(len(sums)), key=sums.__getitem__)
             out.update({"high.name": cell(g[0], cols[0]), "high.value": model.number(v, c["format"])})
             if sec.get("whole"):
-                out.update({"total": model.number(every), "part.name": grid["columns"][i + 1]["label"], "part.share": f"{sums[i] / every * 100:.0f}%"})
+                out.update({"total": model.number(every), "part.name": grid["columns"][i + 1]["label"], "part.share": model.number(sums[i] / every, "percent")})
         return used(out)
     pts = [r for r in rows if real(r[vi])]
     held = any(isinstance(r[vi], str) for r in rows)  # with withheld figures, "highest" may not be true

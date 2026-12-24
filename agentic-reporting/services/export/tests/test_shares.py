@@ -2,9 +2,10 @@
 halves up, and a share under a limit never reads as if it had reached it. In every format, also where Excel or Word rounds by itself."""
 import json
 import pathlib
+import re
 import unittest
 
-from exporter import fmt, model
+from exporter import charts, fmt, model, wording
 from exporter.formats import renderer
 from tests.test_export import pdf_text
 from tests.test_last_data import CAMPAIGN, StandIn
@@ -79,6 +80,58 @@ class InFiles(unittest.TestCase):
     def test_the_data_sheet_keeps_the_exact_share(self):
         b = renderer("xlsx")(document()("xlsx"))[0]
         self.assertTrue({v for _, v in ROWS} <= {v for w, v, _ in stored(b, "xlsx") if w.startswith("xlsx Data!")})
+
+
+class Parts(unittest.TestCase):
+    """The largest group's share of everything, as a live figure in a text somebody rewrote."""
+
+    def test_the_largest_group_s_share(self):
+        cols = [{"key": "lga", "label": "District", "kind": "dim"}, {"key": "treated", "label": "Treated", "kind": "measure", "format": "number"}]
+        w = type("W", (), {"measures": {"treated": {"nature": "adds"}}})()
+        for parts, words in (([6996, 3004], "69.9%"), ([9496, 504], "94.9%"), ([3166, 3000, 2000, 1834], "31.7%"), ([9000, 1000], "90.0%")):
+            grid = {"columns": [cols[0], *({"label": f"Group {i}"} for i in range(len(parts)))], "rows": [["Alpha", *parts]]}
+            sec = {"query": {"kind": "breakdown", "measure": "treated", "dimension": "lga", "by": "sex"}, "rows": [["Alpha", parts[0]]], "columns": cols, "grid": grid, "whole": True}
+            with self.subTest(words):
+                self.assertIn(words, [x for _, x in EXAMPLES] + ["31.7%"]); self.assertEqual(wording.figures(sec, w)["part.share"], words)
+                self.assertEqual(wording.figures(sec, w)["part.share"], fmt.number(parts[0] / sum(parts), "percent"))
+
+
+class Scale(unittest.TestCase):
+    """The marks on a chart's scale are the one exception: round steps nobody measured. They are written exactly, never rounded."""
+
+    def test_marks(self):
+        self.assertEqual([charts.tick(v, "percent") for v in charts.nice(0, 1)], ["0%", "25%", "50%", "75%", "100%"])
+        self.assertEqual([charts.tick(v, "percent") for v in charts.nice(0, 0.1)], ["0%", "2.5%", "5%", "7.5%", "10%"])
+        self.assertEqual([charts.tick(v, "percent") for v in charts.nice(0, 0.01)], ["0%", "0.25%", "0.5%", "0.75%", "1%"])
+        self.assertEqual([charts.tick(v, "percent") for v in (0.9, 0.3, -0.05, -1e-17)], ["90%", "30%", "-5%", "0%"])
+
+    def test_a_mark_says_where_it_stands(self):
+        for top in (0.0007, 0.004, 0.0083, 0.03, 0.3166, 0.6996, 0.9, 1.0312, 2.4):
+            for v in charts.nice(0, top):
+                self.assertAlmostEqual(float(charts.tick(v, "percent")[:-1]) / 100, v, places=8)
+
+
+class OneRule(unittest.TestCase):
+    """Only fmt.py turns a share into words. Whatever writes a percentage by itself stands here with its reason; anything new fails."""
+    OWN = re.compile(r"""\* ?100\b|:\.\d%\}|\.\d+f\}[^"']{0,12}%|["']0%["']|0"\\u00a0"%""")
+    ALLOWED = [
+        ("charts.py", 'return f"{round(v * 100, 6) + 0:.6f}"', "tick: a mark on a chart's scale is a round step nobody measured, and is written exactly"),
+        ("charts.py", 'f"{name} {v:.0%}"', "the lines for Low and High: limits somebody set"),
+        ("model.py", 'rule = f"Low is under {lo:.0%}', "the same limits, in the sentence that explains the status"),
+        ("fmt.py", 'exact = Decimal(f"{v:.12f}") * 100', "the shared rule itself"),
+        ("native.py", 'va.tick_labels.number_format', "the scale of a chart that Word or PowerPoint draws"),
+        ("xlsx_out.py", 'axis = {"major_gridlines"', "the scale of a chart that Excel draws"),
+        ("finished_out.py", 'form = (\'0"', "the scale of a chart in a finished document"),
+    ]
+
+    def test_nothing_else_writes_a_percentage_by_itself(self):
+        here = pathlib.Path(__file__).parents[1]; used = set()
+        for p in [*sorted((here / "exporter").glob("*.py")), here / "server.py"]:
+            for n, line in enumerate(p.read_text().splitlines(), 1):
+                if self.OWN.search(line):
+                    why = [x for x in self.ALLOWED if x[0] == p.name and x[1] in line]
+                    self.assertTrue(why, f"{p.name}:{n} writes a percentage by itself. Use fmt.number(share, 'percent'), or name it in ALLOWED with its reason: {line.strip()[:120]}"); used.update(why)
+        self.assertEqual([x for x in self.ALLOWED if x not in used], [], "no longer there: take it off the list")
 
 
 class Names(unittest.TestCase):

@@ -69,8 +69,8 @@ def fit(s, font, size, w):
 
 
 def tick(v, f):
-    if f == "percent":
-        return f"{v*100:.0f}%" if abs(v * 100 - round(v * 100)) < 1e-6 else f"{v*100:.1f}%"
+    if f == "percent":  # a mark on the scale, never a measured share: written exactly
+        return f"{round(v * 100, 6) + 0:.6f}".rstrip("0").rstrip(".") + "%"
     return number(round(v, 6), "number") if v != 0 else "0"
 
 
