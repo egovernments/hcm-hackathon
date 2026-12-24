@@ -31,7 +31,7 @@ def text() -> str:
 
 
 def page_text() -> str:
-    return json.dumps(answer(includeMatrix=True), indent=1) + "\n"
+    return json.dumps(answer(includeMatrix=True, includeLayout=True), indent=1) + "\n"
 
 
 if __name__ == "__main__":

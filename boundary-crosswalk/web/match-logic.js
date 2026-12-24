@@ -28,7 +28,7 @@ const mapName = (config, hierarchyType) => {
 export function matchBody(config, ticked) {
   const others = config.others.filter((map) => ticked.includes(map.hierarchyType));
   const sides = [config.reference, ...others].map((map) => ({ hierarchyType: map.hierarchyType }));
-  return { tenantId: config.tenantId, sides, includeMatrix: true };
+  return { tenantId: config.tenantId, sides, includeMatrix: true, includeLayout: true };
 }
 
 // The picture the service returns, as runs of equal squares along each row, so the page
@@ -138,6 +138,83 @@ export function matchCards(answer, config) {
     const group = answer.groups.find((item) => item.boundaryCode === code);
     return { code, map: mapName(config, reference.hierarchyType), maps: why ? [] : maps, why, group: groupLine(group, answer.sides.length), groupWorking: groupWorking(group, answer.sides.length) };
   });
+}
+
+// ---------- one shared map ----------
+
+const GROUND = 900; // the longer side of the ground the places lie on, in the drawing
+const EDGE = 78; // room around the places, so the land has a coast
+const APART = 25; // how far houses of different maps stand apart at one spot
+const ROOM = 46; // the height a house takes with its code below and its score above
+
+// The outline around a set of points, by the monotone chain: the land the places lie on.
+function hull(points) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => list.reduce((kept, point) => {
+    while (kept.length > 1 && turn(kept[kept.length - 2], kept[kept.length - 1], point) <= 0) kept.pop();
+    return [...kept, point];
+  }, []);
+  const lower = half(sorted);
+  const upper = half([...sorted].reverse());
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}
+
+// Every map on one piece of ground: each village's outline in its map's own line, and a
+// house per map at the village's spot, side by side so none hides another. A house of
+// another map carries its confidence with the reference map. Null when the answer holds no
+// layout. It is a diagram of made-up ground, not a real map.
+export function sharedMap(answer, config) {
+  const laid = answer.layout && answer.layout.sides;
+  if (!laid || !laid.some((side) => side.places.length)) return null;
+  // The answer's frame is a square; the drawing is cut to the part the places fill, so a
+  // long thin district is not drawn small in the middle of an empty square.
+  const all = laid.flatMap((side) => side.places.flatMap((place) => [place.centre, ...place.outline.flat()]));
+  const [west, east] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))];
+  const [north, south] = [Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
+  const scale = GROUND / Math.max(east - west, south - north, 0.0001);
+  const spot = ([x, y]) => [Math.round((EDGE + (x - west) * scale) * 10) / 10, Math.round((EDGE + (y - north) * scale) * 10) / 10];
+  const corners = [];
+  const maps = laid.map((side, index) => {
+    const shift = (index - (laid.length - 1) / 2) * APART;
+    const places = side.places.map((place) => {
+      const [x, y] = spot(place.centre);
+      const paths = place.outline.map((ring) => {
+        const drawn = ring.map(spot);
+        corners.push(...drawn);
+        return `${drawn.map((corner, n) => `${n ? "L" : "M"}${corner.join(" ")}`).join("")}Z`;
+      });
+      corners.push([x, y]);
+      const rows = answer.pairs.filter((row) => (side.side === 0 ? row.boundaryCode === place.boundaryCode : row.side === side.side && row.similarBoundaryCode === place.boundaryCode));
+      const best = side.side === 0 ? null : rows.filter((row) => row.confidence !== null && row.confidence !== undefined).sort((a, b) => b.confidence - a.confidence)[0];
+      const score = best ? { label: best.confidence.toFixed(2), band: best.band, with: best.boundaryCode } : null;
+      return { code: place.boundaryCode, x: Math.round((x + shift) * 10) / 10, y, paths, score, alone: rows.length === 0 };
+    });
+    // Two houses of one map that stand nearly on each other are moved apart, up and down,
+    // far enough for their codes and scores to be read.
+    places.forEach((a, n) => places.slice(n + 1).forEach((b) => {
+      const gap = Math.abs(a.y - b.y);
+      if (Math.abs(a.x - b.x) < APART && gap < ROOM) {
+        const push = (ROOM - gap) / 2;
+        const [upper, lower] = a.y <= b.y ? [a, b] : [b, a];
+        upper.y = Math.round((upper.y - push) * 10) / 10;
+        lower.y = Math.round((lower.y + push) * 10) / 10;
+      }
+    }));
+    return { index, name: mapName(config, side.hierarchyType), reference: side.side === 0, places };
+  });
+  // Houses of different maps that would still stand on each other are moved along, to the east.
+  const standing = maps.flatMap((map) => map.places).sort((a, b) => a.x - b.x || a.y - b.y);
+  standing.forEach((house, n) => standing.slice(0, n).forEach((earlier) => {
+    if (Math.abs(house.y - earlier.y) < ROOM - 6 && Math.abs(house.x - earlier.x) < APART - 1) house.x = Math.round((earlier.x + APART) * 10) / 10;
+  }));
+  const land = `${hull(corners).map((corner, n) => `${n ? "L" : "M"}${corner.join(" ")}`).join("")}Z`;
+  const onMap = new Set(maps.flatMap((map) => map.places.map((place) => `${map.index}:${place.code}`)));
+  const missing = answer.sides.flatMap((side, index) => side.notMeasured.filter((item) => !onMap.has(`${index}:${item.boundaryCode}`)).map((item) => `${item.boundaryCode} is not on the map: ${REASONS[item.reason] || item.reason}.`));
+  const said = maps.flatMap((map) => map.places.map((place) => (place.score ? `${place.code} stands with ${place.score.with}: ${place.score.label}, ${BANDS[place.score.band].label.toLowerCase()}` : place.alone ? `${place.code} stands alone` : "")).filter(Boolean));
+  const width = Math.round((east - west) * scale + 2 * EDGE);
+  const height = Math.round((south - north) * scale + 2 * EDGE);
+  return { width, height, land, maps, missing, text: `One shared map with the villages of the ${maps.map((map) => map.name).join(", the ")}. ${said.join(". ")}.` };
 }
 
 // ---------- the villages of each map, side by side ----------

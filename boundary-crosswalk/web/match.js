@@ -5,7 +5,7 @@
 import { Problem, call } from "./api.js";
 import { byId, clear, el, svg } from "./dom.js";
 import { problem } from "./logic.js";
-import { headline, leftOver, matchBody, matchCards, matchDiagram, meanings, villagesText } from "./match-logic.js";
+import { headline, leftOver, matchBody, matchCards, matchDiagram, meanings, sharedMap, villagesText } from "./match-logic.js";
 import { reuse } from "./results.js";
 
 const LEGEND = [
@@ -15,6 +15,7 @@ const LEGEND = [
 ];
 let config = null;
 let asked = 0;
+let shownView = "shared"; // which picture of the answer is showing
 
 const body = () => byId("match-body");
 const ticked = () => [...byId("match-maps").querySelectorAll("input:checked:not(:disabled)")].map((box) => box.value);
@@ -40,6 +41,53 @@ function picture(drawn, text) {
   return frame;
 }
 
+// One shared map of made-up ground: sea, land, each map's village outlines in its own line,
+// and a house per map at each village, coloured by map. Colour is never the only sign: each
+// map's outline has its own dash, and every house has its code under it.
+function sharedMapCard(answer) {
+  const view = sharedMap(answer, config);
+  if (!view) return null;
+  const frame = svg("svg", { class: "shared-map", viewBox: `0 0 ${view.width} ${view.height}`, width: view.width, height: view.height, role: "img", "aria-label": view.text, focusable: "false" }, [
+    svg("rect", { x: 0, y: 0, width: view.width, height: view.height, rx: 10, class: "sea" }),
+    svg("path", { d: view.land, class: "coast" }),
+    svg("path", { d: view.land, class: "land" }),
+  ]);
+  for (let line = 90; line < view.width; line += 90) frame.append(svg("line", { x1: line, y1: 0, x2: line, y2: view.height, class: "graticule" }));
+  for (let line = 90; line < view.height; line += 90) frame.append(svg("line", { x1: 0, y1: line, x2: view.width, y2: line, class: "graticule" }));
+  const north = svg("text", { x: view.width - 30, y: 52, class: "north" });
+  north.textContent = "N";
+  frame.append(svg("path", { d: `M${view.width - 30} 14l8 20h-16Z`, class: "north-arrow" }), north);
+  view.maps.forEach((map) => map.places.forEach((place) => place.paths.forEach((d) => frame.append(svg("path", { d, class: `map-area map-area-${map.index}` })))));
+  view.maps.forEach((map) =>
+    map.places.forEach((place) => {
+      const name = svg("text", { x: place.x, y: place.y + 21, class: "map-code" });
+      name.textContent = place.code;
+      frame.append(svg("path", { d: `M${place.x - 11} ${place.y - 1}L${place.x} ${place.y - 12}L${place.x + 11} ${place.y - 1}ZM${place.x - 8} ${place.y - 1}h16v10h-16Z`, class: `shared-house shared-house-${map.index}` }), name);
+      if (place.score) {
+        const score = svg("text", { x: place.x, y: place.y - 16, class: `shared-score shared-score-${place.score.band}` });
+        score.textContent = place.score.label;
+        frame.append(score);
+      }
+    }),
+  );
+  const key = el("ul", { className: "match-legend", attributes: { "aria-label": "How each map is drawn" } }, view.maps.map((map) =>
+    el("li", {}, [
+      svg("svg", { class: "map-key", viewBox: "0 0 62 22", width: 62, height: 22, "aria-hidden": "true", focusable: "false" }, [
+        svg("path", { d: "M11 12L20 3L29 12ZM13.5 12h13v8h-13Z", class: `shared-house shared-house-${map.index}` }),
+        svg("line", { x1: 34, y1: 12, x2: 60, y2: 12, class: `map-area map-area-${map.index}` }),
+      ]),
+      el("span", { text: map.reference ? `${map.name}: every other map is compared with it` : map.name }),
+    ]),
+  ));
+  const notes = view.missing.map((line) => el("p", { className: "muted", text: line }));
+  return el("div", { className: "shared-view" }, [
+    el("p", { className: "muted", text: "Every map is drawn on the same ground. Where houses of different colours stand together, the maps agree that it is one village; the number over a house is its confidence with the " + config.reference.name + ". This is made-up ground, a diagram and not a real map." }),
+    el("div", { className: "diagram-scroll", attributes: { tabindex: "0", role: "group", "aria-label": "The shared map. Scroll sideways on a narrow screen." } }, [frame]),
+    key,
+    ...notes,
+  ]);
+}
+
 // A house: a roof and a wall, centred on its spot.
 function house(cx, cy, kind) {
   return svg("path", { d: `M${cx - 15} ${cy - 2}L${cx} ${cy - 17}L${cx + 15} ${cy - 2}ZM${cx - 11} ${cy - 2}h22v13h-22Z`, class: `map-house map-house-${kind}` });
@@ -48,7 +96,7 @@ function house(cx, cy, kind) {
 // The villages of each map as houses, a row per village of the reference map, and a line to
 // each partner with the confidence on it. The line's dash says the label too, so colour is
 // never the only sign.
-function diagramCard(answer) {
+function pairsView(answer) {
   const view = matchDiagram(answer, config);
   if (!view.houses.length) return null;
   const frame = svg("svg", { class: view.columns.length > 2 ? "match-diagram three" : "match-diagram", viewBox: `-8 0 ${view.width + 16} ${view.height}`, role: "img", "aria-label": view.text, focusable: "false" });
@@ -80,12 +128,35 @@ function diagramCard(answer) {
     ["weak", "Weak: a dotted line"],
     ...(view.links.some((link) => link.band === "none") ? [["none", "No overlap to measure: a faint line with the distance"]] : []),
   ].map(([band, words]) => el("li", {}, [svg("svg", { class: "map-key", viewBox: "0 0 44 10", width: 44, height: 10, "aria-hidden": "true", focusable: "false" }, [svg("line", { x1: 2, y1: 5, x2: 42, y2: 5, class: `map-link map-link-${band}` })]), el("span", { text: words })])));
-  return el("div", { className: "card maps-card" }, [
-    el("h3", { text: "The same villages on each map" }),
+  return el("div", { className: "pairs-view" }, [
     el("p", { className: "muted", text: "A house is a village. A line joins a village to its partner on another map, with the confidence on it." }),
     el("div", { className: "diagram-scroll", attributes: { tabindex: "0", role: "group", "aria-label": "The diagram. Scroll sideways on a narrow screen." } }, [frame]),
     key,
   ]);
+}
+
+// The picture of the answer, two ways: every map on one shared map, or the maps side by side
+// with a line between partners. The visitor's choice is kept while they tick other maps.
+function diagramCard(answer) {
+  const views = [
+    { key: "shared", label: "On one shared map", build: () => sharedMapCard(answer) },
+    { key: "pairs", label: "Side by side, joined by lines", build: () => pairsView(answer) },
+  ].map((view) => ({ ...view, node: view.build() })).filter((view) => view.node);
+  if (!views.length) return null;
+  if (!views.some((view) => view.key === shownView)) shownView = views[0].key;
+  const choice = el("fieldset", { className: "ask view-choice" }, [el("legend", { className: "visually-hidden", text: "How to draw it" })]);
+  const show = () => views.forEach((view) => { view.node.hidden = view.key !== shownView; });
+  views.forEach((view) => {
+    const input = el("input", { attributes: { type: "radio", name: "match-view", value: view.key } });
+    input.checked = view.key === shownView;
+    input.addEventListener("change", () => {
+      shownView = view.key;
+      show();
+    });
+    choice.append(el("label", {}, [input, document.createTextNode(` ${view.label}`)]));
+  });
+  show();
+  return el("div", { className: "card maps-card" }, [el("h3", { text: "The same villages on each map" }), views.length > 1 ? choice : null, ...views.map((view) => view.node)]);
 }
 
 function meaningsCard(answer) {

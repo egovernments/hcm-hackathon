@@ -337,3 +337,34 @@ figcaption { font-size: 0.875rem; color: var(--text-quiet); margin-top: var(--s2
   .meanings { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .meanings dd { margin-bottom: var(--s2); }
 }
+
+/* Every map on one shared map: sea, land, outlines in each map's own line, houses in its colour. */
+.view-choice { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: 0; padding: 0; border: 0; }
+.view-choice label { display: flex; gap: var(--s2); align-items: center; }
+.shared-view, .pairs-view { display: grid; gap: var(--s2); }
+.shared-map { display: block; max-width: 100%; min-width: 30rem; height: auto; margin: 0 auto; }
+.sea { fill: #dcebf5; }
+.coast { fill: #b9cbb0; stroke: #b9cbb0; stroke-width: 104; stroke-linejoin: round; }
+.land { fill: #f4f1e4; stroke: #f4f1e4; stroke-width: 98; stroke-linejoin: round; }
+.graticule { stroke: #0b4b66; stroke-opacity: 0.08; }
+.north { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--text-quiet); }
+.north-arrow { fill: var(--text-quiet); }
+.shared-map .map-area, .map-key .map-area { fill: none; stroke-width: 2.5; }
+.map-area-0 { stroke: #c84c0e; }
+.map-area-1 { stroke: #0b4b66; stroke-dasharray: 8 5; }
+.map-area-2 { stroke: #6a1b9a; stroke-dasharray: 2 5; stroke-linecap: round; }
+.map-area-3 { stroke: #00703c; stroke-dasharray: 12 4 2 4; }
+.map-area-4 { stroke: #9e5f00; stroke-dasharray: 5 3; }
+.map-area-5 { stroke: #363636; stroke-dasharray: 1 3; }
+.shared-house { stroke: #ffffff; stroke-width: 1.2; }
+.shared-house-0 { fill: #c84c0e; }
+.shared-house-1 { fill: #0b4b66; }
+.shared-house-2 { fill: #6a1b9a; }
+.shared-house-3 { fill: #00703c; }
+.shared-house-4 { fill: #9e5f00; }
+.shared-house-5 { fill: #363636; }
+.shared-map .map-code { font-size: 10.5px; paint-order: stroke; stroke: #f4f1e4; stroke-width: 3; }
+.shared-score { font-size: 10.5px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 3.5; }
+.shared-score-same { fill: #00572f; }
+.shared-score-close { fill: #7a4900; text-decoration: underline dashed; }
+.shared-score-weak { fill: var(--error); text-decoration: underline dotted; }
