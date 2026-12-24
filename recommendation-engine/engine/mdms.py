@@ -8,7 +8,7 @@ import urllib.parse
 import urllib.request
 
 CODE, DEFAULT = "HCM.NBA_RULES", "DEFAULT"
-PAGE = 100         # campaigns in one answer of HCM
+PAGE = 100         # rows in one answer of HCM
 
 
 def post(url, body, headers=None):

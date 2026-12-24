@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Card, Button, Footer, TextInput, TextArea, Dropdown, Switch, Loader, Toast } from "@egovernments/digit-ui-components";
+import { AlertCard, Card, Button, Footer, TextInput, TextArea, Dropdown, Switch, Loader, Toast } from "@egovernments/digit-ui-components";
 import { I18N_KEYS } from "../../../utils/i18nKeyConstants";
 import { loadRuleset, saveRuleset } from "../../../utils/severityRulesetApi";
 import { applyForm, CAUSE_CONDITIONS, errorOf, freeSeverities, LIMITS, limitsOf, newCause, newLevel, partsOf, placeholdersOf, sentenceOf, SEVERITIES, toForm } from "../../../utils/severityRulesets";
@@ -108,6 +108,7 @@ const RuleCard = ({ rule, value, error, isOpen, onOpen, onChange, tr }) => {
       {error && <div role="alert" style={{ color: "#B91900" }}>{tr(K[error])}</div>}
       {isOpen && (
         <div id={`${ruleId}-details`} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          <AlertCard variant="info" label={tr(K.INFO)} style={{ margin: 0, maxWidth: "100%" }} additionalElements={[<div key="info">{tr(K[`INFO_${ruleId}`] || "")}</div>]} />
           <div style={PART}>
             <h3 style={TITLE}>{tr(K.TRIGGER_SEVERITY)}</h3>
             <div style={ROW}>
@@ -204,7 +205,7 @@ const RulesetForm = ({ record, tr }) => {
   return (
     <>
       <h1 style={{ margin: 0, fontSize: "2rem", fontWeight: "700", color: "#0B4B66" }}>{tr(K.HEADING)}</h1>
-      <p style={{ margin: "0.5rem 0 1.5rem" }}>{tr(K.INTRO)}</p>
+      <AlertCard variant="info" label={tr(K.USE_HEADING)} style={{ margin: "1rem 0 1.5rem", maxWidth: "100%" }} additionalElements={[<div key="intro">{tr(K.INTRO)}</div>]} />
       {rules.map((r) => (
         <RuleCard
           key={r.ruleId}

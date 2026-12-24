@@ -51,13 +51,15 @@ def test_every_chart_is_on_the_page_except_the_map_layers(built):
     assert not on_page & set(c["layers"])          # Superset would append them at the bottom of the page
 
 
-def test_filters_default_to_the_given_round_and_day(built):
+def test_filters_default_to_the_given_day_and_have_no_round_filter(built):
     c, _, _ = built
     ids = sorted(v for k, v in c.items() if k != "layers")
     native = {f["id"]: f for f in bd.filters(DATASETS, ids, (c["findings"], c["legend"]), c["map"],
-                                             {"round": "Round 3", "day": "R3 · Day 04"})}
-    assert native["NATIVE_FILTER-sup-round"]["defaultDataMask"]["filterState"]["value"] == ["Round 3"]
-    assert native["NATIVE_FILTER-sup-day"]["cascadeParentIds"] == ["NATIVE_FILTER-sup-round"]
+                                             {"day": "R3 · Day 04"})}
+    assert "NATIVE_FILTER-sup-round" not in native
+    assert native["NATIVE_FILTER-sup-day"]["defaultDataMask"]["filterState"]["value"] == ["R3 · Day 04"]
+    assert native["NATIVE_FILTER-sup-day"]["cascadeParentIds"] == []
+    assert native["NATIVE_FILTER-sup-lga"]["cascadeParentIds"] == []
     layers = native["NATIVE_FILTER-sup-layers"]
     assert layers["targets"][0]["datasetId"] == DATASETS["legend"] and layers["chartsInScope"] == [c["map"]]
 
@@ -75,3 +77,21 @@ def test_card_trend_column_does_not_clash_with_superset_time_alias():
     # Superset names the time column trend_date; a real column of that name broke the cards (ClickHouse 215).
     sql = "\n".join(line for line in bd.CARD_TREND_SQL.splitlines() if not line.lstrip().startswith("--"))
     assert "AS trend_ts" in sql and not re.search(r"\bAS\s+trend_date\b", sql)
+
+
+def test_every_data_dataset_is_limited_to_the_campaign_and_round():
+    scope = f"campaign_number = '{bd.CAMPAIGN_NUMBER}' AND cycle_no = {bd.ROUND}"
+    assert bd.scoped_sql("su_azt_team_day").endswith(f"FROM analytics.su_azt_team_day WHERE {scope}")
+    assert f"t.campaign_number = '{bd.CAMPAIGN_NUMBER}' AND t.cycle_no = {bd.ROUND}" in bd.CARD_TREND_SQL
+
+
+def test_campaign_and_round_come_from_the_environment(monkeypatch):
+    import importlib
+    monkeypatch.setenv("AZT_CAMPAIGN_NUMBER", "CMP-TEST-1")
+    monkeypatch.setenv("AZT_ROUND", "2")
+    try:
+        assert importlib.reload(bd).scoped_sql("su_azt_routes").endswith("campaign_number = 'CMP-TEST-1' AND cycle_no = 2")
+    finally:
+        monkeypatch.delenv("AZT_CAMPAIGN_NUMBER")
+        monkeypatch.delenv("AZT_ROUND")
+        importlib.reload(bd)
