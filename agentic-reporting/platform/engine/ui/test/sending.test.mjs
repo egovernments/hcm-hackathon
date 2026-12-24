@@ -1,7 +1,8 @@
 // What is said about sending: a preview never sounds like a message somebody got, and an email that failed beside it is never hidden.
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
-import { nobodyGets, prepared, setSending, ways } from "../public/js/sending.js";
+import { typedWords } from "../public/js/typed.js";
+import { nobodyGets, whoAnswers, setSending, ways } from "../public/js/sending.js";
 import { standing, step } from "../public/js/words.js";
 
 const MAIL = { sending: { simulated: false, nobody_real: true, channels: { whatsapp: "preview", sms: "preview", call: "preview", email: "test_inbox", hcm: "preview" } } }, TODAY = { sending: { simulated: true } };
@@ -38,7 +39,15 @@ test("a failed preview still tells what became of the email", () => {
   assert.deepEqual(ways({ ...mail("done"), type: "action.asked" }), []);
 });
 test("an email that failed is told even if the engine says nothing about its channels", () => { assert.match(said(mail("failed", { reason: "x." })), /wasn't sent: x\./); });
-test("prepared answers are pointed out, and only when the engine says so", () => {
-  assert.equal(prepared({ answers: "prepared" }), "The agents' answers are prepared for this demo. No AI model reads the messages here.");
-  for (const s of [null, {}, { answers: "model" }, { answers: "off" }, { answers: null }, { answers: true }]) assert.equal(prepared(s), "");
+test("the page says whether a model or prepared answers read the messages, and only when the engine says so", () => {
+  assert.equal(whoAnswers({ answers: "prepared" }), "The agents' answers are prepared for this demo. No AI model reads the messages here.");
+  assert.equal(whoAnswers({ answers: "model" }), "An AI model reads the messages here. It can be wrong. If a prepared answer stands in for it, the story says so.");
+  for (const s of [null, {}, { answers: "off" }, { answers: null }, { answers: true }]) assert.equal(whoAnswers(s), "");
+});
+test("at every field for a person's words stands whether a model reads them, and nothing is promised about numbers", async () => {
+  assert.equal(typedWords(true, false), "An AI model reads this text. Please don't write names or phone numbers."); assert.equal(typedWords(true, true), typedWords(true, false));
+  assert.equal(typedWords(false, true), "Please don't write names or phone numbers."); assert.equal(typedWords(false, false), "");
+  const { readdir, readFile } = await import("node:fs/promises"), dir = new URL("../public/js/", import.meta.url); let fields = 0;
+  for (const f of await readdir(dir)) { const js = await readFile(new URL(f, dir), "utf8"), here = (js.match(/h\("textarea"|h\("input", \{ class: "dg-input", name: "reply"/g) ?? []).length; fields += here; assert.equal((js.match(/typedHint\((?!id)/g) ?? []).length, here, f); }
+  assert.equal(fields, 3);
 });

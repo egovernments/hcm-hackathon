@@ -8,6 +8,7 @@ import { alreadyJoined, factsOf, findingsAbout } from "./join.mjs";
 import { covers } from "./load.mjs";
 import { factsIn, render } from "./patterns.mjs";
 import { AgentProblem, WORTH_A_RETRY } from "./problem.mjs";
+import { PATIENCE } from "./standby.mjs";
 import { handlePrompt, judgePrompt, outsideText, wasCut } from "./prompt.mjs";
 
 export const SECONDS = 20;                 // for one handle() or judge(), waiting and a second try included
@@ -19,19 +20,20 @@ const urgentOf = (rule) => (rule?.urgent === true ? { urgent: true } : {});
 const TOO_LATE = 0.15;                    // no new call in the last 15 percent of the time (3 of 20 seconds)
 const factList = (facts, names = Object.keys(facts)) => names.filter((k) => Object.hasOwn(facts, k)).map((k) => ({ fact: k, value: facts[k]?.value ?? null, unit: facts[k]?.unit, as_of: facts[k]?.as_of, source: facts[k]?.source, place: facts[k]?.place, stand_in: facts[k]?.stand_in }));
 
-export function makeAgents({ core, agents, think, seconds = SECONDS }) {
+/** `standBy` (standby.mjs): steps in for a few known sentences when the real model gives no answer. For all others people get the fixed messages. */
+export function makeAgents({ core, agents, think, standBy = null, seconds = SECONDS, patience = PATIENCE }) {
   const standIn = !think.provider.paid;
 
   /** An event about a call. Core adds chain, run and the untrusted mark from the causes. */
   function log(type, { key, causes, place, campaign, who, data }) {
-    return core.append({ type, source: "agents", key, stand_in: standIn, trust: "trusted", actor: { kind: "agent", id: who.id, role: who.role }, place, campaign, causes, data: { agent: who.id, agent_name: who.name, kind: who.kind, model: think.provider.name, ...data } });
+    return core.append({ type, source: "agents", key, stand_in: standIn || data.prepared !== undefined, trust: "trusted", actor: { kind: "agent", id: who.id, role: who.role }, place, campaign, causes, data: { agent: who.id, agent_name: who.name, kind: who.kind, model: think.provider.name, ...data } });
   }
 
   /** Up to two tries within the time, a third after a broken connection. The second one starts early when the first takes long; both go on, and the first valid answer counts. `accept(json)` gives { value } or { problems }. -> { value, use } or an AgentProblem. */
-  async function ask({ purpose, who, rule, event, causes, input, promptFor, accept, cancel }) {
-    const time = new AbortController();
-    const timer = setTimeout(() => time.abort(), seconds * 1000);
-    const end = performance.now() + seconds * 1000 * (1 - TOO_LATE), left = () => (time.signal.aborted ? 0 : end - performance.now());
+  async function askModel({ purpose, who, rule, event, causes, input, promptFor, accept, cancel }) {
+    const time = new AbortController(), most = standBy?.knows(event) ? Math.min(seconds * 1000, patience[purpose]) : seconds * 1000;
+    const timer = setTimeout(() => time.abort(), most);
+    const end = performance.now() + most * (1 - TOO_LATE), left = () => (time.signal.aborted ? 0 : end - performance.now());
     const stop = () => time.abort();
     if (cancel?.aborted) stop(); else cancel?.addEventListener("abort", stop, { once: true });
     const base = { causes, place: event.place, campaign: event.campaign, who };
@@ -41,7 +43,7 @@ export function makeAgents({ core, agents, think, seconds = SECONDS }) {
     return new Promise((resolve, reject) => {
       let n = 0, live = 0, most = TRIES, over = false, problems, early;
       const end = (how, x) => { over = true; clearTimeout(early); cancel?.removeEventListener("abort", stop); how(x); };
-      const failed = (call, attempt, e, last) => log("agent.failed", { ...base, key: last ? `result:${event.id}:${rule?.id}:${who.id}:${purpose}` : `failed:${call}`, data: { ...about, call, attempt, result: e.code, reason: reasonFor(e), last, ...(last ? total : e.use) } }); // the last event adds up all tries, as an answer does
+      const failed = (call, attempt, e, last) => log("agent.failed", { ...base, key: last ? `result:${event.id}:${rule?.id}:${who.id}:${purpose}` : `failed:${call}`, data: { ...about, call, attempt, result: e.code, ...reasonFor(e), last, ...(last ? total : e.use) } }); // the last event adds up all tries, as an answer does
       /** A try that ends after another one has answered: only its cost still counts. The engine may have ended meanwhile. */
       const unneeded = (call, attempt, use) => { try { log("agent.failed", { ...base, key: `failed:${call}`, data: { ...about, call, attempt, result: "not_needed", reason: "The other try answered first.", last: false, ...use } }); } catch { /* the record of costs has it */ } };
       const soon = (ms) => { clearTimeout(early); if (!over && n < most) early = setTimeout(() => { if (!over && n < most && left() > 0) go(true); }, ms); };
@@ -60,19 +62,29 @@ export function makeAgents({ core, agents, think, seconds = SECONDS }) {
           if (!(e instanceof AgentProblem)) return end(reject, e);
           if (e.code === "no_place") { n--; return soon(500); }        // the first try goes on; look again a little later
           add(e.use); most = e.code === "unavailable" ? TRIES + 1 : most; // a broken connection says nothing about the question, so it may be asked once more
-          if (e.code === "budget") tellLimit(event, causes, who);
+          if (e.code === "budget" && !e.because) tellLimit(event, causes, who);
           const again = n < most && WORTH_A_RETRY.has(e.code) && left() > 0;
           if (again || live > 1) { failed(call, attempt, e, false); problems = e.code === "rejected" || e.code === "nonsense" ? e.message.split("; ") : problems; if (again) go(); return; }
           e.failed = () => failed(call, attempt, e, true);
+          e.asked = { use: total, call, attempt };
           end(reject, e);
         } finally { if (--live === 0 && over) clearTimeout(timer); }
       }
       go();
     });
   }
+  /** The model, and when it gives no answer to a known sentence the prepared one. `prepared` (why the model gave none) and `why` (one sentence for the page) go into the stored answer. */
+  async function ask(q) {
+    try { const r = await askModel(q); return { ...r, mark: {} }; }
+    catch (e) {
+      const other = standBy && e instanceof AgentProblem && !q.cancel?.aborted ? await standBy.instead(e.because ?? e.code, q) : null;
+      if (!other) throw e;
+      return { ...e.asked, value: other.value, mark: { prepared: e.because ?? e.code, why: other.why } };
+    }
+  }
   /** Once for each real day and run. */
   function tellLimit(event, causes, who) {
-    log("limit.reached", { key: `budget:${new Date().toISOString().slice(0, 10)}`, causes, place: event.place, campaign: event.campaign, who, data: { limit: "model_budget", reason: "The daily limit for the model is used up, or its record of costs can't be used. Until then people get the fixed messages." } });
+    log("limit.reached", { key: `budget:${new Date().toISOString().slice(0, 10)}`, causes, place: event.place, campaign: event.campaign, who, data: { limit: "model_budget", reason: "The daily limit for the model is used up. Until the next day people get the fixed messages." } });
   }
 
   function agentFor(rule, event, ctx) {
@@ -123,14 +135,14 @@ export function makeAgents({ core, agents, think, seconds = SECONDS }) {
     const check = { agent, rule, event, facts, outside };
     const result = { purpose: "handle", rule: rule?.id ?? null, for: event.id, ...urgentOf(rule), about };
     try {
-      const { value, use, call, attempt } = await ask({ purpose: "handle", cancel, who: agent, rule, event, causes, input: { agent, event, facts, allowed, places, outside },
+      const { value, use, call, attempt, mark } = await ask({ purpose: "handle", cancel, who: agent, rule, event, causes, input: { agent, event, facts, allowed, places, outside },
         promptFor: (problems) => handlePrompt({ agent, rule, event, facts, outside, allowed, places, problems }),
         accept: (json) => { const r = checkAnswer(json, check); return r.none ? { none: true } : r.ok ? { value: r.answer } : { problems: r.problems }; } });
       // From here to the log nothing waits, so of two agents working at the same time one is always the first.
       const left = agent.joined_by && findingsAbout({ read: core.read, run: core.now().run }, { place: event.place, at: about.at, notBy: agent.id }).length ? agent.joined_by : undefined;
-      const answer = { ...value, proposals: left ? value.proposals.filter((p) => p.action !== "message.staff") : value.proposals };
+      const answer = { ...value, ...(mark.why && { reason: `${mark.why} ${value.reason ?? ""}`.trim() }), proposals: left ? value.proposals.filter((p) => p.action !== "message.staff") : value.proposals };
       const said = log("agent.answered", { key: `result:${event.id}:${rule?.id}:${agent.id}:handle`, causes, place: event.place, campaign: event.campaign, who: agent,
-        data: { ...result, call, attempt, result: "ok", ...answer, facts: factList(facts, answer.facts_used), left_to: left, ...use } });
+        data: { ...result, call, attempt, result: "ok", ...mark, ...answer, facts: factList(facts, answer.facts_used), left_to: left, ...use } });
       return { ...answer, answered: said.id, ...(left && { left_to: left }) };
     } catch (e) {
       if (!(e instanceof AgentProblem)) throw e;
@@ -157,10 +169,10 @@ export function makeAgents({ core, agents, think, seconds = SECONDS }) {
     if (done) return done;
     const causes = [ctx.cause?.id ?? ctx.cause ?? event.id], outside = outsideOf(event);
     try {
-      const { value, use, call, attempt } = await ask({ purpose: "judge", cancel: ctx.signal, who, rule, event, causes, input: { question, event, facts, outside },
+      const { value, use, call, attempt, mark } = await ask({ purpose: "judge", cancel: ctx.signal, who, rule, event, causes, input: { question, event, facts, outside },
         promptFor: () => judgePrompt({ question, event, facts, outside, urgent: rule?.urgent === true }),
         accept: (json) => json && Object.keys(json).join() === "answer" && ["yes", "no", "unsure"].includes(json.answer) ? { value: json.answer === "no" && wasCut(outside) ? "unsure" : json.answer } : { problems: ["the answer must be yes, no or unsure"] } });
-      log("agent.answered", { key: `result:${event.id}:${rule?.id}:${who.id}:judge`, causes, place: event.place, campaign: event.campaign, who, data: { purpose: "judge", rule: rule?.id ?? null, for: event.id, ...urgentOf(rule), call, attempt, result: "ok", answer: value, ...use } });
+      log("agent.answered", { key: `result:${event.id}:${rule?.id}:${who.id}:judge`, causes, place: event.place, campaign: event.campaign, who, data: { purpose: "judge", rule: rule?.id ?? null, for: event.id, ...urgentOf(rule), call, attempt, result: "ok", ...mark, answer: value, ...use } });
       return value;
     } catch (e) {
       if (!(e instanceof AgentProblem)) throw e;
@@ -170,5 +182,5 @@ export function makeAgents({ core, agents, think, seconds = SECONDS }) {
   }
   return { handle, judge, agents: () => [...agents.values()] };
 }
-/** For the log: which rules were broken, without the words that broke them. They could be a name. */
-const reasonFor = (e) => (e.code === "rejected" ? e.message.replace(/"[^"]*"/g, '"…"') : e.message).slice(0, 600);
+/** The reason stands in the story, for everybody. Which rules an answer broke is for us: without the words that broke them, they could be a name. */
+const reasonFor = (e) => (e.code === "rejected" ? { reason: "The answer didn't pass the checks.", problems: e.message.replace(/"[^"]*"/g, '"…"').slice(0, 600) } : { reason: e.message.slice(0, 600) });

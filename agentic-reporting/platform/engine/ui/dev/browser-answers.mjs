@@ -1,4 +1,4 @@
-// Proposals by hand, and answers to questions, in a real browser against the mock. Run it like browser-check.mjs, which says how.
+// Proposals by hand, answers to questions and what the pages say about the model, in a real browser against the mock. Run it like browser-check.mjs, which says how.
 import assert from "node:assert/strict";
 import { check, finish } from "./browser.mjs";
 
@@ -54,5 +54,15 @@ for (const width of [390, 1366]) await check(`a second report while a request wa
   await p.getByRole("link", { name: "See the request and its story" }).click(); await p.locator(".steps-line").getByText("Still nothing here").waitFor(); assert.equal(await p.evaluate(() => location.hash), first); assert.equal(await p.locator("h1").innerText().then((t) => /Mavimorno/.test(t)), true);
   await p.locator(".strip", { hasText: "Messages are simulated. Nobody receives anything." }).waitFor(); await go("waiting"); await p.locator(".effect", { hasText: "Nobody receives anything." }).first().waitFor(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await go("agents"); await p.locator("details.rule", { hasText: "A place reports that a medicine ran out" }).first().locator("summary").click(); await p.getByText("shorter for the demo").first().waitFor();
+});
+for (const width of [1366, 360]) await check(`with the real model at ${width}: the top says that a model reads, and nothing speaks of prepared answers for the demo`, { scene: "model", width }, async ({ p, go }) => {
+  const says = "An AI model reads the messages here. It can be wrong."; await go("live"); await p.reload(); await p.locator(".strip", { hasText: says }).waitFor(); await go("agents"); await p.locator("main .page-head", { hasText: says }).waitFor();
+  assert.doesNotMatch(await p.locator("body").innerText(), /prepared for this demo|No AI model|example answers/i); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.PICS) await p.screenshot({ path: `${process.env.PICS}/model-${width}.png` });
+});
+for (const width of [1366, 360]) for (const model of [true, false]) await check(`every field for own words at ${width}, ${model ? "with the real model: it says that the model reads" : "with prepared answers: nothing about a model"}`, { scene: model ? "model" : "mail", width }, async ({ p, go, dev }) => {
+  const says = "An AI model reads this text. Please don't write names or phone numbers.", known = () => p.locator(".strip", { hasText: model ? "An AI model reads the messages" : "prepared for this demo" }).waitFor(), fits = async (where, box) => { await known(); assert.equal(await p.getByText(says, { exact: true }).filter({ visible: true }).count(), model ? 1 : 0, where); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where); if (box) { const [f, b] = await Promise.all([p.locator(box).boundingBox(), p.locator(`${box} button[type=submit]`).boundingBox()]); assert.ok(b.x >= f.x && b.x + b.width <= f.x + f.width + 1, where); } if (process.env.PICS) await p.screenshot({ path: `${process.env.PICS}/typed-${where}-${model ? "model" : "prepared"}-${width}.png`, fullPage: true }); };
+  await go("live"); await p.reload(); await known(); await dev("side");
+  await go("send"); await p.locator("#text").waitFor(); await fits("send", "form.form"); await go("propose"); await p.locator("#text").waitFor(); assert.equal(await p.getByText(/No AI is involved|without the AI/).count(), 0); await fits("propose", "form.form");
+  await go("live"); await p.locator(".urgent a.row").first().click(); await p.locator(".reply summary").first().click(); await p.locator(".reply[open] input").first().waitFor(); await fits("answer", ".reply[open] form"); if (model) assert.ok((await p.locator(".reply[open] [data-typed]").boundingBox()).y < (await p.locator(".reply[open] input").boundingBox()).y, "read before writing");
 });
 await finish();

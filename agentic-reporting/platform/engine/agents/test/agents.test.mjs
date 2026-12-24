@@ -62,6 +62,8 @@ test("one second try, told what was wrong; then it counts", async () => {
   const v = set({ provider: scripted([{ json: answer("Musa took it."), use: { tokens_in: 10, tokens_out: 5, usd: 0.25 } }]) }); await v.handle(v.report(), rule, facts);
   assert.deepEqual(v.of("agent.failed").map((e) => [e.data.last, e.data.usd, e.data.tokens_in]), [[false, 0.25, 10], [true, 0.5, 20]], "the last one adds up both tries");
   assert.doesNotMatch(JSON.stringify(u.of("agent.failed")), /Musa/);
+  const said = u.of("agent.failed")[0].data;       // the page shows the reason as it stands
+  assert.equal(said.reason, "The answer didn't pass the checks."); assert.ok(said.problems.length > 0, "which rule it broke stays in the log");
 });
 test("refused, wrong key: no second try", async () => {
   for (const code of ["refused", "key", "budget", "slow"]) {

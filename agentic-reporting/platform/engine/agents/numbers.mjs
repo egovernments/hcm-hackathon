@@ -64,8 +64,8 @@ function valueOf(words) {
   return total + part;
 }
 
-// "the two disagree", "no one", "one of them": no amounts. Only with exactly these words around them.
-const IDIOMS = /\b(?:(?:the|these|those) two(?= (?:disagree|differ|contradict|conflict|do not|don['’]t|may|can|cannot|can['’]t|are|sources|statements)\b|[.,;])|(?:no|any|some|every|which|each) one(?! (?:hundred|thousand|million))|one of (?:them|these|those|the two)\b)/gi;
+// "the two disagree", "no one", "one of them", "one medicine may be gone": no amounts. Only with exactly these words around them.
+const IDIOMS = /\b(?:one medicine(?= (?:may|might|can|could)\b)|(?:the|these|those) two(?= (?:disagree|differ|contradict|conflict|do not|don['’]t|may|can|cannot|can['’]t|are|sources|statements)\b|[.,;])|(?:no|any|some|every|which|each) one(?! (?:hundred|thousand|million))|one of (?:them|these|those|the two)\b)/gi;
 
 /** -> a list of problems, empty when every number stands in one of the facts used. */
 export function numberProblems(text, used) {

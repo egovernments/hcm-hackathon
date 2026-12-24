@@ -3,6 +3,7 @@ import { h, set, say, card, alertBox, newKey } from "./dom.js";
 import { get, post } from "./api.js";
 import { longPlace, Who, verb } from "./words.js";
 import { nextStep } from "./sending.js";
+import { typedHint } from "./typed.js";
 
 /** The way to the form, for whoever may propose something. It stays away for everybody else, and if the engine doesn't answer. */
 export function proposeLink(chain) {
@@ -26,7 +27,7 @@ export function propose(root, { draft }, chain) {
   let alive = true, options = null, key = draft?.key ?? newKey(), busy = false, timer, asked = 0, now = null;
   const back = chain ? "#/story/" + encodeURIComponent(chain) : "#/live", box = h("div");
   set(root, h("nav", { class: "dg-crumbs", "aria-label": "You are here" }, h("ol", null, h("li", null, h("a", { href: "#/live" }, "Live")), chain && h("li", null, h("a", { href: back }, "One story")), h("li", { "aria-current": "page" }, "Propose an action"))),
-    h("div", { class: "page-head" }, h("h1", { class: "dg-title", tabindex: "-1" }, "Propose an action"), h("p", { class: "dg-lead" }, chain ? "It becomes part of this story. No AI is involved." : "You choose what should happen, without the AI. The same rules hold as for the agents.")), box);
+    h("div", { class: "page-head" }, h("h1", { class: "dg-title", tabindex: "-1" }, "Propose an action"), h("p", { class: "dg-lead" }, chain ? "It becomes part of this story. You choose what should happen, not the AI." : "You choose what should happen, not the AI. The same rules hold as for the agents.")), box);
 
   const pick = (id, change) => h("select", { class: "dg-input", id, name: id, onchange: change }), action = pick("action", places), where = pick("place", people), to = pick("to", changed);
   const text = h("textarea", { class: "dg-input", id: "text", name: "text", rows: "5", "aria-describedby": "hint left", oninput: () => { count(); changed(); } }), left = h("span", { id: "left", class: "dg-hint" });
@@ -83,7 +84,7 @@ export function propose(root, { draft }, chain) {
     said.focus();
   }
   const form = h("form", { class: "form", onsubmit: submit, novalidate: true }, field("What should happen", action), field("For which place", where), toField, hoursField,
-    h("div", { class: "dg-field" }, h("label", { class: "dg-label", for: "text" }, "In your words"), text, h("div", { class: "under" }, h("span", { id: "hint", class: "dg-hint" }, "Please don't write names or phone numbers."), left)),
+    h("div", { class: "dg-field" }, h("label", { class: "dg-label", for: "text" }, "In your words"), text, h("div", { class: "under" }, typedHint("hint", true), left)),
     what, h("div", { class: "send-row" }, send, h("a", { class: "dg-link", href: back }, "Cancel")), said);
 
   async function load() {

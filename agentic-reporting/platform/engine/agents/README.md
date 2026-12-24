@@ -9,9 +9,10 @@ The binding text is `../CONTRACT.md`, section 7, 9 and 12.
 | `patterns.yaml` | every sentence that goes out without a person's yes, in English, French and Hindi |
 | `api.mjs` | what Core and the gate use: `start`, `stop`, `handle`, `judge`, `render`, `matter`, `textProblems` |
 | `check.mjs` | the check of every answer, in code; it holds even if the model believes an attack |
-| `think.mjs`, `spend.mjs` | the only way to a model: mode, waiting line, time, and 3 USD a day |
+| `standby.mjs` | when the real model gives no answer to "SPAQ is finished here" (5.5 seconds for a question, 12 for a proposal), the stand-in's prepared answer steps in, and the story says so; for any other message a person hears that nobody could check it |
+| `think.mjs`, `spend.mjs` | the only way to a model: mode, waiting line, time. The budget: LiteLLM holds it (`ENGINE_MODEL_URL`, `ENGINE_MODEL_KEY`), or straight to Anthropic our own record of costs with 5 USD a day (`ENGINE_SPEND_FILE`), never both |
 | `standin.mjs` | the free stand-in for the model, also hostile, silent or talking nonsense |
-| `situations/` | made-up messages with the expected decision; `run.mjs` says how to run them |
+| `situations/` | made-up messages with the expected decision, `variants.mjs` with the demo call's sentence and 30 others; `run.mjs` says how to run them |
 
 Tests: `node --test agents/test/*.test.mjs`, from the engine's folder. They cost nothing.
 
@@ -24,9 +25,10 @@ Tests: `node --test agents/test/*.test.mjs`, from the engine's folder. They cost
   at once, and only if one of its words is in it.
 - **The stand-in is not the model.** It shows that the parts work together, not how well a model decides. To the health question it says "no" only
   when it knows every word, so it sends more reports to a person than the real model would.
-- **The real model has only been tested on made-up messages.** 40, 20 and 21 single ones, then 15 more written before the last change to the
-  judge's prompt, and once 11 messages through the whole engine (`situations/chain.mjs`, 23 December 2026: 8 as expected, no missed illness). The
-  instructions for stock have changed since the first two runs, so their results no longer describe the present state.
+- **The real model has only been tested on made-up messages.** Last on 23 December 2026 with Sonnet 5.5 through LiteLLM: 31 of 31 everyday messages
+  through the whole engine as expected, no missed illness. Sonnet 5.6 has only answered the health question since then, not the whole engine.
+  Repeat both for a new model and after every change of the prompts, with the settings for a real model ([docs/SETTINGS.md](../../../docs/SETTINGS.md)):
+  `CHAIN_SET=variants node agents/situations/chain.mjs real OUT` (about 0.35 USD) and `SITUATIONS=everyday node agents/situations/run.mjs real FILE` (about 0.25 USD).
 - **Speed depends on the machine.** From a message about a shortage to the request for a yes, the real model needs two calls one after the other,
   about 1.5 and 4 seconds. On a busy machine it took 8.9 to 20.1 seconds in all, ten times measured, because the engine waited for the disk.
 - **A slow call is asked twice.** After 2.5 seconds (a question) or 5 seconds (a proposal) a second call starts beside the first, if one of the four

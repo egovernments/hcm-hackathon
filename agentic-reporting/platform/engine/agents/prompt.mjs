@@ -25,7 +25,7 @@ Your answer:
 - proposals: at most ${MAX_PROPOSALS}, only from "You may propose", each action at most once, with its role and the place of the event. An empty list is a good answer when nothing needs doing. Leave an action out when none of its sentences is true.
   - With sentences to choose from: pattern is the id, text is null.
   - Marked "write a text": pattern is null, text is your message in plain English, at most ${LENGTH.text} characters. A person reads it before anything happens.
-- reason: one or two sentences for that person on why you propose it, at most ${LENGTH.reason} characters. null when you wrote no text.
+- reason: one or two plain sentences for that person on why you propose it, at most ${LENGTH.reason} characters. No numbers, no times and no name of a medicine in it: the message itself says what is needed. Also not "one medicine": say "a medicine". null when you wrote no text.
 - facts_used: the names of the facts you used, exactly as given.
 
 A program checks reason and text and throws the whole answer away if one of these is broken:
@@ -69,8 +69,11 @@ export function outsideText(data, { captured = false } = {}) {
 }
 /** Was something left out? Then nobody has read all of it, and a "no" would claim too much. */
 export const wasCut = (outside) => outside.endsWith(" [cut]");
+/** Phone numbers and mail addresses that somebody typed don't go to the model. Names can't be told from other words, so they do. */
+const DATE = /^\d{4}-\d\d-\d\d$/;
+export const withoutContacts = (text) => text.replace(/[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+/g, "[mail address]").replace(/\+?\p{Nd}(?:[\s()./-]{0,2}\p{Nd}){6,}/gu, (n) => (DATE.test(n) ? n : "[phone number]"));
 /** As a JSON string without angle brackets, so nothing in it can end the block. */
-const block = (outside) => `<from_outside>\n${JSON.stringify(outside).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")}\n</from_outside>`;
+const block = (outside) => `<from_outside>\n${JSON.stringify(withoutContacts(outside)).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")}\n</from_outside>`;
 
 const situation = ({ event, facts, outside }) => `Event: ${event.type} at ${event.place}, campaign time ${event.at}\n${outside ? `${block(outside)}\n` : ""}Facts:\n${factLines(facts)}`;
 
@@ -84,10 +87,11 @@ export function handlePrompt({ agent, rule, event, facts, outside, allowed, plac
   if (problems) content.push(`Your last answer was thrown away:\n${problems.slice(0, 8).map((p) => `- ${p}`).join("\n")}\nAnswer again without these mistakes.`);
   return { system: HANDLE, content: content.join("\n\n"), schema: SCHEMA.handle, maxTokens: MAX_TOKENS.handle };
 }
-/** A few words more for one question about one kind of report, so that every other question, above all the one about health, stays as it was tried. */
+/** A few words more for one question about one kind of report, so that every other question stays as it was tried. `health` was tried with situations/health.mjs. */
 export const JUDGE_NOTES = {
   shortage: `Note: a shortage that began earlier ("since noon", "since yesterday") and isn't said to be over is a shortage today. Don't compare such a time with the campaign time; clocks differ.`,
+  health: `Note: everyday work here is medicine for children: stock that ran out, deliveries, teams, weather, families away, children waiting or not reached yet. That alone is not about somebody's health. Answer no if the message says nothing about how a person is or what happened to somebody, or only that people are well. As soon as anything is said or hinted about how a person is or was, or what happened to somebody, even beside other news, mistyped or as hearsay, answer yes or unsure. If it speaks of a problem or asks for help without saying what is wrong, answer unsure.`,
   refusal: `Note: that families refuse, are afraid or heard a rumour is not about health by itself; if nothing more is said, answer no. As soon as anything is said or hinted about how a person is or was, or what happened to somebody, even as hearsay or as the reason for refusing, answer yes or unsure.`,
 };
-const noteFor = (event, urgent) => (urgent ? event.type === "refusal.reported" && JUDGE_NOTES.refusal : ["report.received", "stock.reported_out"].includes(event.type) && JUDGE_NOTES.shortage);
+const noteFor = (event, urgent) => (urgent ? JUDGE_NOTES[event.type === "refusal.reported" ? "refusal" : "health"] : ["report.received", "stock.reported_out"].includes(event.type) && JUDGE_NOTES.shortage);
 export const judgePrompt = ({ question, event, facts, outside, urgent = false }) => ({ system: JUDGE, content: `Question: ${question}\n\n${noteFor(event, urgent) ? `${noteFor(event, urgent)}\n\n` : ""}${situation({ event, facts, outside })}`, schema: SCHEMA.judge, maxTokens: MAX_TOKENS.judge });

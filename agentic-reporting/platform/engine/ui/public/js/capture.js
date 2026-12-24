@@ -2,6 +2,7 @@
 import { h, set, say, card, alertBox, icon, newKey } from "./dom.js";
 import { post } from "./api.js";
 import { longPlace } from "./words.js";
+import { typedHint } from "./typed.js";
 
 const MAX = 1000;
 const EXAMPLES = [
@@ -41,7 +42,7 @@ export function capture(root, { me, draft }) {
     h("fieldset", { class: "seg" }, h("legend", null, "How it would arrive"), h("div", { class: "seg-row" }, ways)),
     h("label", { class: "dg-field" }, h("span", { class: "dg-label" }, "From where"), where),
     h("div", { class: "dg-field" }, h("label", { class: "dg-label", for: "text" }, "What happened"), text,
-      h("div", { class: "under" }, h("span", { id: "hint", class: "dg-hint" }, "Please don't write names or phone numbers."), left)),
+      h("div", { class: "under" }, typedHint("hint", true), left)),
     h("div", null, send), said);
   if (draft?.text) text.value = draft.text;
   if (me.places.includes(draft?.place)) where.value = draft.place;

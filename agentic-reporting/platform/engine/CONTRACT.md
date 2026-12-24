@@ -133,7 +133,7 @@ Version 1: `message.staff` (max act), `call.staff` (ask), `report.make` (act), `
 - Code checks the answer: only listed actions, only places in its area, and every number in the text must come from `facts_used`. One retry with the error, then failed.
 - **If the model fails, is slow (20 seconds), or the budget is used up,** a fixed rule takes over: the boss is told "A shortage was reported at X. I couldn't check it." Nothing is lost, and nothing is made up.
 - No advice about a single child or worker; nothing medical beyond "a health worker should look at this".
-- Model: `claude-sonnet-5-6` behind one function `think()`. Tests use a stand-in with fixed answers. The real model runs only when somebody sets it, with the key from the environment and never printed, stored or passed as an argument, and with a limit of 3 USD a day that code enforces.
+- Model: `claude-sonnet-5-6` behind one function `think()`. Tests use a stand-in with fixed answers. The real model runs only when somebody sets it, with the key from the environment and never printed, stored or passed as an argument, and with a limit of 5 USD a day that code enforces, or through LiteLLM, which then holds the budget. If it gives no answer to the example sentence, a prepared answer steps in and the story says so.
 
 The **assistant** in the app (Ask AI) is something else and isn't touched here: it works as the person, within their rights and within what that screen can do.
 

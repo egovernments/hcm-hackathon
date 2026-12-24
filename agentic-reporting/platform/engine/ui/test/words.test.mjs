@@ -183,3 +183,14 @@ test("the same report shortly after a yes leads to the request that was already 
   const s = skip({ chain: "old", request: "r", waiting: false }); assert.equal(s.text, "Reported again, once"); assert.deepEqual(s.link, { chain: "old", words: "See the request that was already answered" });
   assert.equal(skip(null).link, undefined); assert.equal(skip({ chain: "old", request: "r", waiting: true }).link.words, "See the request and its story");
 });
+test("a prepared answer that stands in for the model says so in the story; a plain yes stays quiet", () => {
+  const why = "The AI model didn't answer. A prepared answer stood in.", judged = (more) => ev("agent.answered", { purpose: "judge", agent_name: "Judge", answer: "yes", rule: "message-about-shortage", ...more }), after = act("done", "a", { to: { role: "warehouse", place: "Z/B" } });
+  const [quiet, said] = [judged(), judged({ why })];
+  assert.equal(step(quiet).quiet, true); assert.equal(steps([quiet, after]).some((s) => s.event === quiet), false);
+  assert.equal(step(said).quiet, false); assert.equal(steps([said, after]).find((s) => s.event === said)?.why, why);
+});
+test("nobody reads the engine's own name for whoever judges a message", () => {
+  const d = { purpose: "judge", agent_name: "Judge", answer: "no" };
+  for (const e of [ev("agent.called", d), ev("agent.answered", d), ev("agent.failed", { ...d, result: "budget" }), ev("agent.failed", { ...d, last: false }), ev("agent.failed", { ...d, result: "no_pattern" })]) assert.match(step(e).text, /^An agent /);
+  assert.match(step(ev("agent.failed", { ...d, agent_name: "Stock agent, Belepim", result: "budget" })).text, /^Stock agent, Belepim couldn't check it$/);
+});

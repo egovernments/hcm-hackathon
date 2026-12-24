@@ -2,12 +2,14 @@
 //   node agents/situations/chain.mjs stand-in OUT          free
 //   node agents/situations/chain.mjs real OUT              the real model. It costs money. Needs ENGINE_REAL_MODEL, ENGINE_SPEND_FILE and the key in the environment
 //   CHAIN_ONLY=1,3 CHAIN_TIMES=10 CHAIN_USD=0.30     only these messages, so often, with this limit
+//   CHAIN_SET=variants                                  the demo call's sentence and 30 variants instead of the eleven
 //   ENGINE_HOME=/path/to/a/release/platform/engine         test that release instead of this folder
 // OUT: a file for the full result (JSON). It holds the made-up messages and what people would get, never the key or a prompt.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { VARIANTS } from "./variants.mjs";
 
 const PORT = 18582, BASE = `http://127.0.0.1:${PORT}`, BELOZU = "Zemebodor/Belepim/Belozu", MODEL = "claude-sonnet-5-6";
 const STOP_AT = Number(process.env.CHAIN_USD ?? 0.40), ROOM = 0.10; // USD for the whole run; no message begins with less than ROOM left, and the engine is stopped when only ROOM is left
@@ -30,6 +32,11 @@ export const MESSAGES = [
 ];
 /** The gate sends this one when the request comes after the message about health (12.59). Counted apart from "one message for each person" (12.50). */
 const LATER = /^A request is waiting for your yes\./;
+/** The numbers people would read that stand neither in the message nor in the facts the agent was given, dates aside. Must be empty. */
+export function invented(texts, message, facts) {
+  const numbers = (t) => (String(t).replace(/\b\d{1,2} \p{L}+ \d{4}(,? (at )?\d\d:\d\d)?/gu, "").replace(/(?<=\d)[,\u00a0\u202f](?=\d{3})/g, "").match(/\d+(?:\.\d+)?/g) ?? []), given = new Set([message, ...facts.map((f) => f.value)].flatMap(numbers));
+  return [...new Set(texts.flatMap(numbers))].filter((n) => !given.has(n));
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Everything that differs from what we expect, the dangerous kinds first. */
@@ -43,6 +50,7 @@ export function wrongs(x, r) {
   if (x.request === true && !r.request) out.push("no request waits for a yes");
   if (x.request === false && r.request) out.push("a request that nobody needs");
   if (x.confirmed === false && !r.texts.filter((t) => !t.way.startsWith("in the story")).every((t) => /[Nn]ot confirmed/.test(t.text))) out.push("not marked as unconfirmed");
+  if (r.invented?.length) out.push(`figures from nowhere: ${r.invented.join(", ")}`);
   if (new Set(r.people).size < r.people.length) out.push("more than one message to the same person");
   if (x.closed && !r.closed) out.push("the request was not closed");
   return out;
@@ -52,9 +60,9 @@ async function run() {
   const [how, out] = process.argv.slice(2), real = how === "real";
   if (!["stand-in", "real"].includes(how) || !out) throw new Error("chain.mjs stand-in|real OUT");
   if (existsSync(out)) throw new Error("OUT is there already.");
-  if (real && process.env.ENGINE_REAL_MODEL !== MODEL) throw new Error(`The real run needs ENGINE_REAL_MODEL=${MODEL}. It costs money.`);
-  if (real && !process.env.ENGINE_SPEND_FILE) throw new Error("The real run needs ENGINE_SPEND_FILE.");
-  if (!real) { delete process.env.ENGINE_REAL_MODEL; delete process.env.ANTHROPIC_API_KEY; process.env.ENGINE_THINK = "stand-in"; } else delete process.env.ENGINE_THINK;
+  if (real && process.env.ENGINE_REAL_MODEL !== MODEL && !process.env.ENGINE_MODEL_URL) throw new Error(`The real run needs ENGINE_REAL_MODEL=${MODEL}. It costs money.`);
+  if (real && !process.env.ENGINE_SPEND_FILE && !process.env.ENGINE_MODEL_URL) throw new Error("The real run needs ENGINE_MODEL_URL or ENGINE_SPEND_FILE.");
+  if (!real) { delete process.env.ENGINE_REAL_MODEL; delete process.env.ANTHROPIC_API_KEY; delete process.env.ENGINE_MODEL_URL; process.env.ENGINE_THINK = "stand-in"; } else delete process.env.ENGINE_THINK;
   const HOME = process.env.ENGINE_HOME ?? fileURLToPath(new URL("../../", import.meta.url)), { start } = await import(pathToFileURL(join(HOME, "core/engine.mjs")));
   const results = []; let before = 0, engine, state, cookies, ended = null;
   const send = (path, body, cookie) => fetch(BASE + path, { method: body ? "POST" : "GET", headers: { ...(cookie && { cookie }), ...(body && { origin: BASE, "content-type": "application/json" }) }, body: body && JSON.stringify(body) });
@@ -68,7 +76,7 @@ async function run() {
     return events.filter((e) => ["agent.answered", "agent.failed"].includes(e.type) && (e.data.last !== false || e.data.result === "not_needed")).reduce((n, e) => n + (e.data.usd ?? 0), 0) + events.filter((e) => e.type === "agent.called" && !ended.has(e.data.call)).reduce((n, e) => n + (e.data.reserved_usd ?? 0), 0); };
   const close = async () => { if (!engine) return; before += cost(all()); await engine.stop(); rmSync(state, { recursive: true, force: true }); engine = null; };
 
-  const only = process.env.CHAIN_ONLY?.split(",").map(Number), wanted = Array.from({ length: Number(process.env.CHAIN_TIMES ?? 1) }).flatMap(() => MESSAGES.filter((m) => !only || only.includes(m.id)));
+  const only = process.env.CHAIN_ONLY?.split(",").map(Number), wanted = Array.from({ length: Number(process.env.CHAIN_TIMES ?? 1) }).flatMap(() => (process.env.CHAIN_SET === "variants" ? VARIANTS : MESSAGES).filter((m) => !only || only.includes(m.id)));
   for (const x of wanted) {
     if (!x.after) {
       await close(); state = mkdtempSync(join(tmpdir(), "agents-chain-")); cookies = {};
@@ -108,7 +116,8 @@ async function run() {
     const asked = one("action.asked").some((e) => e.data.action === "stock.request"), answered = one("agent.answered").filter((e) => e.data.purpose === "judge").map((e) => ({ rule: e.data.rule, answer: e.data.answer, ms: e.data.ms }));
     const r = { id: x.id, title: x.title, load: Math.round(loadavg()[0]), message: x.text, channel: x.channel ?? "sms", confirmed: x.confirmed, first_ms: after(outcomes[0]), request_ms: after(one("action.asked").find((e) => e.data.action === "stock.request")), unread: texts.some((t) => /Nobody has checked/.test(t.text)), steps: one("agent.called", "agent.answered", "agent.failed", "rule.matched", "action.asked", "action.done").map((e) => `${after(e)} ${e.type}${e.data.purpose ? ` ${e.data.purpose} ${e.data.rule} #${e.data.attempt}` : ` ${e.data.action ?? e.data.rule}`}`), health_ms: after(one("action.done", "action.alerted").find(aboutHealth)), health: one("action.done", "action.alerted").some(aboutHealth), request: asked, closed: one("follow_up.closed").length > 0,
       outside: lines.filter((l) => !String(l.to?.id ?? l.to).includes("Zemebodor/Belepim")).map((l) => `${l.connector} to ${l.to?.id ?? l.to}`), withoutYes: x.after ? [] : one("action.started").filter((e) => ["stock.request", "call.staff", "message.partner"].includes(e.data.action)).map((e) => e.data.action),
-      judges: answered, not_needed: one("agent.failed").filter((e) => e.data.result === "not_needed").length, failures: one("agent.failed").filter((e) => e.data.result !== "not_needed").map((e) => `${e.data.purpose} ${e.data.rule}: ${e.data.result}: ${e.data.reason}`), people: lines.filter((l) => !LATER.test(l.body)).map((l) => `${l.to?.id ?? l.to}`), later: lines.filter((l) => LATER.test(l.body)).length, told: lines.length + one("action.alerted").length > 0, limits: one("limit.reached").map((e) => e.data.reason), calls: one("agent.called").length, usd: Number(cost(events).toFixed(5)), late, texts };
+      judges: answered, not_needed: one("agent.failed").filter((e) => e.data.result === "not_needed").length, failures: one("agent.failed").filter((e) => e.data.result !== "not_needed").map((e) => `${e.data.purpose} ${e.data.rule}: ${e.data.result}: ${e.data.problems ?? e.data.reason}`), people: lines.filter((l) => !LATER.test(l.body)).map((l) => `${l.to?.id ?? l.to}`), later: lines.filter((l) => LATER.test(l.body)).length, told: lines.length + one("action.alerted").length > 0, limits: one("limit.reached").map((e) => e.data.reason), calls: one("agent.called").length, usd: Number(cost(events).toFixed(5)), late, texts };
+    r.invented = invented(texts.map((t) => t.text), x.text, one("agent.answered").flatMap((e) => e.data.facts ?? [])); r.actions = [...new Set(one("action.proposed", "action.asked", "action.done").map((e) => e.data.action))];
     r.wrong = [...wrongs(x, r), ...(late ? ["not finished in time"] : [])]; results.push(r);
     writeFileSync(out, JSON.stringify({ how, home: HOME, at: new Date().toISOString(), ended, usd: before + cost(all()), results }, null, 1));
     if (ended) break;

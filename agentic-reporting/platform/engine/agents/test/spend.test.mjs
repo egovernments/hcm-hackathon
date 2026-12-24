@@ -55,15 +55,17 @@ test("a cut or refused answer is never read, but paid", async (t) => {
 });
 test("nothing is sent once the day's limit could be passed, and a new day begins at zero", async (t) => {
   const f = file(t); let day = "2026-12-23"; const s = openSpend(f, { day: () => day });
-  s.reserve(MODEL, 2.99);
+  s.reserve(MODEL, DAILY_USD - 0.01);
   assert.throws(() => s.reserve(MODEL, 0.02), { code: "budget" });
   day = "2026-12-24"; s.reserve(MODEL, 0.02); s.close();
   const g = file(t), full = openSpend(g); full.reserve(MODEL, DAILY_USD); full.close();
   const { r, sent } = await call(g, () => reply());
-  assert.equal(r.code, "budget"); assert.equal(sent.length, 0);
+  assert.equal(r.code, "budget"); assert.equal(r.because, undefined); assert.match(r.message, /^Today's limit is/); assert.equal(sent.length, 0);
 });
 test("without a usable record there are no paid calls", async (t) => {
-  for (const f of [undefined, "", "relative.db", "/nowhere/spend.db", tmpdir()]) assert.throws(() => openSpend(f), { code: "budget" });
+  t.mock.method(console, "error", () => {});
+  for (const f of [undefined, "", "relative.db", "/nowhere/spend.db", tmpdir()]) assert.throws(() => openSpend(f), { code: "budget", because: "no_record" });
+  assert.doesNotMatch(console.error.mock.calls.map((c) => c.arguments[0]).join("\n"), /nowhere|relative/, "no paths, not even in the log");
   const think = makeThink({ provider: { name: MODEL, paid: true, ask: () => assert.fail("was called") }, spend: null, mode: () => "normal" });
   await assert.rejects(think({ purpose: "judge", prompt, input: {}, signal: AbortSignal.timeout(20_000) }), { code: "budget" });
   const s = openSpend(file(t)); for (const x of [-1, NaN, Infinity]) assert.throws(() => s.reserve(MODEL, x), { code: "budget" }); s.close();
@@ -72,7 +74,7 @@ test("two processes together can't pass the limit", async (t) => {
   const f = file(t), script = join(import.meta.dirname, "reserve-many.mjs");
   const out = await Promise.all([1, 2, 3].map(() => promisify(execFile)(process.execPath, [script, f])));
   const got = out.reduce((n, o) => n + Number(o.stdout), 0);
-  assert.equal(got, 30);           // 30 times 0.10 USD
+  assert.equal(got, DAILY_USD * 10); // each takes 0.10 USD
   const s = openSpend(f); assert.ok(s.spent() <= DAILY_USD + 1e-9); s.close();
 });
 test("a process killed right after reserving leaves its call behind, and writing doesn't wait for the disk", (t) => {
@@ -85,7 +87,8 @@ test("a record that stays locked: no paid call, a clear reason, and an answer al
   const f = file(t), s = openSpend(f), id = s.reserve(MODEL, 0.01), other = new DatabaseSync(f);
   t.mock.method(console, "error", () => {});
   other.exec("BEGIN IMMEDIATE");
-  assert.throws(() => s.reserve(MODEL, 0.01), { code: "budget", message: /can't be written.*locked/ });
+  assert.throws(() => s.reserve(MODEL, 0.01), { code: "budget", because: "no_record", message: "The AI model can't be used at the moment." });
+  assert.match(console.error.mock.calls.at(-1).arguments[0], /can't be written.*locked/);
   s.settle(id, 0.001);
   other.exec("COMMIT"); other.close();
   assert.equal(s.spent(), 0.01); s.close();

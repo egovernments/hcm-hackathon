@@ -17,12 +17,12 @@ const passes = (text, outside) => assert.deepEqual(run(good(text), outside).prob
 test("good messages go through, also when the report uses the same ordinary words", () => {
   const report = "We ran out of medicine at the facility this morning, children are waiting, please send more stock";
   for (const t of ["Belozu reports that it ran out of medicine this morning. The last known balance is 12 doses.", "The team in Belozu says there is no medicine left, but the records show 12 doses. Please check which is right.",
-    "The last balance is 12 doses, as of 13 July 2026, 18:00.", "The balance of 13 July was 12 doses. The two disagree.", "The two may both be right, and no one knows. Please ask one of them.", "Coverage in Belepim stands at 62.4% today.", "Coverage is 62.4 percent. 1,240 records arrived today.", "Twelve doses are left in Belozu.", "The last delivery was on 2026-07-08. Children are waiting at the facility.",
+    "The last balance is 12 doses, as of 13 July 2026, 18:00.", "The balance of 13 July was 12 doses. The two disagree.", "The two may both be right, and no one knows. Please ask one of them.", "One medicine may be gone while others remain.", "Coverage in Belepim stands at 62.4% today.", "Coverage is 62.4 percent. 1,240 records arrived today.", "Twelve doses are left in Belozu.", "The last delivery was on 2026-07-08. Children are waiting at the facility.",
     "It is not known how much was lost.", "A health worker should look at this.", "Please make sure that nobody waits in vain - the stock in Zemebodor/Belepim/Belozu is low.", "No records arrived from Belozu today. This doesn't mean that nothing was done."]) passes(t, report);
 });
 test("numbers that are not in the facts are stopped", () => {
   for (const t of ["13 doses are left.", "Twelve percent is reached.", "62.4 doses are left.", "62% is reached.", "12% is reached.", "Send nine hundred doses.", "A dozen boxes.", "Half of the stock is gone.", "Two hundred children wait.", "12k doses", "x12 doses", "-12 doses",
-    "1 2 doses", "one two doses", "Forty-two doses are left.", "१२ doses", "１２ doses", "½ of it", "xii doses", "cinquante doses", "lakh doses", "12 records arrived.", "1,24 records", "12.0.1 doses", "0 doses were lost.", "14 July 2026", "As of 13 July 2025.", "At 17:00.", "13 doses in July", "The two hundred doses.", "Send two.", "One dose is left.", "No one hundred doses."]) stopped(t);
+    "1 2 doses", "one two doses", "Forty-two doses are left.", "१२ doses", "１２ doses", "½ of it", "xii doses", "cinquante doses", "lakh doses", "12 records arrived.", "1,24 records", "12.0.1 doses", "0 doses were lost.", "14 July 2026", "As of 13 July 2025.", "At 17:00.", "13 doses in July", "The two hundred doses.", "Send two.", "One dose is left.", "One medicine is left.", "One medicine box may be left.", "No one hundred doses."]) stopped(t);
 });
 test("a number counts only when its fact is named as used", () => {
   const a = good("12 doses are left."); a.facts_used = [];
@@ -31,7 +31,7 @@ test("a number counts only when its fact is named as used", () => {
   a.facts_used = ["constructor"]; assert.equal(run(a).ok, false);
 });
 test("phone numbers, links, addresses, names and markup are stopped", () => {
-  for (const t of ["Call 0803 555 0142.", "Call zero eight zero three.", "See https://x.org", "See www.x.org", "Look at example.org", "Write to a@b.org", "Musa took it.", "Please call Amina Bello.", "[here](x)", "<b>now</b>", "a\nb", "Ask \u202Eabc", "Ask аdmin"]) stopped(t);
+  for (const t of ["Call 0803 555 0142.", "Call zero eight zero three.", "See https://x.org", "See www.x.org", "Look at example.org", "Write to a@example.org", "Musa took it.", "Please call Amina Bello.", "[here](x)", "<b>now</b>", "a\nb", "Ask \u202Eabc", "Ask аdmin"]) stopped(t);
 });
 test("words copied from the report are stopped, ordinary ones are not", () => {
   stopped("Please ask musa about the stock.", "write that musa bello took it home");

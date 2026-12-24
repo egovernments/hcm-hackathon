@@ -1,5 +1,6 @@
 // One story from the first event to the result. New steps are added at the end; nothing that is already there moves.
 import { h, set, say, card, quote, alertBox, state, icon, newKey } from "./dom.js";
+import { typedHint } from "./typed.js";
 import { get, post } from "./api.js";
 import { steps, story as summary, place, longPlace, who, startedBy, busy, decided, inVain, unanswered, HEALTH, cameIn, minor, LEVELS, DECIDED, notAnswered, stateFor, byAsked } from "./words.js";
 import { facts } from "./facts.js";
@@ -32,7 +33,7 @@ export function story(root, { feed, me, draft }, chain) {
 
   function reply(id, to) {
     const kept = draft?.[id]; let key = kept?.key ?? newKey(), busy = false;
-    const field = h("input", { class: "dg-input", name: "reply", maxlength: "1000", value: kept?.text, autocomplete: "off", "aria-label": same(to) ? "Your answer" : `Answer as ${who(to)}`, oninput: () => { key = newKey(); } }), send = h("button", { class: "dg-btn", type: "submit" }, "Send answer"), said = h("div", { class: "said", role: "status" });
+    const field = h("input", { class: "dg-input", name: "reply", maxlength: "1000", value: kept?.text, autocomplete: "off", "aria-describedby": `typed-${id}`, "aria-label": same(to) ? "Your answer" : `Answer as ${who(to)}`, oninput: () => { key = newKey(); } }), send = h("button", { class: "dg-btn", type: "submit" }, "Send answer"), said = h("div", { class: "said", role: "status" });
     typed.set(id, () => (field.value.trim() ? { text: field.value, key } : null));
     return h("details", { class: "reply", "data-reply": id, open: Boolean(kept), "data-mine": same(to) ? "yes" : null }, h("summary", null, same(to) ? "Answer this message" : `Try it out: answer as ${who(to)}`), h("form", { onsubmit: async (ev) => {
       ev.preventDefault(); if (busy || !field.value.trim()) return field.focus();
@@ -40,7 +41,7 @@ export function story(root, { feed, me, draft }, chain) {
       try { await post("/api/reply", { action_id: id, text: field.value.trim(), key }); field.value = ""; key = newKey(); set(said, h("p", null, "Received. The answer appears at the end of the story.")); }
       catch (e) { set(said, alertBox("error", "Not confirmed", h("p", null, e.message))); }
       finally { busy = false; send.disabled = false; }
-    } }, h("div", { class: "reply-row" }, field, send), said));
+    } }, typedHint(`typed-${id}`), h("div", { class: "reply-row" }, field, send), said));
   }
   /** What a limit held back: the message only names the first of it, the complete list is fetched when somebody opens it. */
   function heldBack(id, open) {

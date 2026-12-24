@@ -2,7 +2,7 @@
 import { h, set, say as say2, card, alertBox, icon } from "./dom.js";
 import { get } from "./api.js";
 import { place, LEVELS } from "./words.js";
-import { prepared } from "./sending.js";
+import { whoAnswers } from "./sending.js";
 
 const spoken = (codeName) => String(codeName ?? "").toLowerCase().replaceAll("_", " ");
 const IS = { "<": "is under", "<=": "is at most", ">": "is over", ">=": "is at least", "=": "is", "==": "is", "!=": "is not" };
@@ -63,7 +63,7 @@ export function howOften(r, status) {
 }
 export function agents(root, { feed }) {
   let alive = true, limits = []; const who = h("p", { class: "dg-hint", hidden: true });
-  const mark = () => { say2(who, prepared(feed.status)); who.hidden = !who.textContent; for (const [r, el] of limits) { say2(el, howOften(r, feed.status)); el.parentElement.hidden = !el.textContent; } };
+  const mark = () => { say2(who, whoAnswers(feed.status)); who.hidden = !who.textContent; for (const [r, el] of limits) { say2(el, howOften(r, feed.status)); el.parentElement.hidden = !el.textContent; } };
   const limit = (r) => { const el = h("dd"); limits.push([r, el]); return h("div", null, h("dt", null, "How often"), el); };
   const body = h("div", { class: "stack-wide" }, h("p", null, "Loading…"));
   set(root, h("div", { class: "page-head" }, h("h1", { class: "dg-title", tabindex: "-1" }, "Agents and rules"), h("p", { class: "dg-lead" }, "An agent is a program with one job. It has no more rights than its role, and it reports to a person."), who), body); mark();

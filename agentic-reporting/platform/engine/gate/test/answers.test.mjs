@@ -30,10 +30,26 @@ test("an ordinary or unclear answer sends nothing, closes the question, and is t
     assert.ok(s.w.gate.markSeen({ id: e.id, who: people[reader] })); assert.deepEqual(page(s.w, reader), []);
   }
 });
-test("an answer that the judge finds harmless sends nothing and stands on nobody's page, unless nobody else has read it", async () => {
+test("the judge says no to an answer, rightly or wrongly: it stands with the other one, in both directions, sends nothing and has no mark for health", async () => {
+  for (const rulesDir of RULES) for (const [from, asked, , , reader] of WAYS) for (const type of ["report.received", "side_effect.reported"]) for (const other of ["no", "yes"]) for (const text of ["He has stopped moving about", "Thank you"]) {
+    const name = `${from}, ${type}, ${other}: ${text}`, s = await story({ from, type, rulesDir, judge: async (q, e) => (e.type === "reply.received" ? (/health/.test(q) ? "no" : other) : judge(q, e)) }), e = await s.answer(asked, text); assert.deepEqual(s.since(), [], name);
+    for (const who of ["supervisor", "district", "state", "national", "other"]) assert.deepEqual(page(s.w, who).filter(([id]) => id === e.id), who === reader ? [[e.id, "answer", undefined]] : [], `${name}, ${who}`);
+    assert.equal(s.w.gate.markSeen({ id: e.id, who: people[asked] }), null); assert.ok(s.w.gate.markSeen({ id: e.id, who: people[reader] })); assert.ok(!page(s.w, reader).some(([id]) => id === e.id));
+  }
+});
+test("only the reader's own Seen takes the answer away: no answer of theirs, about medicine or about the matter itself, and no restart", async () => {
   for (const [from, asked, , , reader] of WAYS) {
-    const s = await story({ from, judge: async (q, e) => (/health/.test(q) && e.type === "reply.received" ? "no" : judge(q, e)) }), e = await s.answer(asked, "I am on my way"); assert.deepEqual(s.since(), []);
-    assert.deepEqual(page(s.w, asked), []); assert.deepEqual(page(s.w, reader).filter(([, , health]) => health), []); if (asked === "state") assert.equal(page(s.w, reader)[0][0], e.id);
+    const s = await story({ from, judge: async (q, e) => (/health/.test(q) && e.type === "reply.received" ? "no" : judge(q, e)) }), e = await s.answer(asked, "He has stopped moving about"), there = (w = s.w) => page(w, reader).some(([id]) => id === e.id); assert.ok(there());
+    s.w.add("reply.received", { text: "OK", action_id: "act_medicine", asked: true }, { ...by(reader), cause: s.told.id }); await s.w.rest(); assert.ok(there(), "about something else");
+    const next = world({ core: Object.assign(Object.create(s.w.core), { subscribe() {} }), sent: s.w.sent, mode: null, judge }); assert.ok(there(next), "after a restart");
+    await s.answer(reader, "I am going there now"); assert.ok(there(), "writing back isn't Seen"); assert.ok(s.w.gate.markSeen({ id: e.id, who: people[reader] })); assert.ok(!there());
+  }
+});
+test("the medicine story: an answer to a message that isn't about health adds nothing to read", async () => {
+  for (const rulesDir of RULES) {
+    const w = world({ rulesDir, judge: async (q, e) => (/health/.test(q) ? "no" : "yes") }); w.balance(1468); w.says("SPAQ is finished here"); await w.rest(); w.yes(w.request()); await w.rest(); const told = w.of("message.staff", "action.done")[0];
+    assert.equal(told.data.to.id, D); w.add("reply.received", { text: "Thank you", action_id: told.data.action_id, asked: true }, { ...by("district"), cause: told.id }); await w.rest();
+    for (const who of ["supervisor", "district", "state", "national"]) assert.deepEqual(page(w, who), [], who);
   }
 });
 test("a clear sign in an answer goes out at once, by the list or by the judge, also after an unclear one", async () => {

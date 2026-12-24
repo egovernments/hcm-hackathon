@@ -4,7 +4,8 @@ import { get, post, whenEnded } from "./api.js";
 import { inside, signInLink, mayGo, leave, comeBack, forget } from "./session.js";
 import { Feed } from "./feed.js";
 import { setZone, moment, own, zoneNote, days } from "./time.js";
-import { nobodyGets, prepared, setSending } from "./sending.js";
+import { nobodyGets, whoAnswers, setSending } from "./sending.js";
+import { setReader } from "./typed.js";
 import { longPlace, notForYou, setLabels, setRoles, setViewer } from "./words.js";
 import { live } from "./live.js";
 import { capture } from "./capture.js";
@@ -53,9 +54,9 @@ function route() {
 function status() {
   const s = feed?.status, c = s?.clock;
   if (!s) return;
-  setZone(s.time_zone); setSending(s);
+  setZone(s.time_zone); setSending(s); setReader(s);
   const pace = c?.ended ? "The replay has reached its end." : c?.waits_for_person ? "It waits for an answer." : c?.speed === 0 ? "It is paused." : "";
-  set(strip, h("b", null, "Replay of a past campaign with made-up data. ", [nobodyGets(s), prepared(s)].filter(Boolean).map((x) => `${x} `)), s.campaign?.name ?? "Campaign name not known", s.campaign?.from && h("span", { class: "wide" }, `, ${days(s.campaign.from, s.campaign.to)}`), ". ", h("span", { class: "nowrap" }, c?.at ? `Now ${moment(c.at)}${zoneNote()}. ` : "The date isn't known. "), pace);
+  set(strip, h("b", null, "Replay of a past campaign with made-up data. ", [nobodyGets(s), whoAnswers(s)].filter(Boolean).map((x) => `${x} `)), s.campaign?.name ?? "Campaign name not known", s.campaign?.from && h("span", { class: "wide" }, `, ${days(s.campaign.from, s.campaign.to)}`), ". ", h("span", { class: "nowrap" }, c?.at ? `Now ${moment(c.at)}${zoneNote()}. ` : "The date isn't known. "), pace);
   for (const b of badges) { const n = s.waiting_for_me; b.hidden = !n; set(b, n > 99 ? "99+" : n || "", h("span", { class: "visually-hidden" }, " waiting")); }
   view?.status?.();
 }

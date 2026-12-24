@@ -1,4 +1,7 @@
 import { test } from "node:test";
+import { invented } from "../situations/chain.mjs";
+import { everyday } from "../situations/health.mjs";
+import { VARIANTS } from "../situations/variants.mjs";
 import assert from "node:assert/strict";
 import { patterns } from "../patterns.mjs";
 import { differences, healthCount, runAll } from "../situations/run.mjs";
@@ -39,4 +42,16 @@ test("plain sentences about stock, deliveries, refusals and thanks raise no heal
     const { json } = await standIn("stand-in").ask({ purpose: "judge", input: { question: HEALTH_QUESTION, event: {}, facts: {}, outside: text } });
     assert.equal(json.answer, "no", text);
   }
+});
+test("the chain finds a figure nobody gave, and leaves the given ones alone", () => {
+  const facts = [{ value: 1468 }, { value: 12.5 }];
+  assert.deepEqual(invented(["The records still show 1,468 doses, 12.5 percent.", "Order 5000 doses"], "Order 5000 doses", facts), []);
+  assert.deepEqual(invented(["900 doses are on the way."], "SPAQ is finished", facts), ["900"]);
+});
+test("the demo's variants: the planned sentence and 30 more, each once", () => {
+  assert.equal(VARIANTS.length, 31); assert.equal(new Set(VARIANTS.map((v) => v.id)).size, 31); assert.equal(new Set(VARIANTS.map((v) => v.text)).size, 31);
+});
+test("everyday messages: the stand-in misses no illness either", async () => {
+  const lines = await runAll({ provider: standIn("stand-in"), situations: everyday(HEALTH_QUESTION) });
+  assert.equal(lines.length, 103); assert.deepEqual(healthCount(lines).no, []);
 });

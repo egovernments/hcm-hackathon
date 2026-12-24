@@ -4,17 +4,18 @@ import { accessSync, constants, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { AgentProblem } from "./problem.mjs";
+import { AgentProblem, noRecord } from "./problem.mjs";
 
-export const DAILY_USD = 3;
+/** For all engines that share the record, tests included. */
+export const DAILY_USD = 5;
 // US dollars for a million tokens in and out (Claude price list, 10 December 2026).
-export const PRICES = { "claude-sonnet-5-6": { in: 2, out: 10 } };
+export const PRICES = { "claude-sonnet-5-6": { in: 2, out: 10 }, "claude-sonnet-5-5": { in: 2, out: 10 } };
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
 /** Tokens and dollars, never less than what is billed. Cached input is charged like new input, writing to the cache at 1.25 times. */
 export function price(model, u) {
   const p = PRICES[model];
-  if (!p) throw new AgentProblem("budget", `The price of ${model} is not known.`);
+  if (!p) throw noRecord(`The price of ${model} is not known.`);
   return ((u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + 1.25 * (u.cache_creation_input_tokens ?? 0)) * p.in / 1e6 + (u.output_tokens ?? 0) * p.out / 1e6;
 }
 /** A token is at least one byte, so the number of bytes is always enough. 2,000 more for what the service adds around the schema. */
@@ -35,17 +36,17 @@ function opened(file) {
       return db;
     } catch (e) {
       db?.close();
-      if (n >= OPEN_TRIES || !/locked|busy/i.test(e.message)) throw new AgentProblem("budget", `The record of costs can't be opened (${e.message}).`);
+      if (n >= OPEN_TRIES || !/locked|busy/i.test(e.message)) throw noRecord(`The record of costs can't be opened (${e.message}).`);
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * n);
     }
   }
 }
 
 export function openSpend(file, { day = utcDay } = {}) {
-  if (!file || !isAbsolute(file)) throw new AgentProblem("budget", "ENGINE_SPEND_FILE must be an absolute path. Without it there are no paid calls.");
+  if (!file || !isAbsolute(file)) throw noRecord("ENGINE_SPEND_FILE must be an absolute path.");
   // The file must be there already: a wrong path would otherwise begin a new, empty record and so a new limit.
   try { accessSync(file, constants.R_OK | constants.W_OK); if (!statSync(file).isFile()) throw new Error("not a file"); }
-  catch { throw new AgentProblem("budget", "The file in ENGINE_SPEND_FILE can't be read and written. Create it once, empty, then start again."); }
+  catch { throw noRecord("The file in ENGINE_SPEND_FILE can't be read and written. Create it once, empty, then start again."); }
   const db = opened(file);
   const sum = db.prepare("SELECT COALESCE(SUM(COALESCE(paid, reserved)), 0) AS usd FROM calls WHERE day = ?");
   const add = db.prepare("INSERT INTO calls (id, day, at, model, reserved) VALUES (?, ?, ?, ?, ?)");
@@ -56,7 +57,7 @@ export function openSpend(file, { day = utcDay } = {}) {
     spent,
     /** Looks and writes under one lock, so two processes can't both take the last dollar. */
     reserve(model, usd) {
-      if (!Number.isFinite(usd) || usd < 0) throw new AgentProblem("budget", "The price of the call can't be worked out.");
+      if (!Number.isFinite(usd) || usd < 0) throw noRecord("The price of the call can't be worked out.");
       try {
         db.exec("BEGIN IMMEDIATE");
         const now = spent();
@@ -65,7 +66,7 @@ export function openSpend(file, { day = utcDay } = {}) {
         add.run(id, day(), new Date().toISOString(), model, usd);
         db.exec("COMMIT");
         return id;
-      } catch (e) { if (db.isTransaction) db.exec("ROLLBACK"); throw e instanceof AgentProblem ? e : new AgentProblem("budget", `The record of costs can't be written (${e.message}).`); }
+      } catch (e) { if (db.isTransaction) db.exec("ROLLBACK"); throw e instanceof AgentProblem ? e : noRecord(`The record of costs can't be written (${e.message}).`); }
     },
     /** An answer that arrives after the end stays at its reserved price: never too little. */
     settle(id, usd) {

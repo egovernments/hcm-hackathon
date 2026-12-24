@@ -13,7 +13,7 @@ npm ci --prefix platform/access && npm ci --prefix platform/engine
 cd platform/engine && node index.mjs        # http://127.0.0.1:8580
 ```
 
-It starts with a small invented campaign. **The agents' answers are prepared:** a stand-in with fixed answers takes the place of a language model, and the pages say so at the top. No key is needed and nothing costs money. A real model answers only if you set `ENGINE_REAL_MODEL`, `ENGINE_SPEND_FILE` for its cost limit, and `ANTHROPIC_API_KEY`. Choose a made-up person on the page; there is no password, so keep it on your own machine. The first start only logs. "Mode" on the page lets it act.
+It starts with a small invented campaign. **The agents' answers are prepared:** a stand-in with fixed answers takes the place of a language model, and the pages say so at the top. No key is needed and nothing costs money. A real model answers only if you set `ENGINE_REAL_MODEL` and either `ENGINE_SPEND_FILE`, for our own limit of 5 USD a day, with `ANTHROPIC_API_KEY`, or `ENGINE_MODEL_URL` and `ENGINE_MODEL_KEY` for a LiteLLM server that holds the budget. The pages then say that an AI model reads the messages. If it gives no answer, a prepared one stands in only for the example sentence "SPAQ is finished here"; for every other message a person hears that nobody could check it. Choose a made-up person on the page; there is no password, so keep it on your own machine. The first start only logs. "Mode" on the page lets it act.
 
 `ENGINE_RULES=gate/rules-demo` starts it with rules for showing: the same place may ask for medicine again after two minutes.
 
@@ -70,6 +70,6 @@ ENGINE_EMAIL=test-inbox ENGINE_EMAIL_KEY_FILE=../../services/share/state/keys/en
 - **A sign of illness that the word list doesn't hold:** if the model then wrongly says "no", nobody gets a health message. The report still stands on the page of the person responsible, or an ordinary message about it goes out, but neither says that it may be about a child's health.
 - Signing out in another tool ends an open engine page within seconds. If Keycloak doesn't answer, the page says that sign-in isn't available.
 - It has never run with real data or real channels, and no field user has tried it.
-- With a real model switched on, the text of field reports goes to its provider, Anthropic. The log keeps every report's text, also about a child's health, and has no end date yet.
+- With a real model switched on, the text of field reports goes to its provider, Anthropic, or first to the LiteLLM server you name. It was only tried on made-up messages: [agents/README.md](agents/README.md#known-limits). The log keeps every report's text, also about a child's health, and has no end date yet.
 - Free text can hold names. Phone numbers and email addresses are masked before they are stored; names are not.
 - French and Hindi sentences have not been read by a native speaker.

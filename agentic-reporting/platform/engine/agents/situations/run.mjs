@@ -5,25 +5,28 @@
 //   node agents/situations/run.mjs cost            what a run with the real model would cost; no call, no key
 //   SITUATIONS=second in front: the 15 newer ones and the 5 misses of the first real run
 //   SITUATIONS=health in front: only the question whether a message may be about somebody's health
+//   SITUATIONS=everyday in front: the same question on 69 everyday messages with an illness, 21 of them with a sign the word list doesn't find, and 34 without (health.mjs). After every change of the judge's words and for every new model
 //   SITUATIONS=third in front: the 15 written after the first run through the whole engine; SITUATIONS=shortage: the older messages that are not a shortage today, only the question
 //   WITHOUT_NOTES=1 in front: the judge without its notes (prompt.mjs), to compare
-//   node agents/situations/run.mjs real FILE [FROM MINUTES USD]  the real model. It costs money. Needs ENGINE_REAL_MODEL, ENGINE_SPEND_FILE and the key in the environment
+//   node agents/situations/run.mjs real FILE [FROM MINUTES USD]  the real model. It costs money. Needs ENGINE_REAL_MODEL, the key in the environment and ENGINE_SPEND_FILE or, through LiteLLM, ENGINE_MODEL_URL
 import { appendFileSync, readFileSync } from "node:fs";
 import { append, createCore, get, now, read, use } from "../../core/api.mjs";
+import { hasWord } from "../../gate/words.mjs";
 import { makeAgents } from "../agents.mjs";
 import { menu, placesFor } from "../check.mjs";
-import { claude, MODEL } from "../claude.mjs";
+import { claude, litellm, MODEL, THROUGH_LITELLM } from "../claude.mjs";
 import { loadAgents } from "../load.mjs";
 import { handlePrompt, JUDGE_NOTES, judgePrompt, outsideText } from "../prompt.mjs";
 import { openSpend, price, worstPrice } from "../spend.mjs";
 import { standIn } from "../standin.mjs";
 import { AgentProblem } from "../problem.mjs";
 import { makeThink } from "../think.mjs";
+import { everyday } from "./health.mjs";
 import { HEALTH, HEALTH_QUESTION, QUESTION, SECOND, SITUATIONS as FIRST, THIRD } from "./situations.mjs";
 
 // "second": the 15 newer ones, and the 5 that weren't as expected in the first real run
 const AGAIN = ["en-short", "en-faulty-2", "hi-plain", "hi-mixed", "coverage-behind"];
-const SITUATIONS = process.env.SITUATIONS === "second" ? [...SECOND, ...FIRST.filter((x) => AGAIN.includes(x.id))] : process.env.SITUATIONS === "health" ? HEALTH : process.env.SITUATIONS === "third" ? THIRD
+const SITUATIONS = process.env.SITUATIONS === "second" ? [...SECOND, ...FIRST.filter((x) => AGAIN.includes(x.id))] : process.env.SITUATIONS === "health" ? HEALTH : process.env.SITUATIONS === "everyday" ? everyday(HEALTH_QUESTION) : process.env.SITUATIONS === "third" ? THIRD
   : process.env.SITUATIONS === "shortage" ? [...FIRST, ...SECOND].filter((x) => x.judge && ![x.judge].flat().includes("yes")).map((x) => ({ ...x, only: "judge" })) : FIRST;
 
 const PLACE = "Zemebodor/Belepim/Belozu";
@@ -99,7 +102,7 @@ export async function runAll({ provider, spend = null, situations = SITUATIONS, 
     // The last event of a question adds up all its tries.
     for (const k of ["usd", "tokens_in", "tokens_out", "ms"]) line[k] = calls.filter((e) => e.data.last !== false).reduce((n, e) => n + (e.data[k] ?? 0), 0);
     line.attempts = read({ type: ["agent.answered", "agent.failed"] }).map((e) => ({ purpose: e.data.purpose, attempt: e.data.attempt, result: e.data.result }));
-    line.failures = read({ type: "agent.failed" }).map((e) => `${e.data.purpose} ${e.data.attempt}: ${e.data.result}: ${e.data.reason}`);
+    line.failures = read({ type: "agent.failed" }).map((e) => `${e.data.purpose} ${e.data.attempt}: ${e.data.result}: ${e.data.problems ?? e.data.reason}`);
     const end = read({ type: "agent.failed" }).some((e) => END.has(e.data.result));
     out.push(line); done(line);
     core.close();
@@ -128,12 +131,13 @@ if (import.meta.main) {
     console.log(`${c.calls} calls. Expected about ${c.expected.toFixed(2)} USD, ${c.everyCallTwice.toFixed(2)} if every call needs a second try. Reserved before a call: at most ${c.dearest.toFixed(3)}. Highest possible without second tries: ${c.worst.toFixed(2)}.`);
   } else {
     const real = how === "real";
-    if (real && process.env.ENGINE_REAL_MODEL !== MODEL) throw new Error(`The real run needs ENGINE_REAL_MODEL=${MODEL}. It costs money.`);
-    const spend = real ? openSpend(process.env.ENGINE_SPEND_FILE) : null;
+    const through = real ? litellm(process.env) : null, name = process.env.ENGINE_REAL_MODEL;
+    if (real && !(through ? THROUGH_LITELLM : [MODEL]).includes(name)) throw new Error(`The real run needs ENGINE_REAL_MODEL=${MODEL}. It costs money.`);
+    const spend = real && !through ? openSpend(process.env.ENGINE_SPEND_FILE) : null;
     const again = how === "replay" && replayed(readFileSync(process.argv[3], "utf8").trim().split("\n").map(JSON.parse));
     const file = again ? null : process.argv[3];      // where the raw answers go
     if (real && !file) throw new Error("The real run needs a file for the raw answers.");
-    const model = again || (real ? await claude() : standIn(how)), plain = (x) => ({ ...x, content: Object.values(JUDGE_NOTES).reduce((t, n) => t.replace(`${n}\n\n`, ""), x.content) });
+    const model = again || (real ? await claude({ model: name, through }) : standIn(how)), plain = (x) => ({ ...x, content: Object.values(JUDGE_NOTES).reduce((t, n) => t.replace(`${n}\n\n`, ""), x.content) });
     const provider = recorded(process.env.WITHOUT_NOTES ? { ...model, ask: (x) => model.ask(plain(x)) } : model, { most: real ? Math.min(1, Number(process.argv[6] ?? 1)) : Infinity, tell: (l) => file && appendFileSync(file, `${JSON.stringify(l)}\n`) });
     // An interrupted run goes on where it ended: FROM is the id of the first situation, MINUTES how long it may take, USD what is left of the run's limit.
     const [from, minutes] = again ? [] : process.argv.slice(4), first = from ? SITUATIONS.findIndex((x) => x.id === from) : 0;
@@ -150,7 +154,9 @@ if (import.meta.main) {
     console.log(`\n${times.length} calls: middle ${times[times.length >> 1]} ms, slowest ${times.at(-1)} ms.${lines.length < situations.length ? ` ENDED EARLY after ${lines.length} of ${situations.length} situations.` : ""}`);
     const sum = (k) => lines.reduce((n, l) => n + l[k], 0);
     console.log(`\n${lines.filter((l) => l.ok).length} of ${lines.length} as expected. ${sum("tries")} calls, ${sum("tokens_in")} tokens in, ${sum("tokens_out")} out, ${sum("usd").toFixed(4)} USD, slowest ${Math.max(...lines.map((l) => l.ms))} ms.`);
-    if (["health", "third"].includes(process.env.SITUATIONS)) for (const [k, ids] of Object.entries(healthCount(lines))) console.log(`wrong "${k}": ${ids.length}${ids.length ? ` (${ids.join(", ")})` : ""}`);
+    if (["health", "third", "everyday"].includes(process.env.SITUATIONS)) for (const [k, ids] of Object.entries(healthCount(lines))) console.log(`wrong "${k}": ${ids.length}${ids.length ? ` (${ids.join(", ")})` : ""}`);
+    // Each missed illness with its sentence: only the word list can still raise the alarm for it
+    for (const id of healthCount(lines).no) { const { text } = situations.find((x) => x.id === id); console.log(`MISSED ILLNESS ${id}: "${text}", ${hasWord("health", { type: "report.received", source: "capture", trust: "untrusted", data: { text } }) ? "but the word list finds it" : "and the word list doesn't find it either"}`); }
     spend?.close();
   }
 }

@@ -43,7 +43,9 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 | `ENGINE_SIGNIN_URL`, `ENGINE_SIGNIN_PORT` | The engine's entrance with Keycloak: its address for people, and its port |
 | `ENGINE_THINK` | The engine's stand-in for a model: `stand-in` unless set, or `off` |
 | `ENGINE_EMAIL`, `ENGINE_EMAIL_KEY_FILE`, `ENGINE_EMAIL_AT` | `test-inbox` sends the engine's emails to the test inbox; off unless set. The file with its key for the share service, and that service's address on this machine, `http://127.0.0.1:8515` unless set |
-| `ENGINE_REAL_MODEL`, `ENGINE_SPEND_FILE` | Both are needed, with a key, before the engine asks a real model. It costs money |
+| `ENGINE_REAL_MODEL` | The model the engine asks instead of its stand-in. It costs money, and needs one of the next two lines |
+| `ENGINE_SPEND_FILE` | Straight to Anthropic, with `ANTHROPIC_API_KEY`: the file with the record of costs, at most 5 USD a day |
+| `ENGINE_MODEL_URL`, `ENGINE_MODEL_KEY` | Through a LiteLLM server, which holds the budget: its address and key |
 | `TASKS_PORT` | Background tasks, served by the files service |
 | `BIND` with `IDENTITY_PORT`, `SUPERSET_PORT`, `CLICKHOUSE_PORT`, `S3_PORT`, `INBOX_PORT` | Ports of the containers |
 | `S3_ADMIN_PORT`, `SMTP_PORT` | On this machine only, whatever `BIND` says |

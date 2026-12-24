@@ -1,11 +1,11 @@
 // The one way to a model. Mode, number of calls at once, time and money are decided here, before anything is sent.
-import { AgentProblem } from "./problem.mjs";
+import { AgentProblem, noRecord } from "./problem.mjs";
 import { worstPrice } from "./spend.mjs";
 
 export const AT_ONCE = 4;
 
 /** think({ purpose, prompt, input, signal, left, before, urgent }) -> { json, use: { tokens_in, tokens_out, usd, ms } }, or an AgentProblem with `use`. */
-export function makeThink({ provider, spend, whyNoSpend, mode, atOnce = AT_ONCE }) {
+export function makeThink({ provider, spend, mode, atOnce = AT_ONCE }) {
   let running = 0;
   const waiting = [];
   /** Urgent work (a rule about a child's health, CONTRACT.md 12.53) goes first, and one place is kept free for it. */
@@ -33,8 +33,8 @@ export function makeThink({ provider, spend, whyNoSpend, mode, atOnce = AT_ONCE 
       allowed(mode);
       // An answer can't come any more in the last moments, but the call would be paid all the same.
       if (left() <= 0) throw new AgentProblem("slow", "There was not enough time left for a call.");
-      if (provider.paid) {
-        if (!spend) throw new AgentProblem("budget", whyNoSpend ?? "There is no record of costs, so there are no paid calls.");
+      if (provider.paid && !provider.budgetElsewhere) {
+        if (!spend) throw noRecord();
         reserved = worstPrice(provider.name, prompt, prompt.maxTokens);
         held = spend.reserve(provider.name, reserved);
       }

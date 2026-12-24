@@ -62,7 +62,8 @@ export function areaLine(list, at) {
 }
 /** The same at the beginning of a sentence. */
 export const Who = (w) => who(w).replace(/^./, (c) => c.toUpperCase());
-const the = (name) => name || "An agent";
+/** "Judge" is only the engine's own name for whoever reads a message when no agent with a place does. */
+const the = (name) => (name && name !== "Judge" ? name : "An agent");
 /** Whoever proposed an action: a person by role and place, or an agent by name. */
 const proposer = (d) => (d.proposed_by ? Who(d.proposed_by) : the(d.agent_name));
 export const lower = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
@@ -116,7 +117,7 @@ const STEPS = {
   "rule.matched": () => ({ text: "The engine is finding out who should look at it", quiet: true }),
   "rule.skipped": (d) => (joinedTo(d) ? { text: (d.reason ?? "").replace(/\s*Reported again, \d+ times?\.$/, "") || "A request for this place is already waiting.", link: { chain: joinedTo(d), words: "See the request and its story" } } : d.again ? { text: `Reported again, ${d.again === 1 ? "once" : `${d.again} times`}`, again: true, ...answeredIn(d) } : { text: "Not followed up", why: d.reason, skipped: true }),
   "agent.called": (d) => ({ text: `${the(d.agent_name)} is checking it`, quiet: true }),
-  "agent.answered": (d) => (d.purpose === "judge" ? { text: `${d.agent_name === "Judge" ? "An agent" : the(d.agent_name)} read the message. ${(asksHealth({ data: d }) ? JUDGED_HEALTH : JUDGED)[d.answer] ?? "The answer isn't known."}`, quiet: d.answer === "yes" } : { text: `${the(d.agent_name)}: ${stop(d.finding) || "checked it."}`, why: d.reason, facts: d.facts }),
+  "agent.answered": (d) => (d.purpose === "judge" ? { text: `${the(d.agent_name)} read the message. ${(asksHealth({ data: d }) ? JUDGED_HEALTH : JUDGED)[d.answer] ?? "The answer isn't known."}`, why: d.why, quiet: d.answer === "yes" && !d.why } : { text: `${the(d.agent_name)}: ${stop(d.finding) || "checked it."}`, why: d.reason, facts: d.facts }),
   "agent.failed": (d) => (d.result === "no_pattern" ? { text: `${the(d.agent_name)} couldn't put its finding into words`, why: "A fixed message goes out instead." } : d.last === false ? { text: `${the(d.agent_name)} is trying a second time`, quiet: true } : { text: `${the(d.agent_name)} couldn't check it`, why: d.reason ?? FAILED[d.result] }),
   "proposal.made": (d, e) => ({ text: d.proposed_by ? `${Who(d.proposed_by)} proposed something by hand` : `Somebody proposed something by hand for ${place(e.place)}`, quote: d.text }),
   "action.proposed": (d) => ({ text: d.proposed_by ? `Proposed by hand: ${doing(d)}` : `${the(d.agent_name)} suggests: ${doing(d)}`, quiet: true }),

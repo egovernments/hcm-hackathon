@@ -33,5 +33,14 @@ test("the real model without a usable record of costs: the engine starts, nothin
   await start({ mode: () => "normal", env: { ENGINE_REAL_MODEL: "claude-sonnet-5-6", ENGINE_SPEND_FILE: "/nowhere/spend.db" } });
   const a = await handle(report("d"), rule, facts);
   assert.deepEqual([a.failed, a.proposals.length, read({ type: "agent.called" }).length], ["budget", 1, 0]);
-  assert.match(read({ type: "agent.failed" })[0].data.reason, /can't be read and written/);
+  assert.equal(read({ type: "agent.failed" })[0].data.reason, "The AI model can't be used at the moment.", "what is wrong with the file is not for the page");
+  assert.equal(read({ type: "limit.reached" }).length, 0, "no limit was reached");
+  assert.match(console.error.mock.calls.map((c) => c.arguments.join(" ")).join("\n"), /ENGINE_SPEND_FILE can't be read and written/);
+  const known = append({ type: "report.received", source: "test", key: "known", stand_in: true, trust: "untrusted", actor: { kind: "person", id: "p_1" }, place: "Zemebodor/Belepim/Belozu", data: { text: "SPAQ is finished here", channel: "web" } });
+  assert.equal(await judge("Does it report a shortage today?", known, facts, { rule }), "yes");
+  assert.equal(read({ type: "agent.answered" }).at(-1).data.why, "The AI model can't be used at the moment, so a prepared answer stands in.");
+  assert.equal(read({ type: "agent.called" }).length, 0, "nothing was asked");
+  const other = append({ type: "report.received", source: "test", key: "other", stand_in: true, trust: "untrusted", actor: { kind: "person", id: "p_1" }, place: "Zemebodor/Belepim/Belozu", data: { text: "We need more medicine", channel: "web" } });
+  assert.equal(await judge("Does it report a shortage today?", other, facts, { rule }), "failed");
+  assert.equal(read({ type: ["agent.failed"] }).filter((x) => x.data.for === other.id).length, 1, "no second try");
 });

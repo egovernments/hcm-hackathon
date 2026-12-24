@@ -9,8 +9,8 @@ export const nobodyGets = (status) => {
   if (s?.simulated === true) return "Messages are simulated. Nobody receives anything.";
   return s?.simulated === false && s.nobody_real === true && s.channels?.email === "test_inbox" ? "SMS, WhatsApp and phone calls are only shown here. Emails go to our test inbox. No real person gets anything." : "";
 };
-/** Who answers for the agents. Only prepared answers are pointed out; if the engine doesn't say, neither does the page. */
-export const prepared = (status) => (status?.answers === "prepared" ? "The agents' answers are prepared for this demo. No AI model reads the messages here." : "");
+/** Who answers for the agents. If the engine doesn't say, neither does the page. A prepared answer that stands in for the model has a `why` in its story. */
+export const whoAnswers = (status) => ({ prepared: "The agents' answers are prepared for this demo. No AI model reads the messages here.", model: "An AI model reads the messages here. It can be wrong. If a prepared answer stands in for it, the story says so." })[status?.answers] ?? "";
 /** A message that is shown here only; nothing left the engine by this way. What goes to HCM is no message and keeps its own words. */
 export const isPreview = (d) => d?.connector !== "hcm" && way(d?.connector) === "preview";
 

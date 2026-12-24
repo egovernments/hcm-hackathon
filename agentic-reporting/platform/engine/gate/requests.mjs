@@ -51,6 +51,8 @@ function byDuty(ctx, r, who, p) {
   if (r.why) return { event: r.event, why: r.why, responsible };
   // Whoever is responsible wrote it: what isn't clear stands here for the next boss up, and for them only if there is none; anything else they know, and it is in the story.
   const own = wrote(r.event, boss), up = boss && ctx.directory.up(boss);
+  const reader = isAnswer(ctx, r) ? (own ? up : boss) : null;
+  if (reader && !health && !toldOf(ctx, r, reader)) return isOne(reader) ? { event: r.event, why: r.unclear ? "unclear" : "answer", ...(r.unclear && { text: "Not clear whether it is about a child's health." }), responsible: { role: reader.role, role_label: reader.role_label, place: reader.place } } : null;
   if (r.unclear && r.event.type !== "reply.received" && answered(ctx, r)) return null; // an answer goes only by their own "Seen"
   const reply = r.unclear && r.event.type === "reply.received"; // to be read, but no open question about somebody's health: that would undo the answer
   if (r.unclear || (own && r.unchecked)) return (own && up ? isOne(up) : isOne(boss) || (up && isOne(up) && !(reply && wrote(r.event, up)))) ? { event: r.event, why: "unclear", text: "Not clear whether it is about a child's health.", responsible: own && up ? { role: up.role, role_label: up.role_label, place: up.place } : responsible, ...(!reply && { health: true }) } : null;
@@ -62,6 +64,11 @@ function byDuty(ctx, r, who, p) {
   if (own && r.event.type === "reply.received") return null;
   return unheard(ctx, r) && (!boss || isOne(boss)) ? { event: r.event, why: "nobody", responsible } : null;
 }
+/** The person who was asked about somebody's health has answered. Whatever the judge says about the answer, the other one reads it: a wrong "no" may not leave it with nobody (CONTRACT.md, 57). */
+const isHealthMessage = (ctx, id) => ctx.ledger.action(id)?.proposed.data.health === true;
+const isAnswer = (ctx, r) => r.event.type === "reply.received" && r.event.data.asked === true && isHealthMessage(ctx, r.event.data.action_id);
+/** A clear sign in the answer went to them as a message of its own. */
+const toldOf = (ctx, r, reader) => r.matches.some((m) => m.actions.some((id) => { const a = ctx.ledger.action(id), d = a.proposed.data; return d.urgent && !d.own_answer && d.to?.id === reader.id && arrived(ctx, a); }));
 /** Somebody was asked to read what isn't clear, and has answered since: the question is closed (CONTRACT.md, 57). An answer by anybody else closes nothing: `asked` stands on it from the sign-in, and the page goes by it, too. */
 function answered(ctx, r) {
   const later = ctx.ledger.replies(r.event.chain).filter((e) => e.seq > r.event.seq && e.data.asked === true); if (!later.length) return false;
