@@ -170,7 +170,7 @@ public class ScopeResolver {
             CompletableFuture<V> mine = new CompletableFuture<>();
             CompletableFuture<V> running = loading.putIfAbsent(key, mine);
             if (running != null) {
-                return cached != null && now - cached.at() < lifetime ? cached.value() : await(running);
+                return await(running);
             }
             try {
                 V value = load(key, source);

@@ -31,6 +31,7 @@ class ScopeResolverCacheTests {
 
         volatile boolean down;
         volatile CountDownLatch gate = new CountDownLatch(0);
+        volatile String answerAs;
         final AtomicInteger calls = new AtomicInteger();
 
         @Override
@@ -53,7 +54,7 @@ class ScopeResolverCacheTests {
         @Override
         public List<Context> contexts(String tenantId, String userUuid) {
             check();
-            return PORT.contexts(tenantId, userUuid);
+            return PORT.contexts(tenantId, answerAs == null ? userUuid : answerAs);
         }
 
         @Override
@@ -203,5 +204,29 @@ class ScopeResolverCacheTests {
             pool.shutdownNow();
         }
         assertThat(source.calls.get()).isEqualTo(1);
+    }
+
+    @Test
+    void aCallerDuringARefreshGetsTheNewScopeNotTheOldOne() throws Exception {
+        ScopeResolver resolver = resolver(Duration.ZERO, Duration.ofHours(1), 10, Duration.ofHours(1));
+        source.answerAs = TWO_DISTRICTS_USER;
+        assertThat(resolver.resolve(identity(DISTRICT_USER), "n0").codes()).containsExactly("N_D1", "N_D2");
+        source.answerAs = null;
+        source.gate = new CountDownLatch(1);
+        int calls = source.calls.get();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<ResolvedScope> leader = pool.submit(() -> resolver.resolve(identity(DISTRICT_USER), "n0"));
+            while (source.calls.get() == calls) {
+                Thread.onSpinWait();
+            }
+            Future<ResolvedScope> waiter = pool.submit(() -> resolver.resolve(identity(DISTRICT_USER), "n0"));
+            Thread.sleep(200);
+            source.gate.countDown();
+            assertThat(leader.get().codes()).containsExactly("N_D1");
+            assertThat(waiter.get().codes()).containsExactly("N_D1");
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }
