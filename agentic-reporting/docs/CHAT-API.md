@@ -113,7 +113,7 @@ Before the stream: a status and `{ "error": { "code", "message", "retry" } }`. D
 
 ## Rules, limits and what leaves the machine
 
-- **Figures** come only from the data service (8535), asked as the person. The model writes a reference, the server puts the number in, and each sentence is checked. If the service is down, chat says so.
+- **Figures** come only from the data service (8535), asked as the person. The model writes a reference, the server puts the number in, and the figures in each sentence are checked. If the service is down, chat says so.
 - **Places outside the person's area** are taken out in code before the model reads anything. A made-up place gets the same words, because a difference would tell which exist. This doesn't catch every wording.
 - **No records is not 0%**: such a figure is taken out, never ranked lowest and never called a fall. "Low activity" facilities aren't ranked among falls.
 - **To Anthropic, with each question:** the message; the person's role and area; the open report's titles, notes and words; the list of measures; and the results looked up, at most 40 rows each. Never tokens, names of people with an account, or other conversations. What someone types is sent as typed.

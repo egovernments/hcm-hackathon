@@ -41,7 +41,7 @@ flowchart TB
 3. **Look up.** The model fills in a form: measure, split, filters, dates. It never writes SQL. The data service adds the person's own limits and answers.
 4. **Outside your area.** When a look-up names a place outside the person's area, code takes the place out before anything is asked. The chat says so in the same words, whether or not the place exists.
 5. **Write.** The model is told to write references to the results, and the server puts in the numbers. A number it types itself is checked like the rest.
-6. **Check.** Each sentence is compared with the results: numbers, places, dates, comparisons. What contradicts the results is corrected or left out. What can't be confirmed is marked "Not checked".
+6. **Check.** The figures in each sentence are compared with the results, with their places, dates and comparisons. What is found to contradict the results is corrected or left out. What can't be confirmed is marked "Not checked". The check has gaps, listed under [Not there yet](#not-there-yet).
 7. **Show.** Text, chart or table, and for every figure "How is this counted?": the definition in words, the area and dates, and the number of records.
 8. **Act.** Saving, sending, scheduling and exporting come as a card. The rules are asked when the card is shown and again when the person presses it. What was done and what the rules refused are both logged.
 
@@ -86,4 +86,5 @@ Measured once, on 22 December 2026, with our own questions on made-up data, not 
 - A chatbot front end, and a connection to a running DIGIT 3 setup. Roles and tenants follow its public model.
 - Weekly and monthly schedules by chat. The app's Send window offers them.
 - The checker is careful and often can't confirm the wording of a correct sentence: in the run above, 22 of 61 sentences got no confirmation.
+- It also lets some wrong sentences pass. It calls "the highest" wrong when a place is the lowest, but accepts "the second lowest" for the lowest one. The app's copy accepts a wrong count of places, such as "the lowest of 4 districts" when there are 3; the writer's copy leaves that unconfirmed. For ranks and counts, go by the chart or table.
 - The chat engine's code is not in this copy yet. The contract and the report writer are.

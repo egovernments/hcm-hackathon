@@ -46,7 +46,7 @@ What an agent may do without a person has five levels: not allowed, only log it,
 1. A person picks or types a question.
 2. It becomes a query that names approved measures and dimensions. No language model writes SQL.
 3. The data service adds the person's own limits, then answers. The app shows the figure, the formula and the query.
-4. Sentences about figures go through a checker (`platform/writer/claims`) that compares each number, place, date and comparison with the result.
+4. Sentences about figures go through a checker (`platform/writer/claims`) that compares their numbers, places, dates and comparisons with the result. It doesn't catch every wrong rank or count of places ([known gaps](AGENTIC-LAYER.md#not-there-yet)).
 
 **Where the figures are kept.** In this copy the data service reads a DuckDB file, which `app/scripts/build-data.mjs` makes. ClickHouse, the database HCM uses for its analytics, holds the same data for people who write SQL. Its tables for reports can be loaded already ([how](../platform/warehouse/README.md)); the data service that reads them follows in a later push. Superset reads a copy of the DuckDB file, and the engine a file of events. `platform/reconcile` compares the figures of the parts with each other.
 

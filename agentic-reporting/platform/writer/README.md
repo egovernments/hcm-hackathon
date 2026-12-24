@@ -17,7 +17,7 @@ Here fixed rules write the text and a separate checker reads it. A person approv
 | Find | Picks what matters, by fixed rules, with the evidence | `writer/find.py` |
 | Outline | Orders it for that reader | `writer/outline.py` |
 | Write | Sentences that hold references such as `{{fact:target}}`, never digits | `writer/write.py`, `phrases.py` |
-| Check | Recounts every figure and tests every claim. A failure can't be overruled by the writer | `writer/checkers/`, `claims/` |
+| Check | Recounts every figure and tests the claims it recognises. A failure can't be overruled by the writer | `writer/checkers/`, `claims/` |
 | Lay out | Draws the pages with Typst | `writer/layout.py`, `designs/` |
 | Look | Reads the finished pages: cut-off text, overlaps, empty pages, stray numbers. Then fixes and draws again | `writer/look.py`, `fix.py` |
 
@@ -86,6 +86,7 @@ Every step is also an API call (`POST /api/steps/{gather|find|outline|write|chec
 
 ## Limits
 
+- The checker doesn't catch every wrong rank ("the second lowest" for the lowest place). Whoever approves compares ranks with the table.
 - The evaluation set was written here and the rules were tuned on it. Its score finds broken reports. It can't tell whether one reads well.
 - French needs a check by a native speaker. Every French page says so.
 - People are simulated with demo headers. Signed tokens are accepted, and the page's own sign-in is built but off (`WRITER_SIGN_IN`).
