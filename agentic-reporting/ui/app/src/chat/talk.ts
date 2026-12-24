@@ -19,6 +19,8 @@ export const status = signal<Status | null>(null);
 /** How one turn stands. `slow`: 1 a little, 2 a lot. */
 export type Live = { key: string; message: string; events: Event[]; state: "busy" | "done" | "stopped" | "failed"; slow: 0 | 1 | 2; problem?: { text: string; retry: boolean } };
 export const turns = signal<Live[]>([]);
+/** The assistant no longer has the conversation this page was in: it was restarted, or two hours went by. */
+export const forgotten = signal(false);
 /** What became of a proposal or an action, by its id. */
 export type Fate = { state: "busy" | "accepted" | "opened" | "dismissed" | "ran" | "cancelled" | "failed"; text?: string; retry?: boolean; /** The same suggestion can simply be taken again; nothing has to be asked anew. */ same?: boolean; before?: string; after?: string; report?: string; test?: boolean; more?: Proposal };
 export const fates = signal<Record<string, Fate>>({});
@@ -50,9 +52,9 @@ export async function loadStatus() { const who = person.value.id; let s: Status;
 async function restore() {
   const id = talk(), who = person.value.id, at = doc; if (!id || turns.value.length) return;
   try { const d = await api.getTalk(id); if (who !== person.value.id || at !== doc || turns.value.length) return; turns.value = d.turns.map((x) => ({ key: x.turn, message: x.message, events: x.events, slow: 0, state: x.events.some((e) => e.type === "done" && e.why === "stopped") ? "stopped" : "done" })); }
-  catch (e) { if ((e as ChatError).code === "GONE" && who === person.value.id && at === doc && talk() === id) saveTalk(null); }
+  catch (e) { if ((e as ChatError).code === "GONE" && who === person.value.id && at === doc && talk() === id) { saveTalk(null); forgotten.value = true; } }
 }
-function clear() { asked++; run?.abort(); run = null; turns.value = []; fates.value = {}; onPage.value = null; aside.value = false; }
+function clear() { forgotten.value = false; asked++; run?.abort(); run = null; turns.value = []; fates.value = {}; onPage.value = null; aside.value = false; }
 // Another person never sees the last one's conversation.
 let who = ""; effect(() => { const id = person.value.id; if (!sure.value || id === who) return; const first = !who; who = id; queueMicrotask(() => { if (!first) clear(); status.value = null; loadStatus().then(() => { if (status.value?.on) restore(); }); }); });
 /** Another report has its own conversation; going back to one within two hours goes on with it. Closing a report changes nothing, and a report made here takes this conversation along. */
@@ -80,7 +82,7 @@ function context(): Context {
 
 export async function ask(message: string, replace?: string) {
   message = message.trim(); if (!message || message.length > 2000 || busy()) return;
-  const mine = ++asked, key = g.uid(), before = turns.value.filter((x) => x.key !== replace), c = run = new AbortController();
+  forgotten.value = false; const mine = ++asked, key = g.uid(), before = turns.value.filter((x) => x.key !== replace), c = run = new AbortController();
   turns.value = [...before, { key, message, events: [], state: "busy", slow: 0 }];
   // Silence for 8 seconds is worth a word, 40 seconds a warning, 3 minutes a broken connection.
   let last = Date.now(), quiet = false; const watch = setInterval(() => { const s = (Date.now() - last) / 1000, slow = s > 40 ? 2 : s > 8 ? 1 : 0; if (s > 180) { quiet = true; c.abort(); } setTurn(key, (x) => x.slow === slow ? {} : { slow }); }, 1000);
@@ -90,7 +92,11 @@ export async function ask(message: string, replace?: string) {
   });
   const fail = (text: string, retry: boolean) => setTurn(key, { state: "failed", problem: { text, retry } });
   try {
-    try { await go(); } catch (e) { if (e instanceof ChatError && e.code === "GONE" && talk()) { saveTalk(null); await go(); } else throw e; }
+    try { await go(); } catch (e) {
+      if (!(e instanceof ChatError && e.code === "GONE" && talk())) throw e; if (mine !== asked) return; saveTalk(null);
+      // "And there?" means nothing without what was said before: it goes back into the box, and the person asks in full. A first question stands by itself.
+      if (before.length) { turns.value = before; forgotten.value = true; draftText.value = message; return; } await go();
+    }
     if (mine === asked) setTurn(key, (x) => ({ state: x.events.some((e) => e.type === "done" && e.why === "stopped") ? "stopped" : "done" }));
   } catch (e) {
     if (mine !== asked) return;

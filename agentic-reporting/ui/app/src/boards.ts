@@ -8,7 +8,10 @@ export type Board = { id: string; title: string };
 export const superset = signal("");
 export const boards = signal<Board[]>([]);
 /** Asked once after the sign-in. A role without dashboards gets no tab; when we can't tell, the tab stays and its page says what is wrong. */
-export async function loadBoards(again = true) {
+export function loadBoards(again = true) { const p = load(again); listed = Promise.race([p, new Promise<void>((r) => setTimeout(r, 6000))]); return p; }
+/** The bridge answers two questions of one person at a time. What can wait asks after the list, or after six seconds. */
+export let listed: Promise<unknown> = Promise.resolve();
+async function load(again: boolean) {
   if (!hasDashboards.value) return;
   try {
     const s = await (await fetch("/dashboards/setup", { signal: AbortSignal.timeout(8000) })).json(); superset.value = s.shared || inHouse ? s.superset ?? "" : "";

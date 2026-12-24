@@ -51,7 +51,7 @@ export function Preview({ spec, usual, rounds, part, asOf, place, as, format, ch
   useEffect(() => {
     if (none) { setMade(null); setBusy(false); setErr(null); return; }
     const c = new AbortController(); setBusy(true); setErr(null);
-    const t = setTimeout(() => post<Made>("preview", { spec, dates }, c.signal).then(async (m) => { if (words) await load(m, c.signal); if (c.signal.aborted) return; setMade(m); setBusy(false); }, (e) => { if (e.name !== "AbortError") { setErr(e); setBusy(false); } }), first.current ? 0 : NEEDS_A_MOMENT);
+    const t = setTimeout(() => post<Made>("preview", { spec, dates }, c.signal).then(async (m) => { if (words && !desk && !c.signal.aborted) setMade(m); /* nothing there yet: each page shows as soon as it is there, the first one first */ if (words) await load(m, c.signal); if (c.signal.aborted) return; setMade(m); setBusy(false); }).catch((e) => { if (!c.signal.aborted && e.name !== "AbortError") { setErr(e); setBusy(false); } }), first.current ? 0 : NEEDS_A_MOMENT);
     first.current = false; return () => { clearTimeout(t); c.abort(); };
   }, [key, go]);
   useEffect(() => { setSecs(0); if (!busy) return; const t = setInterval(() => setSecs((s) => s + 1), 1000); return () => clearInterval(t); }, [busy, key, go]);
@@ -68,7 +68,7 @@ export function Preview({ spec, usual, rounds, part, asOf, place, as, format, ch
   const seen = () => { const b = box.current; if (!b) return; const mid = b.scrollTop + b.clientHeight / 3; let k = 1; for (const x of b.querySelectorAll<HTMLElement>("[data-page]")) if (x.offsetTop <= mid) k = Number(x.dataset.page); setN(k); };
   useEffect(() => () => { for (const p of cache.current.values()) p.then(URL.revokeObjectURL, () => {}); }, []);
   const open = async () => { const w = window.open("", "_blank"), b = await (await api(`preview/${made!.id}/file.pdf`)).blob(); if (w) w.location.href = URL.createObjectURL(b); };
-  const making = busy && <div class="making" role="status">{secs >= LONG ? <>This is taking much longer than usual. <button class="dg-btn dg-btn-small" onClick={() => setGo(go + 1)}>Try Again</button></> : secs >= STILL ? "Still making the preview" : made ? "Updating the preview" : "Making the preview. This takes a few seconds"}</div>;
+  const making = busy && <div class="making" role="status">{secs >= LONG ? <>This is taking much longer than usual. <button class="dg-btn dg-btn-small" onClick={() => setGo(go + 1)}>Try Again</button></> : secs >= STILL ? "Still making the preview" : made && edits && !desk ? "You can read already. Editing starts when all pages are here" : made ? "Updating the preview" : "Making the preview. This takes a few seconds"}</div>;
   return <>
     <div class="phead"><div><h2 class="dg-h3">Preview</h2><p class="asof">Data up to {made?.upTo ?? upTo(asOf)}</p>
       <p class="q">About {dates ? datesText(dates) : all ? `the whole campaign, ${datesText(all)}` : "the whole campaign"}. {place !== null && `Area: ${place || "all areas"}. `}{rounds.length > 0 && <button class="dg-link" aria-expanded={choose} onClick={() => setChoose(!choose)}>{choose ? "Hide Dates" : "Change Dates"}</button>}</p></div>

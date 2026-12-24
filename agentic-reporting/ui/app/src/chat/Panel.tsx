@@ -7,7 +7,9 @@ import { suggest } from "../suggest";
 import { needPack, pack } from "./pack.ts";
 import { aboutReports, AnswerCard, blocksOf, ConfirmCard, markOf, Next, ProposalCard, shownOf, Unchecked, wideFig, onlyPoints, Words } from "./Parts";
 import { Asked, Chips, Composer, Icon, Now } from "./View.tsx";
-import { ask, aside, busy, covers, draftText, fates, fresh, isOpen, isPhone, loadStatus, reading, selected, status, stop, t, turns, type Live } from "./talk.ts";
+import { ask, aside, busy, covers, draftText, fates, forgotten, fresh, isOpen, isPhone, loadStatus, reading, selected, status, stop, t, turns, type Live } from "./talk.ts";
+import { person } from "../access.ts";
+import { keepTyped, typedBy } from "./typed.ts";
 
 /** Three or four first questions, never more: about the open report and the part they picked, or else about the campaign, for this role and this page. */
 function useFirst(): string[] {
@@ -54,11 +56,12 @@ const Else = () => <p className="ch-else"><a href="/#/ask" onClick={() => { if (
 /** The conversation over the whole page, with a reading column in the middle. */
 const full = signal(false);
 export default function Panel() {
-  const s = t(), open = isOpen.value, phone = isPhone(), hidden = !open || (covers() && aside.value), st = status.value, l = turns.value, on = !!st?.on, [text, setText] = useState("");
+  const s = t(), open = isOpen.value, phone = isPhone(), hidden = !open || (covers() && aside.value), st = status.value, l = turns.value, on = !!st?.on, who = person.value.id, [text, setText] = useState(() => typedBy(who)?.text ?? "");
   const box = useRef<HTMLTextAreaElement>(null), log = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null), first = useFirst();
   useEffect(() => { if (open) { if (!status.value?.on) loadStatus(); } }, [open]);
   useEffect(() => { if (on && open) needPack(); }, [on, open]);
   useEffect(() => { if (draftText.value) { setText(draftText.value); draftText.value = ""; } }, [draftText.value]);
+  useEffect(() => { keepTyped(who, text, open); }, [text, open]);
   useEffect(() => { if (open && !hidden) (phone ? head.current : box.current ?? head.current)?.focus({ preventScroll: true }); }, [open, hidden, on]);
   // Covering the whole phone screen: what is underneath can't be reached until it closes.
   useEffect(() => { if (hidden || !phone) return; const els = [...document.querySelectorAll<HTMLElement>(".skip, header.top, #main, .nav-low, .rd-skip, .rd-bar, .rd-demo, .rd-file")]; els.forEach((e) => { e.inert = true; }); return () => els.forEach((e) => { e.inert = false; }); }, [hidden, phone, openPlace.value.at]);
@@ -73,6 +76,7 @@ export default function Panel() {
       {l.length > 0 && on && <button className="ch-icon ch-new" onClick={() => { fresh(); box.current?.focus(); }}><Icon i="fresh" /><span>{s.fresh}</span></button>}
       {!phone && on && <button className="ch-icon ch-full" aria-label={all ? s.beside : s.wholePageView} title={all ? s.beside : s.wholePageView} onClick={() => { full.value = !all; }}><Icon i={all ? "small" : "full"} /></button>}
       <button className="ch-icon" aria-label={s.close} title={s.close} onClick={() => { isOpen.value = false; }}><Icon i="close" /></button></header>
+    {on && forgotten.value && <p className="ch-notice" role="status">{s.forgotten}</p>}
     {st?.notice && <p className="ch-notice" role="note">{st.notice}</p>}
     {!on ? <div className="ch-hello ch-off">{st ? <><h3>{st.message ?? s.failed}</h3>{!/works/.test(st.message ?? "") && <p>{s.off}</p>}{st.code !== "NOT_FOR_YOU" && <button className="dg-btn dg-btn-small" onClick={() => { status.value = null; loadStatus(); }}>{st.code === "NO_KEY" ? s.checkAgain : s.retry}</button>}</> : <Now text={s.checking} />}<Else /></div> : <>
       <div className="ch-log" ref={log} role="log" aria-live="polite" aria-busy={busy()} tabIndex={0} aria-label={s.title}>

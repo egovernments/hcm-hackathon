@@ -18,3 +18,5 @@ export function withoutWho(url) {
   return url.slice(0, i) + (keep.length ? "?" + keep.join("&") : "");
 }
 export const saysWho = (header) => /^x-(demo-|role|person|area|as$|user|who|scope)/i.test(header);
+/** The roles without the people who hold them. */
+export const noPeople = (roles) => roles?.map(({ people, ...r }) => r);

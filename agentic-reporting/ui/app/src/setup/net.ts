@@ -1,7 +1,10 @@
 import { computed } from "@preact/signals";
 import { askFirst } from "./ask.ts";
-import { credentials, gate, inHouse, people, signedIn, whoIsSignedIn, without } from "../access.ts";
-export { unsaved } from "../leaving.ts";
+import { credentials, gate, inHouse, people, setAtWork, signedIn, whoIsSignedIn, without } from "../access.ts";
+import { unsaved } from "../leaving.ts";
+export { unsaved };
+/** Changes on this page count as work: when the sign-in ends, the page is covered and stays, instead of going to the sign-in without them. */
+setAtWork(() => unsaved.current);
 import type { Section, Spec } from "../types";
 import type { Mark } from "./words.tsx";
 export type { Section, Spec };

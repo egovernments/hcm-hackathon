@@ -161,3 +161,5 @@ fieldset { min-width: 0; padding: 0; border: 0; } fieldset > legend.dg-h3 { padd
 /* With the chat open beside it, the list of sections goes under the settings, so that the page keeps its width. */
 @media (min-width: 1240px) and (max-width: 1799px) { .ch-open .desk[data-tab="setup"] { grid-template: "prev set" auto "prev what" 1fr / minmax(0, 1fr) 17rem; } .ch-open .desk[data-tab="setup"][data-set] { grid-template-columns: minmax(0, 1fr) 3.5rem; } .ch-open .desk[data-tab="check"] { grid-template: "why" auto "prev" auto / minmax(0, 1fr); } }
 .edithow { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+/* What stands above the report by itself: whose it is, the dashboard it came from, words that don't match the figures. */
+.su-theirs { margin: 0 0 var(--space-3); } .su-unlike { margin-bottom: var(--space-3); } .su-unlike .cl-warn, .su-unlike .cl-soft { margin-bottom: var(--space-2); }

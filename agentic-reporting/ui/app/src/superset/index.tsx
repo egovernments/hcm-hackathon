@@ -7,6 +7,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { credentials, people, person, switchTo } from "../access.ts";
 import { Bars, Kpi, Line, Table, type Focus } from "../Blocks";
 import { signal } from "@preact/signals";
+import { listed } from "../boards.ts";
 import { bridge, toast } from "../guide/store.ts";
 import { fmt, PackCtx, uid, stamp } from "../lib";
 import { openReport, type OpenReport } from "../openReport";
@@ -35,7 +36,7 @@ export async function openDraft(id: string): Promise<Spec> {
   // An update of a saved report belongs in that report, as one step for Undo. So it is opened, changed, and nothing new is started.
   openReport.value = null; bridge.open(w.savedId);
   const here = () => openReport.value as OpenReport | null;
-  for (let i = 0; i < 80 && here()?.savedId !== w.savedId; i++) await new Promise((r) => setTimeout(r, 200));
+  for (let i = 0; i < 150 && here()?.savedId !== w.savedId; i++) await new Promise((r) => setTimeout(r, 200));
   const r = here(); if (r?.savedId !== w.savedId) return done(w.spec);
   const made = done(w.spec); r.change((now) => ({ ...made, id: now.id }));
   return new Promise(() => {});
@@ -53,23 +54,24 @@ const hiddenLines = (): string[] => { try { return JSON.parse(localStorage.getIt
 export const when = stamp;
 const names = (l: string[]) => l.map((x) => `“${x}”`).join(", ");
 
-export function DraftLine({ spec }: { spec: Spec }) {
+export function DraftLine({ spec, first }: { spec: Spec; /** What has to be saved before the browser goes to Superset for the update: only the report itself waits here meanwhile. */ first?: string }) {
   const d = draftOf(spec), [gone, setGone] = useState(hiddenLines), [list, setList] = useState(false), [news, setNews] = useState<"" | "yes" | "busy" | "later" | "gone">(""), [err, setErr] = useState("");
   const done = arrived.value?.key === d?.key ? arrived.value : null;
   const who = person.value.id, dash = d?.dashboard ?? "", since = newsSince(d);
   // Has the dashboard moved on? Asked when the report opens and when the person comes back to this window.
   useEffect(() => {
     if (!dash || !since) return; let on = true, last = 0; setNews("");
-    const look = () => { if (document.hidden || Date.now() - last < 15000) return; last = Date.now(); get(`changed/${encodeURIComponent(dash)}?since=${encodeURIComponent(since)}`).then((x) => { if (on) setNews((n) => (n === "busy" ? n : x.gone ? "gone" : x.changed ? n || "yes" : "")); }).catch(() => {}); };
+    const look = () => { if (document.hidden || Date.now() - last < 15000) return; last = Date.now(); listed.then(() => get(`changed/${encodeURIComponent(dash)}?since=${encodeURIComponent(since)}`)).then((x) => { if (on) setNews((n) => (n === "busy" ? n : x.gone ? "gone" : x.changed ? n || "yes" : "")); }).catch(() => {}); };
     look(); addEventListener("focus", look); document.addEventListener("visibilitychange", look);
     return () => { on = false; removeEventListener("focus", look); document.removeEventListener("visibilitychange", look); };
   }, [dash, since, who]);
   if (!d) return null;
   const hide = () => { const l = [...hiddenLines().filter((x) => x !== d.key), d.key].slice(-200); try { localStorage.setItem(HIDDEN, JSON.stringify(l)); } catch {} setGone(l); };
   const redo = async () => {
+    if (first) { setErr(first); return; }
     setNews("busy"); setErr("");
     try {
-      const r = openReport.value, id = uid() + uid(); if (!r) return;
+      const r = openReport.value, id = uid() + uid(); if (!r) throw new Error("The report is still opening. Try again in a moment.");
       const { goTo } = await get("again/" + encodeURIComponent(d.dashboard), { state: d.state, for: id });
       if (!webLink(goTo)) throw new Error("Superset's answer could not be read, so nothing was changed.");
       // The report as it stands, unsaved words and all, waits here until the browser is back.

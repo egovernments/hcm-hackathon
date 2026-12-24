@@ -35,6 +35,8 @@ import type { Pack, Section, Spec } from "./types";
 /** These pages are written for Preact itself; here they count as ordinary components. */
 const page = (load: () => Promise<{ default: unknown }>) => lazy(load as () => Promise<{ default: ComponentType<any> }>);
 const Setup = page(() => import("./setup/index")), Schedules = page(() => import("./sending/index").then((m) => ({ default: m.Schedules }))), InboxPage = page(() => import("./sending/index").then((m) => ({ default: m.Inbox }))), Dashboards = lazy(() => import("./Dashboards")), DataPage = lazy(() => import("./Data")), EditReport = lazy(() => import("./setup/setup").then((m) => ({ default: m.EditReport as unknown as typeof import("./Editor")["Editor"] }))), Gallery = lazy(() => import("./Gallery").then((m) => ({ default: m.Gallery })));
+/** The editing page's script is fetched beside the data, not after it. */
+if (/^#\/(edit|report|setup)\b/.test(location.hash) || /[?&](report|template)=[^&]/.test(location.search)) void import("./setup/setup").catch(() => {});
 const reportId = () => /^#\/report\/([^?]+)/.exec(location.hash)?.[1];
 type Open = { key: string; spec: Spec; saved: Saved | null; fresh: boolean; send?: boolean; /** Where it is kept while unfinished. */ draft: string };
 const draftId = () => /^#\/edit\/([\w-]+)/.exec(location.hash)?.[1];
@@ -45,7 +47,9 @@ const SETUP = ["templates", "campaigns", "integrations"] as const, isSetup = (at
 const PLACES: At[] = ["home", "ask", "reports", "dashboards", "data", ...SETUP, "schedules", "inbox"];
 /** The addresses Report setup had while it was an app of its own: #/reports/<type or report>. */
 const moved = () => { const m = /^#\/(?:reports(?=\/)|setup)(\/[\w-].*)?$/.exec(location.hash); if (m && !(m[1] && location.hash.startsWith("#/setup"))) history.replaceState(null, "", m[1] ? "#/setup" + m[1] : "#/templates"); }; moved();
-const readHash = (): At | "edit" => { const h = /^#\/(\w*)/.exec(location.hash)?.[1] ?? ""; return h === "edit" || h === "report" ? "edit" : h === "setup" ? "templates" : PLACES.includes(h as At) && (h !== "dashboards" || hasDashboards.value) ? (h as At) : "home"; };
+/** ?report= and ?template= open a report. Home isn't drawn first then, nor are its figures asked for. */
+const linked = () => /[?&](report|template)=[^&]/.test(location.search);
+const readHash = (): At | "edit" => { if (linked()) return "edit"; const h = /^#\/(\w*)/.exec(location.hash)?.[1] ?? ""; return h === "edit" || h === "report" ? "edit" : h === "setup" ? "templates" : PLACES.includes(h as At) && (h !== "dashboards" || hasDashboards.value) ? (h as At) : "home"; };
 
 function Root() {
   const [pack, setPack] = useState<Pack | null>(null), [err, setErr] = useState(""), [at, setAt] = useState<At | "edit">(readHash), [open, setOpen] = useState<Open | null>(null), [thing, setThing] = useState(readThing), [hash, setHash] = useState(location.hash);
@@ -77,7 +81,8 @@ function Root() {
   };
   /** An unfinished report, further on. One that changes a saved report opens with it; when that is gone, it goes on by itself. */
   const carryOn = (id: string) => { const d = drafts.get(id), at = drafts.at(id); if (!d) return false; if (!d.saved) edit(d.spec, null, false, at); else { const { id: of, version } = d.saved; openSaved(app, of).catch(() => null).then((s) => edit(d.spec, s?.spec ? { ...s, version } : null, false, at)); } return true; };
-  const openId = (id: string, template = false, link?: Link) => openSaved(app, id, template).then((s) => { if (!s?.spec) throw new Error("That report isn't among yours, and the sharing service doesn't have it."); if (template) { const r = pack?.reports.find((x) => x.key === s.catalogueKey); return r ? link ? fromLink(r, link) : use(fromReport(pack!, r, campRef.current)) : use({ ...s.spec, id: "" }); } const d = drafts.ofSaved(s.id); d ? edit(d.spec, { ...s, version: d.saved?.version ?? s.version }, false, d.id) : edit(s.spec, s, false); }).catch((e) => { sendRef.current = false; toast(e.message); if (template || readHash() === "edit") g.go("reports"); });
+  const came = useRef(linked()); // by such a link: if it leads nowhere, the list of reports is shown
+  const openId = (id: string, template = false, link?: Link) => openSaved(app, id, template).then((s) => { if (!s?.spec) throw new Error("That report isn't among yours, and the sharing service doesn't have it."); if (template) { const r = pack?.reports.find((x) => x.key === s.catalogueKey); return r ? link ? fromLink(r, link) : use(fromReport(pack!, r, campRef.current)) : use({ ...s.spec, id: "" }); } const d = drafts.ofSaved(s.id); d ? edit(d.spec, { ...s, version: d.saved?.version ?? s.version }, false, d.id) : edit(s.spec, s, false); }).catch((e) => { sendRef.current = false; toast(e.message); if (template || came.current || readHash() === "edit") g.go("reports"); came.current = false; });
 
   const camp = g.ctx.value ? campFor(g.ctx.value, g.home.value) : g.campaign.value;
   useEffect(() => { if (!pack) return; const r = reportsFor(pack, person.role, camp || pack.campaigns[0]?.name || ""); g.ready.value = { all: r.list.length, full: r.full }; }, [pack, person.id, camp]);

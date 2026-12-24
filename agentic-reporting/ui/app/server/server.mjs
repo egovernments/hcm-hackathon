@@ -14,7 +14,7 @@ import { lines, pack as pack1, packBig, serve, warm } from "./files.mjs";
 import { lowActivityOf, lowNames, withRecords, withoutZeros } from "./missing.mjs";
 import { rightly, some } from "./none.mjs";
 import { door, passOn } from "./access.mjs";
-import { onward, ours } from "./ours.mjs";
+import { noPeople, onward, ours } from "./ours.mjs";
 import { atBase } from "./base.mjs";
 import { dataLabel } from "./label.mjs";
 import { DATA, NoOne, asked, callData, describe, forPerson, outside, partOf, placeList, refused, whoAsks } from "./lens.mjs";
@@ -218,7 +218,6 @@ async function valid(who, q, slot) {
 
 // Who works in this programme is no public list. Whom somebody may send to is asked at /people, which share answers for that person. The pages here
 // use nobody from /options, and from /roles only the menu of demo people, which exists for whoever isn't signed in. The path is read the way share reads it.
-const noPeople = (roles) => roles?.map(({ people, ...r }) => r);
 function noList(req, to, base, raw) {
   if (base !== up.share || req.method !== "GET") return raw;
   let p; try { p = decodeURIComponent(new URL(to).pathname).replace(/(.)\/$/, "$1"); } catch { return raw; }
@@ -332,6 +331,7 @@ http.createServer(atBase(async (req, res) => {
     }
     if (p.startsWith("/guide/")) return await guide(req, res, p.slice(7), u);
     if (p === "/healthz") return send(res, 200, { ok: true, model: !!currentModel(), asked });
+    if (p === "/healthz/rules") return await part(res, "rules-read", "answer", res);
     if (p.startsWith("/shared/")) return file(req, res, path.join(root, "ui/shared"), p.slice(8), false, /\.woff2$/.test(p) ? "public, max-age=2592000" : undefined);
     return file(req, res, dist, p === "/" ? "index.html" : p.slice(1), !path.extname(p));
   } catch (e) { if (res.headersSent) return res.end(); if (e instanceof NoOne) return send(res, e.status, { ok: false, code: e.code, error: e.message }); console.error("app:", req.url.split("?")[0], e.message); send(res, 200, { ok: false, code: "DOWN", error: "The data service could not be reached." }); }

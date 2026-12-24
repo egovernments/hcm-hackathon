@@ -1,5 +1,5 @@
 // Saving, sending, trying out and handing over to Superset. The person's own copy is saved first, then who gets it.
-import { dated, movingRange, No, rangeFor, undatedFor } from "./dates.mjs";
+import { dated, keptAs, movingRange, No, rangeFor, undatedFor } from "./dates.mjs";
 import { notADraft } from "./plans.mjs";
 import { shown, specFor } from "./dashboard.mjs";
 import { cantSave } from "./words.mjs";
@@ -8,7 +8,7 @@ import { filled, mine, sendOf } from "./lists.mjs";
 
 // ---- saving: the person's own copy first, then who gets it
 export async function saveCopy(req, me, b) {
-  let r = b.saved, before; const spec = Array.isArray(b.spec?.sections) ? dated(b.spec, rangeFor(b)) : null;
+  let r = b.saved, before; const spec = Array.isArray(b.spec?.sections) ? keptAs(b) : null;
   if (!Array.isArray(spec?.sections) || !spec.sections.length) throw new No(422, "EMPTY", "Add at least one part first.");
   if (!r && !b.type) { const { report } = await share(req, "/reports", { method: "POST", body: { spec, note: "First version" } }); return { id: report.id, version: report.version }; } // from no type
   if (!r) {
@@ -16,7 +16,7 @@ export async function saveCopy(req, me, b) {
     r = { id: u.report.id, version: u.report.version }; if (!b.changed && !Number(b.last)) return r;
   } else if (!b.changed) { await share(req, `/reports/${encodeURIComponent(r.id)}`); return r; } // the sharing service says 404 if it is not theirs to see
   const why = cantSave(spec, before ?? (await share(req, `/reports/${encodeURIComponent(r.id)}`)).report.spec); if (why) throw Object.assign(new No(422, "TEXT", why), { saved: r });
-  const { report } = await share(req, `/reports/${encodeURIComponent(r.id)}`, { method: "PUT", body: { spec, baseVersion: r.version, note: "Changed in report setup" } });
+  const { report } = await share(req, `/reports/${encodeURIComponent(r.id)}`, { method: "PUT", body: { spec, baseVersion: r.version, note: typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 200) : "Changed in report setup" } });
   return { id: report.id, version: report.version };
 }
 /** How the email carries the report. With "link" there is no file: each reader opens it in the browser. */
