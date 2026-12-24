@@ -5,6 +5,7 @@ import { percent } from "../../../../app/catalogue/figures.mjs";
 import { placeState, together } from "../../../../app/catalogue/place-state.mjs";
 
 import { REASONS } from "../frame/words.mjs"; // one set of names for the pages and the app
+import { rangeText } from "../../../../services/share/ranges.mjs"; // the same dates as the messages about a report
 export { REASONS };
 export const LEVEL = { all: "Whole campaign", state: "State", lga: "District", ward: "Ward", facility: "Health facility" };
 export const WORD = { all: ["area", "areas"], state: ["state", "states"], lga: ["district", "districts"], ward: ["ward", "wards"], facility: ["health facility", "health facilities"] };
@@ -83,9 +84,13 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
   };
   const status = (p) => !p.records ? "NOT REPORTED" : p.records < SMALLEST ? "LOW ACTIVITY" : band(counted(p).share);
   const where = (p) => p.level === "all" && !p.picked ? "The campaign" : p.name;
+  /** Another place than the one a message named first, or "". A message about certain dates names a state where the page names a district: two levels are no change. */
+  const otherFirst = (p, area) => { const a = look(p).top[0]?.place, b = area && get(area); return b && a?.path !== b.path && (!a || a.level === b.level) ? `${b.name} was first to look at then${a ? `; now it is ${a.name}` : ""}.` : ""; };
+  // A share for some of the days must not read like the whole campaign's.
+  const when = data.scoped && data.from && data.upTo ? ` ${data.from === data.upTo ? "on" : "from"} ${rangeText({ from: data.from, to: data.upTo })}` : "";
   const answer = (p) => { const c = counted(p);
     if (!p.records) return `Nothing has arrived from ${p.name}. That does not mean zero.`;
-    return c.share === null ? `${n(p.treated)} ${K.unit} were given in ${p.name}. No target was set, so we can't say if that is enough.` : `${where(p)} reached ${pct(c.share)} of ${p.many ? "their" : "its"} target.`; };
+    return c.share === null ? `${n(p.treated)} ${K.unit} were given in ${p.name}${when}. No target was set, so we can't say if that is enough.` : `${where(p)} reached ${pct(c.share)} of ${p.many ? "their" : "its"} target${when}.`; };
   const shares = (p) => K.cycles.map((c) => counted(p, c).share);
   /** The cycles with a target in which not one treatment has come in, after or before cycles that had some. No records is not 0%: the work may not have started, or its records are missing. */
   const missing = (p) => { const s = shares(p); return s.some((x) => x > 0) ? s.flatMap((x, i) => (x === 0 ? [i + 1] : [])) : []; };
@@ -104,8 +109,8 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
   /** Says where the change came, not just that there was one. */
   const cycleLine = (p) => { const [a, b, c] = shares(p); if (a === null || b === null || c === null) return "Cycle by cycle"; if (missing(p).length) return noneIn(p).replace(/^n/, "N"); if (Math.abs(c - a) < .03) return "All three cycles were about the same";
     const w = c < a ? "fall" : "rise", d = (b - a) / (c - a); return d < .35 ? `Most of the ${w} came in cycle 3` : d > .65 ? `Most of the ${w} came in cycle 2` : `The ${w} was steady, cycle by cycle`; };
-  /** `judged`: leave out the places with no target here too, so these figures and the share are about the same places. */
-  const reasons = (whole, { judged = false } = {}) => { const p = judged ? Object.fromEntries([...Object.keys(REASONS), "died"].map((k) => [k, whole[k] === null ? null : (whole[k] ?? 0) - noTarget(whole).reduce((a, f) => a + (whole === f ? 0 : f[k] ?? 0), 0)])) : whole;
+  /** The data service's own counts: everybody who was not treated, also at places with no target, as on Home and in the files. Only the share leaves those places out. */
+  const reasons = (p) => {
     const l = Object.entries(REASONS).map(([k, label]) => ({ key: k, label, count: p[k] ?? 0, held: p[k] === null })).filter((r) => r.count || r.held).sort((a, b) => b.count - a.count), died = p.died ?? 0, total = l.reduce((a, r) => a + r.count, 0) + died; // deaths are in the total, and never in a list of reasons
     // One hidden small count could be worked out from the rest and the total, so the total goes too.
     const hide = partner && (p.died === null || l.some((r) => r.count < SMALLEST) || (died > 0 && died < SMALLEST));
@@ -215,8 +220,8 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
     if (none && !partner) q.push(`Why has ${none[0].name} sent no records?`);
     if (seen.length > 1 && counted(seen[0]).share < .95 && pct(counted(seen[0]).share) !== pct(counted(seen[1]).share)) q.push(`Why is ${seen[0].name} lowest?`);
     if (s.length && !missing(p).length && s.every((x) => x !== null)) { const falls = s.slice(1).map((x, i) => [s[i] - x, i + 2]).sort((a, b) => b[0] - a[0])[0]; if (falls[0] >= .03) q.push(`Why did ${p.name && p.level !== "all" ? p.name : "the campaign"} fall in cycle ${falls[1]}?`); }
-    const top = reasons(p, { judged: true }).list[0]; if (top && !top.small) q.push(top.label === "Refused" ? "Where were most visits refused?" : `Where was “${top.label}” most common?`);
+    const top = reasons(p).list[0]; if (top && !top.small) q.push(top.label === "Refused" ? "Where were most visits refused?" : `Where was “${top.label}” most common?`);
     return [...q, "What does this report show?", "What did we reach, and what is left?", "How is the share of the target worked out?"].slice(0, 3);
   }
-  return { data, K, root, get, kids, counted, status, answer, trend, cycleLine, missing, unstarted, noneIn, shares, reasons, found, known, calm, checks, look, silent, quiet, quietList, few, questions, noTarget, outside, unseen, partner, whole: everything, places: () => data.places.filter((p) => deepest.includes(p.level)), places0: (level) => deepest.includes(level) ? data.places.filter((p) => p.level === level) : [] };
+  return { data, K, root, get, kids, counted, status, answer, trend, cycleLine, missing, unstarted, noneIn, shares, reasons, found, known, calm, checks, look, otherFirst, silent, quiet, quietList, few, questions, noTarget, outside, unseen, partner, whole: everything, places: () => data.places.filter((p) => deepest.includes(p.level)), places0: (level) => deepest.includes(level) ? data.places.filter((p) => p.level === level) : [] };
 }

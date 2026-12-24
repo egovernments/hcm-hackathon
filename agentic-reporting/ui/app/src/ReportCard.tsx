@@ -1,5 +1,6 @@
 /* A ready-made report as a card: what it found, in one sentence, and one picture of it. Every figure is asked the way the report itself asks for it, inside the same limits. */
 import { named } from "./names.mjs";
+import { firstSaid } from "./cardWords.ts";
 import { lowEnd, partsFor, PLACES } from "./cardParts.ts";
 import { reasonName } from "./frame/words.mjs";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -31,7 +32,7 @@ function useFound(spec: Spec, on: boolean, large = false): { found: Found | null
   const partner = app.role === "partner", out: Found = { said: [], rows: [], caption: "", target: false, max: 1 };
   if (k && kd.result?.ok) {
     const d = kd.result as Data, row = d.rows[0] ?? [], at = (x: string) => row[d.columns.findIndex((y) => y.key === x)], v = at(k.query.measure!), cov = isCoverage(pack, k.query.measure!);
-    if (typeof v === "number") { const shown = brief(v, pack.measures.get(k.query.measure!)), area = large ? app.me?.area?.label : ""; out.said.push(cov && /^(target_achievement|net_coverage)$/.test(k.query.measure!) ? area && !/^all areas$/i.test(area) ? t.reachedBy(area, shown) : t.reached(shown) : t.one(frm() ? nameOf(pack, k.query.measure!) : named(k.title), shown)); }
+    if (typeof v === "number") { const shown = brief(v, pack.measures.get(k.query.measure!)), area = app.me?.area?.label; out.said.push(firstSaid(t, k.query, { label: cov && /^(target_achievement|net_coverage)$/.test(k.query.measure!) ? null : frm() ? nameOf(pack, k.query.measure!) : named(k.title), area: area && !/^all areas$/i.test(area) ? area : "", shown, large })); }
   }
   if (c && cd.result?.ok) {
     const d = cd.result as Data, m = pack.measures.get(c.query.measure!), i = d.columns.findIndex((x) => x.key === c.query.measure), cov = isCoverage(pack, c.query.measure!), dim = c.query.dimension!, all = d.rows.map((r) => ({ name: r[0] == null || r[0] === "(none)" ? "" : nameIn(dim, String(r[0])), v: r[i] }));

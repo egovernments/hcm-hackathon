@@ -17,7 +17,7 @@ import { NO_DEMO, passOn } from "./access.mjs";
 import { NoOne, callData, whoAsks } from "./lens.mjs";
 import { askJson, asksOf } from "./ask-report.mjs";
 import { NotThis, closerMark, lookCloser } from "./drill.mjs";
-import { untimed } from "../src/untimed.mjs";
+import { aboutCycle, untimed } from "../src/untimed.mjs";
 import { lowActivityOf, withRecords, withoutZeros } from "./missing.mjs";
 import { whereStarted } from "../src/read/started.mjs";
 import { STATES, placeState } from "../../../app/catalogue/place-state.mjs";
@@ -271,7 +271,7 @@ function compare(sent, c, F, p, sections) {
   if (F.data.about) return { sent: { ...base, kind: "unknown" } }; // several places picked by name: the kept figures are about all of the area around them
   const sameDates = from ? from.slice(0, 10) === F.data.from && to?.slice(0, 10) === F.data.upTo : !F.data.scoped; // figures that name no dates are about the whole campaign
   if (old && sameDates && typeof old.share === "number" && now !== null && old.campaign === c.name && old.area === p.path) {
-    const a = F.look(p).top[0]?.place, b = old.first && F.get(old.first.area), first = !F.partner && b && a?.path !== b.path ? `${b.name} was first to look at then${a ? `; now it is ${a.name}` : ""}.` : "";
+    const first = F.partner ? "" : F.otherFirst(p, old.first?.area);
     return { sent: pct(old.share) === pct(now) && !first ? { ...base, kind: "same" } : { ...base, kind: "changed", now: pct(now), then: pct(old.share), first }, was: (path) => path === old.first?.area ? old.first.share : null };
   }
   // Older sendings have no figures of their own, but the message said one. It counts places with no target, so it only compares where there are none.
@@ -308,23 +308,23 @@ const most = (list) => { const v = new Map(); for (const x of list) { const k = 
 function aboutOf(given, sections, campaign) {
   const { range: _days, ...undated } = given, spec = given.audience === "partner" ? undated : given; // partners' figures have no days, whatever the report was saved with
   const mine = periodsOf(campaign), figures = sections.filter((s) => ["value", "breakdown", "series"].includes(s.query?.kind) && !s.data && s.show !== "text"), all = (filtersOf({ query: { filters: spec.filters } })).concat(figures.length ? filtersOf(figures[0]).filter((f) => figures.every((s) => filtersOf(s).some((x) => JSON.stringify(x) === JSON.stringify(f)))) : []);
-  const other = [...new Map(all.filter((f) => !PLACES.includes(f.dimension)).map((f) => [JSON.stringify(f), f])).values()], cycle = other.find((f) => f.dimension === "cycle" && f.op === "eq"), held = cycle && mine.find((p) => p.cycle === cycle.value);
+  const other = [...new Map(all.filter((f) => !PLACES.includes(f.dimension)).map((f) => [JSON.stringify(f), f])).values()], cycle = other.find((f) => f.dimension === "cycle" && f.op === "eq"), named = cycle?.value ?? (spec.audience === "partner" ? null : aboutCycle({ sections: figures })), held = named && mine.find((p) => p.cycle === named);
   let dates = rangeOf({ range: spec.range, sections: figures }, mine.at(-1)?.to) ?? (held ? { from: held.from, to: held.to } : null);
   if (dates && mine.length && dates.from <= mine[0].from && dates.to >= mine.at(-1).to) dates = null;
   const places = (figures.length ? most(figures.map(placesOf)) : placesOf({ query: { filters: spec.filters } })) ?? [], several = places.filter((f) => f.op !== "eq"), rest = other.filter((f) => !(held && f === cycle));
   const touched = dates ? mine.filter((p) => p.from <= dates.to && p.to >= dates.from) : [], whole = touched.length > 0 && touched.every((p) => p.from >= dates.from && p.to <= dates.to);
   const hidden = !figures.length && (spec.sections ?? []).some((s) => ["value", "breakdown", "series"].includes(s.query?.kind));
   const why = hidden ? "Its figures are not open to your role." : dates && !touched.length ? "There were no campaign days in these dates." : rest.length || several.some((f) => f.op !== "in") ? `It is limited by ${[...rest, ...several.filter((f) => f.op !== "in")].map((f) => (words.values().next().value?.labels.get(f.dimension) ?? f.dimension).toLowerCase()).join(" and ")}, and targets are not set that way.` : undefined;
-  return { why, dates, at: several.length ? [] : places, scope: why ? null : dates || several.length ? { ...dates, ...(several.length ? { places } : {}), ...(whole ? { cycles: touched.map((p) => p.cycle) } : {}) } : null };
+  return { why, dates, byCycle: !spec.range && !!held, at: several.length ? [] : places, scope: why ? null : dates || several.length ? { ...dates, ...(several.length ? { places } : {}), ...(whole ? { cycles: touched.map((p) => p.cycle) } : {}) } : null };
 }
 /** The path of one place, from its filters: a report made for a whole country may name only the ward. */
 const pathFrom = (at, F) => { if (!at.length) return ""; const last = at.at(-1), l = F.places().filter((p) => p.level === last.dimension && p.name === last.value && at.every((f) => p.path.split("/")[PLACES.indexOf(f.dimension)] === f.value)); return l.length === 1 ? l[0].path : null; };
 /** Each part with the report's dates, by the catalogue's rule for that figure. A part about something else says so in its title. */
-function fit(sections, { dates, places }, campaign, p, timed) {
+function fit(sections, { dates, places, byCycle }, campaign, p, timed) {
   const mine = periodsOf(campaign), all = catalogue().periods ?? [], report = dates, area = JSON.stringify(places);
   return sections.map((s) => {
     if (!s.query?.kind || s.data || s.show === "text") return s; const pins = s.query.kind === "points", ownCycle = pins && (s.query.filters ?? []).some((f) => f.dimension === "cycle"); // a map has one pin for each place, so it is about one cycle
-    const rule = pins ? "cycle" : ruleOf(s), query = report && timed && !s.query.time && !ownCycle ? applyRange(s.query, rule, report, all, campaign) : s.query, has = (d) => (query.filters ?? []).find((f) => f.dimension === d && (f.op ?? "eq") === "eq")?.value, d = datesOf(query.time, campaign), says = [];
+    const rule = pins ? "cycle" : ruleOf(s), sideBySide = byCycle && [s.query.dimension, s.query.by].includes("cycle"), query = report && timed && !s.query.time && !ownCycle && !sideBySide ? applyRange(s.query, rule, report, all, campaign) : s.query, has = (d) => (query.filters ?? []).find((f) => f.dimension === d && (f.op ?? "eq") === "eq")?.value, d = datesOf(query.time, campaign), says = [];
     // Some pins are coloured by the whole campaign; their cycle only picks one record for each place, so it is not said.
     const cycle = pins && /_campaign$/.test(query.color ?? "") ? undefined : has("cycle"), whole = mine.length ? { from: mine[0].from, to: mine.at(-1).to } : null, own = report ?? whole;
     if (d) { if (!own || d.from !== own.from || d.to !== own.to) says.push(rule === "to-end" ? "up to " + day(d.to) : d.from === d.to ? "on " + day(d.to) : span(d.from, d.to)); }
@@ -450,7 +450,7 @@ async function byCommunity(sections, now, r) {
 async function partsOf(report, r, p, upTo) {
   const now = new Date(Date.parse(periodsOf(report.campaign.name).at(-1)?.to ?? upTo) + DAYS).toISOString(), reach = { id: r.me.id, role: r.me.role, code: r.area.replaceAll("/", "|") || null };
   // Figures another tool brought were read with someone's own access. They show only to people whose area holds that person's.
-  const w = await labels(r), seen0 = fit(report.sections.filter((s) => !s.data || mayRead(reach, r.list.find((x) => x.id === s.data.readBy), s.data.readBy, false)), { dates: report.dates, places: report.places ?? [] }, report.campaign.name, p, w.keys.has("facility")).map(withDay), seen = await byCommunity(seen0, now, r), said = seen.filter((s) => s.sentence?.reasonQuery), got = await results([...seen, ...said.map((s) => ({ query: { ...s.sentence.reasonQuery, filters: [...(s.sentence.reasonQuery.filters ?? []), ...(s.query.filters ?? [])], ...(s.query.time ? { time: s.query.time } : {}) } }))], now, r);
+  const w = await labels(r), seen0 = fit(report.sections.filter((s) => !s.data || mayRead(reach, r.list.find((x) => x.id === s.data.readBy), s.data.readBy, false)), { dates: report.dates, places: report.places ?? [], byCycle: report.byCycle }, report.campaign.name, p, w.keys.has("facility")).map(withDay), seen = await byCommunity(seen0, now, r), said = seen.filter((s) => s.sentence?.reasonQuery), got = await results([...seen, ...said.map((s) => ({ query: { ...s.sentence.reasonQuery, filters: [...(s.sentence.reasonQuery.filters ?? []), ...(s.query.filters ?? [])], ...(s.query.time ? { time: s.query.time } : {}) } }))], now, r);
   const res = seen.map((s, i) => s.sentence && got[i]?.ok ? { ...got[i], reasons: got[seen.length + said.indexOf(s)]?.data?.rows ?? [] } : got[i]);
   const good = r.me.role === "partner" ? [] : seen.map((s, i) => res[i]?.ok && !res[i].data?.rows?.length ? { i, ...rightly(s.query, (w.labels.get(s.query.dimension) ?? "place").toLowerCase()) } : null).filter((x) => x?.ask), full = good.length ? await results(good.map((x) => ({ query: x.ask })), now, r) : [];
   good.forEach((x, k) => { if (full[k]?.ok && some(full[k].data?.rows)) res[x.i] = { ...res[x.i], none: x.say }; });

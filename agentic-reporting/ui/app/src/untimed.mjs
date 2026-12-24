@@ -9,6 +9,8 @@ const figures = (sections) => sections.filter((s) => s.query?.kind && s.show !==
 const cycleOf = (fs) => fs?.find((f) => f.dimension === "cycle" && (f.op ?? "eq") === "eq")?.value;
 /** The one cycle everything in it is about, by its own filters: partners do have totals by cycle. */
 export function oneCycle(spec) { const all = cycleOf(spec.filters); if (all) return String(all); const l = figures(spec.sections ?? []).map((s) => cycleOf(s.query.filters)); return l.length && l.every((c) => c && c === l[0]) ? String(l[0]) : null; }
+/** The cycle a report is about: every figure names it, except a list that sets the cycles side by side. */
+export function aboutCycle(spec) { return cycleOf(spec.filters) ?? oneCycle({ sections: (spec.sections ?? []).filter((s) => ![s.query?.dimension, s.query?.by].includes("cycle")) }); }
 /** The title without days, and without a cycle its figures aren't about. `whole` is the campaign's own span in words, which may stay. */
 export function untimed(title, { sections = [], filters = [] } = {}, whole = "") {
   const text = String(title ?? ""), one = oneCycle({ sections, filters }), keys = figures(sections).flatMap((s) => [s.query.measure, ...(s.query.measures ?? [])]).filter(Boolean), same = (t) => t.replace(/\s+/g, " ").trim().toLowerCase();

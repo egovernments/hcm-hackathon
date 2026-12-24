@@ -15,7 +15,7 @@ export function mayBeWhy(F, p, root = p) {
   const list = F.found(p).filter((x) => !["Low coverage", "Falling coverage"].includes(x.theme)).slice(0, 4).map((x) => ({ where: x.where, text: x.text, more: x.more, ask: x.step[1], step: x.step[0] }));
   // Nothing about the place itself: what was found about the area around it, as long as that area is still this person's.
   const up = !list.length && p !== root ? F.get(p.parent) : null, around = up ? { name: up.name, list: F.found(up, true).filter((x) => !["Low coverage", "Falling coverage"].includes(x.theme)).slice(0, 2).map((x) => ({ text: x.text })) } : null;
-  const said = F.reasons(p, { judged: true }).list.filter((x) => COMMON.includes(x.key) && !x.small).slice(0, 3).map((x) => ({ label: x.label, count: x.count }));
+  const said = F.reasons(p).list.filter((x) => COMMON.includes(x.key) && !x.small).slice(0, 3).map((x) => ({ label: x.label, count: x.count }));
   return { list, around, said, unit: F.K.none, text: list.length ? "" : "The problem log has nothing about this place." };
 }
 /** `asked`: the step from the address. `questions`: read.mjs's own way to ask as this person. */

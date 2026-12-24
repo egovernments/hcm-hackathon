@@ -3,7 +3,7 @@
 // @ts-ignore plain JavaScript, shared with the catalogue
 import { applyRange, periodOf } from "../../../app/catalogue/ranges.mjs";
 // @ts-ignore plain JavaScript, shared with the reading page
-import { oneCycle, untimed } from "./untimed.mjs";
+import { aboutCycle, oneCycle, untimed } from "./untimed.mjs";
 import { day } from "./lib";
 import type { Dates, OverRange, Pack, Period, ReplayAt, Section, Spec } from "./types";
 
@@ -35,6 +35,8 @@ function said(pack: Pack, spec: Pick<Spec, "campaign" | "filters" | "range"> & P
     const c = oneCycle({ filters: spec.filters, sections: spec.sections ?? [] }), p = c ? ps.find((x) => x.cycle === c) : null, whole = !p, target = (spec.sections ?? []).some((s) => [s.query.measure, ...(s.query.measures ?? [])].some((k) => DAY_TARGET.test(k ?? "")));
     return { main: `${p && ps.length > 1 ? p.cycle : "Whole campaign"}, ${words(p?.from ?? ps[0].from, p?.to ?? ps.at(-1)!.to)}`, hint: whole && target ? "against the whole target" : "" };
   }
+  const only = spec.range ? null : aboutCycle({ filters: spec.filters, sections: spec.sections ?? [] }), its = ps.length > 1 && ps.find((x) => x.cycle === only);
+  if (its) return { main: `${its.cycle}, ${words(its.from, its.to)}`, hint: "" };
   if (!spec.range) return { main: "The whole campaign", hint: ps.length ? words(ps[0].from, ps.at(-1)!.to) : "" };
   const { from, to } = span(pack, spec.range), hit = daysOf(ps).filter((d) => d.date >= from && d.date <= to), names = [...new Set(hit.map((d) => d.group))], n = (x?: CampDay) => x?.note.slice(4), a = hit[0], z = hit.at(-1), one = names.length === 1 ? ps.find((p) => p.cycle === names[0])! : null;
   const hint = !a ? "no work in these dates" : !one ? names.join(" and ") : one.from >= from && one.to <= to ? "every day of it" : a === z ? `day ${n(a)}` : `days ${n(a)} to ${n(z)}`;

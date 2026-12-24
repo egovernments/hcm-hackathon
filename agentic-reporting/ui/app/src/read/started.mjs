@@ -14,9 +14,9 @@ export function whereStarted({ whole = null, last, left, cycle }) {
   const small = all < 5 || (left.waiting > 0 && left.waiting < 5), soft = (t) => small ? t.replace(LEFT, " The second leaves out places that have not started.") : t; if (small && nowhere) return null;
   const line = w?.both ? [soft(w.sentence), nowhere ? `${cycle} has not started here.` : l.both ? `${cycle}: ${l.sentence.replace(LEFT, "")}` : ""].filter(Boolean).join(" ") : l.sentence && (l.both || nowhere) ? `${cycle}: ${soft(l.sentence)}` : nowhere && l.left ? `${cycle} has not started here. Left out: ${l.left}.` : ""; if (!line) return null;
   // Beside the status, and in a message, only where it explains the figure.
-  const much = Boolean(w?.both) && (w.started - w.overall >= .05 || band(w.overall) !== band(w.started)), word = much && band(w.overall) !== "HIGH" ? `partly because ${cycle.toLowerCase()} hasn't started ${nowhere ? "here" : "everywhere here"}` : "";
+  const far = (x) => Boolean(x?.both) && (x.started - x.overall >= .05 || band(x.overall) !== band(x.started)), much = far(w), word = much && band(w.overall) !== "HIGH" ? `partly because ${cycle.toLowerCase()} hasn't started ${nowhere ? "here" : "everywhere here"}` : "";
   const sms = much ? `${pct(w.started)} where the campaign has started.` : "";
-  /** For the top of the page: one figure, one sentence. `line` has the rest. */
-  const short = nowhere ? `${cycle} has not started here.` : w?.both ? `Where the campaign has started, it reached ${pct(w.started)}.` : `Where ${cycle.toLowerCase()} has started, it reached ${pct(l.started)}.`;
+  /** For the top of the page: one figure, one sentence, and only where it explains the first figure. Two shares close together only raise a question there; `line` has both, under "How is this counted?". */
+  const short = nowhere ? `${cycle} has not started here.` : much ? `Where the campaign has started, it reached ${pct(w.started)}.` : !w?.both && far(l) ? `Where ${cycle.toLowerCase()} has started, it reached ${pct(l.started)}.` : "";
   return { line, short, word, sms, email: sms && `${sms} ${small ? "That leaves out places that have not started." : `Left out: ${w.left}.`}` };
 }
