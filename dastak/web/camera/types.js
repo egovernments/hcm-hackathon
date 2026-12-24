@@ -9,6 +9,14 @@ export class CameraErrorEvent extends Event {
     }
 }
 export class CameraModule extends EventTarget {
+    /**
+     * The latest position from the shift's location watch, if it is younger than
+     * `maxAgeMs` and within `maxAccuracyM`; else null. Only while a visit is
+     * open: between doors no position leaves the module (#461).
+     */
+    heldGps(_maxAgeMs, _maxAccuracyM) {
+        return null;
+    }
     /** Returns a function that removes the listener. */
     onError(listener) {
         const handler = (event) => listener(event);

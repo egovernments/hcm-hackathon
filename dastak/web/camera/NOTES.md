@@ -27,6 +27,7 @@ const frames = await camera.stop();              // at "done", "skip" or "cancel
 | `grabDoorwayFrame()` | base64 JPEG, no `data:` prefix | `null` |
 | `getGps()` | `{lat, lng, accuracyM}`, also after `stop()` | `null`, `error` event |
 | `stop()` | up to 15 frames, oldest first, doorway not included | `[]` |
+| `heldGps(maxAgeMs, maxAccuracyM)` | the latest position from the shift's watch, if fresh and accurate enough; only while a visit is open | `null` |
 
 - No method rejects. Every failure is an `error` event with `code` and `spoken`
   (the `error` event is dispatched on the module, which is an `EventTarget`).
@@ -34,6 +35,13 @@ const frames = await camera.stop();              // at "done", "skip" or "cancel
   `start()` is ignored, except to retry a camera that never gave a picture.
 - `getGps()` returns at once for a fix of 20 m or better, settles for the best
   one after 4 s, and gives up after 15 s.
+- One location watch runs for the whole shift, from the first `start()`; it is
+  not cleared at `stop()` (#461), so the fix is warm at the next door. Between
+  doors only the latest position is held, in memory: it is never emitted,
+  logged or returned (`heldGps()` gives `null` with no visit open). A visit's
+  own fix (`getGps()`) only takes positions that arrive after its `start()`.
+  A denied permission clears the watch and the held position, so each visit
+  asks again and warns, as before.
 
 ## Frames
 

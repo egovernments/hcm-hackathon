@@ -30,6 +30,14 @@ export abstract class CameraModule extends EventTarget {
   abstract grabDoorwayFrame(): Promise<string | null>;
   /** This visit's best fix (still available after stop), or null with an `error` event. */
   abstract getGps(): Promise<Gps | null>;
+  /**
+   * The latest position from the shift's location watch, if it is younger than
+   * `maxAgeMs` and within `maxAccuracyM`; else null. Only while a visit is
+   * open: between doors no position leaves the module (#461).
+   */
+  heldGps(_maxAgeMs: number, _maxAccuracyM: number): Gps | null {
+    return null;
+  }
   /** End the visit and return the sampled frames, oldest first. */
   abstract stop(): Promise<string[]>;
 

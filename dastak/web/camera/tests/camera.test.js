@@ -70,7 +70,8 @@ test('grabs every 1.5 s, samples at stop and releases everything', async (t) => 
   // Start, 40 ticks, and one last grab at stop.
   assert.equal(frames.at(-1), 'frame-41');
   assert.equal(env.closed, 1);
-  assert.equal(env.cleared, 1);
+  // The location watch stays on between doors (#461).
+  assert.equal(env.cleared, 0);
   assert.equal(env.locks[0].released, true);
   assert.deepEqual(errors, []);
   assert.deepEqual(await camera.stop(), []);
@@ -222,4 +223,77 @@ test('start again retries a blocked camera, but never drops captured frames', as
     errors.map((e) => e.code),
     ['camera_blocked', 'camera_failed'],
   );
+});
+
+// ---------------------------------------------------------------------------
+// The location watch between doors (#461)
+// ---------------------------------------------------------------------------
+
+test('one location watch for the shift: positions between doors are held, never given out or reported', async (t) => {
+  let clock = 1_000_000;
+  const watches = [];
+  const { env, camera, errors } = setup({ now: () => clock });
+  const watch = env.geolocation.watchPosition;
+  env.geolocation.watchPosition = (...args) => (watches.push(args), watch(...args));
+  const logged = [];
+  for (const method of ['log', 'info', 'warn', 'error', 'debug']) {
+    t.mock.method(console, method, (...args) => logged.push(args));
+  }
+
+  await camera.start();
+  env.gpsSuccess(fix(15));
+  await camera.stop();
+
+  // Idle: the watch still runs and the latest position is held in memory only.
+  env.gpsSuccess({ coords: { latitude: 12.95, longitude: 77.55, accuracy: 8 } });
+  assert.equal(camera.heldGps(30_000, 30), null, 'nothing leaves the module between doors');
+  assert.deepEqual(errors, []);
+  assert.deepEqual(logged, []);
+
+  clock += 5_000;
+  await camera.start();
+  assert.equal(watches.length, 1, 'the same watch, not a cold start');
+  assert.deepEqual(camera.heldGps(30_000, 30), { lat: 12.95, lng: 77.55, accuracyM: 8 });
+  assert.equal(camera.heldGps(30_000, 5), null, 'not accurate enough');
+  clock += 25_000;
+  assert.equal(camera.heldGps(30_000, 30), null, '30 s old is stale');
+  await camera.stop();
+});
+
+test('a position held between doors is not the next visit\'s own fix', async () => {
+  const { env, camera } = setup();
+  await camera.start();
+  await camera.stop();
+  env.gpsSuccess(fix(5));
+  await camera.start();
+  const pending = camera.getGps();
+  env.gpsSuccess(fix(12));
+  assert.equal((await pending).accuracyM, 12);
+  await camera.stop();
+});
+
+test('denied location: the watch is dropped, nothing is held, and each visit asks and warns as before', async () => {
+  const { env, camera, errors } = setup();
+  await camera.start();
+  env.gpsSuccess(fix(10));
+  env.gpsFailure({ code: 1 });
+  assert.equal(env.cleared, 1);
+  assert.equal(camera.heldGps(30_000, 30), null);
+  await camera.stop();
+
+  await camera.start();
+  env.gpsFailure({ code: 1 });
+  assert.equal(await camera.getGps(), null);
+  assert.equal(
+    errors.filter((e) => e.code === 'location_blocked').length,
+    2,
+    'warned at each visit, as before',
+  );
+  await camera.stop();
+});
+
+test('the stub holds no position', async () => {
+  const camera = new StubCamera();
+  await camera.start();
+  assert.equal(camera.heldGps(30_000, 30), null);
 });

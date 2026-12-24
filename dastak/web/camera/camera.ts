@@ -28,6 +28,8 @@ export interface CameraEnv {
   wakeLock?: { request(type: 'screen'): Promise<Lock> };
   page: EventTarget & { readonly visibilityState: string };
   window: EventTarget;
+  /** Milliseconds, for the age of a held position. Faked in the tests. */
+  now?: () => number;
 }
 
 interface Visit {
@@ -40,7 +42,6 @@ interface Visit {
   fix: Gps | null;
   locationBlocked: boolean;
   fixListeners: Set<() => void>;
-  watchId?: number;
   timer?: ReturnType<typeof setInterval>;
   lock?: Lock;
   locking: boolean;
@@ -50,6 +51,16 @@ interface Visit {
 
 export class VisitCamera extends CameraModule {
   private visit: Visit | null = null;
+  /**
+   * One location watch for the shift: it stays on between doors so the fix is
+   * warm at "Dastak" (#461). Cleared only when location is denied.
+   */
+  private watchId?: number;
+  /**
+   * The latest position, in memory only. Between doors it is never emitted,
+   * logged or returned: `heldGps()` gives it only while a visit is open.
+   */
+  private held: { gps: Gps; at: number } | null = null;
 
   constructor(private readonly env: CameraEnv) {
     super();
@@ -93,7 +104,7 @@ export class VisitCamera extends CameraModule {
     this.visit = visit;
     this.env.page.addEventListener('visibilitychange', visit.onRegain);
     this.env.window.addEventListener('focus', visit.onRegain);
-    this.watchLocation(visit);
+    this.watchLocation();
     void this.holdScreen(visit);
     visit.ready = this.open(visit);
     return visit.ready;
@@ -138,6 +149,18 @@ export class VisitCamera extends CameraModule {
     return null;
   }
 
+  override heldGps(maxAgeMs: number, maxAccuracyM: number): Gps | null {
+    const visit = this.visit;
+    const held = this.held;
+    if (!visit || visit.ended || visit.locationBlocked || !held) return null;
+    if (this.now() - held.at >= maxAgeMs || held.gps.accuracyM > maxAccuracyM) return null;
+    return { ...held.gps };
+  }
+
+  private now(): number {
+    return (this.env.now ?? Date.now)();
+  }
+
   async stop(): Promise<string[]> {
     const visit = this.visit;
     if (!visit || visit.ended) return [];
@@ -154,7 +177,7 @@ export class VisitCamera extends CameraModule {
   private end(visit: Visit): void {
     visit.ended = true;
     clearInterval(visit.timer);
-    if (visit.watchId !== undefined) this.env.geolocation?.clearWatch(visit.watchId);
+    // The location watch stays on between doors (#461); only this visit's fix is final.
     this.env.page.removeEventListener('visibilitychange', visit.onRegain);
     this.env.window.removeEventListener('focus', visit.onRegain);
     visit.lock?.release().catch(() => {});
@@ -242,29 +265,45 @@ export class VisitCamera extends CameraModule {
     }
   }
 
-  private watchLocation(visit: Visit): void {
-    const blocked = () => {
-      visit.locationBlocked = true;
-      this.warn(
-        visit,
-        'location_blocked',
-        'Location blocked. Allow location for Dastak in Chrome settings.',
-      );
-      visit.fixListeners.forEach((listener) => listener());
-    };
-    if (!this.env.geolocation) return blocked();
-    visit.watchId = this.env.geolocation.watchPosition(
+  /** The visit open now, warned that location is blocked. */
+  private blocked(): void {
+    const visit = this.visit;
+    if (!visit || visit.ended) return;
+    visit.locationBlocked = true;
+    this.warn(visit, 'location_blocked', 'Location blocked. Allow location for Dastak in Chrome settings.');
+    visit.fixListeners.forEach((listener) => listener());
+  }
+
+  /**
+   * Starts the shift's watch if it is not running. A denied permission clears
+   * it, so each visit asks again and warns as it always has.
+   */
+  private watchLocation(): void {
+    const geolocation = this.env.geolocation;
+    if (!geolocation) return this.blocked();
+    if (this.watchId !== undefined) return;
+    const id = geolocation.watchPosition(
       ({ coords }) => {
-        if (visit.ended || (visit.fix && coords.accuracy > visit.fix.accuracyM)) return;
-        visit.fix = { lat: coords.latitude, lng: coords.longitude, accuracyM: coords.accuracy };
+        if (this.watchId !== id) return;
+        const gps = { lat: coords.latitude, lng: coords.longitude, accuracyM: coords.accuracy };
+        this.held = { gps, at: this.now() };
+        const visit = this.visit;
+        if (!visit || visit.ended || (visit.fix && gps.accuracyM > visit.fix.accuracyM)) return;
+        visit.fix = { ...gps };
         visit.fixListeners.forEach((listener) => listener());
       },
       (error) => {
         // 1 is PERMISSION_DENIED; the others are transient and getGps() times them out.
-        if (error.code === 1) blocked();
+        if (error.code !== 1 || this.watchId !== id) return;
+        geolocation.clearWatch(id);
+        this.watchId = undefined;
+        this.held = null;
+        this.blocked();
       },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: ANY_FIX_WAIT_MS },
+      // No timeout: the watch runs all shift, and getGps() has its own waits.
+      { enableHighAccuracy: true, maximumAge: 0 },
     );
+    this.watchId = id;
   }
 
   private until(visit: Visit, done: () => boolean, ms: number): Promise<void> {
