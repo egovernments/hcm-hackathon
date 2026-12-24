@@ -58,7 +58,7 @@ const ChatForm = ({ action, disabled, userId, onSend }) => {
 };
 
 /** What the last reply offers: choices, forms and buttons. Older replies keep only their words. */
-const Actions = ({ message, disabled, userId, onReply, onButton }) => {
+const Actions = ({ message, disabled, userId, onReply, onButton, onCheck }) => {
   const { t } = useTranslation();
   // The button that was pressed and still needs a file type.
   const [asking, setAsking] = useState(null);
@@ -89,6 +89,12 @@ const Actions = ({ message, disabled, userId, onReply, onButton }) => {
     // A large report can only be created on purpose, and sometimes not at all.
     const large = action.action === "GENERATE_REPORT" ? message.preview?.advisory : null;
     if (large && !large.continueAllowed) return null;
+    const press = () => {
+      // An answer shows no report, so its choices are checked in a window first.
+      if (onCheck && action.action === "GENERATE_REPORT" && !message.preview) onCheck(action, message);
+      else if (action.formats?.length) setAsking(action);
+      else onButton(action, message);
+    };
     return (
       <Button
         // A reply's buttons have no id of their own and never change order.
@@ -98,7 +104,7 @@ const Actions = ({ message, disabled, userId, onReply, onButton }) => {
         size="medium"
         label={large ? t(RA.CHAT_CREATE_ANYWAY) : labelOf(t, action.labelCode || action.action)}
         isDisabled={disabled}
-        onClick={() => (action.formats?.length ? setAsking(action) : onButton(action, message))}
+        onClick={press}
       />
     );
   });
@@ -128,6 +134,7 @@ const isQuestion = ({ kind }) => kind === "form" || kind === "choice";
 /**
  * The words of a chat, what its last reply offers, and the text box. `previewed` is the reply whose
  * report is on show: beside that report only its questions are asked, as the pane has the buttons.
+ * `onCheck` opens a window for the report behind an answer; without it the report is created at once.
  */
 const ChatThread = ({
   id,
@@ -140,6 +147,7 @@ const ChatThread = ({
   userId,
   intro,
   children,
+  onCheck,
   onGenerate,
   onSave,
   onOpenReport,
@@ -228,6 +236,13 @@ const ChatThread = ({
               send({ reply }, shown);
             }}
             onButton={press}
+            onCheck={
+              onCheck &&
+              ((action, message) => {
+                clear();
+                onCheck(specOfButton(action, message, context, locale, action.formats?.[0]));
+              })
+            }
           />
         )}
         {busy && <p role="status">{t(RA.LOADING)}</p>}
@@ -248,7 +263,13 @@ const ChatThread = ({
 const actionProps = { disabled: PropTypes.bool.isRequired, userId: PropTypes.string.isRequired };
 
 ChatForm.propTypes = { ...actionProps, action: PropTypes.object.isRequired, onSend: PropTypes.func.isRequired };
-Actions.propTypes = { ...actionProps, message: PropTypes.object.isRequired, onReply: PropTypes.func.isRequired, onButton: PropTypes.func.isRequired };
+Actions.propTypes = {
+  ...actionProps,
+  message: PropTypes.object.isRequired,
+  onReply: PropTypes.func.isRequired,
+  onButton: PropTypes.func.isRequired,
+  onCheck: PropTypes.func,
+};
 ChatThread.propTypes = {
   id: PropTypes.string.isRequired,
   chat: PropTypes.object.isRequired,
@@ -260,6 +281,7 @@ ChatThread.propTypes = {
   userId: PropTypes.string.isRequired,
   intro: PropTypes.node,
   children: PropTypes.node,
+  onCheck: PropTypes.func,
   onGenerate: PropTypes.func.isRequired,
   onSave: PropTypes.func.isRequired,
   onOpenReport: PropTypes.func.isRequired,

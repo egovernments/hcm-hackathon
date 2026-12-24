@@ -10,10 +10,12 @@ import { formatNumber } from "./format";
 
 /**
  * Pick a file type, preselected only when the user already chose one in the chat, then download now
- * or set when the report should run. `rows` is left out while it is not known.
+ * or set when the report should run. `rows` is left out while it is not known;
+ * `empty` leaves nothing to create now, but it can still be scheduled.
  */
 const DeliveryPanel = ({
   disabled,
+  empty,
   rows,
   formats = Object.keys(FORMATS),
   downloadLabel = RA.DOWNLOAD_NOW,
@@ -62,7 +64,7 @@ const DeliveryPanel = ({
         )}
       </fieldset>
       <div className="ra-row">
-        <Button variation="primary" label={t(downloadLabel)} isDisabled={disabled || !chosen} onClick={() => onDownload(chosen)} />
+        <Button variation="primary" label={t(downloadLabel)} isDisabled={disabled || !chosen || empty} onClick={() => onDownload(chosen)} />
         {canSchedule ? (
           <Button variation="secondary" label={t(RA.SCHEDULE)} isDisabled={disabled || !chosen} onClick={() => setScheduling(!scheduling)} />
         ) : (
@@ -83,6 +85,7 @@ const DeliveryPanel = ({
 
 DeliveryPanel.propTypes = {
   disabled: PropTypes.bool,
+  empty: PropTypes.bool,
   rows: PropTypes.number,
   formats: PropTypes.arrayOf(PropTypes.string),
   downloadLabel: PropTypes.string,

@@ -28,6 +28,7 @@ import { askedCampaign, campaignLink, findReport, pickContext, withOpened, withP
 import { saveBlob } from "../../../services/reportAssistant/files";
 import { shareWith } from "../../../services/reportAssistant/people";
 import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
+import { NO_RUNS, readRows, refreshRuns } from "../../../services/reportAssistant/pages";
 import { createReportClient, session } from "../../../services/reportAssistant/reportService";
 import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
 
@@ -51,12 +52,31 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
   const { tenantId, contextId } = context;
 
   const templates = useLoad(useCallback(() => client.templates(tenantId, contextId), [client, tenantId, contextId]));
+  const kept = useRef(NO_RUNS);
+  const wanted = useRef(0);
   const reports = usePolled(
     useCallback(async () => {
-      const [runs, schedules] = await Promise.all([client.runs(tenantId, contextId), client.schedules(tenantId, contextId)]);
-      return { runs: runs.runs, schedules: schedules.schedules };
+      const askRuns = async (...args) => {
+        const { runs, totalCount } = await client.runs(tenantId, contextId, ...args);
+        return { rows: runs, totalCount };
+      };
+      const askSchedules = async (offset) => {
+        const { schedules, totalCount } = await client.schedules(tenantId, contextId, offset);
+        return { rows: schedules, totalCount };
+      };
+      const [found, planned] = await Promise.all([refreshRuns(askRuns, kept.current, wanted.current), readRows(askSchedules, 0, Infinity)]);
+      kept.current = found;
+      return { ...found, schedules: planned.rows };
     }, [client, tenantId, contextId]),
     runDelay,
+  );
+  const { reload: reloadReports } = reports;
+  const loadMore = useCallback(
+    (count) => {
+      wanted.current = Math.max(wanted.current, count);
+      reloadReports();
+    },
+    [reloadReports],
   );
   const inbox = useInbox(client, tenantId);
   const desktop = useDesktopPermission();
@@ -71,6 +91,11 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
     ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale, t)),
     ...withOpened(reports.data?.runs || [], opened).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
   ];
+  // Another user's report, opened from a notification, is on top of the user's own.
+  const total = (reports.data?.total || 0) + (opened && opened.owner !== session().user.uuid ? 1 : 0);
+  const running = jobs.filter((job) => job.state === "running").length;
+  const scheduled = reports.data?.schedules.length || 0;
+  const counts = { all: total + scheduled, scheduled, running, history: total - running };
   const notifications = (inbox.data?.notifications || []).map((item) => ({
     ...item,
     titleCode: labelOf(t, item.titleCode),
@@ -236,6 +261,8 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
             key={highlight}
             highlight={highlight}
             jobs={jobs}
+            counts={counts}
+            onMore={reports.data?.read < reports.data?.total && !reports.error ? loadMore : undefined}
             onAction={onAction}
             onCreate={() => {
               focusTab("create");
@@ -301,7 +328,8 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
         <RerunForm
           client={client}
           context={context}
-          run={rerunning.run}
+          spec={rerunning.run.spec}
+          title={t(RA.ACTION_RUN_AGAIN)}
           name={rerunning.name}
           locale={locale}
           onClose={() => setRerunning(null)}

@@ -4,6 +4,18 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Summary in My reports
+- A finished report has a "Summary" button that opens the service's own summary under its row.
+
+### Pages in My reports
+- My reports is split into pages. The number of rows follows the height of the window, with at least five.
+- Every report can be reached, not only the newest 50. Older ones load as the pages are turned, and a search looks through all of them.
+- The numbers on the filters count every report. A new report, or one from a notification, opens on its own page.
+
+### Check a report before the chat creates it
+- "Create report" under an answer of the chat opens a window with the report's area, cycle, dates and file type, to run now or schedule. Nothing is created before the user confirms there.
+- Run again can change the cycle too. An empty cycle means all cycles.
+- Where the choices hold no rows, the window says so and does not create an empty report; it can still be scheduled.
 ### Pinned headers
 - The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
 
@@ -34,6 +46,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### The chosen campaign stays after a reload
 - Fixed: reloading the Report Assistant went back to another campaign. The choice is now kept in the page address.
+- Fixed: yes/no columns showed `1` or `0` in report files and `true` or `false` in some previews. They now read Yes or No in the user's language.
 
 ### Opening a shared report
 - Fixed: "Open" on a "shared with you" notification did not show the report. It now opens in its own campaign, listed and ready to download, or the screen says that the user cannot open it.

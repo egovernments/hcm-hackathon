@@ -10,6 +10,7 @@ import Choices from "../Choices";
 import ChatThread from "./ChatThread";
 import ChatWorkspace from "./ChatWorkspace";
 import PreviewPopup from "./PreviewPopup";
+import RerunForm from "./RerunForm";
 import ResizeHandle from "./ResizeHandle";
 
 /**
@@ -38,6 +39,8 @@ const LiveChat = ({
   // Under an older thread, the greeting stands at the end until something new is said.
   const [before] = useState(lines.length);
   const greetingLast = before > 0 && lines.length === before;
+  // The report behind an answer, while the user checks its choices.
+  const [checking, setChecking] = useState(null);
   // None while the window has its normal size.
   const [size, setSize] = useState(loadSize);
   const resize = (wanted) => {
@@ -77,8 +80,8 @@ const LiveChat = ({
       tabIndex={-1}
       aria-label={t(RA.TITLE)}
       style={size || undefined}
-      // React passes on the keys of an open preview too, which closes by itself.
-      onKeyDown={(event) => event.key === "Escape" && !showPreview && onClose()}
+      // React passes on the keys of an open report window too, which closes by itself.
+      onKeyDown={(event) => event.key === "Escape" && !showPreview && !checking && onClose()}
     >
       <ResizeHandle onSize={resize} />
       <header>
@@ -126,6 +129,7 @@ const LiveChat = ({
         <ChatThread
           id="chat-message"
           {...thread}
+          onCheck={setChecking}
           onOpenPreview={() => chat.setClosedPreview("")}
           intro={
             <>
@@ -157,6 +161,18 @@ const LiveChat = ({
             </>
           )}
         </ChatThread>
+      )}
+      {checking && (
+        <RerunForm
+          client={client}
+          context={context}
+          locale={locale}
+          spec={checking}
+          title={t(RA.CREATE_REPORT)}
+          onClose={() => setChecking(null)}
+          onCreate={thenClose(onGenerate)}
+          onSchedule={thenClose(onSchedule)}
+        />
       )}
     </div>
   );

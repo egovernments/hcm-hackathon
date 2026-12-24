@@ -54,6 +54,13 @@ class ReportPreviewTests extends ReportFixture {
     }
 
     @Test
+    void flagsOfTheSampleRowsReadAsYesOrNo() throws Exception {
+        JsonNode rows = body(preview(NATIONAL, spec("templateCode", "SMC_CHILDREN_TREATED", "locale", "pt_MZ", "sheets", List.of()))
+                .andExpect(status().isOk())).at("/preview/sampleRows");
+        assertThat(rows.valueStream().map(row -> row.get(row.size() - 1).asString())).containsOnly("Sim", "Não");
+    }
+
+    @Test
     void aRowFilterMustNameASelectedNumberColumn() throws Exception {
         preview(NATIONAL, spec("sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "cycle"),
                 "rowFilter", Map.of("column", "boundary", "op", "LT", "value", 1))))).andExpect(status().isBadRequest());
