@@ -152,6 +152,16 @@ class ChatTests {
     }
 
     @Test
+    void theStarterQuestionsAreInTheLanguageOfTheSession() throws Exception {
+        for (Map.Entry<String, String> question : Map.of("fr_FR", "Quelle zone a la couverture la plus basse ?", "pt_MZ",
+                "Que área tem a cobertura mais baixa?", "en_IN", "Which area has the lowest coverage?").entrySet()) {
+            JsonNode opened = body(call("chat/sessions/_create", national, Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north",
+                    "contextId", "n0", "locale", question.getKey())).andExpect(status().isOk()));
+            assertThat(opened.get("suggestedQuestions").findValuesAsString("text")).contains(question.getValue());
+        }
+    }
+
+    @Test
     void theGreetingFallsBackToTheAreasBelow() throws Exception {
         jdbc.sql("DELETE FROM insight").update();
         jdbc.sql("""
