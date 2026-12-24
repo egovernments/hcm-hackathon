@@ -67,16 +67,19 @@ This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December ever
 
 ### Another state, HCM boundaries and MDMS
 
-- A campaign is a configuration file: state, campaign id, the supervisor's boundary code and type, the days with dates, and each team's HCM project id, boundary code and target. Three files exist: the demo ward in Punjab, a second Punjab ward and a campaign in Gujarat. The last two are offered on the "Campaigns" page when the database login is set. Their figures are not hand-checked.
-- Boundary codes are HCM's own, copied into the file by hand. The service does not read the HCM boundary service, so the screen shows codes, not names. There is no map.
-- **MDMS is not used.** Rule sets by campaign type (SMC, AZT, bed nets, spraying) live in our rules file and our store. The sets for bed nets and spraying are assumed and were never run on such a campaign.
+- **We built the solution first; the port to HCM standards comes next.** In three days the time went into the supervisor's decision and the plan. What the service needs from the platform is kept in a form that moves into HCM without a redesign.
+- **What already comes from HCM.** Each campaign is named by HCM's own campaign id, project ids and boundary codes. The day's figures are counts from the shared HCM data. Sign-in and roles come from HCM, and the page opens inside the HCM Console.
+- **A campaign is a configuration file**: state, campaign id, the supervisor's boundary code and type, the days with dates, and each team's HCM project id, boundary code and target. Three files exist: the demo ward in Punjab, a second Punjab ward and a campaign in Gujarat. The last two are offered on the "Campaigns" page when the database login is set. Their figures are not hand-checked.
+- **Rule sets by campaign type** (SMC, AZT, bed nets, spraying) are versioned JSON keyed by campaign type, the same form as MDMS master data. Today they live in our rules file and our store; **MDMS is not read yet**. The sets for bed nets and spraying are assumed and were never run on such a campaign.
+- **Boundaries.** The codes are HCM's own, copied into the campaign file. The boundary service is not read yet, so the screen shows codes, not names, and there is no map.
 - Fixed to India: the time zone and the field day of 08:00 to 18:00. Only the evening run time is a setting.
 
 ### HCM APIs, secrets and SQL
 
-- **HCM API.** Only sign-in uses an HCM API: HCM checks the login and the service keeps the user id, name and roles in memory. No password or token is stored. Sign-in attempts are limited to five a minute for each address.
-- **Campaign data is read with SQL from the shared database, not through HCM APIs.** The session is read-only with a 60 second limit. Values go in as named parameters. The one name put into the text is the state schema, which the campaign file check limits to letters and digits.
-- **Paging.** No query returns rows about records: each returns counts grouped by team, day or place for one campaign. So reads are not paged.
+- **Why counts by SQL.** The supervisor's evening needs totals for a whole campaign day. One query for counts gives them and brings no record about a person out of HCM. The HCM search APIs return records page by page, which the service would then have to hold and count. So the read is a design choice for this solution. The source of the figures is one setting (sample, practice, Postgres, ClickHouse), and an HCM API source can be added the same way.
+- **The SQL.** The session is read-only with a 60 second limit. Values go in as named parameters. The one name put into the text is the state schema, which the campaign file check limits to letters and digits.
+- **Paging.** No query returns rows about records: each returns counts grouped by team, day or place for one campaign. So there is nothing to page.
+- **HCM API.** Sign-in uses the HCM API: HCM checks the login and the service keeps the user id, name and roles in memory. No password or token is stored. Sign-in attempts are limited to five a minute for each address.
 - **Secrets.** All settings come from environment variables ([six-pm-sharp/.env.example](six-pm-sharp/.env.example) has names only). The build runs a secret scan, a dependency scan and a linter with security checks.
 - **Writes.** None to HCM. Decisions, plans, notices and alerts go to our own SQLite store.
 
@@ -142,24 +145,18 @@ This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December ever
 
 ## Known gaps
 
-- **Delivery.** Notices are stored and shown on the supervisor's side. Nothing is pushed to a phone or sent by SMS. The supervisor still briefs the teams.
-- **Acknowledgement.** A team cannot reply, accept, reject or mark a task done. Only the health facility supervisor's "read" is counted.
+The five that matter. The full list is in [six-pm-sharp/docs/known-gaps.md](six-pm-sharp/docs/known-gaps.md).
+
+- **Delivery.** Notices are written and shown on the supervisor's side. Nothing reaches a team's phone, and a team cannot acknowledge.
 - **No writes to HCM.** Targets, instructions and notices stay in our store.
-- **MDMS and boundaries.** Not used. Campaigns, teams and boundary codes come from files we prepared by hand.
-- **Follow-up has no scheduler.** An action is checked when the day is run again. The only background job is the optional hourly check for three rules (`HOURLY_CHECK=1`); its alerts are shown on the rules page and not sent.
-- **Mop-up days** are in the campaign file and not used. Work not done goes to the next days.
-- **History.** A changed decision overwrites the earlier one and an undo removes it. Each confirmed plan version keeps the decisions as they stood.
+- **MDMS and the boundary service are not read yet.** Campaigns and rule sets come from our files, in a form meant to be ported.
 - **Two of nine rules have no real data.** Missed children and another team working here run on sample and practice data only.
-- **A silent team counts as zero in the campaign pace** until it syncs, so a "will not finish" risk on such a day may come from missing data alone.
-- **Thresholds are assumed**: 5% buffer, about 460 a team a day for every team, 30% for an unusual change, small counts below 5. A planner can loosen a rule for her own campaign without approval.
-- **Ranking** compares numbers in different units (children, households, doses).
-- **Stock.** Only the count gap is checked. There is no "will run short tomorrow" rule.
-- **Access.** Every user sees the one demo area. Inside the console the user id is taken as the console states it. Sessions are in memory. No locking: the last decision stands.
-- **The store is a file in the container.** A new deploy clears decisions.
-- **Console.** The page sits in a frame, and the home-page link exists in our build only.
-- **ClickHouse source.** A fallback that was run and not hand-checked. "During the day" is not built on it.
-- **Not tested.** No load test, no field use, no run-through by a person outside the team.
+- **Not tried in the field.** Thresholds are assumed, and there was no load test and no run-through by a person outside the team.
 
 ## Team
 
-Hari Prasad, Pradeep Kumar C M, Nikhil Mulinti
+Hari Prasad, Pradeep Kumar C M, Nikhil Mulinti.
+
+We worked as one team from the first day. The three of us collected the requirements on 22 December, agreed the plan in waves ([six-pm-sharp/docs/plan.md](six-pm-sharp/docs/plan.md)) and reviewed the screens and the edge cases together each day. The unfinished evening, the work owed from earlier days and the extension of a campaign all came out of those reviews.
+
+In the code, Pradeep built the read layer on the shared database, the campaign mapping, the history of a risk and the rule sets by campaign type, hardened the service and tested each build on the deployed service. Hari built the supervisor screens, the plan and the plan check, the console page and the deploys. Most of the code was written with an AI coding assistant running on one laptop, so most commits carry one name.
