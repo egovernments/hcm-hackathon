@@ -441,9 +441,8 @@ The two risks that block real use are unchecked calls from the HCM Console and t
 - CommCare and Reveal connectors are listed but not built; DHIS2 programmes are not re-synced after publishing.
 - The website’s tests run locally; the team’s shared CI workflow does not run them yet.
 - Some screens still use native dialogs and custom radio tiles where DIGIT PopUp and RadioButtons could fit.
-- The master-data README says only English is active; the file has four languages active.
 - The overlap popup now follows the design prototype, Send a Message included. Two small differences remain: its Match tags keep DIGIT’s padding, and DIGIT’s dividers show when its content scrolls.
-- The website does not offer the CSV or Excel upload for now; its screen is kept in the code, unused. The service still imports files.
+- Future scope: accept campaign data from other organisations in the format they already use, and convert it into the calendar’s format on our side. That is why the website does not offer a CSV or Excel upload today: a fixed template would make every organisation reshape its data to fit us first. For now, partners add campaigns through the form or from DHIS2. The upload screen is kept in the code, unused, and the service still imports files.
 - The longer listening wait of Kalenda’s voice input has not been tried with a real voice yet.
 - The district filter, the campaign name and free dates go beyond the prototype and are waiting for design sign-off.
 
