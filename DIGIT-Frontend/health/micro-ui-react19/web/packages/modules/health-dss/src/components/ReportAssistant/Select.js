@@ -3,8 +3,11 @@ import PropTypes from "prop-types";
 
 let nextId = 0;
 
-/** A drop-down list in DIGIT colours that works with a mouse and with the keyboard. */
-const Select = ({ label, options, value, placeholder, disabled, onChange }) => {
+/**
+ * A drop-down list in DIGIT colours that works with a mouse and with the keyboard. With `tag` it is a small tag with
+ * its label inside; `text` is what it shows when that is not the name of an option.
+ */
+const Select = ({ label, options, value, placeholder, disabled, tag, text, onChange }) => {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [id] = useState(() => `ra-select-${++nextId}`);
@@ -52,13 +55,13 @@ const Select = ({ label, options, value, placeholder, disabled, onChange }) => {
   };
 
   return (
-    <div className="ra-field" ref={root}>
-      <span id={`${id}-label`}>{label}</span>
+    <div className={tag ? undefined : "ra-field"} ref={root}>
+      {!tag && <span id={`${id}-label`}>{label}</span>}
       <div className="ra-select">
         <button
           type="button"
           role="combobox"
-          aria-labelledby={`${id}-label`}
+          aria-labelledby={tag ? `${id}-label ${id}-value` : `${id}-label`}
           aria-expanded={open}
           aria-controls={`${id}-list`}
           aria-activedescendant={open ? `${id}-${active}` : undefined}
@@ -66,7 +69,10 @@ const Select = ({ label, options, value, placeholder, disabled, onChange }) => {
           onClick={() => (open ? setOpen(false) : show())}
           onKeyDown={onKeyDown}
         >
-          <span className={selected ? undefined : "ra-placeholder"}>{selected ? selected.label : placeholder}</span>
+          {tag && <span id={`${id}-label`}>{label}</span>}
+          <span id={`${id}-value`} className={selected || tag ? undefined : "ra-placeholder"}>
+            {text || (selected ? selected.label : placeholder)}
+          </span>
         </button>
         {open && (
           <ul ref={list} id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`}>
@@ -98,6 +104,8 @@ Select.propTypes = {
   value: PropTypes.string,
   placeholder: PropTypes.string,
   disabled: PropTypes.bool,
+  tag: PropTypes.bool,
+  text: PropTypes.string,
   onChange: PropTypes.func.isRequired,
 };
 

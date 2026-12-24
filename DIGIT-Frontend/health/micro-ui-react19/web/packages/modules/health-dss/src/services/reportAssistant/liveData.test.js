@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { RA } from "../../configs/reportAssistant/keys";
-import { alertOff, datesOf, isOver, previewRows, runToJob, scheduleToJob, toReport, toSchedule } from "./liveData";
+import { alertOff, datesOf, isOver, patchOf, previewRows, runToJob, scheduleToJob, toReport, toSchedule } from "./liveData";
 
 test("a period becomes dates, and the whole campaign none", () => {
   const now = new Date(2026, 11, 23, 12);
@@ -75,4 +75,19 @@ test("a report without its own explanation is described by its name in the user'
   const t = (code) => ({ TITLE: "Couverture" })[code] || code;
   const template = { code: "A", titleCode: "TITLE", explainCode: "HCM_REPORT_A_LOGIC", filters: [], sheets: [{ columns: [] }] };
   expect(toReport(t, template, []).description).toBe("Couverture");
+});
+
+test("an answer picked on a tag is kept as the thread's own steps keep it", () => {
+  const now = new Date("2026-03-10T08:00:00Z");
+  const areas = [{ code: "AREA_1", label: "Area 1" }, { code: "AREA_2" }];
+  const patch = (id, value, range) => patchOf({ id, value, range }, areas, now);
+  expect(patch("area", RA.OPT_CAMPAIGN)).toEqual({ area: "*" });
+  expect(patch("area", "Area 1")).toEqual({ area: "AREA_1" });
+  expect(patch("area", "AREA_2")).toEqual({ area: "AREA_2" });
+  expect(patch("period", RA.OPT_CAMPAIGN)).toEqual({ period: RA.OPT_CAMPAIGN, from: "", to: "" });
+  expect(patch("period", RA.OPT_WEEK)).toEqual({ period: RA.OPT_CUSTOM, from: "2026-03-04", to: "2026-03-10" });
+  // A campaign that is over has its last week, not this one.
+  const week = { from: "2026-01-25", to: "2026-01-31" };
+  expect(patchOf({ id: "period", value: RA.OPT_WEEK }, areas, now, week)).toEqual({ period: RA.OPT_CUSTOM, ...week });
+  expect(patch("period", RA.OPT_CUSTOM, "2026-03-01 → 2026-03-05")).toEqual({ period: RA.OPT_CUSTOM, from: "2026-03-01", to: "2026-03-05" });
 });

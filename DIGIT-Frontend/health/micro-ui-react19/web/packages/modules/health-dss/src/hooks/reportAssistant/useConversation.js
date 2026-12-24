@@ -22,7 +22,6 @@ const opening = ({ sentence, answers, report }, t) => {
 const useConversation = (choice, t) => {
   const { report, explicit } = choice;
   const [answers, setAnswers] = useState(() => ({ ...(!explicit && defaultAnswers(report)), ...choice.answers }));
-  const [asking, setAsking] = useState(null);
   const [columns, setColumns] = useState(choice.columns || report.columns.map((column) => column.key));
   const [log, setLog] = useState(() => opening(choice, t));
 
@@ -35,20 +34,18 @@ const useConversation = (choice, t) => {
     const isRange = id === "range";
     // A new period replaces any dates chosen before.
     setAnswers((current) => ({ ...current, ...(id === "period" ? { range: undefined } : {}), [id]: value }));
-    setAsking(null);
     say({ who: "me", text: answerLine(t(isRange ? RA.A_PERIOD : report.prompts.find((item) => item.id === id).label), isRange ? value : t(value)) });
   };
 
   /** Takes over the answers given elsewhere. */
   const adopt = (given) => {
     setAnswers((current) => ({ ...current, ...given }));
-    setAsking(null);
   };
 
-  /** Ask one question again. The preview keeps the current answer until a new one is picked. */
-  const change = (prompt) => {
-    setAsking(prompt.id);
-    say({ who: "bot", text: `${t(RA.LETS_CHANGE)}: ${t(prompt.label).toLowerCase()}` });
+  /** An answer picked on a tag. Custom dates come with their range, so the preview never waits for them. */
+  const pick = (id, value, range) => {
+    setAnswers((current) => ({ ...current, ...(id === "period" && { range }), [id]: value }));
+    say({ who: "me", text: answerLine(t(report.prompts.find((item) => item.id === id).label), range || t(value)) });
   };
 
   /** Something typed by the user: apply what it asks for and say what changed. */
@@ -59,17 +56,16 @@ const useConversation = (choice, t) => {
     if (hide.length) changes.push(`${t(RA.REMOVED)} ${hide.map(labelOf).join(", ")}`);
 
     setAnswers((current) => ({ ...current, ...found, ...(found.period ? { range: undefined } : {}) }));
-    setAsking(null);
     if (show.length || hide.length) {
       setColumns((current) => [...current, ...show.filter((key) => !current.includes(key))].filter((key) => !hide.includes(key)));
     }
     say({ who: "me", text }, { who: "bot", text: changes.length ? `${t(RA.DONE)} ${changes.join(" · ")}` : t(RA.NOT_UNDERSTOOD) });
   };
 
-  const prompt = report.prompts.find((item) => (asking ? item.id === asking : !answers[item.id])) || null;
+  const prompt = report.prompts.find((item) => !answers[item.id]) || null;
   const needsDates = answers.period === RA.OPT_CUSTOM && !answers.range;
 
-  return { answers, columns, setColumns, log, prompt, needsDates, labelOf, answerText, answer, adopt, change, send, asking: Boolean(asking) };
+  return { answers, columns, setColumns, log, prompt, needsDates, labelOf, answerText, answer, adopt, pick, send };
 };
 
 export default useConversation;
