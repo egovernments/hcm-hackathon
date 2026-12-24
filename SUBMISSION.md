@@ -58,13 +58,13 @@ We made a campaign in the Console, changed its rules there, and ran its five day
 This shows that the parts work together. It does not show how real supervisors will answer.
 
 ## How to run
-The commands need only Python 3.12. `pgserver` is a Postgres that comes with pip, used here so that no database has to be prepared. The service starts with empty tables. The tests run the whole flow on made-up data: rules, list, answers, penalty and the next day.
+The commands need only Python 3.12. `pgserver` is a Postgres that comes with pip, used here so that no database has to be prepared. `tests/local_postgres.py` starts it, also in a container where the user has no account. The service starts with empty tables. The tests run the whole flow on made-up data: rules, list, answers, penalty and the next day.
 
 ```run
 setup: pip install -r recommendation-engine/requirements.txt pgserver
-start: cd recommendation-engine && NBA_PG=$(python -c "import pgserver; print(pgserver.get_server('/tmp/nba-pg', cleanup_mode=None).get_uri())") NBA_LOCAL=1 HCM_TENANT_ID=kb NBA_HOST=0.0.0.0 NBA_PORT=5000 python -m engine.app_api
+start: cd recommendation-engine && NBA_PG=$(python tests/local_postgres.py /tmp/nba-pg) NBA_LOCAL=1 HCM_TENANT_ID=kb NBA_HOST=0.0.0.0 NBA_PORT=5000 python -m engine.app_api
 port: 5000
-test: cd recommendation-engine && NBA_PG=$(python -c "import pgserver; print(pgserver.get_server('/tmp/nba-pg-test', cleanup_mode=None).get_uri())") python -m pytest -q tests
+test: cd recommendation-engine && NBA_PG=$(python tests/local_postgres.py /tmp/nba-pg-test) python -m pytest -q tests
 ```
 
 `NBA_LOCAL=1` switches the HCM login check off. It is only for a local test with no real data.
