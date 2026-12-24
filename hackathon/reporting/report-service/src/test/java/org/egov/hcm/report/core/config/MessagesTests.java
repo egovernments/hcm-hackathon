@@ -34,10 +34,12 @@ class MessagesTests {
     }
 
     @Test
-    void everyTitleSheetAndColumnOfTheTemplatesHasAWordingAndSheetNamesFitExcel() {
+    void everyTitleSheetColumnFilterAndValueOfTheTemplatesHasAWordingAndSheetNamesFitExcel() {
         JsonNode config = new JsonMapper().readTree(Path.of("../../hcm_report_templates.json").toFile());
         TreeSet<String> codes = new TreeSet<>(config.at("/templates").findValuesAsString("titleCode"));
         codes.addAll(config.at("/columns").findValuesAsString("labelCode"));
+        codes.addAll(config.at("/filters").findValuesAsString("labelCode"));
+        codes.addAll(config.at("/valueSets").findValuesAsString("labelCode"));
         List<String> sheets = config.at("/templates").findValuesAsString("nameCode");
         codes.addAll(sheets);
         for (String language : Messages.LANGUAGES) {
