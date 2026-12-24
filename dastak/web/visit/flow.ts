@@ -15,7 +15,7 @@ import type {
 } from '../../contracts/index.js';
 import type { CameraModule } from '../camera/index.js';
 import type { VoiceEngine, VoiceStatus } from '../voice/index.js';
-import { findCommands, stripCommands } from '../voice/matcher.js';
+import { findCommands, parseSegment, stripCommands } from '../voice/matcher.js';
 import { SOUNDS_OFF, type SoundSettings } from '../voice/sounds.js';
 import { headNameFromReply, headNameIn, reasonIn, type SkipReason } from './heard.js';
 
@@ -64,6 +64,8 @@ export interface Timings {
   skipQuietMs: number;
   /** A skip goes ahead after this however much is still being said nearby. */
   skipMaxMs: number;
+  /** How long a bare "Dastak" in an open visit waits for its second word (#470). */
+  commandFollowMs: number;
 }
 
 export const TIMINGS: Timings = {
@@ -75,6 +77,7 @@ export const TIMINGS: Timings = {
   retryMs: [1000, 2000, 4000],
   skipQuietMs: 2500,
   skipMaxMs: 10_000,
+  commandFollowMs: 1500,
 };
 
 /**
@@ -164,6 +167,36 @@ export function duplicateAnswerIn(segment: string, afterDastak: boolean): 'revis
   return revisit ? 'revisit' : 'new_house';
 }
 
+/** A command acted on during the visit, for the test log (#470). */
+export interface CommandHeard {
+  command: Command;
+  /** "Dastak" came alone and the word after it was joined to it. */
+  joined: boolean;
+  at: string;
+}
+
+/** Number of words in `segment` that would finish a "Dastak": done, confirm, skip, cancel, revisit, new house. */
+function commandWords(segment: string): number {
+  const words = segment.toLowerCase().match(/[\p{L}\p{M}\p{N}']+/gu) ?? [];
+  return words.filter((_, i) => findCommands(`dastak ${words.slice(i).join(' ')}`)[0] !== 'dastak').length;
+}
+
+/**
+ * The command a bare "Dastak" becomes when the engine delivered its second
+ * word apart (#470): the segment or partial starts with "confirm" (or done,
+ * skip, cancel, revisit, new house), or with the whole "Dastak confirm" when
+ * the "Dastak" already fired from a partial. Words before it mean it is not
+ * the second word. A segment naming more than one is the earphone's own
+ * line heard back ("confirm, skip or cancel"), so it is none.
+ */
+export function followingCommand(segment: string): Command | null {
+  const first = parseSegment(segment)[0];
+  if (!first) return null;
+  const command = 'command' in first ? first.command : findCommands(`dastak ${segment}`)[0];
+  if (!command || command === 'dastak' || commandWords(segment) > 1) return null;
+  return command;
+}
+
 /** A filed visit or skip, for the test log. Cancelled visits are never reported. */
 export interface VisitLog {
   outcome: 'Visit saved' | 'Skip saved';
@@ -175,6 +208,8 @@ export interface VisitLog {
   /** The check ran at once on the position held between doors (#461). */
   duplicateCheckHeldFix: boolean;
   duplicateQuestion: DuplicateQuestion;
+  /** Every command acted on during the visit, and whether it was joined from a split (#470). */
+  commands: CommandHeard[];
   transcript: string;
   doorwayFrame: string;
   frames: string[];
@@ -259,6 +294,8 @@ interface Visit {
   question: DuplicateQuestion;
   /** A bare "Dastak" while the question waits: the answer may be the next segment. */
   answerMayFollow: boolean;
+  /** Commands acted on, for the test log (#470). */
+  commands: CommandHeard[];
   /** A late match found while the worker was talking: asked at the next "Dastak done". */
   duplicateLater?: DuplicateCheckResponse;
   /** The question was asked at "Dastak done", so the answer goes on to the check. */
@@ -336,6 +373,8 @@ export class VisitFlow {
   private said = '';
   private saidHeard: boolean | null = null;
   private lastSave = '';
+  /** A bare "Dastak" in an open visit, waiting for its second word (#470). */
+  private held: { visit: Visit; timer: ReturnType<typeof setTimeout>; closed: boolean } | null = null;
   private readonly timings: Timings;
 
   constructor(private readonly deps: FlowDeps) {
@@ -345,6 +384,7 @@ export class VisitFlow {
     voice.on('transcript', () => this.words());
     voice.on('partial', (text) => {
       if (text && this.state === 'skipping') this.waitForQuiet();
+      if (text) this.joinIn(text, false);
     });
     voice.on('heard', (text) => {
       // Between visits nothing heard is shown; the engine sends none while idling.
@@ -352,6 +392,7 @@ export class VisitFlow {
       this.heard = text;
       this.changed();
       this.answerIn(this.visit, text);
+      this.joinIn(text, true);
     });
     voice.on('error', (sentence) => void this.sayFailed(sentence));
     voice.on('said', ({ text, heard, voice: spokenIn }) => {
@@ -403,7 +444,59 @@ export class VisitFlow {
   // Events
   // -------------------------------------------------------------------------
 
+  /**
+   * The engine can deliver "Dastak confirm" as "Dastak" and then "confirm"
+   * (#470). In an open visit a bare "Dastak" waits `commandFollowMs` for its
+   * second word before it does anything. At the door it opens the visit at
+   * once, so the duplicate check is not delayed; while "revisit or new house"
+   * waits it keeps its own handling (#461).
+   */
   private command(command: Command): void {
+    const visit = this.visit;
+    if (visit && command === 'dastak' && this.state !== 'duplicate') return this.hold(visit);
+    // The engine heard the whole command itself: any wait ends with it.
+    this.release();
+    this.act(command, false);
+  }
+
+  private hold(visit: Visit): void {
+    clearTimeout(this.held?.timer);
+    const timer = setTimeout(() => {
+      if (this.held?.timer !== timer) return;
+      this.held = null;
+      if (this.visit === visit) this.act('dastak', false);
+    }, this.timings.commandFollowMs);
+    this.held = { visit, timer, closed: false };
+  }
+
+  private release(): void {
+    clearTimeout(this.held?.timer);
+    this.held = null;
+  }
+
+  /**
+   * The second word of a held "Dastak", alone or at the start of the next
+   * segment or partial. Acted on once the engine has finished with what it
+   * heard: if it sends the command itself (a fresh "Dastak confirm"), only
+   * that one counts.
+   */
+  private joinIn(text: string, committed: boolean): void {
+    const held = this.held;
+    if (!held || held.closed) return;
+    const command = followingCommand(text);
+    if (!command) {
+      // Only the very next words can finish it; a "Dastak" alone changes nothing.
+      if (committed && stripCommands(text)) held.closed = true;
+      return;
+    }
+    queueMicrotask(() => {
+      if (this.held !== held) return;
+      this.release();
+      if (this.visit === held.visit) this.act(command, true);
+    });
+  }
+
+  private act(command: Command, joined: boolean): void {
     const state = this.state;
     const visit = this.visit;
     if (!visit) {
@@ -414,6 +507,7 @@ export class VisitFlow {
       else this.deps.voice.idle();
       return;
     }
+    visit.commands.push({ command, joined, at: this.timestamp() });
     // "Revisit or new house" is asked once (#314). A bare "Dastak" while it
     // waits for an answer is often the earphone's own words heard back, so
     // nothing is said over it. Done or confirm with no answer recognised goes
@@ -508,6 +602,7 @@ export class VisitFlow {
       doneFailed: false,
       question: { asked: false, answered: false },
       answerMayFollow: false,
+      commands: [],
       analyseOnAnswer: false,
       duplicateCheck: 'not run',
       duplicateCheckHeldFix: false,
@@ -825,6 +920,7 @@ export class VisitFlow {
       duplicateCheck: visit.duplicateCheck,
       duplicateCheckHeldFix: visit.duplicateCheckHeldFix,
       duplicateQuestion: { ...visit.question },
+      commands: visit.commands.map((heard) => ({ ...heard })),
       transcript: this.deps.voice.transcript,
       doorwayFrame: visit.doorwayFrame,
       frames: visit.frames,

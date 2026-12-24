@@ -5,7 +5,7 @@ import { StubCamera, STUB_GPS } from '../camera/stub.js';
 import { TEST_IMAGE } from '../camera/test-image.js';
 import { StubVoiceEngine } from '../voice/stub.js';
 import { SOUNDS_OFF, effectiveSounds } from '../voice/sounds.js';
-import { HELD_FIX, SAY, TIMINGS, VisitFlow, duplicateAnswerIn } from './flow.js';
+import { HELD_FIX, SAY, TIMINGS, VisitFlow, duplicateAnswerIn, followingCommand } from './flow.js';
 
 const NOW = '2026-12-23T10:00:00.000Z';
 const MATCH =
@@ -92,7 +92,7 @@ async function shift(t, replies = {}, timings = {}, now = () => new Date(NOW), s
     fetch,
     now,
     newId: () => `visit-${++ids}`,
-    timings: { gpsMs: 40, doorFixMs: 40, duplicateMs: 20, analyseMs: 200, saveMs: 200, retryMs: [0, 0, 0], skipQuietMs: 10, skipMaxMs: 150, ...timings },
+    timings: { gpsMs: 40, doorFixMs: 40, duplicateMs: 20, analyseMs: 200, saveMs: 200, retryMs: [0, 0, 0], skipQuietMs: 10, skipMaxMs: 150, commandFollowMs: 20, ...timings },
     ...(sounds ? { sounds: () => sounds } : {}),
   });
   t.after(() => voice.stop());
@@ -1489,4 +1489,186 @@ test('between doors the held position is never read, sent, shown or logged (#461
   assert.equal(s.camera.heldReads, reads);
   assert.ok(!JSON.stringify(logs).includes(String(HELD.lat)));
   assert.ok(!JSON.stringify(s.flow.screen).includes(String(HELD.lat)));
+});
+
+// ---------------------------------------------------------------------------
+// "Dastak confirm" split into "Dastak" and "confirm" (#470)
+// ---------------------------------------------------------------------------
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The real wait, 1.5 s, as on the phone. */
+const REAL_WAIT = { commandFollowMs: TIMINGS.commandFollowMs };
+
+test('a bare "Dastak" in an open visit waits 1.5 s for its second word (#470)', () => {
+  assert.equal(TIMINGS.commandFollowMs, 1500);
+});
+
+test('followingCommand: the second word alone, at the start, or after a "Dastak" that already fired (#470)', () => {
+  assert.equal(followingCommand('confirm'), 'dastak_confirm');
+  assert.equal(followingCommand('Confirm.'), 'dastak_confirm');
+  assert.equal(followingCommand('done, the baby had it'), 'dastak_done');
+  assert.equal(followingCommand('Dastak confirm'), 'dastak_confirm');
+  assert.equal(followingCommand('skip'), 'dastak_skip');
+  assert.equal(followingCommand('cancel'), 'dastak_cancel');
+  assert.equal(followingCommand('revisit'), 'dastak_revisit');
+  assert.equal(followingCommand('new house'), 'dastak_new_house');
+  // Words before it, a bare "Dastak", or nothing to join.
+  assert.equal(followingCommand('they are done'), null);
+  assert.equal(followingCommand('Dastak'), null);
+  assert.equal(followingCommand('Dastak, who lives here?'), null);
+  assert.equal(followingCommand(''), null);
+  // The earphone's own line heard back names more than one.
+  assert.equal(followingCommand('confirm, skip or cancel.'), null);
+  assert.equal(followingCommand(SAY.stillOpen), null);
+});
+
+test('"Dastak", then "confirm" 0.5 s later: the visit is saved (#470)', async (t) => {
+  const good = result();
+  const s = await shift(
+    t,
+    { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': [[200, good]], '/api/visit/confirm': [SAVED] },
+    REAL_WAIT,
+  );
+  const filed = logged(s);
+  await s.run('dastak', say(TALK), 'dastak_done');
+  s.voice.command('dastak');
+  await wait(500);
+  s.voice.hear('confirm');
+  await pause();
+
+  assert.deepEqual(s.calls, [DUPLICATE, analyse(), confirm({}, good)]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, good.summarySpoken, SAY.saved]);
+  assert.ok(!s.voice.spoken.includes(SAY.stillOpen));
+  assert.equal(s.flow.screen.state, 'idle');
+  const commands = filed[0].commands.map(({ command, joined }) => [command, joined]);
+  assert.deepEqual(commands, [
+    ['dastak_done', false],
+    ['dastak_confirm', true],
+  ]);
+  assert.equal(filed[0].commands[1].at, NOW);
+});
+
+for (const [word, command] of [
+  ['done', 'dastak_done'],
+  ['skip', 'dastak_skip'],
+  ['cancel', 'dastak_cancel'],
+]) {
+  test(`"Dastak", then "${word}" 0.5 s later: treated as "Dastak ${word}" (#470)`, async (t) => {
+    const good = result();
+    const s = await shift(
+      t,
+      { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': [[200, good]], '/api/visit/skip': [SAVED] },
+      REAL_WAIT,
+    );
+    // Recorded the way the flow acts on the whole command, to compare with.
+    const expected = await shift(
+      t,
+      { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': [[200, good]], '/api/visit/skip': [SAVED] },
+    );
+    await expected.run('dastak', say(TALK), command);
+    await wait(300);
+
+    await s.run('dastak', say(TALK));
+    s.voice.command('dastak');
+    await wait(500);
+    s.voice.hear(word);
+    await wait(300);
+
+    assert.ok(!s.voice.spoken.includes(SAY.stillOpen));
+    assert.deepEqual(s.voice.spoken, expected.voice.spoken);
+    assert.deepEqual(s.calls.map(([url]) => url), expected.calls.map(([url]) => url));
+    assert.equal(s.flow.screen.state, expected.flow.screen.state);
+  });
+}
+
+test('"Dastak" alone in an open visit: today\'s reply, but only after 1.5 s (#470)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR] }, REAL_WAIT);
+  await s.run('dastak', say(TALK));
+  s.voice.command('dastak');
+  await wait(1300);
+  assert.ok(!s.voice.spoken.includes(SAY.stillOpen));
+  await wait(400);
+  assert.equal(s.voice.spoken.at(-1), SAY.stillOpen);
+  assert.equal(s.flow.screen.state, 'visit');
+});
+
+test('"Dastak", then other words: no join, today\'s reply after the wait (#470)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR] }, { commandFollowMs: 150 });
+  await s.run('dastak', say(TALK));
+  s.voice.command('dastak');
+  s.voice.hear('the baby is asleep');
+  s.voice.hear('done');
+  await wait(250);
+  assert.equal(s.voice.spoken.at(-1), SAY.stillOpen);
+  assert.equal(s.flow.screen.state, 'visit');
+});
+
+test('"Dastak" fired early, then the segment "Dastak confirm": one confirm, not two (#470)', async (t) => {
+  const good = result();
+  const s = await shift(
+    t,
+    { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': [[200, good]], '/api/visit/confirm': [SAVED, SAVED] },
+    { commandFollowMs: 150 },
+  );
+  await s.run('dastak', say(TALK), 'dastak_done');
+  // The engine acted on "Dastak" from a partial, so the commit sends no second command.
+  s.voice.command('dastak');
+  s.voice.hear('Dastak confirm.');
+  await wait(250);
+  assert.equal(s.calls.filter(([url]) => url === '/api/visit/confirm').length, 1);
+  assert.equal(s.voice.spoken.at(-1), SAY.saved);
+});
+
+test('a fresh "Dastak confirm" after a bare "Dastak" is acted on once (#470)', async (t) => {
+  const good = result();
+  const s = await shift(
+    t,
+    { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': [[200, good]], '/api/visit/confirm': [SAVED, SAVED] },
+    { commandFollowMs: 150 },
+  );
+  await s.run('dastak', say(TALK), 'dastak_done');
+  s.voice.command('dastak');
+  // As the engine sends a whole command: the segment heard, then its command.
+  s.voice.emit('heard', 'Dastak confirm.');
+  s.voice.command('dastak_confirm');
+  await wait(250);
+  assert.equal(s.calls.filter(([url]) => url === '/api/visit/confirm').length, 1);
+  assert.ok(!s.voice.spoken.includes(SAY.stillOpen));
+});
+
+test('the second word in a live partial is joined too (#470)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR], '/api/visit/skip': [SAVED] }, REAL_WAIT);
+  await s.run('dastak', say('House is closed. Head is Suresh.'));
+  s.voice.command('dastak');
+  await wait(300);
+  s.voice.emit('partial', 'Dastak skip');
+  await wait(300);
+  assert.ok(!s.voice.spoken.includes(SAY.stillOpen));
+  assert.ok(['skipping', 'saving', 'idle'].includes(s.flow.screen.state));
+});
+
+test('the earphone\'s line heard back after a bare "Dastak" is never a command (#470)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR] }, { commandFollowMs: 150 });
+  await s.run('dastak', say(TALK));
+  s.voice.command('dastak');
+  s.voice.hear('confirm, skip or cancel.');
+  await wait(250);
+  assert.equal(s.voice.spoken.at(-1), SAY.stillOpen);
+  assert.equal(s.flow.screen.state, 'visit');
+});
+
+test('at the door a bare "Dastak" still starts the visit and its check at once (#470)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR] }, REAL_WAIT);
+  s.camera.held = { gps: { ...STUB_GPS }, ageMs: 1000 };
+  s.voice.command('dastak');
+  assert.equal(s.flow.screen.state, 'checking');
+  await pause();
+  assert.deepEqual(s.calls.map(([url]) => url), ['/api/duplicate/check']);
+  assert.equal(s.flow.screen.state, 'visit');
+});
+
+test('"revisit or new house": a split answer still counts at once, not after the wait (#461, #470)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] }, REAL_WAIT);
+  await s.run('dastak', [say('Dastak.'), 'dastak'], say('New house.'));
+  assert.equal(s.flow.screen.state, 'visit');
 });
