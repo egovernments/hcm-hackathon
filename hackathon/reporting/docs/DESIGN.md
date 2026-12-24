@@ -153,6 +153,7 @@ While running, `stage` is one of `QUERYING`, `WRITING`, `PACKAGING`, `UPLOADING`
 1. `schedules/_create` stores type, parameters, timezone, recipients and the next run time.
 2. The `schedule_dispatcher` DAG asks the service for due schedules at a configured interval.
 3. Each due schedule becomes one run, unique per schedule and due time, then follows the flow above.
+   The same call hands runs that wait as `QUEUED` to Airflow again, for example after Airflow was down.
 4. `schedules/_cancel` stops future runs. `reports/_cancel` stops a run in flight.
 5. A repeating schedule stops at the campaign end date. The dispatcher reads that date again at each due time, so an extended campaign keeps its schedules.
 6. A user may set an earlier `endDate`, never a later one. The schedule shows `effectiveEndDate` and `endReason`.

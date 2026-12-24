@@ -9,6 +9,7 @@ import org.egov.hcm.report.core.insight.InsightRefresher;
 import org.egov.hcm.report.core.run.RunExecutor;
 import org.egov.hcm.report.core.run.RunMapper;
 import org.egov.hcm.report.core.run.RunNotifier;
+import org.egov.hcm.report.core.run.RunService;
 import org.egov.hcm.report.core.run.ScheduleDispatcher;
 import org.egov.hcm.report.model.DispatchRequest;
 import org.egov.hcm.report.model.DispatchResponse;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class InternalController implements InternalApi {
 
     private final RunExecutor executor;
+    private final RunService runs;
     private final RunMapper mapper;
     private final ScheduleDispatcher dispatcher;
     private final RunNotifier notifier;
@@ -33,7 +35,7 @@ public class InternalController implements InternalApi {
     private final boolean demonstration;
     private final Clock clock;
 
-    public InternalController(RunExecutor executor, RunMapper mapper, ScheduleDispatcher dispatcher, RunNotifier notifier,
+    public InternalController(RunExecutor executor, RunService runs, RunMapper mapper, ScheduleDispatcher dispatcher, RunNotifier notifier,
             InsightRefresher insights, AlertChecker alerts, Clock clock,
             @Value("${report.clock.start:}") String clockStart) {
         this.demonstration = !clockStart.isBlank();
@@ -42,6 +44,7 @@ public class InternalController implements InternalApi {
         this.clock = clock;
         this.notifier = notifier;
         this.executor = executor;
+        this.runs = runs;
         this.mapper = mapper;
         this.dispatcher = dispatcher;
     }
@@ -61,6 +64,8 @@ public class InternalController implements InternalApi {
         }
         ScheduleDispatcher.Result result = dispatcher.dispatch(due, request.getLimit());
         result.suspended().forEach(s -> notifier.suspended(s.tenantId(), s.id(), s.owner()));
+        // Not awaited: the caller's timeout is short, and it must get the due runs even when the workflow engine is slow.
+        Thread.startVirtualThread(() -> runs.handOverWaiting(request.getLimit()));
         return ResponseEntity.ok(new DispatchResponse(Responses.ok(request.getRequestInfo()),
                 result.dispatched().stream().map(d -> new DispatchResponseDispatchedInner(d.scheduleId(),
                         OffsetDateTime.ofInstant(d.dueAt(), ZoneOffset.UTC), d.runId(), d.tenantId(), d.created())).toList(),

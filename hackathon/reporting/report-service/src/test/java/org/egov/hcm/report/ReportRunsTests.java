@@ -3,11 +3,15 @@ package org.egov.hcm.report;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +28,8 @@ import org.egov.hcm.report.store.RunRepository.StoredFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 class ReportRunsTests extends ReportFixture {
@@ -35,6 +41,9 @@ class ReportRunsTests extends ReportFixture {
 
     @Autowired
     RunRepository runs;
+
+    @Value("${report.internal.credential}")
+    String credential;
 
     @BeforeEach
     void clean() {
@@ -151,6 +160,82 @@ class ReportRunsTests extends ReportFixture {
         byId("_get", owner, DISTRICT, id).andExpect(status().isOk());
         verify(workflow, times(1)).state(any(), any());
         verify(workflow, times(2)).trigger(any(), any(), any());
+    }
+
+    void dispatch(int limit) throws Exception {
+        mvc.perform(post("/report-service-internal/v1/internal/schedules/_dispatch").header("Authorization", "Bearer " + credential)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("RequestInfo", Map.of("apiId", "test-dag"),
+                        "dueBefore", "2020-01-01T00:00:00Z", "limit", limit)))).andExpect(status().isOk());
+    }
+
+    String waiting() throws Exception {
+        String id = create(false);
+        age(id);
+        return id;
+    }
+
+    String storedStatus(String id) {
+        return runs.findForExecution(UUID.fromString(id), TENANT).orElseThrow().status();
+    }
+
+    @Test
+    void dispatchHandsOverOnlyRunsThatHaveWaited() throws Exception {
+        String fresh = create(false);
+        String cancelled = waiting();
+        byId("_cancel", owner, DISTRICT, cancelled).andExpect(status().isOk());
+        age(cancelled);
+        String started = create(false);
+        claim(started);
+        age(started);
+        String waiting = waiting();
+        clearInvocations(workflow);
+        doReturn(State.UNKNOWN).when(workflow).state(any(), any());
+
+        dispatch(100);
+        verify(workflow, timeout(5000)).trigger("report-generate", "report__" + waiting, Map.of("runId", waiting, "tenantId", TENANT));
+        dispatch(100);
+        verify(workflow, after(500).times(1)).trigger(any(), any(), any());
+        verify(workflow, times(1)).state(any(), any());
+        assertThat(List.of(storedStatus(fresh), storedStatus(cancelled), storedStatus(started), storedStatus(waiting)))
+                .containsExactly("QUEUED", "CANCELLED", "RUNNING", "QUEUED");
+    }
+
+    @Test
+    void aWaitingRunWhoseWorkflowFailedEndsAsFailedAndOneInProgressIsLeftAlone() throws Exception {
+        String failed = waiting();
+        String inProgress = waiting();
+        clearInvocations(workflow);
+        doReturn(State.FAILED).when(workflow).state("report-generate", "report__" + failed);
+        doReturn(State.QUEUED).when(workflow).state("report-generate", "report__" + inProgress);
+
+        dispatch(100);
+        verify(workflow, timeout(5000)).state("report-generate", "report__" + inProgress);
+        verify(workflow, after(500).never()).trigger(any(), any(), any());
+        assertThat(storedStatus(failed)).isEqualTo("FAILED");
+        assertThat(storedStatus(inProgress)).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void handingOverKeepsToTheLimitTakesTurnsAndStopsWhileTheEngineIsDown() throws Exception {
+        String first = waiting();
+        String second = waiting();
+        jdbc.sql("UPDATE report_run SET updated_at = now() - interval '2 hours' WHERE id = :id").param("id", UUID.fromString(first)).update();
+        clearInvocations(workflow);
+        doReturn(State.QUEUED).when(workflow).state(any(), any());
+        dispatch(1);
+        verify(workflow, timeout(5000)).state("report-generate", "report__" + first);
+        verify(workflow, after(500).never()).state("report-generate", "report__" + second);
+        dispatch(1);
+        verify(workflow, timeout(5000)).state("report-generate", "report__" + second);
+
+        age(first);
+        age(second);
+        clearInvocations(workflow);
+        doThrow(new ReportException(ErrorCode.WORKFLOW_UNAVAILABLE, "Down", "Test", Map.of())).when(workflow).state(any(), any());
+        dispatch(100);
+        verify(workflow, timeout(5000)).state(any(), any());
+        verify(workflow, after(500).times(1)).state(any(), any());
+        assertThat(List.of(storedStatus(first), storedStatus(second))).containsOnly("QUEUED");
     }
 
     @Test

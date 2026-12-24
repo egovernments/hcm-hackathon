@@ -130,9 +130,10 @@ public class RunRepository {
                 .param("id", id).param("tenant", tenant).query(this::map).optional();
     }
 
-    public List<Run> findQueuedOlderThan(Instant cutoff, int limit) {
-        return jdbc.sql("SELECT * FROM report_run WHERE status = 'QUEUED' AND created_at < :cutoff ORDER BY created_at, id LIMIT :limit")
-                .param("cutoff", Db.ts(cutoff)).param("limit", limit).query(this::map).list();
+    public List<Run> findQueuedLongerThan(long seconds, int limit) {
+        return jdbc.sql("SELECT * FROM report_run WHERE status = 'QUEUED' "
+                        + "AND updated_at < now() - make_interval(secs => CAST(:seconds AS double precision)) ORDER BY updated_at, id LIMIT :limit")
+                .param("seconds", seconds).param("limit", limit).query(this::map).list();
     }
 
     public Page<Run> search(Query q) {

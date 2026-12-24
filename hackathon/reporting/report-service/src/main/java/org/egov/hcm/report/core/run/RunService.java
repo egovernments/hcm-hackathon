@@ -197,36 +197,51 @@ public class RunService {
         return runs.findForExecution(run.id(), run.tenantId()).orElseThrow();
     }
 
-    private void readBack(Run run, boolean queued) {
+    public void handOverWaiting(int limit) {
+        long after = settings.queuedCheckAfter().toSeconds();
+        try {
+            for (Run run : runs.findQueuedLongerThan(after, limit)) {
+                if (runs.takeQueuedCheck(run.id(), run.tenantId(), after) && !readBack(run, true)) {
+                    return;
+                }
+            }
+        } catch (RuntimeException e) {
+            log.error("waiting runs not handed over cause={}", e.getClass().getSimpleName());
+        }
+    }
+
+    private boolean readBack(Run run, boolean queued) {
         State state;
         try {
             state = workflow.state(WORKFLOW, workflowKey(run));
         } catch (ReportException e) {
             log.warn("run={} workflow state unknown code={}", run.id(), e.code());
-            return;
+            return false;
         }
         if (state == State.QUEUED || state == State.RUNNING) {
-            return;
+            return true;
         }
         if (queued && state == State.UNKNOWN) {
-            trigger(run);
-            return;
+            return trigger(run);
         }
         ErrorCode code = queued ? ErrorCode.WORKFLOW_UNAVAILABLE : ErrorCode.EXPORT_FAILED;
         runs.fail(run.id(), run.tenantId(), run.attempt(), code.getValue(), "The report stopped before it was finished.", true, Instant.now());
         notifier.finished(run.tenantId(), run.id());
         log.warn("run={} failed after its workflow ended state={}", run.id(), state);
+        return true;
     }
 
     private void record(ResolvedScope scope, AuditAction action, Run run, Map<String, ?> detail) {
         audit.record(scope, action, ObjectTypeEnum.REPORT_RUN, run.id().toString(), OutcomeEnum.SUCCESS, null, List.of(), detail);
     }
 
-    private void trigger(Run run) {
+    private boolean trigger(Run run) {
         try {
             workflow.trigger(WORKFLOW, workflowKey(run), Map.of("runId", run.id().toString(), "tenantId", run.tenantId()));
+            return true;
         } catch (ReportException e) {
             log.warn("run={} stays QUEUED code={}", run.id(), e.code());
+            return false;
         }
     }
 

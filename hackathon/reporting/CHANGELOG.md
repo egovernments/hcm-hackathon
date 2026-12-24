@@ -17,6 +17,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Reports and templates are always cards; the dropdown on the page is gone. The chat keeps its dropdown.
 - An empty sub-tab says how a template gets there and has a button that opens the default templates.
 - A template just saved is on its sub-tab at once, without a reload of the page.
+### Reports that were waiting for Airflow
+- Fixed: a report created while Airflow was down waited for ever unless someone opened it. The schedule dispatcher's call now also hands waiting reports over, and ends one whose workflow failed.
 
 ### Questions that fit the report
 - A template carries `filterRules`: which filters it needs, their defaults and the area types it takes, so a screen can ask before the report runs.
