@@ -129,7 +129,7 @@ class ReportQuestionsTests {
         ResolvedSpec stock = resolve(team, spec("templateCode", "STOCK_MOVEMENTS", "format", "CSV"));
         assertThat(questions(50).next(stock, Set.of(), 0).getFirst().getOptions().getFirst().getSpec().getTemplateCode()).isEqualTo("STOCK_RECONCILIATION");
         var narrow = new org.egov.hcm.report.core.config.RoleAccess("WAREHOUSE_MANAGER", "DISTRICT", List.of("STOCK_MOVEMENTS"), false,
-                team.role().historyVisibility(), team.role().features());
+                team.role().historyVisibility(), team.role().features(), null);
         ResolvedSpec only = resolve(TestScopes.of("tenant.a", "CTX-A", narrow, null, 3, "BND_DISTRICT_A1"), spec("templateCode", "STOCK_MOVEMENTS", "format", "CSV"));
         assertThat(questions(50).next(only, Set.of(), 0)).extracting(ReportQuestion::getKey).doesNotContain("summary");
     }
