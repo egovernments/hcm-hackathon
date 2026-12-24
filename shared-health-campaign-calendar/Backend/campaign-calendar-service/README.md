@@ -96,7 +96,8 @@ hack-logs calendar                    # Flyway migrations, then "Started"
 |---|---|---|
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | `jdbc:postgresql://localhost:5432/campaign_calendar`, postgres, postgres | |
 | `SERVER_PORT`, `PORT` | 8080 | `SERVER_PORT` wins; `PORT` is what the HCM sandbox sets |
-| `CALENDAR_COUNTRIES` | `india,nigeria,sierra leone` | countries shown; one with no places yet is loaded from OpenStreetMap at start |
+| `CALENDAR_COUNTRIES` | `india,nigeria,sierra leone` | countries shown when the `ShownCountries` master list has no records; one with no places yet is loaded from OpenStreetMap at start |
+| `CALENDAR_MDMS_TENANT` | `kb` | tenant of the master lists kept the DIGIT MDMS way in the calendar's database (`calendar_mdms_data`, module `campaign-calendar`) |
 | `CALENDAR_TIMEZONE` | UTC | the zone that decides which calendar day a date falls on, and when "today" starts |
 | `CALENDAR_ADMIN_KEY` | empty (admin changes off) | sent as `X-Admin-Key` for settings, area lists, campaign types, re-check, email tools |
 | `CALENDAR_CORS_ORIGINS` | `*` | allowed web origins, comma separated |

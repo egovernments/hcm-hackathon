@@ -2295,7 +2295,8 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "const r = pm.response.json();",
-                  "pm.test(\"counts this run\", () => { pm.expect(r.campaignsAdded).to.be.at.least(2); pm.expect(r.clashesActedOn).to.be.at.least(1); pm.expect(r.calendarFeedFetches).to.be.at.least(1); });"
+                  "pm.test(\"counts this run (or hidden when small)\", () => { const ok = (k, min) => (r.suppressed || []).includes(k) ? pm.expect(r[k]).to.be.undefined : pm.expect(r[k]).to.be.at.least(min); ok(\"campaignsAdded\", 2); ok(\"clashesActedOn\", 1); ok(\"calendarFeedFetches\", 1); });",
+                  "pm.test(\"small counts are named, never shown\", () => { pm.expect(r.smallCountsBelow).to.eql(5); (r.suppressed || []).filter(k => !k.includes(\".\")).forEach(k => pm.expect(r[k]).to.be.undefined); });"
                 ]
               }
             }
@@ -2330,8 +2331,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"downloads counted\", () => pm.expect(pm.response.json().calendarFileDownloads).to.be.at.least(1));",
-                  "pm.test(\"share from outside HCM is between 0 and 1\", () => pm.expect(pm.response.json().shareFromOutsideHcm).to.be.within(0, 1));"
+                  "pm.test(\"downloads counted (or hidden when small)\", () => { const r = pm.response.json(); if ((r.suppressed || []).includes(\"calendarFileDownloads\")) pm.expect(r.calendarFileDownloads).to.be.undefined; else pm.expect(r.calendarFileDownloads).to.be.at.least(1); });",
+                  "pm.test(\"share from outside HCM is between 0 and 1 (or hidden when small)\", () => { const r = pm.response.json(); if ((r.suppressed || []).includes(\"shareFromOutsideHcm\")) pm.expect(r.shareFromOutsideHcm).to.be.undefined; else pm.expect(r.shareFromOutsideHcm).to.be.within(0, 1); });"
                 ]
               }
             }

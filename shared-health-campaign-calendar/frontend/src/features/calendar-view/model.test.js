@@ -77,7 +77,7 @@ describe("sources", () => {
     ["MANUAL", "paper"],
     ["form", "paper"],
     ["SELF_REPORTED", "paper"],
-    ["CSV", "spreadsheet"],
+    ["CSV", "other"], // the Spreadsheet platform is switched off
     ["AFRO", "other"],
   ])("reads sourceSystem %j as %s", (system, expected) => {
     expect(sourceFor(system)).toBe(expected);

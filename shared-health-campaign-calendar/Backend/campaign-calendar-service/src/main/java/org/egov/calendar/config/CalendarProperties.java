@@ -16,6 +16,7 @@ public class CalendarProperties {
 
     private Clash clash = new Clash();
     private Ai ai = new Ai();
+    private Mdms mdms = new Mdms();
     private Cors cors = new Cors();
 
     /**
@@ -23,6 +24,12 @@ public class CalendarProperties {
      * days in it, and it is used in calendar files and AI prompts. Set it to the zone HCM Console users work in.
      */
     private String timezone = "UTC";
+
+    /**
+     * Usage numbers from 1 up to this count are not shown (suppressed), so a small number cannot point to one
+     * organisation or person. 0 shows every number.
+     */
+    private int telemetryMinCount = 5;
 
     private Feed feed = new Feed();
 
@@ -159,6 +166,13 @@ public class CalendarProperties {
         private int maxCandidates = 500;
         /** Shared boundary codes listed per result; the full count is always returned. */
         private int maxSharedBoundariesInResponse = 50;
+    }
+
+    /** The calendar's master lists, kept the DIGIT MDMS way in its own database (calendar_mdms_data). */
+    @Data
+    public static class Mdms {
+        private String tenantId = "kb";
+        private String moduleName = "campaign-calendar";
     }
 
     @Data

@@ -50,6 +50,9 @@ public class CampaignService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.egov.calendar.service.auth.PartnerLogoService partnerLogos;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.egov.calendar.service.area.ShownCountries shownCountries;
+
     /**
      * A campaign just created in HCM (or added by a partner) goes into the calendar. Refused (409) when the same
      * campaign is already there, by its id or, for a partner's campaign, by its details ({@link SameCampaign}): use
@@ -394,9 +397,11 @@ public class CampaignService {
                         HttpStatus.UNAUTHORIZED);
             }
             criteria.setAddedBy(user.id());
-        } else if (properties.getCountries() != null) {
-            // the calendar shows only the countries in calendar.countries (empty: all); a partner's own list shows all
-            List<String> shown = properties.getCountries().stream().filter(org.springframework.util.StringUtils::hasText)
+        } else if (shownCountries != null || properties.getCountries() != null) {
+            // the calendar shows only the shown countries (from MDMS, else calendar.countries; empty: all); a
+            // partner's own list shows all
+            List<String> shown = shownCountries != null ? shownCountries.keys()
+                    : properties.getCountries().stream().filter(org.springframework.util.StringUtils::hasText)
                     .map(c -> org.egov.calendar.service.area.ShownCountries.resolve(c).key()).distinct().toList();
             if (!shown.isEmpty()) {
                 criteria.setShownCountries(shown);

@@ -46,4 +46,8 @@ public class TelemetrySummary {
     private Map<String, Long> campaignsInCalendarBySource;
     /** Share of those not from HCM, 0 to 1. */
     private Double shareFromOutsideHcm;
+    /** Counts from 1 up to this number are not shown. */
+    private Integer smallCountsBelow;
+    /** The numbers left out because they were small (for example "activeOrganisations", "events.EMAIL_SENT"). */
+    private java.util.List<String> suppressed;
 }
