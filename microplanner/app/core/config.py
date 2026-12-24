@@ -45,6 +45,8 @@ class Settings(BaseSettings):
 
     # --- HCM / eGov ---
     hcm_base_url: str = "http://localhost:8080"
+    # The schema of our database with HCM's tables. A server can have one for each state or country.
+    hcm_schema: str = Field(default="hcm", pattern=r"^[a-z_][a-z0-9_]*$")
     hcm_tenant_id: str = "kb"
     hcm_hierarchy_type: str = "ADMIN"
     hcm_locale: str = "en_IN"
@@ -91,6 +93,9 @@ class Settings(BaseSettings):
     min_share_on_map: float = Field(default=0.7, ge=0, le=1)
     source_gap_percent: float = Field(default=15, gt=0)  # a larger difference becomes an issue
     max_household_rows: int = Field(default=500_000, gt=0)
+    # A village with fewer registered households has no number and no position from them: a sum over
+    # two families is almost a record about each of them.
+    min_households: int = Field(default=5, ge=1)
 
     # --- Collecting data with forms (Ch 14) ---
     # A person in the field sees a note when their number is further from the last campaign than this.

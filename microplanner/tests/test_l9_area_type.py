@@ -259,3 +259,20 @@ def test_worldpop_when_there_are_no_buildings(client: TestClient, plan_id: str, 
     # Not at hand when outlines are loaded: what WorldPop said stays.
     plan.shapes(squares(TST_B_V2=(*MOUROUM, 1)))
     assert area_type(plan, "Kalgoa 1")["formula"] == kalgoa["formula"]
+
+
+def test_the_first_plan_is_the_one_the_user_saw(client: TestClient, plan_id: str) -> None:
+    """The area types come right after the build, so they belong to the first plan."""
+    use_roofs(client, block(KALGOA_1, 8), block(KALGOA_2, 3), block(MOUROUM, 2))
+    plan = Plan(client, plan_id)
+    plan.villages(ROWS, more=MORE)
+    seen = plan.build()
+    totals = {t["field"]: t["value"] for t in seen["totals"]}
+    built = next(row for row in plan.log() if row["command"] == "create_plan_from_ingest")
+    assert built["payload"]["totals"] != totals  # the area types changed the work
+    assert seen["first"]["totals"] == totals
+    assert plan.number("Kalgoa 1", AREA_TYPE)["final_value"] != "rural"
+
+    plan.override("Site A", "transport_mode", "pickup")
+    plan.reopen()
+    assert plan.build()["first"]["totals"] == totals

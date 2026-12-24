@@ -8,7 +8,7 @@ schema "hcm" that it made itself, never the tables of a real HCM.
 
 * boundaries: tests/fixtures/boundaries.json (the tree of "Test District")
 * outlines:   tests/fixtures/shapes.geojson
-* households: tests/fixtures/golden_set.csv, one invented household per row
+* households: those of scripts/invented_points.py, one invented household per row
 * facilities: a small invented workbook, sheet "microplan_facility". Two facilities are named like the
   sites of tests/fixtures/messy_microplan.csv and have a position, so a build suggests them (issue
   "last_site_place"); one has only a village.
@@ -31,6 +31,9 @@ from openpyxl import Workbook
 from app.core.config import PROJECT_DIR
 
 FIXTURES = PROJECT_DIR / "tests" / "fixtures"
+
+sys.path.insert(0, str(PROJECT_DIR / "scripts"))
+import invented_points  # noqa: E402  # needs the path above
 LOADER = PROJECT_DIR / "scripts" / "load_hcm_tables.py"
 STAFF = PROJECT_DIR / "scripts" / "demo_staff.py"
 REGISTERED_ON = "2024-06-01"
@@ -45,7 +48,7 @@ FACILITY_COLUMNS = [
     "latitude",
     "longitude",
 ]
-# Invented, near the households of golden_set.csv. The names are those of the sites in messy_microplan.csv.
+# Invented, near the invented households. The names are those of the sites in messy_microplan.csv.
 FACILITIES = [
     ["DEV_FAC_1", "Site Alpha 1", "Health Centre", "Permanent", "TST_A_V1", 40, 10.1012, 15.2011],
     ["DEV_FAC_2", "Site Beta 1", "Health Centre", "Permanent", "TST_B_V1", 25, 10.2497, 15.3488],
@@ -54,14 +57,11 @@ FACILITIES = [
 
 
 def households(target: Path) -> int:
-    with (
-        (FIXTURES / "golden_set.csv").open(encoding="utf-8", newline="") as source,
-        target.open("w", encoding="utf-8", newline="") as out,
-    ):
+    with target.open("w", encoding="utf-8", newline="") as out:
         writer = csv.writer(out)
         writer.writerow(["household_id", "village_code", "lat", "lon", "members"])
         count = 0
-        for count, row in enumerate(csv.DictReader(source), start=1):
+        for count, row in enumerate(csv.DictReader(invented_points.households().decode().splitlines()), start=1):
             key = f"DEV_HH_{count:05d}"
             writer.writerow([key, row["boundary_code"], row["latitude"], row["longitude"], row["people"]])
     return count

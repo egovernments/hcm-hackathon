@@ -8,6 +8,7 @@ import { useCurrency, useMasterData } from "../../components/Currency";
 import { ReasonForm } from "../../components/ReasonForm";
 import { ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
 import { comparisonRows, comparisonSentence } from "../../lib/comparison";
+import { formatMinutes } from "../../lib/format";
 import { formatMoney } from "../../lib/money";
 import { planInWords } from "../../lib/planInWords";
 import { notesByPlace } from "../../lib/story";
@@ -30,7 +31,7 @@ import { Checks } from "./Checks";
 import { SiteSheet, SiteSheets } from "./SiteSheets";
 
 async function loadFinish(planId: string) {
-  const [summary, places, issues, rates, log, story, outputs, checks, dashboard, comparison, withoutPast] =
+  const [summary, places, issues, rates, log, story, outputs, checks, dashboard, comparison, withoutPast, timing] =
     await Promise.all([
       api.plan(planId),
       api.allLocations(planId),
@@ -43,10 +44,11 @@ async function loadFinish(planId: string) {
       api.dashboard(planId),
       api.allComparison(planId),
       api.withoutPastData(planId),
+      api.timing(planId),
     ]);
   const { villages } = comparisonRows(dashboard, comparison, withoutPast);
   const compared = comparisonSentence(villages, dashboard.gap_limit_percent);
-  return { summary, places, issues, rates, log, story, outputs, checks, compared };
+  return { summary, places, issues, rates, log, story, outputs, checks, compared, timing };
 }
 
 const TABS = [
@@ -83,7 +85,7 @@ export function Finish({ plan, onChange }: { plan: Microplan; onChange: () => Pr
   }, [printing]);
 
   if (!data.data) return data.error ? <ErrorNote error={data.error} /> : <Spinner label="Loading the plan…" />;
-  const { summary, issues, outputs, checks } = data.data;
+  const { summary, issues, outputs, checks, timing } = data.data;
   const open = openTopics(topicsOf(issues)).length;
   const failed = (ranNow ?? []).filter((c) => !c.passed && c.is_hard);
 
@@ -116,6 +118,11 @@ export function Finish({ plan, onChange }: { plan: Microplan; onChange: () => Pr
             <PlanLine summary={summary} />
             {!isFinal && open > 0 && ` ${plural(open, "topic")} still open in Review.`}
           </p>
+          {isFinal && timing.minutes !== null && (
+            <p className="muted flush">
+              It took {formatMinutes(timing.minutes)} from the start to the final plan, breaks included.
+            </p>
+          )}
         </div>
         {!isFinal && (
           <div className="row tight no-print">

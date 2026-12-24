@@ -15,6 +15,7 @@ from pathlib import Path
 
 from demo_L4 import FIXTURES, USER, Demo, title
 from demo_L5 import finalise
+from invented_points import HOUSEHOLDS, households
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
@@ -41,8 +42,8 @@ def load(demo: Demo) -> None:
             get_settings(),
             demo.plan_id,
             USER,
-            file_name="golden_set.csv",
-            data=(FIXTURES / "golden_set.csv").read_bytes(),
+            file_name=HOUSEHOLDS,
+            data=households(),
             label="LLIN 2025 registrations (synthetic)",
             data_year=2025,
             boundaries=demo.boundaries,

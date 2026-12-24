@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from invented_points import households
 
 from app.adapters.hcm.tables import Facility
 from app.adapters.storage import LocalFileStore
@@ -14,7 +15,6 @@ from app.api.main import create_app
 from app.core.config import get_settings
 from app.services.planning.last_places import LAST_PLACE
 from tests.api import create_plan
-from tests.conftest import FIXTURES
 from tests.plans import Json, Plan
 
 # Site Alpha 1 has a position, of Site Beta 1 only the village is known.
@@ -60,7 +60,7 @@ def plan(
         with session_factory() as db:
             plan_id = create_plan(db, boundaries, get_settings().hcm_tenant_id)
         built = Plan(client, plan_id).story()
-        built.golden((FIXTURES / "golden_set.csv").read_bytes())
+        built.golden(households())
         yield built
 
 

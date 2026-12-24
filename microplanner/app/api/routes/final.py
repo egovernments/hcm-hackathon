@@ -17,8 +17,10 @@ from app.api.schemas import (
     MicroplanOut,
     OutputOut,
     ReopenReview,
+    TimingOut,
 )
 from app.services.export.outputs import list_outputs, read_output
+from app.services.history.timing import plan_timing
 from app.services.microplans.commands import get_microplan
 from app.services.microplans.finalise import finalise_plan, last_checks, reopen_review
 
@@ -43,6 +45,12 @@ def finalise(plan: TenantPlan, db: Db, files: Files, user: CurrentUser) -> Final
 def checks(plan: TenantPlan, db: Db) -> list[CheckOut]:
     """The newest run. Empty if nobody tried to finalise the plan yet."""
     return [CheckOut.model_validate(c) for c in last_checks(db, plan.id)]
+
+
+@router.get("/timing", response_model=TimingOut)
+def timing(plan: TenantPlan, db: Db) -> TimingOut:
+    """How long it took from the first file to the final plan."""
+    return TimingOut.model_validate(plan_timing(db, plan.id))
 
 
 @router.get("/outputs", response_model=list[OutputOut])

@@ -877,7 +877,7 @@ The `row_count` includes filled-down rows: "Motorbike" is typed once, in row 4, 
 | vm_23 | residence_type | camp | refugee_camp | 0.62 | refugee_camp | 50 | **nomadic_camp** | **user** | ✔ | u_91c2 |
 
 - **Boat**: the AI is right, but code can't confirm it, so the user ticks it.
-- **Bicycle**: none of the allowed codes fit. The user confirms "no code". The villages keep the raw text, and Ch 11 raises a warning: *"4 village row(s) use "bicycle", which is not one of the known transport_mode codes. Choose a code, or add one to the template."*
+- **Bicycle**: none of the allowed codes fit. The user confirms "no code". The villages keep the raw text, and Ch 11 raises a warning: *"“bicycle” stands in 4 row(s). The plan does not know this word, so it goes on without it. If you know what it means, choose that under “Words in your files” in the Columns step."*
 - **Camp**: two codes are plausible. The user knows it's a nomadic camp and corrects the AI, so the method is `user`.
 
 ### 5.7 When the user changes a value
@@ -1884,14 +1884,14 @@ The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_se
    - **HCM does not have them?** The user loads a CSV file with four columns: boundary code, latitude, longitude, people. The file itself is not kept (D8). What a user loaded is never replaced by HCM's data; taking it out brings HCM's back with the next build. Outlines work the same way.
    - **Coordinates of the file that can't be right** are not used: more than 50 km from where HCM knows the village, or, if HCM knows nothing, 300 km from the other villages. If latitude and longitude only changed places, accepting turns them around (`coordinates_swapped`, `coordinates_far_away`).
 2. **Place our villages.** Our file has no coordinates, so a village's point is the middle (the median) of its golden-set households. This fills an empty `location.point`, with `point_source = golden_set` (Ch 7). A point from the file or a user is never replaced.
-3. **Golden set → each HCM village.** Add up the people registered in the village's boundary code or below it. Also for villages the plan does not have.
+3. **Golden set → each HCM village.** Add up the people registered in the village's boundary code or below it. Also for villages the plan does not have. A village with fewer than `MP_MIN_HOUSEHOLDS` (5) registered households gets no number and no position from them, because it would say too much about each family; `change_log` only counts such villages. The price: if the plan misses such a hamlet, nothing says so.
 4. **WorldPop → each health area and the plan.** With outlines, a square belongs to the village it touches, else to the health area it touches; the people behind the border don't count. Without an outline of the health area, add up the grid squares within 2 km of a village: a square belongs to its nearest village, and through it to one health area. Villages of the golden set that the plan misses take part too: otherwise their people would vanish from both sides.
 5. **Compare.** **Gap % = (source − ours) ÷ ours**, where "ours" is `location_value.final_value` (Ch 8). Our side is compared again after every change to the plan; the source's own numbers are worked out by the build, and when the golden set is loaded or taken out.
    - Golden-set gap above 15% → a **warning**. Only a **higher** number comes with a fix: the last campaign may have missed people, but it invented none.
    - WorldPop gap above 15% → an **information** issue, with no fix: *"look again at this area"*.
 6. **Only if buildings are switched on:** every roof gets its owner, and the suggestions of 10.9 become issues.
 
-The numbers are not adjusted for growth: the message names the year of the data, and the user knows the district. The limits are settings: `MP_SOURCE_GAP_PERCENT` (15), `MP_WORLDPOP_RADIUS_KM` (2), `MP_MIN_SHARE_ON_MAP` (0.7, see 10.10).
+The numbers are not adjusted for growth: the message names the year of the data, and the user knows the district. The limits are settings: `MP_SOURCE_GAP_PERCENT` (15), `MP_WORLDPOP_RADIUS_KM` (2), `MP_MIN_SHARE_ON_MAP` (0.7, see 10.10), `MP_MIN_HOUSEHOLDS` (5).
 
 ### 10.3 Why we need these tables
 
@@ -2162,7 +2162,10 @@ disagree:
 - *act*: an open blocking issue, or villages of the last campaign that the plan does not have;
 - *check*: a source that differs by more than `MP_SOURCE_GAP_PERCENT` (15%), less than `MP_MIN_SITE_COVERAGE` (80%)
   of the buildings in reach of their site, or open warnings;
-- *fine*: none of these. Each row says why, in words. Rows that need someone come first.
+- *fine*: none of these. Each row says why, in words.
+
+**The order.** The largest gap in % comes first, to whichever source differs most (`largest_gap`). Too few people
+counts as much as too many. Without any source: those that need someone first, then by name.
 
 **Worked example (synthetic):** the story with the golden set (10.7), WorldPop (10.8), the outlines and the
 buildings (10.9), after the user said where the two sites stand (Site Alpha 1 in Kalgoa 1, Site Beta 1 in
@@ -2174,7 +2177,7 @@ Mouroum).
 | HA Alpha | 2 331 | 2 475 (+6.2%) | | 2 610 (+12.0%) | 618 → 2 472 (+6.0%) | 70% | *check*: 70% in reach, 1 warning |
 | **Test District** | **4 281** | **4 615 (+7.8%)** | **1, 470** | **4 990 (+16.6%)** | **1 035 → 4 140 (−3.3%)** | **74%** | ***act*** |
 
-HA Beta comes first. Accepting Tikem Sud (10.7) takes it to *check*: the village is no longer missing, and
+HA Beta comes first: its largest gap is 22.1%, that of HA Alpha 12.0%. Accepting Tikem Sud (10.7) takes it to *check*: the village is no longer missing, and
 WorldPop's gap falls to −1.7% (10.8).
 
 ### 10.13 Not here (on purpose)
@@ -2586,6 +2589,8 @@ Both the decision and its undo stay visible, and the question can be answered ag
 - **Only decisions about issues.** A change by hand has no Undo button: it is changed by hand again.
 
 **The story.** `GET /microplans/{id}/story` reads the log as the user knows it: one entry per decision and per change by hand, newest first, with what was done and which numbers changed. A decision that was taken back is not in it.
+
+**The time.** `GET /microplans/{id}/timing` reads from the same log how long the plan took: from the first file (`receive_files`) or the start of the collection (`set_collection`) to the first time it was `final`, breaks included.
 
 **The first plan.** The payload of the first `create_plan_from_ingest` holds the totals as the files gave them. `GET /plan` returns them as `first`, so the screens can show the first plan next to the plan of now.
 

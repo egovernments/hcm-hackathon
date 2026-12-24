@@ -140,6 +140,17 @@ export function questionOf(issue: Issue, places: Location[]): Question {
   const within = reach === undefined ? "near their site" : `within ${formatNumber(reach)} km of their site`;
 
   switch (issue.rule) {
+    case "value_no_code": {
+      const word = text(e.raw_value);
+      if (!word) break;
+      return {
+        ask: `The plan does not know the word “${word}”. Is that fine?`,
+        found: withoutAdvice(issue.message),
+        yes: "Yes, go on without it",
+        no: "",
+        onlyNote: true,
+      };
+    }
     case "transport_suggestion": {
       if (!evidence.transport) break;
       const { from, to } = evidence.transport;
@@ -267,7 +278,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
       return {
         ask: sites.length === 1 ? `Where is ${sites[0]}?` : (ASK.site_without_position as string),
         found:
-          `The plan does not know the place of ${sites.slice(0, 5).join(", ")}${sites.length > 5 ? ", â€¦" : ""}. ` +
+          `The plan does not know the place of ${sites.slice(0, 5).join(", ")}${sites.length > 5 ? ", …" : ""}. ` +
           "Choose the village it stands in, a place of an earlier campaign, or click the map.",
         yes: BY_HAND.site_without_position as string,
         no: "",

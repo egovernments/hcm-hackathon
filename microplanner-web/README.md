@@ -26,7 +26,7 @@ Demo, all with synthetic files:
 
 1. Create a plan with area `TST_DIST`, upload `microplanner/tests/fixtures/messy_microplan.csv`, confirm the sheet,
    mark "New Settlement" as new, build.
-2. In Review, "Change something else: sites, rates and own files", load last campaign's households with `microplanner/tests/fixtures/golden_set.csv`: it finds
+2. In Review, "Change something else: sites, rates and own files", load last campaign's households with `microplanner/var/invented/households.csv` (made when the API above starts): it finds
    Tikem Sud missing and Kalgoa 1 too low, and WorldPop (sample grid) flags the health area.
 3. In the same place load village outlines with `microplanner/tests/fixtures/shapes.geojson`. Buildings are checked by
    themselves if the API has a file of them; "Stop checking" switches that off. On each site, "Where is it?": Site Alpha 1 stands in Kalgoa 1, Site Beta 1 in Mouroum. The map and the building colours

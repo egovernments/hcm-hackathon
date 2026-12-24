@@ -1,4 +1,4 @@
-# Microplanner: instructions for Claude
+# Microplanner: rules for working in this folder
 
 Follow the engineering standard below for every change in this folder.
 

@@ -10,8 +10,7 @@ database), and WorldPop and buildings from MP_WORLDPOP_FILE and MP_BUILDINGS_FIL
 * Otherwise it serves the sample tree in microplanner/tests/fixtures/boundaries.json, without HCM data, as
   before.
 
-WorldPop and buildings always come from the small sample files in microplanner/tests/fixtures. Nothing in the
-backend is changed.
+WorldPop and buildings are always the invented ones of the tests. Nothing in the backend is changed.
 
     cd microplanner && uv run python ../microplanner-web/dev/make_hcm_sample.py   # once, optional
     cd microplanner && uv run python ../microplanner-web/dev/run_api.py [port]      # port 8000 by default
@@ -34,6 +33,12 @@ from app.api.main import create_app
 from app.core.config import PROJECT_DIR, ConfigurationError, get_settings
 
 FIXTURES = PROJECT_DIR / "tests" / "fixtures"
+INVENTED = PROJECT_DIR / "var" / "invented"
+
+sys.path.insert(0, str(PROJECT_DIR / "scripts"))
+import invented_points  # noqa: E402  # needs the path above
+
+invented_points.write(INVENTED)
 
 sessions = make_session_factory()
 
@@ -60,7 +65,7 @@ app = create_app(
     boundaries=hcm or StaticBoundarySource(FIXTURES / "boundaries.json"),
     hcm=hcm,
     population_grid=RasterGrid(FIXTURES / "worldpop.asc", 2025),
-    roofs=OpenBuildingsFile(FIXTURES / "buildings.csv", 2023),
+    roofs=OpenBuildingsFile(INVENTED / invented_points.BUILDINGS, 2023),
 )
 
 if __name__ == "__main__":

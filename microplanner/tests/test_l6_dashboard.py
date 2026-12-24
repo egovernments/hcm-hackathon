@@ -58,7 +58,7 @@ def test_story(story: Plan) -> None:
     board = story.dashboard()
     assert (board["is_built"], board["gap_limit_percent"]) == (True, 15)
     assert board["sources"] == ["hcm_golden_set", "worldpop", "google_open_buildings"]
-    assert [a["name"] for a in board["areas"]] == ["HA Beta", "HA Alpha"]  # the one to act on first
+    assert [a["name"] for a in board["areas"]] == ["HA Beta", "HA Alpha"]  # the largest gap first
 
     beta, alpha, total = row(board, "HA Beta"), row(board, "HA Alpha"), row(board, "Test District")
     assert figures(beta) == (1950, (2140, 9.7), (1, 470), (2380, 22.1), 417, (1668, -14.5), 0.806, "act")
@@ -69,6 +69,8 @@ def test_story(story: Plan) -> None:
         "1 to decide", "1 village(s) of the last campaign missing", "WorldPop +22.1%", "1 warning(s)",
     ]  # fmt: skip
     assert alpha["reasons"] == ["70% of the buildings in reach of their site", "1 warning(s)"]
+    assert beta["largest_gap"] == {"source": "WorldPop", "percent": 22.1}
+    assert alpha["largest_gap"] == {"source": "WorldPop", "percent": 12.0}
     assert (beta["villages"], beta["sites"], total["villages"], total["sites"]) == (3, 1, 6, 2)
 
 
@@ -104,6 +106,19 @@ def test_accepting_the_missing_village(story: Plan) -> None:
     assert "blocking" not in beta["open_issues"]
 
 
+def test_the_largest_gap_comes_first(story: Plan) -> None:
+    """Also before an area with something to decide: that one says so in its own row."""
+    story.rate("people_per_building", 1, area="HA Alpha")
+    first, second = story.dashboard()["areas"]
+    assert (first["name"], first["attention"], first["largest_gap"]["source"]) == (
+        "HA Alpha",
+        "check",
+        "buildings",
+    )
+    assert first["largest_gap"]["percent"] < -70  # too few people is as far away as too many
+    assert (second["name"], second["attention"]) == ("HA Beta", "act")
+
+
 # ---------------------------------------------------------------- sources that are not there
 def test_nothing_loaded(client: TestClient, plan_id: str) -> None:
     """Empty, never 0: nobody compared anything yet."""
@@ -113,7 +128,7 @@ def test_nothing_loaded(client: TestClient, plan_id: str) -> None:
     assert board["sources"] == []
     for area in [board["total"], *board["areas"]]:
         assert (area["registered"], area["worldpop"], area["buildings"], area["in_reach"]) == (None,) * 4
-        assert area["attention"] == "fine" and area["reasons"] == []
+        assert area["attention"] == "fine" and area["reasons"] == [] and area["largest_gap"] is None
     assert row(board, "HA Alpha")["people"] == 2331
 
 

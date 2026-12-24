@@ -125,9 +125,14 @@ def plan_view(session: Session, plan: Microplan) -> PlanView:
     )
 
 
+def plan_totals(session: Session, plan: Microplan) -> dict[str, float]:
+    return {total.field: total.value for total in plan_view(session, plan).totals}
+
+
 def _first_plan(session: Session, microplan_id: str) -> FirstPlan | None:
+    """As the user saw it first: with the area types, which are worked out right after the build."""
     stmt = (
-        select(ChangeLog.payload)
+        select(ChangeLog.seq, ChangeLog.payload)
         .where(
             ChangeLog.microplan_id == microplan_id,
             ChangeLog.command == BUILD,
@@ -136,8 +141,17 @@ def _first_plan(session: Session, microplan_id: str) -> FirstPlan | None:
         .order_by(ChangeLog.seq)
         .limit(1)
     )
-    payload = session.scalar(stmt)
-    return FirstPlan(payload["places"], payload["totals"]) if payload else None
+    built = session.execute(stmt).first()
+    if built is None:
+        return None
+    with_area_types = session.scalar(
+        select(ChangeLog.payload["totals"]).where(
+            ChangeLog.microplan_id == microplan_id,
+            ChangeLog.payload["after_seq"].as_integer() == built.seq,
+            ChangeLog.payload.has_key("totals"),
+        )
+    )
+    return FirstPlan(built.payload["places"], with_area_types or built.payload["totals"])
 
 
 def _sums_by_area(

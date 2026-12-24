@@ -1,5 +1,5 @@
 // The districts overview, a page of its own (Ch 10.12):
-//   #/overview         every built plan's district next to the outside sources, those to act on first
+//   #/overview         every built plan's district next to the outside sources, the largest gap first
 //   #/overview/<id>    one district by health area; an area opens the plan screen filtered to it
 
 import { useMemo } from "react";
@@ -8,10 +8,13 @@ import type { Dashboard, Microplan } from "../../api/types";
 import { ErrorNote, Spinner, useLoad } from "../../components/ui";
 import { formatNumber, plural } from "../../labels";
 import { go } from "../../route";
-import { AttentionChip, OverviewCard, SourceCell } from "./OverviewTable";
+import { AttentionChip, LargestGap, OverviewCard, SourceCell } from "./OverviewTable";
 
 const BUILT = new Set(["issue_review", "final"]);
-const ORDER: Record<string, number> = { act: 0, check: 1, fine: 2 };
+/** Too few people are as far away as too many. A plan without any source comes last. */
+function gapSize({ total }: Dashboard): number {
+  return total.largest_gap ? Math.abs(total.largest_gap.percent) : -1;
+}
 
 export function OverviewPage({ id }: { id: string | null }) {
   return id ? <DistrictPage planId={id} /> : <AllDistricts />;
@@ -27,8 +30,8 @@ function AllDistricts() {
         <div className="grow">
           <h1 className="big">Districts overview</h1>
           <p className="lead flush">
-            Each plan's district next to last campaign's households, WorldPop and the buildings. Those that need someone
-            come first.
+            Each plan's district next to last campaign's households, WorldPop and the buildings. The largest gap comes
+            first.
           </p>
         </div>
       </div>
@@ -51,15 +54,14 @@ function DistrictsTable({ plans }: { plans: Microplan[] }) {
   );
   if (boards.error) return <ErrorNote error={boards.error} />;
   if (!boards.data) return <Spinner label="Comparing the districts…" />;
-  const rows = [...boards.data].sort(
-    ([, a], [, b]) => (ORDER[a.total.attention] ?? 3) - (ORDER[b.total.attention] ?? 3),
-  );
+  const rows = [...boards.data].sort(([, a], [, b]) => gapSize(b) - gapSize(a));
   return (
     <div className="c pad scroll">
       <table className="t">
         <thead>
           <tr>
             <th>District</th>
+            <th className="r">Largest gap</th>
             <th>Needs</th>
             <th className="r">People in the plan</th>
             <th className="r">Last campaign</th>
@@ -80,6 +82,9 @@ function DistrictsTable({ plans }: { plans: Microplan[] }) {
                   </button>
                   <div className="muted small light">{plan.name}</div>
                 </th>
+                <td className="r">
+                  <LargestGap gap={t.largest_gap} limit={board.gap_limit_percent} />
+                </td>
                 <td>
                   <AttentionChip attention={t.attention} />
                   {t.reasons.length > 0 && <div className="muted small">{t.reasons.join(" · ")}</div>}

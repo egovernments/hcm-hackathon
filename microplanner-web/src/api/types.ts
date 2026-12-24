@@ -409,6 +409,13 @@ export interface NewSettlement extends NewPlace {
   boundary_code?: string | null;
 }
 
+/** From the first file, or the start of the collection, to the first final version. Empty: not there yet. */
+export interface Timing {
+  started_at: string | null;
+  final_at: string | null;
+  minutes: number | null; // breaks included
+}
+
 export interface Check {
   run: number;
   check_name: string;
@@ -571,6 +578,7 @@ export interface AreaFigures {
   in_reach: number | null;
   buildings_by_status: Record<string, number>;
   open_issues: Record<string, number>;
+  largest_gap: { source: string; percent: number } | null; // to the source that differs most
   attention: Attention | string;
   reasons: string[];
 }

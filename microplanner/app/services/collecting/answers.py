@@ -98,15 +98,17 @@ def asked_villages(
 def _last_campaign(settings: Settings, codes: Many[str], hcm: HcmData | None) -> Mapping[str, int]:
     if hcm is None:
         return {}
-    return _people(hcm.households(codes, limit=settings.max_household_rows))
+    return _people(settings, hcm.households(codes, limit=settings.max_household_rows))
 
 
-def _people(registered: list[RegisteredHousehold]) -> Mapping[str, int]:
-    """Of the last campaign, for each village."""
-    households, _ = last_campaign(registered)
+def _people(settings: Settings, registered: list[RegisteredHousehold]) -> Mapping[str, int]:
+    """Of the last campaign, for each village with enough households to show a number."""
+    last, _ = last_campaign(registered)
+    households = Counter(h.boundary_code for h in last.used)
     people: Counter[str] = Counter()
-    for household in households.used:
-        people[household.boundary_code] += household.people
+    for h in last.used:
+        if households[h.boundary_code] >= settings.min_households:
+            people[h.boundary_code] += h.people
     return people
 
 
@@ -134,7 +136,7 @@ def area_facts(
     for household in registered:
         found[area_of[household.boundary_code]].append(household)
     return [
-        AreaFacts(code, len(below), sum(_people(found[code]).values()) or None)
+        AreaFacts(code, len(below), sum(_people(settings, found[code]).values()) or None)
         for code, below in villages.items()
     ]
 

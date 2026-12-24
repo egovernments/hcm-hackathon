@@ -19,7 +19,7 @@ const RULE_LABEL: Record<string, string> = {
   population_not_positive: "No population",
   no_rows_kept: "No rows kept",
   unreadable_number: "Unreadable number",
-  value_no_code: "Unknown value",
+  value_no_code: "Unknown word",
   repeated_settlements: "Repeated villages",
   same_boundary: "Same HCM boundary",
   formula_without_value: "Formula without value",

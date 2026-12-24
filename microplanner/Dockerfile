@@ -17,7 +17,9 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
 # The invented district of the tests, for a first deployment without HCM (deploy/api.env.example).
-COPY tests/fixtures/boundaries.json tests/fixtures/worldpop.* tests/fixtures/buildings.csv ./demo/
+COPY tests/fixtures/boundaries.json tests/fixtures/worldpop.* ./demo/
+COPY scripts/invented_points.py ./scripts/
+RUN python scripts/invented_points.py demo
 
 # Only the storage folder may be written to.
 RUN useradd --system --no-create-home app && install -d -o app var

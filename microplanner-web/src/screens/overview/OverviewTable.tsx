@@ -17,6 +17,17 @@ export function AttentionChip({ attention }: { attention: string }) {
   return <Chip tone={a.tone}>{a.word}</Chip>;
 }
 
+/** "+22.1% WorldPop": what the rows are sorted by. */
+export function LargestGap({ gap, limit }: { gap: AreaFigures["largest_gap"]; limit: number }) {
+  if (!gap) return <span className="muted">—</span>;
+  return (
+    <>
+      <strong className={Math.abs(gap.percent) > limit ? "down" : undefined}>{formatPercent(gap.percent)}</strong>
+      <div className="muted small nowrap">{gap.source}</div>
+    </>
+  );
+}
+
 /** "2,140 (+9.7%)", red when the gap is above the limit. A source that was not loaded: a dash, never 0. */
 export function SourceCell({ source, limit }: { source: SourceFigure | null; limit: number }) {
   if (!source) return <span className="muted">—</span>;
@@ -64,6 +75,9 @@ export function OverviewCard({
           </button>
         )}
       </th>
+      <td className="r">
+        <LargestGap gap={area.largest_gap} limit={limit} />
+      </td>
       <td>
         <AttentionChip attention={area.attention} />
         {area.reasons.length > 0 && <div className="muted small">{area.reasons.join(" · ")}</div>}
@@ -103,14 +117,15 @@ export function OverviewCard({
         <span className="muted small">A difference above {limit}% needs a look</span>
       </div>
       <p className="muted small sub">
-        Every health area next to last campaign's households, WorldPop and the buildings. Click an area to open its
-        sites in the plan.
+        Every health area next to last campaign's households, WorldPop and the buildings, the largest gap first. Click
+        an area to open its sites in the plan.
       </p>
       <div className="scroll">
         <table className="t">
           <thead>
             <tr>
               <th>Health area</th>
+              <th className="r">Largest gap</th>
               <th>Needs</th>
               <th className="r">People in the plan</th>
               <th className="r">Last campaign</th>

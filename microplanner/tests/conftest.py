@@ -10,6 +10,7 @@ os.environ["MP_MASTER_DATA_DIR"] = str(Path(__file__).parent / "fixtures" / "mas
 from collections.abc import Iterator
 from typing import cast
 
+import invented_points
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -131,9 +132,10 @@ def worldpop(client: TestClient) -> RasterGrid:
 
 
 @pytest.fixture
-def buildings(client: TestClient) -> OpenBuildingsFile:
+def buildings(client: TestClient, tmp_path: Path) -> OpenBuildingsFile:
     """This server has a file with buildings: the invented one of the story."""
-    roofs = OpenBuildingsFile(FIXTURES / "buildings.csv", 2023)
+    invented_points.write(tmp_path)
+    roofs = OpenBuildingsFile(tmp_path / invented_points.BUILDINGS, 2023)
     cast(FastAPI, client.app).state.roofs = roofs
     return roofs
 

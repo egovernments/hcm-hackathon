@@ -292,14 +292,15 @@ def _not_in_plan(session: Session, picture: Picture, owners: Owners) -> list[New
     areas = {code: (id_, name) for code, id_, name in session.execute(stmt)}
     found = []
     for code, villages in by_area.items():
-        area_id, name = areas.get(code or "", (None, code or "No health area"))
+        area_id, name = areas.get(code or "", (None, picture.area_names.get(code or "")))
+        where = f"{name}: " if name else ""
         found.append(
             NewIssue(
                 type=IssueType.PROBLEM,
                 severity=IssueSeverity.WARNING,
                 rule=NOT_IN_PLAN,
                 message=(
-                    f"{name}: HCM has {len(villages)} village(s) with buildings that are not in the plan: "
+                    f"{where}HCM has {len(villages)} village(s) with buildings that are not in the plan: "
                     f"{some(f'{v.name} ({count} buildings)' for v, count in villages)}. "
                     "Add them, or upload the file they are in."
                 ),

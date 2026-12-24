@@ -42,6 +42,7 @@ import type {
   Slot,
   StoryEntry,
   Template,
+  Timing,
   TotalChange,
   Tried,
   UploadedFile,
@@ -319,6 +320,7 @@ export const api = {
 
   // L5: the final check and the files
   finalise: (id: string) => request<Finalised>("POST", `${plan(id)}/finalise`),
+  timing: (id: string) => request<Timing>("GET", `${plan(id)}/timing`),
   checks: (id: string) => request<Check[]>("GET", `${plan(id)}/checks`),
   outputs: (id: string) => request<PlanOutput[]>("GET", `${plan(id)}/outputs`),
   downloadOutput: (id: string, outputId: string) => download("GET", `${plan(id)}/outputs/${outputId}/file`),

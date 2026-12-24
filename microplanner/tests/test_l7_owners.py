@@ -188,7 +188,7 @@ def test_only_the_golden_set_knows_the_village(plan: Plan, client: TestClient) -
     use_roofs(client, cluster(where, 6))
     plan.check_buildings()
     assert plan.colours() == {"gap": 6}
-    rows = [f"TST_A_V2,{where[0]:.5f},{where[1]:.5f},5"] * 3
+    rows = [f"TST_A_V2,{where[0]:.5f},{where[1]:.5f},5"] * 5
     plan.golden("\n".join(["boundary_code,latitude,longitude,people", *rows]).encode())
     assert plan.colours() == {"not_in_plan": 6}
     plan.remove_golden()

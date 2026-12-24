@@ -880,6 +880,11 @@ class SourceOut(_FromRow):
     gap_percent: float | None  # of the plan's number; empty: the plan has no people there
 
 
+class GapOut(_FromRow):
+    source: str  # last campaign, WorldPop or buildings
+    percent: float  # of the plan's number
+
+
 class AreaFiguresOut(_FromRow):
     """One health area of the districts overview, or the whole plan (``location_id`` empty)."""
 
@@ -898,6 +903,7 @@ class AreaFiguresOut(_FromRow):
     in_reach: float | None  # share of those buildings whose site is in reach
     buildings_by_status: dict[str, int]
     open_issues: dict[str, int]  # by severity
+    largest_gap: GapOut | None  # to the source that differs most; empty: nothing to compare with
     attention: str  # act, check or fine
     reasons: list[str]  # why, in words
 
@@ -907,7 +913,7 @@ class DashboardOut(_FromRow):
     sources: list[str]  # what was loaded
     gap_limit_percent: float  # MP_SOURCE_GAP_PERCENT: a larger difference needs a look
     total: AreaFiguresOut
-    areas: list[AreaFiguresOut]  # those that need someone first, then by name
+    areas: list[AreaFiguresOut]  # the largest gap first
 
 
 class BuildingsOut(_FromRow):
@@ -963,6 +969,12 @@ class CheckOut(_FromRow):
     failures: list[Any]
     change_log_seq: int
     ran_at: datetime
+
+
+class TimingOut(_FromRow):
+    started_at: datetime | None  # the first file, or the start of the collection
+    final_at: datetime | None  # the first time the plan was final
+    minutes: int | None  # between the two, breaks included; empty: not final yet
 
 
 class OutputOut(_FromRow):

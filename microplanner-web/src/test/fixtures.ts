@@ -201,6 +201,7 @@ export function makeArea(overrides: Partial<AreaFigures> = {}): AreaFigures {
     in_reach: null,
     buildings_by_status: {},
     open_issues: {},
+    largest_gap: null,
     attention: "fine",
     reasons: [],
     ...overrides,

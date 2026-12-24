@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPercent, formatValue } from "./format";
+import { formatMinutes, formatPercent, formatValue } from "./format";
 
 describe("formatValue", () => {
   it("shows a dash for nothing", () => {
@@ -27,5 +27,18 @@ describe("formatPercent", () => {
     expect(formatPercent(15.62)).toBe("+15.6%");
     expect(formatPercent(-3)).toBe("−3%");
     expect(formatPercent(0)).toBe("0%");
+  });
+});
+
+describe("formatMinutes", () => {
+  it.each([
+    [0, "less than a minute"],
+    [23, "23 min"],
+    [60, "1 h"],
+    [95, "1 h 35 min"],
+    [1440, "1 day"],
+    [3065, "2 days 3 h"],
+  ])("writes %i minutes as %s", (minutes, words) => {
+    expect(formatMinutes(minutes)).toBe(words);
   });
 });

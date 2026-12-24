@@ -133,6 +133,27 @@ it("names the sites whose place is not known", () => {
   const two = unknown(["loc_site_a1", "loc_site_b1"]);
   expect(two.ask).toBe("Where are these sites?");
   expect(two.found).toContain("Site Alpha 1, Site Beta 1");
+  const six = unknown(Array(6).fill("loc_site_a1"));
+  expect(six.found).toContain("Site Alpha 1, …. Choose");
+});
+
+it("asks about a word the plan does not know, without our own codes", () => {
+  const issue = makeIssue({
+    rule: "value_no_code",
+    field: "transport_mode",
+    message: '"bicycle" stands in 6 row(s). The plan does not know this word, so it goes on without it.',
+    evidence: { raw_value: "bicycle", row_count: 6 },
+    suggested_fix: null,
+  });
+  expect(questionOf(issue, places)).toEqual({
+    ask: "The plan does not know the word “bicycle”. Is that fine?",
+    found: '"bicycle" stands in 6 rows. The plan does not know this word, so it goes on without it.',
+    yes: "Yes, go on without it",
+    no: "",
+    onlyNote: true,
+  });
+  // Found before the word was stored next to it.
+  expect(questionOf({ ...issue, evidence: {} }, places).ask).toBe("Unknown word");
 });
 
 describe("spotOf", () => {

@@ -21,6 +21,7 @@ function area(overrides: Partial<AreaFigures>): AreaFigures {
     in_reach: null,
     buildings_by_status: {},
     open_issues: {},
+    largest_gap: null,
     attention: "fine",
     reasons: [],
     ...overrides,
@@ -37,6 +38,7 @@ const beta = area({
   building_people: { value: 1668, gap_percent: -14.5 },
   in_reach: 0.806,
   open_issues: { blocking: 1, warning: 1, info: 3 },
+  largest_gap: { source: "WorldPop", percent: 22.1 },
   attention: "act",
   reasons: ["1 to decide", "WorldPop +22.1%"],
 });
@@ -72,6 +74,7 @@ describe("OverviewCard", () => {
     const row = screen.getByRole("button", { name: "HA Beta" }).closest("tr");
     if (!row) throw new Error("no row");
     expect(within(row).getByText("Act")).toBeInTheDocument();
+    expect(within(row).getByText("+22.1%")).toHaveClass("down"); // its largest gap, above the limit
     expect(row).toHaveTextContent("1 to decide · WorldPop +22.1%");
     expect(row).toHaveTextContent("1 village missing (470 people)");
     expect(row).toHaveTextContent("417 → 1,668 (−14.5%)");

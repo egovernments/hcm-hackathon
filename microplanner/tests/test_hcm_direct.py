@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from invented_points import households
 from load_hcm_tables import Files, Tenant, load
 from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -44,10 +45,10 @@ def connection(session_factory: sessionmaker[Session], monkeypatch: pytest.Monke
 def story_files(tmp_path: Path) -> Files:
     """HCM knows the households of the story's last campaign and its outlines."""
     path = tmp_path / "households.csv"
-    with (FIXTURES / "golden_set.csv").open(encoding="utf-8") as rows, path.open("w", newline="") as out:
+    with path.open("w", newline="") as out:
         writer = csv.writer(out)
         writer.writerow(["household_id", "village_code", "lat", "lon", "members"])
-        for n, r in enumerate(csv.DictReader(rows)):
+        for n, r in enumerate(csv.DictReader(households().decode().splitlines())):
             writer.writerow([f"H{n:05}", r["boundary_code"], r["latitude"], r["longitude"], r["people"]])
     return Files(
         FIXTURES / "boundaries.json",
@@ -105,6 +106,23 @@ def test_the_tables_say_the_same_as_the_file(hcm: HcmTables, boundaries: StaticB
     assert hcm.node("TST_A_V3") == boundaries.node("TST_A_V3")
     assert hcm.node("NOWHERE") is None
     assert hcm.levels() == boundaries.levels() == ["District", "HealthArea", "Village"]
+
+
+def test_the_schema_is_a_setting(
+    hcm: HcmTables,
+    connection: Connection,
+    session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A server can have the tables of each state in a schema of its own."""
+    expected = hcm.descendants("TST_DIST")
+    connection.execute(text("ALTER SCHEMA hcm RENAME TO one_state"))
+    monkeypatch.setattr(get_settings(), "hcm_schema", "one_state")
+    state = HcmTables(session_factory, get_settings())
+    state.check()
+    assert state.descendants("TST_DIST") == expected
+    assert len(state.households(VILLAGES, limit=9)) == 9
+    assert connection.scalar(text("SHOW search_path")) != "one_state"  # only for HCM's own queries
 
 
 def test_parents_come_before_children(hcm: HcmTables) -> None:
@@ -268,6 +286,22 @@ def test_no_households() -> None:
 
 
 # ---------------------------------------------------------------- collecting data
+def test_the_field_sees_no_number_of_a_few_households(
+    app_client: TestClient, connection: Connection, link_secret: None
+) -> None:
+    connection.execute(
+        text(
+            "UPDATE hcm.household SET isdeleted = true WHERE id IN (SELECT h.id FROM hcm.household h "
+            "JOIN hcm.address a ON a.id = h.addressid WHERE a.localitycode = 'TST_A_V1' OFFSET 4)"
+        )
+    )
+    collecting = Collecting.start(app_client).ready()
+    villages = {v["name"]: v["last_people"] for v in collecting.field("HA Alpha").open()["villages"]}
+    assert villages == {"Dembé": 590, "Kalgoa 1": None, "Kalgoa 2": 845}
+    facts = {f["boundary_code"]: f["last_people"] for f in collecting.call("GET", "collection/facts").json()}
+    assert facts["TST_HA_A"] == 590 + 845  # or the difference would tell
+
+
 def test_the_field_sees_last_campaign_and_the_planner_a_map(
     app_client: TestClient, connection: Connection, link_secret: None
 ) -> None:

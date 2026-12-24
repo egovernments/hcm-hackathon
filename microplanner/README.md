@@ -8,11 +8,20 @@ Turns messy microplanning spreadsheets into a clean, explained, reviewable micro
 * Deploy it on a server → [docs/deploy.md](docs/deploy.md)
 * Security, privacy and known gaps → [SECURITY.md](SECURITY.md)
 * Engineering standard every change follows → [agent_quality.md](agent_quality.md)
+* Licence → [MIT](LICENSE)
 
 ## Quickstart
 
 Needs Docker (for Postgres + PostGIS) and [uv](https://docs.astral.sh/uv/). On a minimal Linux image (`-slim`), also
 `apt-get install libexpat1`: the library that reads WorldPop's grid needs it.
+
+**Only to see it.** Docker is enough: this builds the API and the screens, and starts them with an invented district.
+
+```bash
+cd microplanner
+docker compose -f docker-compose.demo.yml up --build        # http://localhost:8080/demo/index.html
+docker compose -f docker-compose.demo.yml down -v           # stop it and forget the data
+```
 
 **With all demo data, in one step.** Ask the team for `kimpangu_seed.zip` (real villages, buildings and population
 of a health zone in DR Congo, invented households, staff and files; it stays out of Git), and start Docker Desktop:
@@ -111,7 +120,8 @@ GeoTIFF of the country on the server (`MP_WORLDPOP_FILE` and `MP_WORLDPOP_YEAR`,
 curl $API/comparison                                            # every source next to our numbers
 curl $API/comparison/without-past-data                          # villages HCM has no households of
 # HCM does not have them? Upload a CSV; it then counts instead of HCM's:
-curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/golden_set.csv" -F "label=LLIN 2025 (synthetic)" \
+uv run python scripts/invented_points.py var/invented           # invented households, to try it
+curl -H "X-User-Id: u_91c2" -F "file=@var/invented/households.csv" -F "label=LLIN 2025 (synthetic)" \
     -F "data_year=2025" $API/reference-datasets/golden-set
 curl $API/dashboard                                             # per health area: the plan, every source, what needs a look
 ```
@@ -190,7 +200,7 @@ The app sends no messages: the screens give the planner a text with the link to 
 
 ## HCM's tables
 
-The app reads HCM's own tables, in the schema `hcm` of the same database: boundaries with their names and outlines,
+The app reads HCM's own tables, in the schema `hcm` of the same database (`MP_HCM_SCHEMA`): boundaries with their names and outlines,
 the households of the last campaign, and facilities. It only reads them, and it does not start without them. A computer
 without HCM gets a copy:
 

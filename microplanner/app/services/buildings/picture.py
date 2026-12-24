@@ -84,6 +84,7 @@ class Picture:
     missing: list[Missing]
     sites: dict[str, Site]
     outlines: dict[str, str | None]  # code of an outline -> code of its village. None: outside the plan
+    area_names: dict[str, str]  # HCM's names of the health areas, also of those that are not in the plan
     roofs: Roofs
 
     @cached_property
@@ -122,6 +123,7 @@ def load_picture(session: Session, microplan_id: str, dataset: ReferenceDataset)
         missing=sorted(missing.values(), key=lambda m: (m.name, m.code)),
         sites=_place_in_outlines(_sites(session, microplan_id), villages, outlines, roofs),
         outlines=outlines,
+        area_names=_area_names(session, microplan_id, types.get(HEALTH_AREA, "")),
         roofs=roofs,
     )
 
@@ -224,6 +226,26 @@ def _outlines(
             called = name if village == code else village  # an outline can be of a part of the village
             villages[village] = Missing(village, called, path.get(area_type))
     return outlines, villages.values()
+
+
+def _area_names(session: Session, microplan_id: str, area_type: str) -> dict[str, str]:
+    """From the outlines, or else from the households of the last campaign."""
+    outlined = (
+        select(BoundaryShape.boundary_code, BoundaryShape.boundary_name)
+        .join(ReferenceDataset, BoundaryShape.reference_dataset_id == ReferenceDataset.id)
+        .where(ReferenceDataset.microplan_id == microplan_id, BoundaryShape.boundary_type == area_type)
+    )
+    name = ReferenceValue.detail["health_area"].astext
+    registered = (
+        select(ReferenceValue.parent_code, name)
+        .where(
+            ReferenceValue.microplan_id == microplan_id,
+            ReferenceValue.parent_code.is_not(None),
+            name.is_not(None),
+        )
+        .distinct()
+    )
+    return {code: called for stmt in (registered, outlined) for code, called in session.execute(stmt)}
 
 
 def _registered(session: Session, microplan_id: str) -> list[Missing]:
