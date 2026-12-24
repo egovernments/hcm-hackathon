@@ -6,6 +6,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Listed values in words
 - Fixed: report files, sheet names and preview rows showed codes such as `BENEFICIARY_REFUSED`. Values listed in the template file now read as words in the user's language. A code that is not listed stays as it is.
+### Browser pop-ups
+- Every dashboard page offers to turn on notifications until the user answers; "Not now" is remembered in the browser. A desktop message now has an icon and stays until it is clicked, closed or dealt with on the page.
+
+### The chosen campaign stays after a reload
+- Fixed: reloading the Report Assistant went back to another campaign. The choice is now kept in the page address.
 
 ### Opening a shared report
 - Fixed: "Open" on a "shared with you" notification did not show the report. It now opens in its own campaign, listed and ready to download, or the screen says that the user cannot open it.
@@ -113,6 +118,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The context answer carries `campaignNumber`, so a page can open the right campaign.
 - English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
 - The Report Assistant's own tests now run in the pull request checks.
+
+### Chat: one step at a time
+- The chat no longer picks Excel by itself: until the user names a file type, its buttons carry the types to choose from (`formats`).
+- A preview offers two actions at most: create it, and schedule it (or save it as a template when the role cannot schedule).
 
 ### Chat: past reports by asking
 - The chat finds and opens reports created before in the campaign (`REPORT_CHAT_PAST_REPORTS`, newest 20). A private report of somebody else is never among them.

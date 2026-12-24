@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
@@ -13,7 +13,6 @@ import { newKey } from "../../../components/ReportAssistant/live/ReportPane";
 import RerunForm from "../../../components/ReportAssistant/live/RerunForm";
 import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
 import TemplateList from "../../../components/ReportAssistant/live/TemplateList";
-import DesktopAsk from "../../../components/ReportAssistant/DesktopAsk";
 import NotificationBell from "../../../components/ReportAssistant/NotificationBell";
 import ReportsTable from "../../../components/ReportAssistant/ReportsTable";
 import Select from "../../../components/ReportAssistant/Select";
@@ -24,7 +23,7 @@ import useDesktopPermission from "../../../hooks/reportAssistant/useDesktopPermi
 import useInbox, { useContexts } from "../../../hooks/reportAssistant/useInbox";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import usePolled from "../../../hooks/reportAssistant/usePolled";
-import { campaignLink, findReport, pickContext, withOpened } from "../../../services/reportAssistant/campaign";
+import { askedCampaign, campaignLink, findReport, pickContext, withOpened, withPicked } from "../../../services/reportAssistant/campaign";
 import { saveBlob } from "../../../services/reportAssistant/files";
 import { shareWith } from "../../../services/reportAssistant/people";
 import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
@@ -202,10 +201,9 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
         />
       </section>
       {notice && (
-        <div className="ra-notice">
-          <p role="status">{notice}</p>
-          {[t(RA.CREATED_NOTICE), t(RA.SCHEDULED_NOTICE)].includes(notice) && <DesktopAsk permission={desktop.permission} onAsk={desktop.ask} />}
-        </div>
+        <p className="ra-notice" role="status">
+          {notice}
+        </p>
       )}
       <ErrorNote error={failure} />
       <InsightsPanel
@@ -332,21 +330,32 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
   const { t } = useTranslation();
   const { search, state } = useLocation();
   const client = useMemo(() => createReportClient(serviceUrl, session), [serviceUrl]);
-  const link = new URLSearchParams(search);
-  const number = link.get("campaignNumber");
-  const [picked, setPicked] = useState("");
+  const navigate = useNavigate();
+  const asked = askedCampaign(search);
   const [opened, setOpened] = useState(null);
   const [failure, setFailure] = useState(null);
   const followed = useRef(null);
+  const onPage = useRef(true);
   const { data, error, loading, reload } = useContexts(client, tenantId);
   const contexts = data?.contexts || [];
-  const context = pickContext(contexts, { picked, number });
+  const context = pickContext(contexts, asked);
+  // Without a state, so that a reload does not open an earlier notification's report again.
+  const pick = (contextId) => navigate({ search: withPicked(search, contextId) }, { replace: true, state: null });
+  useEffect(() => {
+    onPage.current = true;
+    return () => {
+      onPage.current = false;
+    };
+  }, []);
+
   /** Shows the report of a notification, in its own campaign. */
   const openReport = async (id) => {
     setFailure(null);
     try {
       const run = await findReport(client, tenantId, contexts, id);
-      setPicked(run.contextId);
+      // The answer must not bring back a user who has left the page.
+      if (!onPage.current) return;
+      pick(run.contextId);
       setOpened(run);
     } catch (error) {
       setFailure(error);
@@ -361,7 +370,7 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
   }, [state, data]);
 
   // Reports made before the assistant stay on their own page, for the campaign on screen or the one asked for.
-  const older = context ? [context.campaignNumber, context.campaignName] : [number, link.get("campaignName")];
+  const older = context ? [context.campaignNumber, context.campaignName] : [asked.number, asked.name];
 
   return (
     <div className="ra">
@@ -379,7 +388,7 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
               label={t(RA.SELECT_CAMPAIGN)}
               options={contexts.map((item) => ({ value: item.contextId, label: item.campaignName || item.contextId }))}
               value=""
-              onChange={setPicked}
+              onChange={pick}
             />
           </section>
         )}
@@ -389,7 +398,7 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
             client={client}
             context={context}
             contexts={contexts}
-            onCampaign={setPicked}
+            onCampaign={pick}
             opened={opened?.contextId === context.contextId ? opened : null}
             onOpenReport={openReport}
           />

@@ -7,6 +7,7 @@ import {
   freshNotifications,
   markRead,
   newlyFinished,
+  offersDesktop,
   pollDelay,
   raiseDesktop,
   reportNotification,
@@ -83,15 +84,22 @@ test("a desktop message needs permission and survives a browser that refuses it"
     }
   }
   const message = { title: "T", text: "B", tag: "a" };
-  expect(raiseDesktop(Desktop, message, () => {})).toBe(true);
-  expect(made).toEqual([{ title: "T", body: "B", tag: "a" }]);
-  expect(raiseDesktop({ permission: "default" }, message, () => {})).toBe(false);
-  expect(raiseDesktop(undefined, message, () => {})).toBe(false);
+  expect(raiseDesktop(Desktop, message, () => {})).toBeInstanceOf(Desktop);
+  expect(made).toEqual([{ title: "T", body: "B", tag: "a", requireInteraction: true, icon: expect.stringMatching(/^data:image\/png;base64,/) }]);
+  expect(raiseDesktop({ permission: "default" }, message, () => {})).toBeNull();
+  expect(raiseDesktop(undefined, message, () => {})).toBeNull();
   const refuses = Object.assign(
     function Refuses() {
       throw new TypeError("use a service worker");
     },
     { permission: "granted" },
   );
-  expect(raiseDesktop(refuses, message, () => {})).toBe(false);
+  expect(raiseDesktop(refuses, message, () => {})).toBeNull();
+});
+
+test("desktop messages are offered until the user answers or puts them off", () => {
+  expect(offersDesktop("default", null)).toBe(true);
+  expect(offersDesktop("default", "true")).toBe(false);
+  expect(offersDesktop("granted", null)).toBe(false);
+  expect(offersDesktop("denied", null)).toBe(false);
 });
