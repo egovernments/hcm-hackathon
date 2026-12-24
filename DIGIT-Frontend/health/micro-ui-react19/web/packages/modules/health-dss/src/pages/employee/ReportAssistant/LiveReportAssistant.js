@@ -249,7 +249,7 @@ const Campaign = ({ client: service, context, contexts, heading, onCampaign, ope
         <p className="ra-note">
           {context.campaignStartDate} → {context.campaignEndDate}
         </p>
-        <AiUsageButton client={client} context={context} />
+        <AiUsageButton client={client} context={context} me={session().user.uuid} />
         <NotificationBell
           notifications={notifications}
           subjectOf={(item) => jobs.find((job) => job.id === item.objectRef.id)?.name || item.text}

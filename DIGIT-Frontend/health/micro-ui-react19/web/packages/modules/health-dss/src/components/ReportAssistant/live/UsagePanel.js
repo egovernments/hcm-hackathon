@@ -3,7 +3,7 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
-import { usageTotals } from "../../../services/reportAssistant/usage";
+import { usageKeyLabel, usageTotals } from "../../../services/reportAssistant/usage";
 import ErrorNote from "./ErrorNote";
 
 const GROUPS = [
@@ -15,7 +15,7 @@ const GROUPS = [
 const PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Model calls, tokens and estimated cost of the last 30 days, for audit roles. */
-const UsagePanel = ({ client, context }) => {
+const UsagePanel = ({ client, context, me }) => {
   const { t, i18n } = useTranslation();
   const [groupBy, setGroupBy] = useState("USER");
   const { tenantId, contextId } = context;
@@ -40,9 +40,16 @@ const UsagePanel = ({ client, context }) => {
     [RA.AI_REFUSED, (row) => count(row.refusedCalls || 0)],
   ];
   const groupLabel = t(GROUPS.find((group) => group.code === groupBy).label);
+  const title = t(RA.TAB_AI_USAGE);
+  const figures = [
+    [RA.AI_COST, cost(totals.costEstimate)],
+    [RA.AI_CALLS, count(totals.calls)],
+    [RA.AI_TOKENS, count(totals.inputTokens + totals.outputTokens)],
+    [RA.AI_FAILED_REFUSED, count(totals.failedCalls + totals.refusedCalls)],
+  ];
 
   return (
-    <section className="ra-panel" aria-label={t(RA.TAB_AI_USAGE)}>
+    <section className="ra-usage-panel" aria-label={title}>
       <div className="ra-toolbar">
         <div className="ra-segments">
           {GROUPS.map((group) => (
@@ -51,42 +58,60 @@ const UsagePanel = ({ client, context }) => {
             </button>
           ))}
         </div>
+        <p className="ra-note">{t(RA.AI_LAST_30_DAYS)}</p>
       </div>
       {loading && <p role="status">{t(RA.LOADING)}</p>}
       <ErrorNote error={error} onRetry={reload} />
       {data && !rows.length && <p className="ra-empty">{t(RA.AI_EMPTY)}</p>}
       {rows.length > 0 && (
         <>
-          <p>
-            <strong>{columns.map(([label, show]) => `${t(label)}: ${show(totals)}`).join(" · ")}</strong>
-          </p>
+          <dl className="ra-usage-figures">
+            {figures.map(([label, value]) => (
+              <div key={label}>
+                <dt>{t(label)}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
           {data.totalCount > rows.length && <p className="ra-note">{t(RA.AI_SHOWN_ONLY)}</p>}
-          <table className="ra-jobs ra-usage">
-            <thead>
-              <tr>
-                <th scope="col">{groupLabel}</th>
-                {columns.map(([label]) => (
-                  <th key={label} scope="col">
-                    {t(label)}
-                  </th>
+          <div className="ra-usage-scroll" role="region" aria-label={title} tabIndex={0}>
+            <table className="ra-jobs ra-usage" aria-label={`${title}: ${groupLabel}`}>
+              <thead>
+                <tr>
+                  <th scope="col">{groupLabel}</th>
+                  {columns.map(([label]) => (
+                    <th key={label} scope="col">
+                      {t(label)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.key}>
+                    <td data-label={groupLabel}>
+                      <strong>{usageKeyLabel(groupBy, row.key, { me, t, locale })}</strong>
+                    </td>
+                    {columns.map(([label, show]) => (
+                      <td key={label} data-label={t(label)}>
+                        {show(row)}
+                      </td>
+                    ))}
+                  </tr>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.key}>
-                  <td data-label={groupLabel}>
-                    <strong>{row.key}</strong>
-                  </td>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">{t(RA.AI_TOTAL)}</th>
                   {columns.map(([label, show]) => (
                     <td key={label} data-label={t(label)}>
-                      {show(row)}
+                      {show(totals)}
                     </td>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </tfoot>
+            </table>
+          </div>
         </>
       )}
       <p className="ra-note">{t(RA.AI_NOTE)}</p>
@@ -97,6 +122,7 @@ const UsagePanel = ({ client, context }) => {
 UsagePanel.propTypes = {
   client: PropTypes.shape({ usage: PropTypes.func }).isRequired,
   context: PropTypes.shape({ tenantId: PropTypes.string, contextId: PropTypes.string }).isRequired,
+  me: PropTypes.string,
 };
 
 export default UsagePanel;

@@ -6,7 +6,7 @@ import { RA } from "../../../configs/reportAssistant/keys";
 import { focusTarget } from "../../../services/reportAssistant/focus";
 
 /** A window over the page. The page behind it is switched off until it closes; focus then goes back to where it was. */
-const PreviewPopup = ({ title, subtitle, onClose, children }) => {
+const PreviewPopup = ({ title, subtitle, className, onClose, children }) => {
   const { t } = useTranslation();
   const panel = useRef(null);
 
@@ -36,7 +36,7 @@ const PreviewPopup = ({ title, subtitle, onClose, children }) => {
   return createPortal(
     <div className="ra ra-portal">
       <div className="ra-overlay">
-        <div className="ra-popup" role="dialog" aria-modal="true" ref={panel} tabIndex={-1} aria-label={title}>
+        <div className={className ? `ra-popup ${className}` : "ra-popup"} role="dialog" aria-modal="true" ref={panel} tabIndex={-1} aria-label={title}>
           <header>
             <div>
               <h2>{title}</h2>
@@ -57,6 +57,7 @@ const PreviewPopup = ({ title, subtitle, onClose, children }) => {
 PreviewPopup.propTypes = {
   title: PropTypes.string.isRequired,
   subtitle: PropTypes.string,
+  className: PropTypes.string,
   onClose: PropTypes.func.isRequired,
   children: PropTypes.node.isRequired,
 };

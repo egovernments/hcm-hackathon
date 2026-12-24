@@ -7,7 +7,7 @@ import PreviewPopup from "./live/PreviewPopup";
 import UsagePanel from "./live/UsagePanel";
 
 /** For audit roles: the AI usage button beside the notifications, and the window it opens over the page. */
-const AiUsageButton = ({ client, context }) => {
+const AiUsageButton = ({ client, context, me }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   if (!canSeeUsage(context)) return null;
@@ -21,9 +21,9 @@ const AiUsageButton = ({ client, context }) => {
         <span>{t(RA.TAB_AI_USAGE)}</span>
       </button>
       {open && (
-        <PreviewPopup title={t(RA.TAB_AI_USAGE)} subtitle={context.campaignName} onClose={() => setOpen(false)}>
+        <PreviewPopup title={t(RA.TAB_AI_USAGE)} subtitle={context.campaignName} className="ra-popup-compact" onClose={() => setOpen(false)}>
           <div className="ra-ai-usage-body">
-            <UsagePanel client={client} context={context} />
+            <UsagePanel client={client} context={context} me={me} />
           </div>
         </PreviewPopup>
       )}
@@ -33,6 +33,7 @@ const AiUsageButton = ({ client, context }) => {
 
 AiUsageButton.propTypes = {
   client: PropTypes.object.isRequired,
+  me: PropTypes.string,
   context: PropTypes.shape({ campaignName: PropTypes.string, features: PropTypes.arrayOf(PropTypes.string) }).isRequired,
 };
 

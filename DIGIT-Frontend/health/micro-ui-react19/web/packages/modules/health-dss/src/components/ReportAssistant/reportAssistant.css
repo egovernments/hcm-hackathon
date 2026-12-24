@@ -501,6 +501,10 @@
   .ra .ra-usage td::before {
     content: attr(data-label) ": ";
   }
+  .ra .ra-usage tfoot,
+  .ra .ra-usage tfoot th {
+    display: block;
+  }
 }
 .ra-notice {
   border-left: 4px solid #00703c;
@@ -1434,9 +1438,61 @@
 .ra-top .ra-ai-usage + .ra-bell {
   margin-left: 0;
 }
+.ra .ra-popup.ra-popup-compact {
+  width: min(56rem, calc(100vw - 2rem));
+  height: auto;
+  max-height: calc(100vh - 3rem);
+  border-radius: 0.5rem;
+}
 .ra-popup > .ra-ai-usage-body {
-  flex: 1;
-  overflow-y: auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem;
+}
+.ra-usage-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.ra .ra-usage-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+.ra-usage-figures > div {
+  border: 1px solid #d6d5d4;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+.ra-usage-figures dt {
+  font-size: 0.875rem;
+  color: #505a5f;
+}
+.ra-usage-figures dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #0b4b66;
+  font-variant-numeric: tabular-nums;
+}
+.ra-usage-scroll {
+  overflow-x: auto;
+}
+.ra .ra-usage tbody tr:hover {
+  background: none;
+}
+.ra .ra-usage tfoot :is(th, td) {
+  border-top: 2px solid #d6d5d4;
+  font-weight: 700;
+}
+.ra .ra-usage :is(th, td):not(:first-child) {
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 641px) {
+  .ra .ra-usage :is(th, td):not(:first-child) {
+    text-align: right;
+  }
 }
 .ra-bell-count {
   min-width: 1.35rem;

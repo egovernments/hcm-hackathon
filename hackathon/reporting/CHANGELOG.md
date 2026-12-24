@@ -157,7 +157,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The findings panel shows what others ask for, and opens that report.
 
 ### AI usage and limits
-- Dashboard: an "AI usage" button beside the notifications, for roles with `AUDIT`, opens the usage in its own window, and a clear chat message when an AI limit is reached.
+- Dashboard: an "AI usage" button beside the notifications, for roles with `AUDIT`, opens the usage in a compact window (30-day totals, a table with a total row, readable user, task and day names), and a clear chat message when an AI limit is reached.
 - Contract: `AI_QUOTA_EXCEEDED` (429) on chat messages, `meta/usage/_search` for roles with `AUDIT`, and the caller's `budget` on a chat answer.
 - Usage log: every model call writes one `llm_call` row with tokens, cost estimate, latency and status, and no prompt or chat text.
 - Limits: daily tokens per user, turns per chat session and monthly model cost per tenant, all configuration.

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { canSeeUsage, usageTotals } from "./usage";
+import { canSeeUsage, usageKeyLabel, usageTotals } from "./usage";
 
 test("usage rows add up field by field", () => {
   const totals = usageTotals([
@@ -13,4 +13,21 @@ test("usage rows add up field by field", () => {
 test("AI usage is for audit roles only", () => {
   expect(canSeeUsage({ features: ["CHAT", "AUDIT"] })).toBe(true);
   expect(canSeeUsage({ features: ["CHAT", "SHARE"] })).toBe(false);
+});
+
+const words = { me: "aaaaaaaa-1111", t: (code) => code, locale: "en-GB" };
+
+test("a user row is named as you, another user or a scheduled run", () => {
+  expect(usageKeyLabel("USER", "aaaaaaaa-1111", words)).toBe("HCM_RA_AI_YOU");
+  expect(usageKeyLabel("USER", "bbbbbbbb-2222-3333", words)).toBe("HCM_RA_AI_GROUP_USER bbbbbbbb");
+  expect(usageKeyLabel("USER", "", words)).toBe("HCM_RA_AI_SCHEDULED");
+});
+
+test("task, day and model rows are readable", () => {
+  expect(usageKeyLabel("TASK", "CHAT", words)).toBe("HCM_RA_AI_TASK_CHAT");
+  expect(usageKeyLabel("TASK", "WORDING", words)).toBe("HCM_RA_AI_TASK_WORDING");
+  expect(usageKeyLabel("TASK", "OTHER", words)).toBe("OTHER");
+  expect(usageKeyLabel("DAY", "2026-03-05", words)).toBe("5 Mar 2026");
+  expect(usageKeyLabel("MODEL", "model-x", words)).toBe("model-x");
+  expect(usageKeyLabel("MODEL", "", words)).toBe("—");
 });
