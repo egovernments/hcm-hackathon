@@ -1,0 +1,22 @@
+{
+  "ResponseInfo": {"apiId": "seed", "status": "successful"},
+  "Boundary": [
+    {"id": "seed-boundary-v01", "tenantId": "demo", "code": "V01", "geometry": {"type": "Polygon", "coordinates": [[[1.992, 1.989], [2.008, 1.989], [2.008, 2.005], [1.992, 2.005], [1.992, 1.989]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-v02", "tenantId": "demo", "code": "V02", "geometry": {"type": "Polygon", "coordinates": [[[2.016, 1.993], [2.032, 1.993], [2.032, 2.009], [2.016, 2.009], [2.016, 1.993]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-v03", "tenantId": "demo", "code": "V03", "geometry": {"type": "Polygon", "coordinates": [[[2.034, 1.992], [2.05, 1.992], [2.05, 2.008], [2.034, 2.008], [2.034, 1.992]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-v04", "tenantId": "demo", "code": "V04", "geometry": {"type": "Polygon", "coordinates": [[[1.991, 2.011], [2.007, 2.011], [2.007, 2.027], [1.991, 2.027], [1.991, 2.011]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-v05", "tenantId": "demo", "code": "V05", "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[2.009, 2.01], [2.025, 2.01], [2.025, 2.026], [2.009, 2.026], [2.009, 2.01]]]}", "additionalDetails": null},
+    {"id": "seed-boundary-v06", "tenantId": "demo", "code": "V06", "geometry": {"type": "Polygon", "coordinates": [[[2.034, 2.014], [2.05, 2.014], [2.05, 2.03], [2.034, 2.03]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-v07", "tenantId": "demo", "code": "V07", "geometry": {"type": "Polygon", "coordinates": [[[1.991, 2.033], [2.007, 2.033], [2.007, 2.049], [1.991, 2.049], [1.991, 2.033]], [[1.996, 2.038], [2.002, 2.038], [2.002, 2.044], [1.996, 2.044], [1.996, 2.038]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-v08", "tenantId": "demo", "code": "V08", "geometry": {"type": "MultiPolygon", "coordinates": [[[[2.009, 2.033], [2.025, 2.033], [2.025, 2.04], [2.009, 2.04], [2.009, 2.033]]], [[[2.009, 2.042], [2.025, 2.042], [2.025, 2.049], [2.009, 2.049], [2.009, 2.042]]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-v09", "tenantId": "demo", "code": "V09", "geometry": {"type": "Polygon", "coordinates": [[[2.044, 2.04], [2.0444, 2.04], [2.0444, 2.0404], [2.044, 2.0404], [2.044, 2.04]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-v10", "tenantId": "demo", "code": "V10", "geometry": {"type": "Point", "coordinates": [1.998, 2.056]}, "additionalDetails": null},
+    {"id": "seed-boundary-v11", "tenantId": "demo", "code": "V11", "geometry": {"type": "Polygon", "coordinates": [[[2.015, 2.052], [2.031, 2.052], [2.031, 2.068], [2.015, 2.068], [2.015, 2.052]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-v12", "tenantId": "demo", "code": "V12", "geometry": {"type": "Polygon", "coordinates": [[[2.021, 2.052], [2.049, 2.052], [2.049, 2.068], [2.021, 2.068], [2.021, 2.052]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-v90", "tenantId": "demo", "code": "V90", "geometry": null, "additionalDetails": null},
+    {"id": "seed-boundary-hf_alder", "tenantId": "demo", "code": "HF_ALDER", "geometry": {"type": "Polygon", "coordinates": [[[1.992, 1.977], [2.032, 1.977], [2.032, 2.005], [1.992, 2.005], [1.992, 1.977]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-w01", "tenantId": "demo", "code": "W01", "geometry": {"type": "Polygon", "coordinates": [[[2.0, 1.989], [2.024, 1.989], [2.024, 2.005], [2.0, 2.005], [2.0, 1.989]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-w02", "tenantId": "demo", "code": "W02", "geometry": {"type": "Polygon", "coordinates": [[[1.991, 2.019], [2.025, 2.019], [2.025, 2.027], [1.991, 2.027], [1.991, 2.019]]]}, "additionalDetails": null},
+    {"id": "seed-boundary-w03", "tenantId": "demo", "code": "W03", "geometry": {"type": "Polygon", "coordinates": [[[2.033, 2.029], [2.049, 2.029], [2.049, 2.068], [2.033, 2.068], [2.033, 2.029]]]}, "additionalDetails": null}
+  ]
+}

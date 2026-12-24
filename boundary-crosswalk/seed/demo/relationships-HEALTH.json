@@ -1,0 +1,75 @@
+{
+  "ResponseInfo": {
+    "apiId": "seed",
+    "status": "successful"
+  },
+  "TenantBoundary": [
+    {
+      "tenantId": "demo",
+      "hierarchyType": "HEALTH",
+      "boundary": [
+        {
+          "id": "seed-health-nor",
+          "code": "NOR",
+          "boundaryType": "COUNTRY",
+          "children": [
+            {
+              "id": "seed-health-d_east",
+              "code": "D_EAST",
+              "boundaryType": "DISTRICT",
+              "children": [
+                {
+                  "id": "seed-health-hf_alder",
+                  "code": "HF_ALDER",
+                  "boundaryType": "HEALTH_FACILITY",
+                  "children": [
+                    {"id": "seed-health-v01", "code": "V01", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-health-v02", "code": "V02", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-health-v03", "code": "V03", "boundaryType": "VILLAGE", "children": []}
+                  ]
+                },
+                {
+                  "id": "seed-health-hf_birch",
+                  "code": "HF_BIRCH",
+                  "boundaryType": "HEALTH_FACILITY",
+                  "children": [
+                    {"id": "seed-health-v04", "code": "V04", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-health-v05", "code": "V05", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-health-v06", "code": "V06", "boundaryType": "VILLAGE", "children": []}
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "seed-health-d_west",
+              "code": "D_WEST",
+              "boundaryType": "DISTRICT",
+              "children": [
+                {
+                  "id": "seed-health-hf_cedar",
+                  "code": "HF_CEDAR",
+                  "boundaryType": "HEALTH_FACILITY",
+                  "children": [
+                    {"id": "seed-health-v07", "code": "V07", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-health-v08", "code": "V08", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-health-v09", "code": "V09", "boundaryType": "VILLAGE", "children": []}
+                  ]
+                },
+                {
+                  "id": "seed-health-hf_dove",
+                  "code": "HF_DOVE",
+                  "boundaryType": "HEALTH_FACILITY",
+                  "children": [
+                    {"id": "seed-health-v10", "code": "V10", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-health-v11", "code": "V11", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-health-v12", "code": "V12", "boundaryType": "VILLAGE", "children": []}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

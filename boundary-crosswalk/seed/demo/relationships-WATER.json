@@ -1,0 +1,38 @@
+{
+  "ResponseInfo": {
+    "apiId": "seed",
+    "status": "successful"
+  },
+  "TenantBoundary": [
+    {
+      "tenantId": "demo",
+      "hierarchyType": "WATER",
+      "boundary": [
+        {
+          "id": "seed-water-wnor",
+          "code": "WNOR",
+          "boundaryType": "COUNTRY",
+          "children": [
+            {
+              "id": "seed-water-scheme_a",
+              "code": "SCHEME_A",
+              "boundaryType": "WATER_SCHEME",
+              "children": [
+                {"id": "seed-water-w01", "code": "W01", "boundaryType": "SUPPLY_AREA", "children": []},
+                {"id": "seed-water-w02", "code": "W02", "boundaryType": "SUPPLY_AREA", "children": []}
+              ]
+            },
+            {
+              "id": "seed-water-scheme_b",
+              "code": "SCHEME_B",
+              "boundaryType": "WATER_SCHEME",
+              "children": [
+                {"id": "seed-water-w03", "code": "W03", "boundaryType": "SUPPLY_AREA", "children": []}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

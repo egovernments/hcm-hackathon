@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boundary crosswalk</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/web/styles.css">
+</head>
+<body>
+  <a class="skip" href="#tools">Skip to the tools</a>
+
+  <header class="top">
+    <div class="top-inner">
+      <p class="brand">Boundary crosswalk</p>
+      <div class="top-right">
+        <label class="field-inline" for="tenant">Data
+          <select id="tenant"></select>
+        </label>
+        <p class="signin-state" id="signin-state">Made-up data needs no sign-in</p>
+        <button type="button" class="small on-dark" id="signin-open" hidden>Sign in to real data</button>
+      </div>
+    </div>
+  </header>
+
+  <p class="banner" id="banner" role="note" hidden></p>
+
+  <main>
+    <section class="why" id="why" aria-labelledby="why-title">
+      <div class="why-head">
+        <h1 id="why-title">Do different maps of the same ground line up?</h1>
+        <button type="button" class="primary narrow" id="tour-start" hidden>Show me</button>
+      </div>
+      <p class="lead">Programmes draw the same ground differently. A village sits under a health
+        facility in one map and under a distribution hub in another. HCM stores both maps but
+        cannot relate them.</p>
+      <button type="button" class="strip" id="picture-toggle" aria-expanded="false" aria-controls="picture" hidden>Show the two maps again</button>
+      <div class="picture card loading" id="picture" aria-live="off">
+        <p class="muted">Loading the two maps…</p>
+      </div>
+    </section>
+
+    <section class="questions" aria-labelledby="questions-title">
+      <h2 id="questions-title">Start with a question</h2>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <section class="tools" id="tools" aria-labelledby="tools-title">
+      <h2 id="tools-title" class="visually-hidden">Compare areas</h2>
+      <div class="chooser card" id="chooser" aria-labelledby="chooser-title">
+        <h3 id="chooser-title">Choose areas</h3>
+        <fieldset class="ask" id="ask">
+          <legend>What do you want to know?</legend>
+          <label><input type="radio" name="ask" value="compare" checked> Do these areas overlap, and by how much?</label>
+          <label><input type="radio" name="ask" value="translate"> What is this area called in another map?</label>
+          <label><input type="radio" name="ask" value="footprint"> Where did this campaign really work?</label>
+          <label><input type="radio" name="ask" value="locate"> Where is this place in each map?</label>
+        </fieldset>
+        <p class="muted" id="chooser-help"></p>
+        <ul class="chips" id="chips" aria-label="Chosen areas"></ul>
+        <div class="tabs" role="tablist" aria-label="Where to pick from">
+          <button type="button" role="tab" id="tab-map" aria-controls="panel-map" aria-selected="true">From a map</button>
+          <button type="button" role="tab" id="tab-campaigns" aria-controls="panel-campaigns" aria-selected="false" tabindex="-1">Campaigns</button>
+        </div>
+        <div role="tabpanel" id="panel-map" aria-labelledby="tab-map">
+          <label class="field" for="tree">Map
+            <select id="tree"></select>
+          </label>
+          <div id="typed" hidden>
+            <label class="field" for="tree-typed">Your sign-in cannot list this tenant's maps. Type the name of one
+              <input id="tree-typed" type="text" autocomplete="off" spellcheck="false">
+            </label>
+            <button type="button" class="small" id="tree-open">Open this map</button>
+          </div>
+          <nav class="crumbs" id="crumbs" aria-label="Where you are in this map"></nav>
+          <label class="field" for="search">Search this level
+            <input id="search" type="search" autocomplete="off" spellcheck="false">
+          </label>
+          <ul class="rows" id="rows"></ul>
+          <p class="muted" id="rows-note" role="status"></p>
+        </div>
+        <div role="tabpanel" id="panel-campaigns" aria-labelledby="tab-campaigns" hidden>
+          <ul class="rows" id="campaigns"></ul>
+        </div>
+        <div class="recent" id="recent" hidden>
+          <h4>Recently chosen</h4>
+          <ul class="rows" id="recent-rows"></ul>
+        </div>
+        <div class="copied" id="copied" hidden>
+          <p id="copied-note"></p>
+          <fieldset class="ask">
+            <legend>Which records?</legend>
+            <label><input type="radio" name="records" value="all" checked> All records filed there</label>
+            <label><input type="radio" name="records" value="households"> Households only</label>
+          </fieldset>
+        </div>
+        <div class="target" id="target" hidden>
+          <label class="field" for="target-tree">Restate it in this map
+            <select id="target-tree"></select>
+          </label>
+          <label class="field" for="target-level">At this level
+            <select id="target-level"></select>
+          </label>
+        </div>
+        <button type="button" class="primary" id="compare" disabled>Compare these areas</button>
+      </div>
+
+      <div class="result" id="result" tabindex="-1" aria-live="polite" aria-labelledby="result-title">
+        <h3 id="result-title" class="visually-hidden">Result</h3>
+        <div id="tour" hidden></div>
+        <div id="tour-means" hidden></div>
+        <div id="result-body"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <details class="about card">
+      <summary>About this service</summary>
+      <h2>What it reads</h2>
+      <p>Boundary maps and projects from HCM, and counts of records by place. It reads counts
+        only: no names, households or exact positions. It writes nothing and stores nothing;
+        what it has read is held in memory for a few minutes and then forgotten.</p>
+      <h2>The four calls</h2>
+      <ul class="plain">
+        <li><strong>Footprint:</strong> the ground one area, project or campaign covers.</li>
+        <li><strong>Compare:</strong> where two or more of them meet and part, and for how many days.</li>
+        <li><strong>Translate:</strong> one area restated in the units of another map.</li>
+        <li><strong>Locate:</strong> where a place sits in each map.</li>
+      </ul>
+      <h2>Its limits</h2>
+      <ul class="plain">
+        <li>Where two maps share names for their smallest units, answers are exact. Otherwise
+          they are worked out in cells of ground about one kilometre across, so anything
+          smaller than a cell cannot be told apart.</li>
+        <li>Answers by shape are shares of area, not of people.</li>
+        <li>Answers by records show where work was filed, not where a boundary is. Small
+          counts are hidden, so a place with very few records can look empty.</li>
+        <li>Record counts cover everything filed in a place unless a campaign's own tasks are asked for.</li>
+      </ul>
+    </details>
+    <p id="foot-note">Counts only. No names, households or exact positions are read.</p>
+  </footer>
+
+  <dialog class="card" id="signin" aria-labelledby="signin-title">
+    <form id="signin-form">
+      <h2 id="signin-title">Sign in to real data</h2>
+      <p class="muted">Use your HCM sign-in. It is sent to HCM through this service and kept nowhere.
+        Reloading the page signs you out.</p>
+      <label class="field" for="signin-user">Username
+        <input id="signin-user" type="text" autocomplete="username" required>
+      </label>
+      <label class="field" for="signin-password">Password
+        <input id="signin-password" type="password" autocomplete="current-password" required>
+      </label>
+      <label class="field" for="signin-tenant">Tenant
+        <input id="signin-tenant" type="text" autocomplete="off" spellcheck="false" required aria-describedby="signin-tenant-hint">
+      </label>
+      <p class="muted" id="signin-tenant-hint">The tenant this login belongs to, as your administrator gave it to you.</p>
+      <p class="signin-problem" id="signin-problem" role="alert"></p>
+      <div class="row-actions">
+        <button type="submit" class="primary narrow" id="signin-submit">Sign in</button>
+        <button type="button" class="small quiet" id="signin-cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs id="patterns"></defs></svg>
+  <script type="module" src="/web/app.js"></script>
+</body>
+</html>
