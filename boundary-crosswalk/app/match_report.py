@@ -214,7 +214,7 @@ def summary(sides: list[Side], pairs: list[dict], figures: dict, settings: Setti
         said.append(f"Every place has a partner{' on at least one other map' if many else ''}.")
     if len(sides) > 2:
         whole = figures["groups"]
-        text = f"{_count(whole['onAllSides'], 'place is', 'places are')} on all {len(sides)} sides"
+        text = f"{_count(whole['onAllSides'], 'place is', 'places are')} on all {len(sides)} maps"
         if whole["confidence"]:
             text += f"; together they overlap at {whole['confidence']['median']:.2f} on the median"
         said.append(text + ".")
