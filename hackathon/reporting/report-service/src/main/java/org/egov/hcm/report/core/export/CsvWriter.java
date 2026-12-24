@@ -4,6 +4,7 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -203,12 +204,15 @@ public class CsvWriter implements ReportWriter {
             this.column = column;
             this.options = options;
             this.guard = guard;
-            String pattern = column.format();
+            String pattern = column.format() == null && column.type() == ColumnType.PERCENT ? "0.00" : column.format();
             boolean temporal = column.type() == ColumnType.DATE || column.type() == ColumnType.DATETIME;
             boolean numeric = column.type() == ColumnType.INTEGER || column.type() == ColumnType.DECIMAL || column.type() == ColumnType.PERCENT;
             this.dateFormat = pattern != null && temporal ? DateTimeFormatter.ofPattern(pattern, Locale.ROOT) : null;
             this.numberFormat = pattern != null && numeric
                     ? new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.ROOT)) : null;
+            if (numberFormat != null) {
+                numberFormat.setRoundingMode(RoundingMode.HALF_UP);
+            }
         }
 
         String text(Object value) {
