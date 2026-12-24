@@ -22,3 +22,13 @@ test("a call the caller counts as health is never cleared, and another place's n
 test("none of the known sentences about illness is cleared because a kind stands beside it", async () => {
   for (const x of [...ILL, ...FAINT, ...HIDDEN]) for (const kind of ["shortage", "refusal", "other"]) { const text = typeof x === "string" ? x : x.text; assert.equal(typeof text, "string"); assert.notEqual(await said(text, kind), "no", text); }
 });
+test("the plain words for medicine that has run out tell of a death when they are said of somebody", async () => {
+  const ANYWHERE = ["About sixty children are waiting in Belozu, 1 is no more.", "The children are waiting. 1 is no more.", "Many parents refuse the medicine since 3 are no more.", "2 are no more since yesterday.", "1 khatam ho gaya.", "Il est fini.", "All are no more.", "The store is finished, 2 are no more.", "Yahan ab nahi hai.", "The children are waiting. Nothing left.", "Medicine has arrived. All is finished here.", "Medicine is finished. We need more, out here it is empty now."];
+  for (const kind of [undefined, "shortage", "refusal", "data", "other"]) {
+    for (const text of ANYWHERE) assert.notEqual(await said(text, kind), "no", `${kind}: ${text}`);
+    for (const text of ["Musa is no more since this morning.", "Medicine has run out, Musa is finished.", "Musa khatam ho gaya."]) assert.notEqual(await said(text, kind, "Musa"), "no", `${kind}: ${text}`);
+  }
+});
+test("said of supplies, the same words stay plain, with amounts, a time and the place", async () => {
+  for (const text of ["The medicine is no more.", "Medicine is finished in Belozu.", "Belozu mein dawai khatam ho gayi hai.", "No more medicine since yesterday.", "The box arrived at 10, stock is fine now.", "We have run out, please send 50 doses."]) assert.equal(await said(text, "shortage"), "no", text);
+});

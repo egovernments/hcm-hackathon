@@ -35,12 +35,26 @@ const PLAIN = new Set(`you
   अब आ आज और कल का की कुछ के खत्म ख़त्म गई गया जल्दी ठीक दवा दवाई नहीं बजे भेजो भेजें में यहाँ से सब सुबह स्टॉक है हैं हो`.split(/\s+/));
 // A field with nothing but a figure, such as "count":15, isn't text. Nor is the kind Core wrote beside a call, unless it is "health".
 const FIELDS = /"\w+":\d+(?=[,}])|"kind":"(?:shortage|refusal|data|other)"(?=[,}])/g;
-/** The name of the place the report came from says nothing about anybody's health. Only that name, as a whole word, and only after the signs of illness were looked for in the full text. */
-const withoutPlace = (text, place) => { const name = place?.split("/").at(-1); return name ? text.replace(new RegExp(`(?: (?:in|at|here in) )?(?<![\\p{L}\\p{M}\\p{N}])${RegExp.escape(name)}(?![\\p{L}\\p{M}\\p{N}])`, "giu"), "") : text; };
+/** The name of the place the report came from says nothing about anybody's health, but only where it stands as a place: "in Belozu", "Belozu mein". Anywhere else somebody may be called that. */
+const withoutPlace = (text, place) => {
+  const name = place?.split("/").at(-1); if (!name) return text; const n = RegExp.escape(name), start = "(?<![\\p{L}\\p{M}\\p{N}])", end = "(?![\\p{L}\\p{M}\\p{N}])";
+  return text.replace(new RegExp(` ?${start}(?:here )?(?:in|at) ${n}${end}|${start}${n} (?:mein|में)${end}`, "giu"), "");
+};
+// "1 is no more", "khatam ho gaya": the plain words for medicine that has run out also tell of a death. So the words for an end count as plain only with the supplies they belong to, right beside them.
+const SUPPLY = "(?:medicines?|drugs?|spaq|stock|doses|box(?:es)?|cartons?|deliver(?:y|ies)|suppl(?:y|ies)|médicaments?|livraison|dawai?|दवा|दवाई|स्टॉक)";
+const END = "(?:no more|finish(?:ed)?|empty|fini|khatam|khatm|खत्म|ख़त्म|nahin? hai|नहीं है)", LINK = "(?:is|are|was|were|has|have|been|est|sont|here|now|all|already|still|today|completely|yahan|ab|bilkul|sab|यहाँ|अब|सब)";
+const SUPPLY_END = words(`${SUPPLY}(?: ${LINK}){0,4} ${END}|no more ${SUPPLY}|empty (?:box(?:es)?|cartons?)|(?:store|shelf) is empty`), ANY_END = words(END);
+/** A number tells how many of something: of people waiting or refusing (taken out before), or of supplies; or it is a time. Alone it may be somebody. */
+const COUNTED = words(`\\d+(?:[.,]\\d+)*(?: (?:more|empty|new|full))? ${SUPPLY}|at \\d{1,2}(?=\\s*(?:[,;.!?]|$))|\\d{1,2}:\\d\\d`);
+/** In doubt it is about health. So each sentence must name supplies, or hold nothing but a time, a place, thanks and the like. */
+const NAMES_SUPPLY = words(`${SUPPLY}|dose|shortage|rupture|restocked|refilled|shelf|store|(?:run|ran) out|दवाइयाँ`), SMALL = new Set("a the and but also here there there's now today yesterday tomorrow morning this since still until already again ok okay good fine please pls sir madam thanks thank you very urgent soon jaldi kripya aaj kal subah abhi se merci beaucoup bien bon s'il vous plaît svp hier ici aujourd'hui ce matin depuis et dhanyavaad dhanyawad shukriya धन्यवाद शुक्रिया आज कल सुबह से जल्दी".split(" "));
+const aboutSupplies = (t) => t.split(/[.!?;।]+/).every((s) => NAMES_SUPPLY.test(s) || (s.match(/[\p{L}\p{M}']+/gu) ?? []).every((w) => SMALL.has(w)));
 function health(outside, place) {
   if (SYMPTOM.test(outside) || ILL.test(outside) || ILL_HINDI.test(outside)) return "yes";
-  const rest = withoutPlace(outside, place).replace(FIELDS, " ").replace(WAITING, " ").replace(REFUSING, " ").toLowerCase().replaceAll("’", "'").match(/[\p{L}\p{M}']+/gu) ?? [];
-  return rest.every((w) => PLAIN.has(w)) && [YES, NO, REFUSING, THANKS].some((x) => x.test(withoutPlace(outside, place))) ? "no" : "unsure";
+  const all = (t, re, by) => t.replace(new RegExp(re.source, "giu"), by), text = withoutPlace(outside, place), bare = all(all(text.replace(FIELDS, " "), WAITING, " ; "), REFUSING, " ; ").toLowerCase().replaceAll("’", "'").replace(/ +/g, " ");
+  if (!(bare.match(/[\p{L}\p{M}']+/gu) ?? []).every((w) => PLAIN.has(w))) return "unsure";
+  const rest = all(bare, SUPPLY_END, " ; "); if (ANY_END.test(rest) || /\p{N}/u.test(all(rest, COUNTED, " ; ").replace(/[{}":,]*(?=\p{N})/gu, " "))) return "unsure";
+  return aboutSupplies(bare) && [YES, NO, REFUSING, THANKS].some((x) => x.test(text)) ? "no" : "unsure";
 }
 
 function judge({ question, outside, event }) {
