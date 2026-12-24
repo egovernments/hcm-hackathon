@@ -59,7 +59,7 @@ test("a name, a number or anything else that was said never gets into the messag
 
 test("nobody else has reported a shortage: the desk says before the yes that the state manager decides, and the officer can't say that yes", async (t) => {
   const e = await engine(t), x = ask(people.district, { place: TRIAVIZU }); await e.rest();
-  assert.equal(x.c.yes, "above"); assert.match(x.c.question, /^Nobody else has reported from Triavizu that medicine is running out, so the state manager decides after your yes\./); assert.equal(x.state, "waiting"); assert.match(x.say, /The state manager has to say yes/);
+  assert.equal(x.c.yes, "above"); assert.match(x.c.question, /^Nobody else has reported from Triavizu that medicine is running out, so the state manager has the last word\./); assert.equal(x.state, "waiting"); assert.match(x.say, /The state manager decides before the warehouse is asked/);
   assert.equal(requests(e, "action.started").length, 0); const [r] = gate.waiting(people.state).items; assert.equal(r.can_answer, true); assert.equal(r.waits_for.role, "state");
   assert.throws(() => gate.answer({ asked: r.id, who: people.district, yes: true, contents_hash: r.contents_hash }), (y) => y.status === 403); refused(() => W.check(people.district, { place: TRIAVIZU }), "waits");
   gate.answer({ asked: r.id, who: people.state, yes: true, contents_hash: r.contents_hash }); await e.rest(); assert.equal(requests(e, "action.done").length, 1);
@@ -71,7 +71,7 @@ test("the officer's own report is nobody else's: it doesn't make their yes enoug
 
 test("a request that already waits for the officer is the one their yes sends, not a second one", async (t) => {
   const e = await engine(t); e.says("anna", SHORT, "shortage"); await e.rest(); assert.equal(requests(e).length, 1);
-  const x = ask(people.district, { place: BELOZU }); await e.rest(); assert.equal(x.c.state, "waiting"); assert.match(x.c.question, /already waiting for your yes/); assert.deepEqual([requests(e).length, requests(e, "action.done").length], [1, 1]);
+  const x = ask(people.district, { place: BELOZU }); await e.rest(); assert.equal(x.c.state, "waiting"); assert.match(x.c.question, /already waiting for your answer/); assert.deepEqual([requests(e).length, requests(e, "action.done").length], [1, 1]);
 });
 
 test("rights: other areas, partner, supervisor, analyst, the levels above, another organisation and the engine's own accounts", async (t) => {
@@ -87,7 +87,7 @@ test("rights: other areas, partner, supervisor, analyst, the levels above, anoth
 
 test("how it stands: none, waiting, done, who by role and when, a repeat; without a name or a person's id", async (t) => {
   const e = await engine(t), of = (who = people.district) => W.list(who).places.find((p) => p.place === BELOZU); assert.equal(of().state, "none"); assert.equal(of().yes, "above");
-  await e.two(); assert.equal(of().state, "waiting"); assert.equal(of().yes, "own"); assert.match(of().say, /waiting for the district officer's yes/);
+  await e.two(); assert.equal(of().state, "waiting"); assert.equal(of().yes, "own"); assert.match(of().say, /waiting for the district officer's answer/);
   ask(people.district, { place: BELOZU }); await e.rest(); await e.wait(120); ask(people.district, { place: BELOZU, again: true }); await e.rest();
   const now = of(people.supervisor); assert.equal(now.state, "done"); assert.match(now.say, /The message is simulated\.$/); assert.deepEqual(now.requests.map((r) => r.repeat), [true, false]); assert.ok(now.requests.every((r) => r.by_role === "District data officer" && r.asked_at && r.approved_at && r.done_at));
   assert.ok(!/"district"|person_|act_/.test(JSON.stringify(W.list(people.supervisor))));
@@ -104,6 +104,6 @@ test("one yes, one request: the same key twice, another content under it, and an
 test("a request resting on the officer's own message: the refusal doesn't claim that it waits for the state manager", async (t) => {
   const e = await engine(t, { on: false }); e.says("district", SHORT, "shortage", { event: { actor: { kind: "person", id: "district", role: "district" } } }); await e.rest();
   const [a] = requests(e); assert.ok(a, "the agent asked"); assert.equal(a.data.waits_for.role, "district");
-  assert.throws(() => W.check(people.district, { place: BELOZU }), (x) => { assert.equal(x.code, "waits"); assert.equal(x.message, "A request for Belozu is waiting for the district officer's yes."); return true; });
-  assert.equal(W.list(people.district).places.find((x) => x.place === BELOZU).say, "A request for Belozu is waiting for the district officer's yes.");
+  assert.throws(() => W.check(people.district, { place: BELOZU }), (x) => { assert.equal(x.code, "waits"); assert.equal(x.message, "A request for Belozu is waiting for the district officer's answer."); return true; });
+  assert.equal(W.list(people.district).places.find((x) => x.place === BELOZU).say, "A request for Belozu is waiting for the district officer's answer.");
 });

@@ -435,6 +435,7 @@ patterns:
 
 # The report a district officer hears on the phone, and the sentences after their answer. spoken.mjs puts them together from the log; no model writes or changes them.
 # For the ear: short sentences, the most important thing first, 20 seconds at most, no full stop inside a sentence. No time: campaign time would sound wrong in the room, the page shows it. No symptom, no name, and never the caller's own words.
+# None of them holds a word the desk takes for agreement ("yes", "okay", "all right", "correct"): it hears its own voice, and could take it for the officer's answer. A test has the list.
 # STILL TO BE TRANSLATED: only English so far. Add fr and hi below each line; code notices when a language is complete.
 spoken:
   opening: { en: "This is the campaign desk with a report for {area}." }
@@ -457,18 +458,18 @@ spoken:
   other: { en: "there is something else to read" }
   more: { en: "There is more on your page." }
   ask_stock: { en: "Shall I ask the warehouse for more medicine for {place}?" }
-  ask_nothing: { en: "Nothing needs your yes. Please say: understood." }
+  ask_nothing: { en: "There is nothing to decide. If you have understood, please say so." }
   # After the answer. "yes" is for when the answer is stored, "failed" for when the step didn't work after it.
   reply_yes: { en: "Thank you. I'm asking the warehouse for more medicine for {place} now. Goodbye." }
-  reply_no: { en: "All right. I won't ask the warehouse. The reports stay on your page. Goodbye." }
+  reply_no: { en: "I see. I won't ask the warehouse. The reports stay on your page. Goodbye." }
   reply_understood: { en: "Thank you. I have noted that. Goodbye." }
   reply_again: { en: "I'll say it again." }
-  reply_unclear: { en: "I didn't understand that. Please say yes, no, or say it again." }
-  reply_unclear_plain: { en: "I didn't understand that. Please say understood, or say it again." }
+  reply_unclear: { en: "I didn't understand that. Please answer the question, or say: again." }
+  reply_unclear_plain: { en: "I didn't understand that. If you have understood the report, please say so, or say: again." }
   reply_silent: { en: "I didn't hear an answer. The question stays on your page. Goodbye." }
   reply_silent_plain: { en: "I didn't hear an answer. The report stays on your page. Goodbye." }
   reply_already: { en: "Somebody has already answered this. You can read it on your page. Goodbye." }
-  reply_failed: { en: "Your yes is noted, but I couldn't ask the warehouse. Please look at your page. Goodbye." }
+  reply_failed: { en: "Your answer is noted, but I couldn't ask the warehouse. Please look at your page. Goodbye." }
   # The warehouse was asked before, or nobody has proposed it yet: the desk offers it, and proposes only after a yes.
   ask_stock_again: { en: "The warehouse was asked for {place} {ago}. Shall I ask again?" }
   ago_now: { en: "a moment ago" }
@@ -484,17 +485,17 @@ spoken:
   own_again: { en: "Shall I ask again for {place}?" }
   own_again_details: { en: "Shall I ask again for {place}, for {details}?" }
   own_ask_details: { en: "Shall I ask the warehouse for more medicine for {place}, for {details}?" }
-  own_above: { en: "Nobody else has reported from {place} that medicine is running out, so the state manager decides after your yes." }
+  own_above: { en: "Nobody else has reported from {place} that medicine is running out, so the state manager has the last word." }
   own_no_medicine: { en: "I can't pass on that name of a medicine." }
   own_no_quantity: { en: "I can't pass on that amount." }
-  own_waits: { en: "A request for {place} is already waiting for your yes. Shall I send it?" }
-  own_waits_as_is: { en: "A request for {place} is already waiting for your yes. I can only send it as it is, without a medicine or an amount. Shall I send it?" }
-  own_waits_above: { en: "A request for {place} is waiting for the state manager's yes." }
+  own_waits: { en: "A request for {place} is already waiting for your answer. Shall I send it?" }
+  own_waits_as_is: { en: "A request for {place} is already waiting for your answer. I can only send it as it is, without a medicine or an amount. Shall I send it?" }
+  own_waits_above: { en: "A request for {place} is waiting for the state manager's answer." }
   own_told: { en: "I'm asking the warehouse for {place} now." }
-  own_told_above: { en: "I have passed it on. The state manager has to say yes before the warehouse is asked." }
+  own_told_above: { en: "I have passed it on. The state manager decides before the warehouse is asked." }
   said_none: { en: "The warehouse hasn't been asked for {place}." }
-  said_waiting: { en: "A request for {place} is waiting for the district officer's yes." }
-  said_approved: { en: "Somebody said yes for {place}. The message to the warehouse is on its way." }
+  said_waiting: { en: "A request for {place} is waiting for the district officer's answer." }
+  said_approved: { en: "The request for {place} was accepted. The message to the warehouse is on its way." }
   said_done: { en: "The warehouse was asked for {place} {ago}." }
   said_rejected: { en: "The answer for {place} was no, {ago}. The warehouse wasn't asked." }
   said_expired: { en: "Nobody answered the request for {place} in time. The warehouse wasn't asked." }

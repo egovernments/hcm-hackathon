@@ -1,6 +1,8 @@
 // The report by call. All places and reports are made up.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
 import { textProblems } from "../check.mjs";
 import { spoken } from "../patterns.mjs";
 import { kindOfCall } from "../kinds.mjs";
@@ -22,7 +24,7 @@ test("two calls and a proposal, word for word", () => {
   assert.deepEqual([s.language, s.translated], ["en", false], "still to be translated");
 });
 test("one report, several of the same kind, unconfirmed ones, nothing to propose", () => {
-  assert.equal(text([r("data", "Belozu")]), "This is the campaign desk with a report for Belepim. One supervisor has called. In Belozu, there is a problem with phones or data. Nothing needs your yes. Please say: understood.");
+  assert.equal(text([r("data", "Belozu")]), "This is the campaign desk with a report for Belepim. One supervisor has called. In Belozu, there is a problem with phones or data. There is nothing to decide. If you have understood, please say so.");
   assert.match(text([r("shortage", "Belozu"), r("shortage", "Triavizu")]), /In Belozu and Triavizu, medicine is running out\./);
   assert.match(text(["Belozu", "Triavizu", "Aba", "Oke"].map((p) => r("refusal", p))), /In four places, among them Belozu, Triavizu and Aba, families are refusing\./);
   assert.match(text([r("shortage", "Belozu", { confirmed: false })], ask("Belozu")), /Not confirmed: in Belozu, medicine is running out\. Shall I ask/);
@@ -68,7 +70,7 @@ test("the sentences after the answer", () => {
   const step = ask("Belozu"), say = (w, s = step) => spokenReply(w, { step: s }).text;
   assert.equal(say("yes"), "Thank you. I'm asking the warehouse for more medicine for Belozu now. Goodbye.");
   assert.match(say("no"), /I won't ask the warehouse/); assert.equal(say("understood", null), "Thank you. I have noted that. Goodbye."); assert.equal(say("again"), "I'll say it again.");
-  assert.match(say("unclear"), /yes, no, or say it again/); assert.match(say("unclear", null), /understood, or say it again/);
+  assert.match(say("unclear"), /answer the question, or say: again/); assert.match(say("unclear", null), /understood the report, please say so, or say: again/);
   assert.match(say("silent"), /question stays/); assert.match(say("silent", null), /report stays/); assert.match(say("already"), /already answered/); assert.match(say("failed"), /couldn't ask the warehouse/);
   assert.equal(FIXED.again, say("again")); assert.equal(FIXED.unclear, say("unclear")); assert.equal(FIXED.unclear_plain, say("unclear", null)); assert.equal(FIXED.silent, say("silent")); assert.equal(FIXED.silent_plain, say("silent", null));
   for (const w of ["yes", "no", "understood", "again", "unclear", "silent", "already", "failed"]) spokenWell(say(w));
@@ -93,4 +95,15 @@ test("a call is sorted into one of five kinds; what isn't clear stays open, and 
   assert.equal(kindOfCall("It is finished here", { health: "no", shortage: "yes" }), "shortage", "the judge's answer comes first");
   assert.equal(kindOfCall("SPAQ is not here", { health: "unsure", shortage: "yes" }), "health"); assert.equal(kindOfCall("a boy is vomiting", { health: "no" }), "health");
   assert.equal(kindOfCall("The medicine ran out last week", { health: "no", shortage: "no" }), "other"); assert.equal(kindOfCall("SPAQ is finished here", { shortage: "failed" }), "shortage");
+});
+
+// The desk listens while it speaks. Whatever it takes for agreement (its owner's list, 24 December) must not come from the engine's own sentences.
+const AGREES = /\b(yes|yeah|yep|yup|ok|okay|al ?right|all right|sure|of course|correct|exactly|absolutely|definitely|go ahead|right|true|(let'?s )?do (it|that)|go for (it|that)|i agree|i approve|oui|haan|haa)\b|हाँ|हां|d'accord/iu;
+test("no sentence the desk speaks for the engine holds a word it would take for agreement", () => {
+  const spoken = parse(readFileSync(new URL("../patterns.yaml", import.meta.url), "utf8")).spoken, all = Object.entries(spoken).flatMap(([id, says]) => Object.entries(says).map(([language, text]) => [`${id}.${language}`, text]));
+  assert.ok(all.length >= 60, `${all.length} sentences`); assert.deepEqual(all.filter(([, text]) => AGREES.test(text)), []);
+  assert.deepEqual(all.filter(([id, text]) => !/^reply_understood/.test(id) && /\bunderstood\W*$/i.test(text)), [], "in a call that only passes something on this word counts too, so no sentence ends with it");
+  for (const text of ["already waiting for your yes", "All right. I won't", "That is correct"]) assert.match(text, AGREES, "the list itself works");
+  // The refusals the desk reads aloud as they come (error.text). Only the lines that refuse; "yes" is also a word of the program.
+  for (const f of ["../../gate/warehouse.mjs", "../../core/calls.mjs", "../../gate/calls.mjs"]) for (const [, text] of readFileSync(new URL(f, import.meta.url), "utf8").matchAll(/(?:\bno\("\w+", |\bover\(|\bform\(|HttpError\(\d+, "\w+", |\bsay: )["`]([^"`]+)["`]/g)) assert.doesNotMatch(text, AGREES, f);
 });
