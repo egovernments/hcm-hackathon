@@ -347,7 +347,7 @@ class ChatTests {
     void anUnusedSessionClosesAndItsSpecCarriesOver() throws Exception {
         String session = open(national);
         model("propose_report", coverage("sheets", List.of(), "format", "CSV"));
-        Map<String, Object> asked = Map.of("text", "coverage report", "idempotencyKey", "before-closing-1");
+        Map<String, Object> asked = Map.of("text", "coverage report", "idempotencyKey", "same-message-2");
         when(clock.instant()).thenReturn(Instant.parse("2026-01-20T06:04:00Z"));
         JsonNode first = body(send(national, session, asked).andExpect(status().isOk())).get("message");
         when(clock.instant()).thenReturn(Instant.parse("2026-01-20T06:08:59Z"));
