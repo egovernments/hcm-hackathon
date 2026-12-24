@@ -1,0 +1,39 @@
+{
+  "note": "Made-up results of partners' earlier campaigns. Slots are positions in the sorted district list, as in partners.json.",
+  "organisations": [
+    { "name": "Child Health Trust", "results": [
+      { "category": "Vitamin A", "slot": 2, "startInDays": -190, "days": 5, "target": 42000, "reached": 38600, "cause": "none", "note": "", "shared": 1 },
+      { "category": "Vitamin A", "slot": 3, "startInDays": -190, "days": 5, "target": 36500, "reached": 22300, "cause": "transport", "note": "Villages across the river were not visited, no transport on two days", "shared": 2, "missed": "Four villages across the river", "worked": "A second visit on Sunday evening" },
+      { "category": "Vitamin A", "slot": 6, "startInDays": -190, "days": 5, "target": 51200, "reached": 33800, "cause": "away", "note": "Many families were away for seasonal farm work", "shared": 1, "missed": "Farm camps near the canal", "worked": "Messages through the village radio" },
+      { "category": "Deworming", "slot": 1, "startInDays": -310, "days": 4, "target": 28400, "reached": 26700, "cause": "none", "note": "", "shared": 1 },
+      { "category": "Deworming", "slot": 7, "startInDays": -310, "days": 4, "target": 31900, "reached": 20100, "cause": "missed", "note": "Children who do not go to school were missed", "shared": 1, "missed": "Children out of school in the market area" },
+      { "category": "Vitamin A", "slot": 3, "startInDays": -370, "days": 5, "target": 35800, "reached": 20410, "cause": "transport", "note": "One vehicle for the whole district", "shared": 0 },
+      { "category": "Vitamin A", "slot": 1, "startInDays": -190, "days": 5, "target": 48300, "reached": 42500, "cause": "none", "note": "", "shared": 1 },
+      { "category": "Nutrition screening", "slot": 2, "startInDays": -250, "days": 5, "target": 18600, "reached": 13210, "cause": "workers", "note": "Two teams for eleven villages", "shared": 1 },
+      { "category": "Nutrition screening", "slot": 1, "startInDays": -250, "days": 5, "target": 20400, "reached": 18360, "cause": "none", "note": "", "shared": 1 }
+    ] },
+    { "name": "Malaria Relief Network", "results": [
+      { "category": "Bednet distribution", "slot": 3, "startInDays": -400, "days": 8, "target": 19800, "reached": 12700, "cause": "supplies", "note": "Nets arrived three days late and ran out in remote villages", "shared": 2, "missed": "Three hill villages", "worked": "Coupons given out a week before" },
+      { "category": "Bednet distribution", "slot": 8, "startInDays": -400, "days": 8, "target": 22600, "reached": 20800, "cause": "none", "note": "", "shared": 1 },
+      { "category": "Bednet distribution", "slot": 6, "startInDays": -400, "days": 8, "target": 24100, "reached": 18800, "cause": "transport", "note": "Trucks could not cross the bridge", "shared": 1 },
+      { "category": "Bednet distribution", "slot": 2, "startInDays": -400, "days": 8, "target": 26800, "reached": 25460, "cause": "none", "note": "", "shared": 1 },
+      { "category": "Vitamin A", "slot": 8, "startInDays": -280, "days": 4, "target": 15200, "reached": 12620, "cause": "none", "note": "", "shared": 1 },
+      { "category": "Vitamin A", "slot": 6, "startInDays": -280, "days": 4, "target": 17400, "reached": 12010, "cause": "away", "note": "Harvest weeks", "shared": 1 },
+      { "category": "Deworming", "slot": 3, "startInDays": -340, "days": 3, "target": 12900, "reached": 9550, "cause": "transport", "note": "Fuel arrived on the second day", "shared": 1 },
+      { "category": "Polio", "slot": 6, "startInDays": -210, "days": 4, "target": 27400, "reached": 22740, "cause": "weather", "note": "Rain on the last day", "missed": "", "worked": "Kept one spare day", "shared": 1 }
+    ] },
+    { "name": "Immunisation Alliance", "results": [
+      { "category": "Measles-rubella", "slot": 6, "startInDays": -260, "days": 10, "target": 47300, "reached": 43900, "cause": "none", "note": "Fixed posts near markets worked well", "shared": 1, "worked": "Fixed posts near markets" },
+      { "category": "Measles-rubella", "slot": 7, "startInDays": -260, "days": 10, "target": 33100, "reached": 24200, "cause": "workers", "note": "Too few trained vaccinators for the outer villages", "shared": 1, "missed": "Outer villages in the north", "worked": "Posts near the market" },
+      { "category": "Measles-rubella", "slot": 2, "startInDays": -260, "days": 10, "target": 44800, "reached": 40770, "cause": "none", "note": "", "shared": 1 },
+      { "category": "Measles-rubella", "slot": 3, "startInDays": -260, "days": 10, "target": 38700, "reached": 29410, "cause": "transport", "note": "Vaccine carriers waited for a vehicle", "shared": 1 },
+      { "category": "Vitamin A", "slot": 7, "startInDays": -220, "days": 6, "target": 29500, "reached": 23300, "cause": "remote", "note": "Four hamlets on foot only", "shared": 1 },
+      { "category": "Deworming", "slot": 6, "startInDays": -330, "days": 4, "target": 30200, "reached": 25970, "cause": "none", "note": "", "shared": 1 },
+      { "category": "HPV vaccination", "slot": 5, "startInDays": -360, "days": 5, "target": 9800, "reached": 6660, "cause": "refused", "note": "Parents had not been told before the school visit", "shared": 1 },
+      { "category": "Deworming", "slot": 7, "startInDays": -330, "days": 4, "target": 27600, "reached": 22360, "cause": "none", "note": "", "shared": 1 },
+      { "category": "Polio", "slot": 2, "startInDays": -150, "days": 4, "target": 51200, "reached": 39940, "cause": "transport", "note": "No vehicle for the eastern side on two days", "missed": "Brick kiln settlements in the east", "worked": "Teams started at six in the morning, before families left for work", "shared": 2 },
+      { "category": "Polio", "slot": 1, "startInDays": -150, "days": 4, "target": 64300, "reached": 60440, "cause": "none", "note": "", "missed": "", "worked": "Booths at the bus station", "shared": 1 },
+      { "category": "Polio", "slot": 3, "startInDays": -150, "days": 4, "target": 39800, "reached": 23080, "cause": "missed", "note": "Moving families were not on the lists", "missed": "Fishing hamlets by the lake", "worked": "Local youth groups showed the way", "shared": 1 }
+    ] }
+  ]
+}

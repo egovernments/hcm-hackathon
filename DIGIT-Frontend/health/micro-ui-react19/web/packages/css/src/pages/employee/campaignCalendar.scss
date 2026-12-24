@@ -1,0 +1,336 @@
+/* :where keeps these defaults weaker than the element rules below */
+:where(.campaign-calendar button) {
+  font: inherit;
+  cursor: pointer;
+}
+
+:where(.campaign-calendar) :where(button, select):focus-visible {
+  outline: 2px solid #0b4b66;
+  outline-offset: 1px;
+}
+
+.campaign-calendar {
+  --calendar-primary: #c84c0e;
+  --calendar-text: #363636;
+  --calendar-muted: #5f5c62;
+  --calendar-line: #d6d5d4;
+
+  display: block;
+  padding: 1.5rem;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  color: var(--calendar-text);
+
+  p {
+    margin: 0;
+  }
+
+  &__title {
+    margin: 0 0 0.25rem;
+    font-size: 2rem;
+    font-weight: 700;
+    color: #0b4b66;
+  }
+
+  &__description {
+    color: var(--calendar-muted);
+  }
+
+  &__toolbar,
+  &__month-nav,
+  &__filters,
+  &__statuses,
+  &__type,
+  &__error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__toolbar {
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 1.5rem 0 1rem;
+  }
+
+  &__filters {
+    gap: 1rem;
+  }
+
+  &__month {
+    min-width: 11rem;
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  &__nav-button,
+  &__today-button,
+  &__status,
+  &__type select {
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--calendar-line);
+    border-radius: 0.25rem;
+    background: #ffffff;
+    color: var(--calendar-text);
+
+    &:hover {
+      border-color: var(--calendar-primary);
+    }
+  }
+
+  &__type select {
+    max-width: 14rem;
+  }
+
+  &__nav-button {
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  &__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    &[aria-pressed="false"] {
+      color: var(--calendar-muted);
+      text-decoration: line-through;
+
+      .campaign-calendar__swatch {
+        opacity: 0.35;
+      }
+    }
+  }
+
+  &__swatch {
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 0.125rem;
+  }
+
+  &__error {
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    border-left: 4px solid #b91900;
+    background: #fff5f4;
+  }
+
+  &__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: 1.5rem;
+    align-items: start;
+
+    @media (max-width: 64rem) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  &__grid {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--calendar-line);
+    border-radius: 0.25rem;
+  }
+
+  &__weekdays,
+  &__week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  &__weekdays {
+    padding: 0.5rem 0;
+    background: #fafafa;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  /* Row 1 holds the day numbers, rows 2-5 the campaign bars, row 6 the "+N more" buttons */
+  &__week {
+    grid-template-rows: 2rem repeat(4, 1.5rem) 1.5rem;
+    row-gap: 0.125rem;
+    border-top: 1px solid var(--calendar-line);
+  }
+
+  &__day {
+    display: flex;
+    grid-row: 1 / -1;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 0.25rem;
+    border: 0;
+    border-right: 1px solid var(--calendar-line);
+    background: #ffffff;
+    color: var(--calendar-text);
+
+    &:hover {
+      background: #fafafa;
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+
+    &--outside {
+      background: #fafafa;
+      color: var(--calendar-muted);
+    }
+
+    &--selected,
+    &--selected:hover {
+      background: #fbeee8;
+    }
+  }
+
+  &__day-number {
+    min-width: 1.5rem;
+    padding: 0 0.25rem;
+    border-radius: 0.75rem;
+    line-height: 1.5rem;
+    text-align: center;
+  }
+
+  &__day--today &__day-number {
+    background: var(--calendar-primary);
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  &__bar {
+    z-index: 1;
+    min-width: 0;
+    margin: 0 0.25rem;
+    padding: 0 0.5rem;
+    overflow: hidden;
+    border: 1px solid transparent;
+    border-radius: 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.375rem;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+      filter: brightness(0.94);
+    }
+
+    &--drafted {
+      border: 1px dashed #787878;
+      background: #eeeeee;
+      color: #363636;
+    }
+
+    &--creating {
+      background: #fbe3b5;
+      color: #5c3d00;
+    }
+
+    &--created {
+      background: #0b4b66;
+      color: #ffffff;
+    }
+
+    &--failed {
+      background: #b91900;
+      color: #ffffff;
+    }
+
+    &--continues-before {
+      margin-left: 0;
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+    }
+
+    &--continues-after {
+      margin-right: 0;
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+  }
+
+  &__more {
+    z-index: 1;
+    margin: 0 0.25rem;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: transparent;
+    color: var(--calendar-primary);
+    font-size: 0.875rem;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  &__loading {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.7);
+  }
+
+  &__panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1px solid var(--calendar-line);
+    border-radius: 0.25rem;
+    background: #fafafa;
+  }
+
+  &__panel-title {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+  }
+
+  &__panel-count {
+    font-weight: 700;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 24rem;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  &__list-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+    padding: 0.75rem;
+    border: 1px solid var(--calendar-line);
+    border-radius: 0.25rem;
+    background: #ffffff;
+    overflow-wrap: anywhere;
+  }
+
+  &__link {
+    align-self: flex-start;
+    padding: 0.25rem 0;
+    border: 0;
+    background: transparent;
+    color: var(--calendar-primary);
+    text-decoration: underline;
+  }
+
+  &__note {
+    color: var(--calendar-muted);
+    font-size: 0.875rem;
+  }
+}

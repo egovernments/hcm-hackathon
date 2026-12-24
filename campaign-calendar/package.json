@@ -1,0 +1,24 @@
+{
+  "name": "shared-campaign-calendar",
+  "version": "0.1.0",
+  "description": "Tool-neutral calendar of health campaigns, filled from HCM and open to any partner",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node seed/seed.js",
+    "seed:workers": "node seed/seed.js --workers",
+    "seed:results": "node seed/seed.js --results",
+    "mcp": "node mcp.js",
+    "test": "node --test test/*.test.js",
+    "questions": "node test/ask-claude.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
+    "nodemailer": "^11.1.0"
+  }
+}

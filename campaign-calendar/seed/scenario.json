@@ -1,0 +1,553 @@
+{
+  "note": "Invented organisations, people and numbers for a presentation of the calendar. Real district names, from HCM. Dates are fixed, because the HCM campaigns they meet have fixed dates too.",
+  "organisations": [
+    {
+      "name": "State Coordination Cell",
+      "role": "coordinator",
+      "mail": "coordinator"
+    },
+    {
+      "name": "Child Health Trust",
+      "mail": "trust",
+      "campaigns": [
+        {
+          "key": "vitamin",
+          "name": "Vitamin A weeks",
+          "category": "Vitamin A",
+          "source": "DHIS2",
+          "status": "confirmed",
+          "start": "2027-01-18",
+          "end": "2027-01-23",
+          "districts": ["Bellary", "Bellary North"]
+        },
+        {
+          "key": "screening",
+          "name": "Nutrition screening weeks",
+          "category": "Nutrition screening",
+          "source": "DHIS2",
+          "status": "confirmed",
+          "start": "2026-12-14",
+          "end": "2027-01-08",
+          "districts": ["Chikmagalur", "Chitradurga East"]
+        },
+        {
+          "key": "deworming",
+          "name": "School deworming",
+          "category": "Deworming",
+          "source": "Spreadsheet",
+          "status": "planned",
+          "start": "2027-02-09",
+          "end": "2027-02-12",
+          "districts": ["Bangalore", "Tumkur II"]
+        },
+        {
+          "key": "outreach",
+          "name": "Nutrition outreach camps",
+          "category": "Nutrition screening",
+          "source": "DHIS2",
+          "status": "cancelled",
+          "start": "2027-02-01",
+          "end": "2027-02-04",
+          "districts": ["Gadag"]
+        },
+        {
+          "key": "vitamin2",
+          "name": "Vitamin A weeks, second round",
+          "category": "Vitamin A",
+          "source": "DHIS2",
+          "status": "planned",
+          "start": "2027-03-15",
+          "end": "2027-03-20",
+          "districts": ["Gadag North"]
+        },
+        {
+          "key": "vitamin-jan26",
+          "name": "Vitamin A weeks, January 2026",
+          "category": "Vitamin A",
+          "source": "DHIS2",
+          "status": "confirmed",
+          "start": "2026-01-12",
+          "end": "2026-01-17",
+          "districts": ["Bellary North"],
+          "results": {
+            "cause": "transport",
+            "note": "One vehicle for the whole district",
+            "worked": "",
+            "shared": 0,
+            "rows": [
+              {
+                "district": "Bellary North",
+                "target": 35800,
+                "reached": 21900,
+                "missed": ""
+              }
+            ]
+          }
+        },
+        {
+          "key": "deworming26",
+          "name": "School deworming 2026",
+          "category": "Deworming",
+          "source": "Spreadsheet",
+          "status": "confirmed",
+          "start": "2026-02-10",
+          "end": "2026-02-13",
+          "districts": ["Bangalore", "Tumkur II"],
+          "results": {
+            "cause": "missed",
+            "note": "Children who do not go to school were not on any list",
+            "worked": "",
+            "shared": 2,
+            "rows": [
+              {
+                "district": "Bangalore",
+                "target": 88200,
+                "reached": 81300,
+                "missed": ""
+              },
+              {
+                "district": "Tumkur II",
+                "target": 31900,
+                "reached": 20100,
+                "missed": "Children out of school near the market"
+              }
+            ]
+          }
+        },
+        {
+          "key": "screening26",
+          "name": "Nutrition screening, spring 2026",
+          "category": "Nutrition screening",
+          "source": "DHIS2",
+          "status": "confirmed",
+          "start": "2026-04-06",
+          "end": "2026-04-17",
+          "districts": ["Chikmagalur", "Haveri"],
+          "results": {
+            "cause": "workers",
+            "note": "Two teams for eleven villages",
+            "worked": "",
+            "shared": 1,
+            "rows": [
+              {
+                "district": "Chikmagalur",
+                "target": 18600,
+                "reached": 13210,
+                "missed": ""
+              },
+              {
+                "district": "Haveri",
+                "target": 20400,
+                "reached": 18360,
+                "missed": ""
+              }
+            ]
+          }
+        },
+        {
+          "key": "vitamin-jul26",
+          "name": "Vitamin A weeks, July 2026",
+          "category": "Vitamin A",
+          "source": "DHIS2",
+          "status": "confirmed",
+          "start": "2026-07-06",
+          "end": "2026-07-11",
+          "districts": ["Bellary", "Bellary North"],
+          "results": {
+            "cause": "transport",
+            "note": "No vehicle on two days, so the villages across the river were not visited",
+            "worked": "A second visit on Sunday evening",
+            "shared": 2,
+            "rows": [
+              {
+                "district": "Bellary",
+                "target": 48300,
+                "reached": 42500,
+                "missed": ""
+              },
+              {
+                "district": "Bellary North",
+                "target": 36500,
+                "reached": 23300,
+                "missed": "Four villages across the river"
+              }
+            ]
+          }
+        },
+        {
+          "key": "vitamin-koppal",
+          "name": "Vitamin A weeks in Koppal",
+          "category": "Vitamin A",
+          "source": "DHIS2",
+          "status": "confirmed",
+          "start": "2026-07-13",
+          "end": "2026-07-18",
+          "districts": ["Koppal"],
+          "results": {
+            "cause": "none",
+            "note": "",
+            "worked": "",
+            "shared": 1,
+            "rows": [
+              {
+                "district": "Koppal",
+                "target": 31200,
+                "reached": 28100,
+                "missed": ""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Malaria Relief Network",
+      "mail": "malaria",
+      "campaigns": [
+        {
+          "key": "topup",
+          "name": "Bednet top-up for remote villages",
+          "category": "Bednet distribution",
+          "source": "Spreadsheet",
+          "status": "confirmed",
+          "start": "2027-01-13",
+          "end": "2027-01-16",
+          "districts": ["Haveri"]
+        },
+        {
+          "key": "urbannets",
+          "name": "Bednets for urban wards",
+          "category": "Bednet distribution",
+          "source": "Spreadsheet",
+          "status": "planned",
+          "start": "2027-02-08",
+          "end": "2027-02-13",
+          "districts": ["Bangalore"]
+        },
+        {
+          "key": "cycle2",
+          "name": "Malaria prevention cycle 2",
+          "category": "Seasonal malaria chemoprevention",
+          "source": "Spreadsheet",
+          "status": "planned",
+          "start": "2027-03-01",
+          "end": "2027-03-04",
+          "districts": ["Koppal", "Koppal East"]
+        },
+        {
+          "key": "nets25",
+          "name": "Bednet distribution 2025",
+          "category": "Bednet distribution",
+          "source": "Spreadsheet",
+          "status": "confirmed",
+          "start": "2025-11-10",
+          "end": "2025-11-17",
+          "districts": ["Haveri", "Chitradurga"],
+          "results": {
+            "cause": "supplies",
+            "note": "Nets arrived three days late and ran out in the hills",
+            "worked": "Coupons given out a week before",
+            "shared": 2,
+            "rows": [
+              {
+                "district": "Haveri",
+                "target": 19800,
+                "reached": 12700,
+                "missed": "Three hill villages"
+              },
+              {
+                "district": "Chitradurga",
+                "target": 26400,
+                "reached": 23300,
+                "missed": ""
+              }
+            ]
+          }
+        },
+        {
+          "key": "nets25b",
+          "name": "Bednet distribution, Davanagere",
+          "category": "Bednet distribution",
+          "source": "Spreadsheet",
+          "status": "confirmed",
+          "start": "2025-11-24",
+          "end": "2025-11-29",
+          "districts": ["Davanagere"],
+          "results": {
+            "cause": "away",
+            "note": "Many families were away for the harvest",
+            "worked": "",
+            "shared": 1,
+            "rows": [
+              {
+                "district": "Davanagere",
+                "target": 24100,
+                "reached": 19600,
+                "missed": ""
+              }
+            ]
+          }
+        },
+        {
+          "key": "smc26",
+          "name": "Malaria prevention, August 2026",
+          "category": "Seasonal malaria chemoprevention",
+          "source": "Spreadsheet",
+          "status": "confirmed",
+          "start": "2026-08-10",
+          "end": "2026-08-13",
+          "districts": ["Koppal", "Davanagere"],
+          "results": {
+            "cause": "weather",
+            "note": "Floods on the second day",
+            "worked": "",
+            "shared": 2,
+            "rows": [
+              {
+                "district": "Koppal",
+                "target": 22700,
+                "reached": 20500,
+                "missed": ""
+              },
+              {
+                "district": "Davanagere",
+                "target": 17400,
+                "reached": 12900,
+                "missed": "Hamlets along the river"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Immunisation Alliance",
+      "mail": "immunisation",
+      "campaigns": [
+        {
+          "key": "measles",
+          "name": "Measles-rubella catch-up",
+          "category": "Measles-rubella",
+          "source": "Partner tool",
+          "status": "confirmed",
+          "start": "2027-01-20",
+          "end": "2027-01-29",
+          "districts": ["Bellary", "Chitradurga"]
+        },
+        {
+          "key": "polio",
+          "name": "Polio drops for migrant families",
+          "category": "Polio",
+          "source": "Partner tool",
+          "status": "planned",
+          "start": "2027-01-20",
+          "end": "2027-01-22",
+          "districts": ["Koppal"]
+        },
+        {
+          "key": "urbanmeasles",
+          "name": "Measles-rubella in urban wards",
+          "category": "Measles-rubella",
+          "source": "Partner tool",
+          "status": "planned",
+          "start": "2027-02-10",
+          "end": "2027-02-16",
+          "districts": ["Bangalore"]
+        },
+        {
+          "key": "hpv",
+          "name": "HPV school campaign",
+          "category": "HPV vaccination",
+          "source": "Partner tool",
+          "status": "planned",
+          "start": "2027-01-25",
+          "end": "2027-01-29",
+          "districts": ["Davanagere North"],
+          "moved": {
+            "start": "2027-02-15",
+            "end": "2027-02-19",
+            "reason": "School exams in the last week of January",
+            "daysAgo": 6
+          }
+        },
+        {
+          "key": "cholera",
+          "name": "Cholera vaccination, first dose",
+          "category": "Cholera vaccination",
+          "source": "Partner tool",
+          "status": "confirmed",
+          "start": "2026-11-23",
+          "end": "2026-11-27",
+          "districts": ["Tumkur North", "Tumkur II"],
+          "moved": {
+            "start": "2026-11-30",
+            "end": "2026-12-04",
+            "reason": "Vaccines arrived one week late",
+            "daysAgo": 38
+          },
+          "results": {
+            "cause": "weather",
+            "note": "Heavy rain on two days closed the road to the lake villages",
+            "worked": "Vaccination posts at the weekly market",
+            "shared": 2,
+            "rows": [
+              {
+                "district": "Tumkur North",
+                "target": 38400,
+                "reached": 35700,
+                "missed": ""
+              },
+              {
+                "district": "Tumkur II",
+                "target": 27600,
+                "reached": 20150,
+                "missed": "Three villages by the lake"
+              }
+            ]
+          }
+        },
+        {
+          "key": "hpv26",
+          "name": "HPV school campaign 2026",
+          "category": "HPV vaccination",
+          "source": "Partner tool",
+          "status": "confirmed",
+          "start": "2026-02-16",
+          "end": "2026-02-20",
+          "districts": ["Davanagere North"],
+          "results": {
+            "cause": "refused",
+            "note": "Parents had not heard about the vaccine before",
+            "worked": "Meeting parents at the school first",
+            "shared": 2,
+            "rows": [
+              {
+                "district": "Davanagere North",
+                "target": 9800,
+                "reached": 8130,
+                "missed": ""
+              }
+            ]
+          }
+        },
+        {
+          "key": "measles26",
+          "name": "Measles-rubella, June 2026",
+          "category": "Measles-rubella",
+          "source": "Partner tool",
+          "status": "confirmed",
+          "start": "2026-06-08",
+          "end": "2026-06-17",
+          "districts": ["Bellary"],
+          "results": {
+            "cause": "away",
+            "note": "The harvest took whole families away for two weeks",
+            "worked": "A post at the sugar mill gate",
+            "shared": 2,
+            "rows": [
+              {
+                "district": "Bellary",
+                "target": 52600,
+                "reached": 37400,
+                "missed": "Families working on sugar cane farms"
+              }
+            ]
+          }
+        },
+        {
+          "key": "polio26",
+          "name": "Polio drops, September 2026",
+          "category": "Polio",
+          "source": "Partner tool",
+          "status": "confirmed",
+          "start": "2026-09-14",
+          "end": "2026-09-16",
+          "districts": ["Bellary", "Koppal", "Gadag"],
+          "results": {
+            "cause": "missed",
+            "note": "Workers at the kilns come from other districts and were on no list",
+            "worked": "Evening visits together with the kiln owners",
+            "shared": 2,
+            "rows": [
+              {
+                "district": "Bellary",
+                "target": 61200,
+                "reached": 47100,
+                "missed": "Brick kiln settlements"
+              },
+              {
+                "district": "Koppal",
+                "target": 43800,
+                "reached": 41200,
+                "missed": ""
+              },
+              {
+                "district": "Gadag",
+                "target": 35500,
+                "reached": 32300,
+                "missed": ""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mother and Child Network",
+      "mail": "mother",
+      "campaigns": []
+    }
+  ],
+  "merged": [
+    ["topup", "hcm:Malaria prevention cycle 1"]
+  ],
+  "decisions": [
+    {
+      "pair": ["urbannets", "urbanmeasles"],
+      "by": "Malaria Relief Network",
+      "decision": "dismissed",
+      "note": "Different wards and separate teams"
+    }
+  ],
+  "covered": [
+    {
+      "missed": "Families working on sugar cane farms",
+      "by": "measles"
+    }
+  ],
+  "objections": [
+    {
+      "campaign": "measles",
+      "district": "Chitradurga",
+      "mail": "officer.chitradurga",
+      "reason": "school",
+      "note": "Class 10 exams run until 28 January"
+    }
+  ],
+  "followers": [
+    {
+      "mail": "officer.bellary",
+      "district": "Bellary"
+    },
+    {
+      "mail": "officer.chitradurga",
+      "district": "Chitradurga"
+    }
+  ],
+  "workers": {
+    "count": {
+      "Bellary": 8,
+      "Bangalore": 7,
+      "Koppal": 5,
+      "Haveri": 5,
+      "Chitradurga": 5,
+      "Davanagere": 5,
+      "Chikmagalur": 5,
+      "Bellary North": 5
+    },
+    "others": 3,
+    "first": ["Asha", "Ravi", "Meena", "Suresh", "Lakshmi", "Imran", "Kavya", "Ganesh", "Fatima", "Manju", "Deepa", "Arjun", "Shanta", "Nagaraj", "Priya", "Basava", "Rekha", "Yusuf", "Geetha", "Kiran", "Savitri", "Mahesh", "Anitha", "Prakash"],
+    "last": ["K.", "M.", "B.", "H.", "N.", "S.", "R.", "P.", "G.", "D.", "T."],
+    "roles": ["Distributor", "Distributor", "Vaccinator", "Team supervisor", "Distributor", "Warehouse manager"]
+  }
+}

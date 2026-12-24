@@ -9,6 +9,7 @@ import { transformCreateData } from "../../../utils/transformCreateData";
 import { handleCreateValidate } from "../../../utils/handleCreateValidate";
 import { I18N_KEYS } from "../../../utils/i18nKeyConstants";
 import { srOnlyStyle } from "../../../utils";
+import { readPrefillDates } from "../../../utils/campaignCalendar";
 import useCampaignStore from "../../../hooks/useCampaignStore";
 import { resetAllCampaignData, resetCreateCampaignData, clearSelectedHierarchy, clearSelectedHierarchyCode, campaignStore } from "../../../store/campaignStore";
 import { useLocation } from "react-router-dom";
@@ -171,7 +172,9 @@ const CreateCampaign = () => {
   useEffect(() => {
     if (!id && !searchParams.get("campaignNumber") && !editName && !fromTemplate && !searchParams.get("key")) {
       campaignStore.dispatch(resetCreateCampaignData());
-      setParams({});
+      // The campaign calendar passes the dates the user selected there
+      const prefillDates = readPrefillDates(searchParams);
+      setParams(prefillDates ? { DateSelection: prefillDates } : {});
       hasLoadedDraft.current = false;
     }
   }, [location.key]);

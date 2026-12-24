@@ -14,6 +14,7 @@ import AppConfigInitializer from "./NewCampaignCreate/AppConfigInitializer";
 import LocalisationAdd from "./NewCampaignCreate/LocalisationAdd";
 import { PRIMARY_COLOR } from "../../utils";
 import { I18N_KEYS } from "../../utils/i18nKeyConstants";
+import { calendarText } from "../../utils/campaignCalendarText";
 import { campaignStore, clearCampaignFormData, clearUploadId, resetCreateCampaignData, hydrateFromIndexedDB } from "../../store/campaignStore";
 import { useSelector } from "react-redux";
 import { Loader as ComponentLoader } from "@egovernments/digit-ui-components";
@@ -107,6 +108,12 @@ const MyCampaignNew = lazyWithFallback(
   () => import(/* webpackChunkName: "my-campaign-new" */ "./MyCampaignNew"),
   () => require("./MyCampaignNew").default,
   { loaderText: "LOADING_MY_CAMPAIGN" }
+);
+
+const CampaignCalendar = lazyWithFallback(
+  () => import(/* webpackChunkName: "campaign-calendar" */ "./CampaignCalendar"),
+  () => require("./CampaignCalendar").default,
+  { loaderText: "LOADING_CAMPAIGN_CALENDAR" }
 );
 
 const NewUploadScreen = lazyWithFallback(
@@ -227,6 +234,11 @@ const CampaignBreadCrumb = ({ location, defaultPath }) => {
       internalLink: pathVar.includes("my-campaign-new") ? "" : `/${window?.contextPath}/employee/campaign/my-campaign-new`,
       content: t(I18N_KEYS.PAGES.MY_CAMPAIGN),
       show: pathVar.includes("my-campaign-new") ? true : false,
+    },
+    {
+      internalLink: "",
+      content: calendarText(t, I18N_KEYS.CAMPAIGN_CALENDAR.HCM_CAMPAIGN_CALENDAR),
+      show: pathVar.includes("campaign-calendar") ? true : false,
     },
     {
       internalLink: "",
@@ -503,6 +515,7 @@ const App = ({ path }) => {
           />
           <Route path={`my-campaign`} element={<MyCampaign />} />
           <Route path={`my-campaign-new`} element={<MyCampaignNew />} />
+          <Route path={`campaign-calendar`} element={<CampaignCalendar />} />
           <Route path={`fetch-from-microplan`} element={<FetchFromMicroplan />} />
           <Route path={`preview`} element={<CampaignSummary />} />
           <Route path={`response`} element={<Response />} />

@@ -1,0 +1,29 @@
+name: Campaign calendar tests
+
+on:
+  push:
+    paths: ["campaign-calendar/**", ".github/workflows/campaign-calendar.yml"]
+  pull_request:
+    paths: ["campaign-calendar/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: campaign-calendar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: campaign-calendar/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: docker build -t campaign-calendar .
