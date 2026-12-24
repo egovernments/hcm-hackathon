@@ -1,9 +1,8 @@
-// Microplanner database, v4: 18 tables. Paste into https://dbdiagram.io to see the diagram.
+// Microplanner database, v5: 24 tables. Paste into https://dbdiagram.io to see the diagram.
 // The story behind every table, with sample rows: database.md (chapter numbers below).
 // Conventions: text ids with a table prefix (mp_..., iss_...); microplan_id on every table except
 // campaign_template; enums are text + CHECK; timestamps are timestamptz; cells of personal columns are removed (D8).
-// Built so far: L0 (campaign_template, microplan, issue, change_log), L1 (uploaded_file, file_sheet,
-// sheet_row) and L2 (column_mapping, value_mapping). The rest is the agreed design.
+// All of it is built (L0 to L9).
 
 Project microplanner {
   database_type: 'PostgreSQL'
@@ -33,6 +32,7 @@ Table microplan {
   boundary_type text [not null]
   boundary_name text [not null, note: 'display copy; HCM owns it']
   status text [not null, note: 'draft | mapping_review | engine_running | issue_review | final']
+  data_source text [not null, default: 'files', note: 'files | collect (Ch 14); chosen once']
   level_map jsonb [note: 'our level -> HCM boundaryType (Ch 6, filled at the first matching)']
   reference_sources "text[]" [not null, default: '{hcm_golden_set,worldpop}', note: 'add google_open_buildings to switch on building suggestions']
   created_by text [not null, note: 'HCM user id, never a name']
@@ -46,7 +46,7 @@ Table uploaded_file {
   id text [pk]
   microplan_id text [not null, ref: > microplan.id]
   original_name text [not null]
-  file_type text [note: 'csv (also .tsv, .txt) | xlsx; empty for any other type (failed)']
+  file_type text [note: 'csv (also .tsv, .txt) | xlsx | form (an answer of the field, Ch 14); empty for any other type (failed)']
   size_bytes int [not null]
   sha256 text [not null, note: 'same bytes uploaded twice -> warn']
   storage_path text [note: 'empty when failed: those bytes are not kept']
@@ -318,7 +318,7 @@ Table change_log {
   microplan_id text [not null, ref: > microplan.id]
   seq int [not null, note: '1, 2, 3... within the plan']
   at timestamptz [not null, default: `now()`]
-  actor_type text [not null, note: 'user | agent | system']
+  actor_type text [not null, note: 'user | agent | system | field']
   actor_id text [not null, note: 'HCM user id | claude | engine']
   command text [not null]
   target_table text [not null]
@@ -362,4 +362,67 @@ Table microplan_output {
   created_by text [not null]
   created_at timestamptz [not null, default: `now()`]
   indexes { (microplan_id, version, format) [unique] }
+}
+
+// ---------------------------------------------------------------- Ch 14 (L9)
+Table form_definition {
+  id text [pk]
+  microplan_id text [not null, ref: > microplan.id]
+  version int [not null]
+  based_on text [not null, note: 'code of a form of the campaign template']
+  layout jsonb [not null, note: 'the questions in order']
+  answer_schema jsonb [not null, note: 'JSON Schema 2020-12, made from the layout']
+  is_active bool [not null, default: true, note: 'one per plan']
+  created_by text [not null]
+  finished_by text
+  finished_at timestamptz [note: 'set: it can not change any more']
+  created_at timestamptz [not null, default: `now()`]
+  indexes { (microplan_id, version) [unique] }
+}
+
+Table collection {
+  id text [pk]
+  microplan_id text [not null, unique, ref: - microplan.id]
+  code text [not null, unique, note: 'short, to talk about it']
+  deadline date
+  message text [note: 'shown above the form']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table collection_area {
+  id text [pk]
+  microplan_id text [not null, ref: > microplan.id]
+  collection_id text [not null, ref: > collection.id]
+  boundary_code text [not null]
+  boundary_name text [not null]
+  person_name text [note: 'the one name we store (agreed exception to D8); never in the history or the plan']
+  person_source text [note: 'hcm / last_plan / planner; empty: nobody']
+  person_hcm_id text [note: 'the HCM user, if the name is from HCM']
+  link_number int [not null, default: 1, note: 'one more: the old link is dead']
+  link_is_on bool [not null, default: true]
+  opened_at timestamptz
+  not_mine_at timestamptz
+  not_mine_note text
+  created_at timestamptz [not null, default: `now()`]
+  indexes { (collection_id, boundary_code) [unique] }
+  Note: 'Links are signed with MP_LINK_SECRET; no key is stored.'
+}
+
+Table collection_answer {
+  id text [pk]
+  microplan_id text [not null, ref: > microplan.id]
+  collection_area_id text [not null, ref: > collection_area.id]
+  form_definition_id text [not null, ref: > form_definition.id]
+  round int [not null, note: 'one more each time it was sent back']
+  answers jsonb [not null]
+  save_number int [not null, default: 1, note: 'an older copy of the page is refused']
+  saved_at timestamptz [not null, default: `now()`]
+  submitted_at timestamptz [note: 'empty: a draft']
+  decision text [note: 'accepted | sent_back']
+  comment text [note: 'required when sent back']
+  decided_by text
+  decided_at timestamptz
+  uploaded_file_id text [ref: > uploaded_file.id, note: 'the file it became in the plan']
+  created_at timestamptz [not null, default: `now()`]
+  indexes { (collection_area_id, round) [unique] }
 }
