@@ -102,15 +102,15 @@ describe("FlagView: what it says", () => {
   it.each([
     ["GEOFENCE", {}],
     ["COVERAGE_GAP", { checkpoint: "15:00", visited: 1, assigned: 2, visited_pct: 50, expected_min_pct: 60 }],
-  ])("draws the worker's route on the map of a %s flag and says what the line is", async (id, evidence) => {
+  ])("draws the worker's route on the map of a %s flag and says what the dots are", async (id, evidence) => {
     open(withEvidence(id, evidence, { route: track, households: [{ lat: 1, lon: 2, visited: false }] }));
-    expect(await screen.findByText(/blue line is/)).toBeInTheDocument();
+    expect(await screen.findByText(/blue dots show where the phone was/)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: /^Map of/ })).toHaveAttribute("data-route", "3");
   });
   it("does not mention a route when there are no positions to draw", async () => {
     open(withEvidence("GEOFENCE", {}, { route: [] }));
     expect(await screen.findByText(/compared with the assigned area/)).toBeInTheDocument();
-    expect(screen.queryByText(/blue line/)).toBeNull();
+    expect(screen.queryByText(/blue dots/)).toBeNull();
   });
   it("says a cross-team record exists without showing it", async () => {
     open(

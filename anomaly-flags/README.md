@@ -40,7 +40,7 @@ dashboard built (`cd web`, `npm ci`, `npm run build`).
 1. **Sign in as `M-1`.** *Campaigns* opens. The **Simulated** tag marks the replayed day. Open the running campaign, then a team, then
    a worker: deliveries, coverage and flags at each level.
 2. **Open a flag for work outside the assigned area.** The screen shows what to check first, the assigned area, the flagged deliveries
-   and the worker's GPS route on the map, the possible explanations, and the worker's other flags.
+   and the worker's trips outside the area on a map with *Play the day*, the possible explanations, and the worker's other flags.
 3. **Sign in as `S-1` or `S-2`.** *Alerts sent* shows only the messages for that supervisor, each with a link to its flag. If
    e-mail is set up, the flags for unaccounted stock also arrive in the inbox.
 4. **Work a flag to closure:** review, confirm it is real, act, close. The last three need a note, and each step is recorded.

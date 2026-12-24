@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FlagRow, GeoPoint, Worker } from "../api/types";
 import { config } from "../config";
 import { SEVERITY } from "../labels";
+import { bearing, metres, tripLabels, tripsOutside } from "../lib/trips";
 
 export interface MapPoint extends GeoPoint {
   label?: string;
@@ -17,6 +18,8 @@ export interface FlagMapProps {
   selectedId?: number | null;
   onSelect?: (id: number) => void;
   route?: GeoPoint[];
+  /** Position in `route` to follow, with a short trail behind it. Null or left out: the whole day. */
+  at?: number | null;
   households?: (GeoPoint & { visited?: boolean })[];
   points?: MapPoint[];
   area?: { lat: number; lon: number; radius_m: number } | null;
@@ -26,6 +29,22 @@ export interface FlagMapProps {
   label: string;
 }
 
+const NO_ROUTE: GeoPoint[] = [];
+const ROUTE = "#1f4fbf";
+const TRAIL = 8; // positions shown behind the worker while following the day
+const ARROW_FROM_M = 400; // shorter steps get no arrow
+const ll = (p: GeoPoint): L.LatLngTuple => [p.lat, p.lon];
+
+function arrow(a: GeoPoint, b: GeoPoint) {
+  const turn = Math.round(bearing(a, b));
+  const html = `<svg viewBox="-9 -9 18 18" width="18" height="18" aria-hidden="true"><path transform="rotate(${turn})" d="M0-7 6 6 0 3-6 6Z" fill="${ROUTE}" stroke="#fff" stroke-width="1.5"/></svg>`;
+  return L.marker([(a.lat + b.lat) / 2, (a.lon + b.lon) / 2], {
+    icon: L.divIcon({ html, className: "map-arrow", iconSize: [18, 18] }),
+    interactive: false,
+    keyboard: false,
+  });
+}
+
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= 180;
 
 export function FlagMap({
@@ -33,7 +52,8 @@ export function FlagMap({
   flags = [],
   selectedId = null,
   onSelect,
-  route = [],
+  route = NO_ROUTE,
+  at = null,
   households = [],
   points = [],
   area = null,
@@ -44,6 +64,7 @@ export function FlagMap({
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
+  const trail = useRef<L.LayerGroup | null>(null);
   const fitted = useRef(false);
   const [tilesFailed, setTilesFailed] = useState(false);
 
@@ -70,11 +91,13 @@ export function FlagMap({
       setTilesFailed(true);
     }
     layer.current = L.layerGroup().addTo(m);
+    trail.current = L.layerGroup().addTo(m);
     map.current = m;
     return () => {
       m.remove();
       map.current = null;
       layer.current = null;
+      trail.current = null;
       fitted.current = false;
     };
   }, []);
@@ -120,8 +143,10 @@ export function FlagMap({
       }).addTo(g);
       if (showUnvisited) add(h.lat, h.lon);
     }
-    const line = route.filter((p) => finite(p.lat) && finite(p.lon)).map((p) => [p.lat, p.lon] as L.LatLngTuple);
-    if (line.length > 1) L.polyline(line, { color: "#1f4fbf", weight: 3, opacity: 0.8 }).addTo(g);
+    for (const p of route) {
+      if (!finite(p.lat) || !finite(p.lon)) continue;
+      L.circleMarker(ll(p), { radius: 2.5, stroke: false, fillColor: ROUTE, fillOpacity: 0.45 }).addTo(g);
+    }
     for (const p of points) {
       if (!finite(p.lat) || !finite(p.lon)) continue;
       L.circleMarker([p.lat, p.lon], { radius: 7, color: "#fff", weight: 2, fillColor: "#912018", fillOpacity: 1 })
@@ -149,6 +174,40 @@ export function FlagMap({
       fitted.current = true;
     }
   }, [workers, flags, selectedId, onSelect, route, households, points, area, showUnvisited]);
+
+  // The day as a story: the trips outside the area or, while following the day, the worker with a short trail that fades.
+  useEffect(() => {
+    const g = trail.current;
+    if (!g) return;
+    g.clearLayers();
+    const day = route.filter((p) => finite(p.lat) && finite(p.lon));
+    if (at === null) {
+      if (!area || !finite(area.lat) || !finite(area.lon)) return;
+      const trips = tripsOutside(day, area);
+      for (const t of trips) {
+        L.polyline(t.path.map(ll), { color: "#fff", weight: 7, opacity: 0.9 }).addTo(g);
+        L.polyline(t.path.map(ll), { color: ROUTE, weight: 3.5 }).addTo(g);
+        t.path.slice(1).forEach((p, i) => {
+          if (metres(t.path[i]!, p) >= ARROW_FROM_M) arrow(t.path[i]!, p).addTo(g);
+        });
+      }
+      for (const label of tripLabels(trips)) {
+        L.tooltip({ permanent: true, direction: "right", offset: [12, 0], className: "map-label" })
+          .setLatLng(ll(label.at))
+          .setContent(label.text)
+          .addTo(g);
+      }
+      return;
+    }
+    const seen = day.slice(Math.max(0, at - TRAIL), at + 1);
+    seen.slice(1).forEach((p, i) => {
+      const opacity = (i + 2) / seen.length;
+      L.polyline([ll(seen[i]!), ll(p)], { color: ROUTE, weight: 4, opacity }).addTo(g);
+    });
+    const here = seen[seen.length - 1];
+    if (here)
+      L.circleMarker(ll(here), { radius: 9, color: "#fff", weight: 3, fillColor: ROUTE, fillOpacity: 1 }).addTo(g);
+  }, [route, area, at]);
 
   return (
     <div className="mapwrap" style={{ height }}>

@@ -1744,3 +1744,26 @@ p + .disclosure {
 .aireview .disclosure {
   margin-bottom: 14px;
 }
+
+/* the player under a map with a worker's route */
+.player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+.player input[type="range"] {
+  flex: 1 1 160px;
+  min-width: 0;
+  height: 32px;
+  accent-color: #1f4fbf;
+}
+.player .when {
+  min-width: 76px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.map-arrow {
+  line-height: 0;
+}

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { CampaignDetail, CampaignSummary, Problem, ProblemDetail, Spread } from "../api/types";
 import { LiveProvider } from "../live";
@@ -165,6 +165,16 @@ describe("one problem", () => {
     expect(await sits()).toHaveTextContent("0.6 to 4.8 per 1,000");
     expect(screen.getByRole("link", { name: "Team 1" })).toHaveAttribute("href", "#/campaigns/r2/T1");
     expect(screen.getByRole("region", { name: "Suggested action" })).toHaveTextContent("Training");
+  });
+
+  it("says that HCM flags are unreviewed only on an HCM campaign", async () => {
+    open();
+    const advice = () => screen.findByRole("region", { name: "Suggested action" });
+    expect(await advice()).toHaveTextContent("No one has reviewed HCM flags");
+    cleanup();
+    open({ campaign: { ...detail.campaign, source: "demo" } });
+    expect(await advice()).toHaveTextContent("Open the flags and find out the cause before you act");
+    expect(await advice()).not.toHaveTextContent("HCM");
   });
 
   it("does not claim a pattern from a handful of flags", async () => {

@@ -802,8 +802,9 @@ function OneProblem({ id, rule, tick }: { id: string; rule: string; tick: string
                 <p>{a.text}</p>
                 <Disclosure summary="How this works">
                   <p>
-                    The suggestion is the same text for every campaign with this problem, not AI. No one has reviewed
-                    HCM flags, so find out the cause before you act.
+                    {p.campaign.source === "hcm"
+                      ? "The suggestion is the same text for every campaign with this problem, not AI. No one has reviewed HCM flags, so find out the cause before you act."
+                      : "This is standard advice for this problem, not AI. Open the flags and find out the cause before you act."}
                   </p>
                 </Disclosure>
               </section>
