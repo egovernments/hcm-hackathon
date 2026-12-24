@@ -71,6 +71,8 @@ Every body also carries `RequestInfo` with the login token (`authToken`); the ap
 
 ## 3. Suggest something better
 
+The app does not call this any more (24 Dec 2026).
+
 `POST /insights/v1/suggestion/_create`
 
 **Body**
