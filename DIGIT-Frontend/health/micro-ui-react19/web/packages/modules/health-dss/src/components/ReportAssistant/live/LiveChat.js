@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Add } from "@egovernments/digit-ui-svg-components";
@@ -6,6 +6,7 @@ import { RA } from "../../../configs/reportAssistant/keys";
 import useReturnFocus from "../../../hooks/reportAssistant/useReturnFocus";
 import { chosenFormat, lastPreview, specOfButton } from "../../../services/reportAssistant/chat";
 import { openingLines } from "../../../services/reportAssistant/opening";
+import { FINDINGS, historyKey, loadShown, noteShown, notLast } from "../../../services/reportAssistant/shown";
 import { clampSize, LARGE, loadSize, saveSize } from "../../../services/reportAssistant/windowSize";
 import Choices from "../Choices";
 import ChatThread from "./ChatThread";
@@ -43,9 +44,18 @@ const LiveChat = ({
   const greetingLast = before > 0 && lines.length === before;
   // A new chat tells one finding at a time, after what the closed button had to say.
   const names = Object.fromEntries(choices.map(({ code, name }) => [code, name]));
-  const waiting =
-    opening && !lines.length && !greeting ? openingLines(opening, names, hiddenInsights, t).filter(({ key }) => !passed.includes(key)) : [];
+  const findingsKey = historyKey(userId, context.contextId, FINDINGS);
+  // The finding told last time comes last. Read once for each new chat, so that nothing moves while it is open.
+  const told = useMemo(
+    () => opening && { ...opening, cards: notLast(opening.cards, loadShown(findingsKey), ({ id }) => id) },
+    [opening, findingsKey],
+  );
+  const waiting = told && !lines.length && !greeting ? openingLines(told, names, hiddenInsights, t).filter(({ key }) => !passed.includes(key)) : [];
   const [finding] = waiting;
+  const findingId = told?.cards.find(({ id }) => id === finding?.key)?.id;
+  useEffect(() => {
+    if (findingId) noteShown(findingsKey, [findingId]);
+  }, [findingId, findingsKey]);
   const send = (message, shown) => chat.send(message, shown, finding?.text);
   const toBox = () => document.getElementById("chat-message")?.focus();
   // None while the window has its normal size.

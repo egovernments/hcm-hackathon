@@ -8,6 +8,7 @@ import { withNames } from "../../../services/reportAssistant/areas";
 import { chooseGreeting, foldWhenIdle, mayGreet } from "../../../services/reportAssistant/greeting";
 import { focusArea } from "../../../services/reportAssistant/insights";
 import { session } from "../../../services/reportAssistant/reportService";
+import { FINDINGS, historyKey, loadShown, noteShown } from "../../../services/reportAssistant/shown";
 
 const LOOK_MS = 5000;
 
@@ -56,13 +57,15 @@ const Greeting = ({
       const area = withNames([focus].filter(Boolean), t)[0]?.label || campaignName;
       const canSchedule = context.features.includes("SCHEDULE");
       const facts = { notifications, runs, schedules, names, canSchedule, behind: behind && { ...behind, area }, since: performance.timeOrigin };
-      const chosen = chooseGreeting(facts, t);
+      const saidKey = historyKey(session().user?.uuid, contextId, FINDINGS);
+      const chosen = chooseGreeting({ ...facts, history: loadShown(saidKey) }, t);
       if (!chosen) return;
+      noteShown(saidKey, [chosen.code]);
       window.sessionStorage.setItem(greetedKey, "true");
       onGreet(chosen);
     }, LOOK_MS);
     return () => clearInterval(timer);
-  }, [due, greeting, greetedKey, finding.loading, finding.data, notifications, runs, schedules, names, context, campaignName, onGreet, t]);
+  }, [due, greeting, greetedKey, finding.loading, finding.data, notifications, runs, schedules, names, context, contextId, campaignName, onGreet, t]);
 
   const shown = Boolean(greeting) && !folded;
   useEffect(() => {
