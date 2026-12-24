@@ -182,7 +182,7 @@ Tests: [test_l6_data_quality.py](microplanner/tests/test_l6_data_quality.py), [t
 - Python, FastAPI and Postgres with PostGIS; React for the screens. One calculation engine makes every number, also those of "What would change".
 - Secrets come from environment variables. A server set to `MP_ENV=prod` does not start without a password.
 - SQL has bound parameters only. HCM's tables are only read. Long lists have pages, and every file and list has a size limit.
-- The assistant is a LangGraph agent with seven tools that read or calculate. None writes, and a number that no tool gave is not shown.
+- The assistant is a LangGraph agent with seven tools that read or calculate. None writes: a change is made, or taken back, by the user with a button, and a number that no tool gave is not shown.
 - Every change is written to a history that the database refuses to change.
 - The CI runs the tests, linting, types, a secret scan and an audit of the dependencies.
 - More: [ARCHITECTURE.md](microplanner/ARCHITECTURE.md), [the database](microplanner/docs/database.md).
