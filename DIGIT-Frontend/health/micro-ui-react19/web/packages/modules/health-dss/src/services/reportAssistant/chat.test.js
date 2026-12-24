@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { formReply, isComplete, keptRows, previewFacts, specOfButton } from "./chat";
+import { asDropdown, chosenFormat, formReply, isComplete, keptRows, previewFacts, specOfButton } from "./chat";
 
 const form = {
   id: "act-dates",
@@ -28,6 +28,23 @@ test("a button's report is named by its reference", () => {
   const context = { tenantId: "demo", contextId: "c", other: "not sent" };
   const spec = specOfButton({ ref: "r-1" }, { preview: { spec: { format: "CSV" } } }, context, "en_IN");
   expect(spec).toEqual({ tenantId: "demo", contextId: "c", specRef: "r-1", format: "CSV", locale: "en_IN" });
+});
+
+test("the file type picked for a button goes with its report", () => {
+  const spec = specOfButton({ ref: "r-1" }, { preview: { spec: { format: "XLSX" } } }, { tenantId: "demo", contextId: "c" }, "en_IN", "PDF");
+  expect(spec.format).toBe("PDF");
+});
+
+test("a file type counts as chosen once no button asks for it", () => {
+  const preview = { spec: { format: "XLSX" } };
+  expect(chosenFormat({ preview, actions: [{ kind: "button", formats: ["XLSX", "CSV"] }] })).toBeUndefined();
+  expect(chosenFormat({ preview, actions: [{ kind: "button", formats: [] }] })).toBe("xlsx");
+  expect(chosenFormat({ preview })).toBe("xlsx");
+});
+
+test("three options are buttons, four are a drop-down", () => {
+  expect(asDropdown(["a", "b", "c"])).toBe(false);
+  expect(asDropdown(["a", "b", "c", "d"])).toBe(true);
 });
 
 describe("previewFacts", () => {
