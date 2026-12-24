@@ -6,6 +6,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { coverage, rangeOf, rangeText } from "../../../../services/share/ranges.mjs";
 import { percent } from "../../../../app/catalogue/figures.mjs";
+import { CLOSED, isClosed } from "../../src/closed.mjs";
 const ROOT = join(import.meta.dirname, "../../../.."), YAML = createRequire(join(ROOT, "platform/access/package.json"))("yaml"), FILE = join(ROOT, "app/packs/campaign/pack.yaml");
 let pack = null;
 export function thePack() {
@@ -35,7 +36,7 @@ function tables(cat) {
 }
 const dimName = (P, k) => (P.dimensions.get(k)?.label ?? k ?? "").replace("LGA or district", "District"); // as in the report
 const OPS = { eq: "is", neq: "isn't", in: "is one of", gt: "is over", gte: "is at least", lt: "is under", lte: "is at most", contains: "contains" };
-const filterWords = (P, f) => `${dimName(P, f.dimension)} ${OPS[f.op ?? "eq"] ?? f.op} ${[].concat(f.value).join(", ")}`, daysOf = (time, upTo) => rangeOf({ sections: [{ query: { kind: "value", time } }] }, upTo);
+const filterWords = (P, f) => isClosed(f) ? `${dimName(P, f.dimension)} ${CLOSED}` : `${dimName(P, f.dimension)} ${OPS[f.op ?? "eq"] ?? f.op} ${[].concat(f.value).join(", ")}`, daysOf = (time, upTo) => rangeOf({ sections: [{ query: { kind: "value", time } }] }, upTo);
 /** The stored end isn't included, a reader's is: 1 September 00:00 is "to 31 August". */
 const dateWords = (r) => (r.from === r.to ? `Date is ${rangeText(r)}` : `Dates are ${rangeText(r)}`);
 

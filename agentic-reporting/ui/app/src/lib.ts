@@ -1,7 +1,7 @@
 // @ts-ignore plain JavaScript, shared with the catalogue
 import { percent, percentValue } from "../../../app/catalogue/figures.mjs";
-import { ask as net } from "./net";
-import { reasonName } from "./frame/words.mjs";
+import { ask as net } from "./net"; import { reasonName } from "./frame/words.mjs";
+import { CLOSED, closedAnswer, hasClosed, isClosed } from "./closed.mjs";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { AsOf, Data, Dimension, Entity, Filter, Measure, Pack, Query, Refusal, Report, Result, Section, Spec, TimeRange } from "./types";
 
@@ -122,6 +122,7 @@ export const mergeFilters = (q: Query, extra: Filter[]): Query => {
 /* Report-wide filters are applied where the records can be narrowed that way. Where they can't, the section says so. */
 export type Sectional = { result: Result | null; query: Query; notNarrowed: Filter[] };
 export async function runSection(pack: Pack, q: Query, filters: Filter[], urgent = false, extras: string[] = []): Promise<Sectional> {
+  if (hasClosed(filters) || hasClosed(q.filters)) return { result: closedAnswer() as Result, query: q, notNarrowed: [] };
   let use: Filter[] = [], not: Filter[] = [];
   const entity = q.entity ?? pack.measures.get(q.measure ?? "")?.entity;
   for (const f of filters) {
@@ -219,10 +220,10 @@ export function periodWords(t: TimeRange | undefined): string {
   if ("from" in t) return `${day(t.from)} to ${day(shift(t.to, -1))}`;
   return t.offset ? `the ${t.count ?? 1} ${t.period}s before this one` : `this ${t.period} so far`;
 }
-/** The limits people are told about. That places with few records are left out of a list of falls is said in its note and under it. */
+/** The limits people are told about. That places with few records are left out is said in the list's note. */
 export const limitsOf = (l: Filter[] = []) => l.filter((f) => !/(^|_)cycles_compared$/.test(f.dimension));
 export const filterWords = (pack: Pack, f: Filter) => {
-  const d = low(pack.dimensions.get(f.dimension)?.label ?? f.dimension);
+  const d = low(pack.dimensions.get(f.dimension)?.label ?? f.dimension); if (isClosed(f)) return `${d} ${CLOSED}`;
   // The stock levels are numbered to keep their order; in a sentence the name is enough.
   const say = (x: unknown) => human(f.dimension === "stock_level" ? String(x).replace(/^\d+\s+/, "") : String(x)), v = Array.isArray(f.value) ? f.value.map(say).join(" or ") : say(f.value);
   return `${d} ${{ eq: "is", neq: "is not", in: "is", not_in: "is not", gte: "is at least", lte: "is at most", contains: "contains" }[f.op] ?? f.op} ${v}`;
@@ -244,7 +245,7 @@ export function ratioOf(p: Pack, k?: string): { top: string; bottom: string } | 
 }
 export const isRatio = (v: unknown, top: unknown, bottom: unknown) => typeof v === "number" && typeof top === "number" && typeof bottom === "number" && bottom > 0 && Math.abs(top / bottom - v) < 1e-9;
 /* Numbers fetched alongside but not printed as columns: status bands need the record count and the target. */
-/** What counts as "how many records" for a status. A ward's row is one record of its own, so there the children treated count instead. The first that exists wins. */
+/** What counts as "how many records" for a status, the first that exists. A ward's row is one: children count. */
 const COUNTS = [/^(facility_)?records$/, /^(ward_children|facility_treated)$/, /^treated$/];
 const firstOf = <T,>(l: T[], key: (x: T) => string) => { for (const r of COUNTS) { const i = l.findIndex((x) => r.test(key(x))); if (i >= 0) return i; } return -1; };
 export function extrasFor(p: Pack, s: { show: string; query: Query; mapMeasure?: string }): string[] {
@@ -353,6 +354,6 @@ export const whenOrder = ["daily", "end of cycle", "after"];
 export const AREA = ["state", "lga", "ward", "facility"];
 export type Place = { code: string; label: string; name: string; level: string };
 export const areaFilters = (code: string): Filter[] => code.split("|").map((value, i) => ({ dimension: AREA[i], op: "eq", value })).filter((f) => f.dimension);
-export const areaOf = (fs: Filter[]) => fs.filter((f) => AREA.includes(f.dimension)).sort((a, b) => AREA.indexOf(a.dimension) - AREA.indexOf(b.dimension)).map((f) => String(f.value));
+export const areaOf = (fs: Filter[]) => fs.filter((f) => AREA.includes(f.dimension) && !isClosed(f)).sort((a, b) => AREA.indexOf(a.dimension) - AREA.indexOf(b.dimension)).map((f) => String(f.value));
 /** A moment, in short: "3 Aug, 14:05". */
 export const stamp = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? "" : d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };

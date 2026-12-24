@@ -1,5 +1,6 @@
 import { whoReads } from "./edit/typed";
 import { named } from "./names.mjs";
+import { isClosed } from "./closed.mjs";
 import { useEffect, useState } from "react";
 import { ISSUE_COLS, parseIssues, Refused, writeIssues, type Focus } from "./Blocks";
 import { convert, mapPlaces, retitle, swapMeasure, waysToShow, type Ways } from "./change";
@@ -53,13 +54,13 @@ const mk = (dimension: string, vals: string[], not = false): Filter => ({ dimens
 export function Filters({ q, filters, onChange, fixed }: { q: Query; filters: Filter[]; onChange: (f: Filter[]) => void; fixed?: string }) {
   const pack = usePack(); const [adding, setAdding] = useState<string | null>(null);
   return <div className="filters">
-    {filters.map((f, i) => { if (!limitsOf([f]).length) return null; const vals = asList(f), no = f.op === "neq" || f.op === "not_in"; return (
+    {filters.map((f, i) => { if (!limitsOf([f]).length) return null; if (isClosed(f)) return <p key={f.dimension + i} className="sentence">{cap(filterWords(pack, f))}.</p>; const vals = asList(f), no = f.op === "neq" || f.op === "not_in"; return (
       <p key={f.dimension + i} className="sentence">{/^only where/i.test(dLabel(pack, f.dimension)) ? "" : "Only where "}{low(dLabel(pack, f.dimension))} {["eq", "in", "neq", "not_in"].includes(f.op) ? <>
         <button className="slot plain" onClick={() => onChange(filters.map((x, j) => j === i ? mk(f.dimension, vals, !no) : x))} title="Switch between is and is not">{no ? "is not" : "is"}</button>{" "}
         <Slot label={vals.map(human).join(" or ") || "choose"} aria={dLabel(pack, f.dimension)}>{() => <ValueList field={f.dimension} value={vals} onPick={(v) => onChange(v.length ? filters.map((x, j) => j === i ? mk(f.dimension, v, no) : x) : filters.filter((_, j) => j !== i))} />}</Slot></> : filterWords(pack, f).replace(/^\S+/, "")}
         <button className="icon-btn tiny" aria-label={`Remove the limit on ${low(dLabel(pack, f.dimension))}`} onClick={() => onChange(filters.filter((_, j) => j !== i))}><Icon n="x" s={14} /></button></p>); })}
     <Slot label={fixed ?? (filters.length ? "Add another limit" : "Limit to some records")} aria="Limit" empty wide>{(close) => adding
-      ? <><button className="pop-back" onClick={() => setAdding(null)}><Icon n="back" s={15} />{dLabel(pack, adding)} is</button><ValueList field={adding} value={asList(filters.find((f) => f.dimension === adding) ?? mk(adding, []))} onPick={(v) => { onChange([...filters.filter((f) => f.dimension !== adding), ...(v.length ? [mk(adding, v)] : [])]); setAdding(null); close(); }} /></>
+      ? <><button className="pop-back" onClick={() => setAdding(null)}><Icon n="back" s={15} />{dLabel(pack, adding)} is</button><ValueList field={adding} value={asList(filters.find((f) => f.dimension === adding && !isClosed(f)) ?? mk(adding, []))} onPick={(v) => { onChange([...filters.filter((f) => f.dimension !== adding || isClosed(f)), ...(v.length ? [mk(adding, v)] : [])]); setAdding(null); close(); }} /></>
       : <DimList q={q} slot="filter" onPick={(k) => k && setAdding(k)} />}</Slot>
   </div>;
 }

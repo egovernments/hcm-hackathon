@@ -138,7 +138,7 @@ export function Supplied({ section: s, spec, onFocus, live, splits, breaks }: Su
   const focus = (f: Focus) => { if (onFocus) onFocus({ ...f, measure: d.back.get(f.measure ?? "") ?? f.measure }); else openReport.value?.select(s.id); };
   const shown = { ...s, show: d.draw as Section["show"], query: d.query, data: undefined }, page = spec ?? openReport.value?.spec ?? ({ audience: "internal", filters: [], sections: [] } as unknown as Spec);
   // Superset's figures don't follow the area, campaign or dates chosen here, so say so once those are not the dashboard's own.
-  const its = draftOf(page)?.head.filters ?? [], loose = JSON.stringify(openReport.value?.spec.filters ?? page.filters) !== JSON.stringify(its) && <p className="sec-note warn">The choices made here for the whole report don’t change these figures. Change them on the dashboard, then update.</p>;
+  const its = draftOf(page)?.head.filters, loose = its && JSON.stringify(openReport.value?.spec.filters ?? page.filters) !== JSON.stringify(its) && <p className="sec-note warn">The choices made here for the whole report don’t change these figures. Change them on the dashboard, then update.</p>;
   const p = { section: shown, spec: page, data: { result: d.data, query: d.query, notNarrowed: [], loading: false }, onFocus: focus, live: live ?? false, splits, breaks };
   return <PackCtx.Provider value={mine}>{d.draw === "kpi" ? <Kpi {...p} /> : d.draw === "line" ? <Line {...p} /> : d.draw === "bar" ? <Bars {...p} /> : <Table {...p} />}{from}{loose}</PackCtx.Provider>;
 }

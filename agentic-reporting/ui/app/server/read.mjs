@@ -23,10 +23,11 @@ import { NotThis, closerMark, lookCloser } from "./drill.mjs";
 import { oneValue } from "./onevalue.mjs"; import { catalogue } from "./settings.mjs"; import { noFile } from "./no-file.mjs";
 import { split } from "./ask-many.mjs";
 import { aboutCycle, untimed } from "../src/untimed.mjs";
+import { closedAnswer, closedSays, hasClosed } from "../src/closed.mjs";
 import { lowActivityOf, withRecords, withoutZeros } from "./missing.mjs";
 import { whereStarted } from "../src/read/started.mjs";
 import { STATES, placeState } from "../../../app/catalogue/place-state.mjs";
-import { anomalySentence } from "../../../app/catalogue/anomalies.mjs";
+import { leadOf } from "./lead.mjs"; import { anomalySentence } from "../../../app/catalogue/anomalies.mjs";
 import { applyRange, isRange, rangeOf, withRange } from "../../../services/share/ranges.mjs"; // the same dates as the messages about a report
 import { ID } from "./drafts.mjs"; import { draftOf } from "./mine.mjs";
 import { inbox, unreadCount } from "./inbox.mjs";
@@ -53,8 +54,9 @@ async function paperOf(report, r) { const x = await laidOut(report, r); if (!x &
 // ---- the data service: several questions in one request, since too many small ones get refused
 // Every question goes through callData() as the person reading, so the data service itself limits the answer. Nothing is read when nobody asks,
 // and everything kept is kept under `key`, which stands for one person with one set of rights.
-async function questions(given, now, key, again = true) {
-  const { sent: queries, whole } = split(given), keys = Object.keys(queries), out = {};
+async function questions(all, now, key, again = true) {
+  const shut = Object.entries(all).filter(([, q]) => hasClosed(q?.filters)); if (shut.length) return { ...await questions(Object.fromEntries(Object.entries(all).filter(([, q]) => !hasClosed(q?.filters))), now, key, again), ...Object.fromEntries(shut.map(([k]) => [k, closedAnswer()])) };
+  const { sent: queries, whole } = split(all), keys = Object.keys(queries), out = {};
   await Promise.all(chunks(keys, 3).map(async (l) => { // side by side: inside one request they are answered in turn
     const some = Object.fromEntries(l.map((k) => [k, queries[k]]));
     const r = await callData(key, "/api/campaign/query", { method: "POST", headers: { "content-type": "application/json", "x-app": "reading" }, body: JSON.stringify({ now, queries: some }), signal: AbortSignal.timeout(20000) });
@@ -245,16 +247,6 @@ async function results(sections, now, r) {
   if (ks.length) try { const has = (await labels(r)).keys, sent = ks.map((k) => withRecords(need[k], (x) => has.has(x))), low = ks.map((k) => r.me.role === "partner" ? null : lowActivityOf(need[k])), gone = ks.map((k) => r.me.role === "partner" || !has.has("children_cycles_compared") || !has.has("cycles_compared") ? null : lostOf(need[k])), got = await questions(Object.fromEntries([...sent.map((x, i) => ["q" + i, x.q]), ...low.map((q, i) => ["low" + i, q]).filter(([, q]) => q), ...gone.map((q, i) => ["gone" + i, q]).filter(([, q]) => q)]), now, r.key); ks.forEach((k, i) => { const v = withLost(got["gone" + i], need[k], withLow(got["low" + i], targetless(need[k], got["q" + i], withoutZeros(need[k], sent[i].added, got["q" + i])))); if (v?.ok || v?.kind === "refused") answers.set(k, { at: Date.now(), v: v.ok ? v : { ok: false, refused: true } }); }); while (answers.size > 600) answers.delete(answers.keys().next().value); } catch (e) { console.error("read: parts:", e.message); }
   return sections.map((s) => fine(s) ? answers.get(key(s))?.v : undefined);
 }
-/** A report that asks its own question gets its own answer as the title. Null means: the share of the target is the answer. */
-function leadOf(sections, res, F, p) {
-  const i = sections.findIndex((s) => s.query?.kind === "value"), first = sections[i]?.query?.measure, v = res[i]?.data?.rows?.[0]?.value, where = p.level === "all" ? "the whole campaign" : p.name;
-  if (typeof v !== "number") return null;
-  if (sections[i].sentence) return anomalySentence(sections[i].sentence, res[i].data.rows[0], res[i].reasons);
-  if (first === "not_treated") { const r = F.reasons(p), top = r.list[0]; return top && r.total ? `“${top.label}” was the most common reason for ${F.K.none} in ${where}: ${n(top.count)} of ${n(r.total)} visits.` : null; }
-  if (first === "households_missed" && !(F.partner && v < 10)) return `${n(v)} enrolled household${v === 1 ? " was" : "s were"} never visited in ${where}.`;
-  if (first === "areas_flagged") return v ? `${n(v)} area${v === 1 ? " is" : "s are"} worth checking in ${where}.` : `No area stands out in ${where}.`;
-  return null;
-}
 
 // ---- what a sent report said
 /** The last time this report reached this person, or left them. */
@@ -303,8 +295,9 @@ function aboutOf(given, sections, campaign) {
   const places = (figures.length ? most(figures.map(placesOf)) : placesOf({ query: { filters: spec.filters } })) ?? [], several = places.filter((f) => f.op !== "eq"), rest = other.filter((f) => !(held && f === cycle));
   const touched = dates ? mine.filter((p) => p.from <= dates.to && p.to >= dates.from) : [], whole = touched.length > 0 && touched.every((p) => p.from >= dates.from && p.to <= dates.to);
   const hidden = !figures.length && (spec.sections ?? []).some((s) => ["value", "breakdown", "series"].includes(s.query?.kind));
-  const why = hidden ? "Its figures are not open to your role." : dates && !touched.length ? "There were no campaign days in these dates." : rest.length || several.some((f) => f.op !== "in") ? `It is limited by ${[...rest, ...several.filter((f) => f.op !== "in")].map((f) => (words.values().next().value?.labels.get(f.dimension) ?? f.dimension).toLowerCase()).join(" and ")}, and targets are not set that way.` : undefined;
-  return { why, dates, byCycle: !spec.range && !!held, at: several.length ? [] : places, scope: why ? null : dates || several.length ? { ...dates, ...(several.length ? { places } : {}), ...(whole ? { cycles: touched.map((p) => p.cycle) } : {}) } : null };
+  const shut = closedSays(spec.filters, (d) => (words.values().next().value?.labels.get(d) ?? d).toLowerCase());
+  const why = shut || (hidden ? "Its figures are not open to your role." : dates && !touched.length ? "There were no campaign days in these dates." : rest.length || several.some((f) => f.op !== "in") ? `It is limited by ${[...rest, ...several.filter((f) => f.op !== "in")].map((f) => (words.values().next().value?.labels.get(f.dimension) ?? f.dimension).toLowerCase()).join(" and ")}, and targets are not set that way.` : undefined);
+  return { why, shut, dates, byCycle: !spec.range && !!held, at: several.length || shut ? [] : places, scope: why ? null : dates || several.length ? { ...dates, ...(several.length ? { places } : {}), ...(whole ? { cycles: touched.map((p) => p.cycle) } : {}) } : null };
 }
 /** The path of one place, from its filters: a report made for a whole country may name only the ward. */
 const pathFrom = (at, F) => { if (!at.length) return ""; const last = at.at(-1), l = F.places().filter((p) => p.level === last.dimension && p.name === last.value && at.every((f) => p.path.split("/")[PLACES.indexOf(f.dimension)] === f.value)); return l.length === 1 ? l[0].path : null; };
@@ -347,7 +340,7 @@ async function find(id, r) {
   const camp = campOf(spec); await labels(r); const about = aboutOf(spec, scoped.spec.sections, camp.name), figures = scoped.spec.sections.filter((s) => ["value", "breakdown", "series"].includes(s.query?.kind) && !s.data && s.show !== "text");
   // The way back to the dashboard is for whoever made the report there: Superset may well be closed to the others who read it.
   const d = spec.draft, made = d?.title && (id.startsWith("d_") || more.right === "own") && r.me.role !== "partner" ? { title: d.title, href: boardHref(d.url) } : null;
-  return { title: (id.startsWith("d_") ? "Draft: " : "") + titleOf(spec, camp.name), campaign: camp, area: areaOf(spec), spec, ...about, places: most(figures.map(placesOf)) ?? [], sections: scoped.spec.sections.filter((s) => !onlyThere(s)).map(plain), notes: scoped.notes ?? [], scoped, edit, made, ...more };
+  return { title: (id.startsWith("d_") ? "Draft: " : "") + titleOf(spec, camp.name), campaign: camp, area: areaOf(spec), spec, ...about, places: most(figures.map(placesOf)) ?? [], sections: scoped.spec.sections.filter((s) => !onlyThere(s)).map(plain), notes: [about.shut, ...(scoped.notes ?? [])].filter(Boolean), scoped, edit, made, ...more };
 }
 /** The version that was the latest at that moment. */
 async function versionAt(id, at, r) { const { versions = [] } = await ask(r.who, `/reports/${id}/versions`).catch(() => ({})); return versions.filter((v) => v.at <= at).map((v) => v.version).sort((a, b) => b - a)[0] ?? null; }

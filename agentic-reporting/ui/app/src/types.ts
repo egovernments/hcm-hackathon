@@ -1,4 +1,4 @@
-export type Filter = { dimension: string; op: string; value: string | number | boolean | (string | number | boolean)[] };
+export type Filter = { dimension: string; op: string; value: string | number | boolean | (string | number | boolean)[]; /** The reader may not know the value, so there is none (closed.mjs). */ closed?: true };
 export type TimeRange = { last: string } | { from: string; to: string } | { period: string; offset?: number; count?: number };
 export type Query = {
   kind?: "breakdown" | "series" | "value" | "rows" | "points";

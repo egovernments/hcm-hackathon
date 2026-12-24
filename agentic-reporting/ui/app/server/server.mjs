@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { lines, pack as pack1, packBig, serve, warm } from "./files.mjs";
 import { lowActivityOf, lowNames, withRecords, withoutZeros } from "./missing.mjs";
 import { rightly, some } from "./none.mjs";
+import { closedAnswer, hasClosed } from "../src/closed.mjs";
 import { door, passOn } from "./access.mjs";
 import { noPeople, onward, ours } from "./ours.mjs";
 import { atBase } from "./base.mjs";
@@ -39,7 +40,7 @@ const send = (res, code, body, type = "application/json") => {
 };
 const lens = (who, p) => callData(who, `/api/${PACK}${p}`);
 
-// ---- pack description, one for each person's rights: partners have fewer numbers than others. Cached briefly so new keys show up on their own
+// ---- pack description, one for each person's rights: partners have fewer numbers than others. Cached briefly
 const metas = new Map();
 async function getMeta(who) {
   let e = metas.get(who.key); if (!e) { metas.set(who.key, e = { at: 0 }); if (metas.size > 60) metas.delete(metas.keys().next().value); }
@@ -68,9 +69,10 @@ async function getFindings(who, version) {
   return f.p;
 }
 
-// ---- rows, through the data API's "several queries at once": whatever the page asks for within a few ms goes as one request
+// ---- rows, by the data API's "several queries at once": whatever the page asks for within a few ms is one request
 const waiting = []; let timer = null, inflight = 0;
 function ask(who, q, now, urgent) {
+  if (hasClosed(q?.filters)) return Promise.resolve(closedAnswer());
   return new Promise((ok, no) => { waiting[urgent ? "unshift" : "push"]({ who, q, now, ok, no }); timer ??= setTimeout(flush, 12); });
 }
 async function flush() {
