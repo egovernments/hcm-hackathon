@@ -750,6 +750,13 @@
 .ra .digit-tab-main {
   margin-bottom: -1rem;
 }
+.ra-tabs {
+  display: contents;
+}
+.ra .digit-tab-list:focus-visible {
+  outline: 2px solid #0b4b66;
+  outline-offset: -2px;
+}
 .ra-choice {
   display: inline-flex;
   align-items: center;
