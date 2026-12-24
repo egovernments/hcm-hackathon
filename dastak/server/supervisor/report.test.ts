@@ -192,3 +192,11 @@ test('map: every filed door with its card, and a shaded count that matches the h
     later: "Check whether it is a home; if so, add to tomorrow's route.",
   });
 });
+
+test('a visit with no worker id shows the made-up name from config, and no phone', () => {
+  const card = doorCard(evidence({ workerId: '' }), [], config);
+  assert.equal(card.workerId, 'Meera (demo)');
+  assert.equal(card.phone, null);
+  assert.equal(doorCard(evidence({ workerId: 'worker-7' }), [], config).workerId, 'worker-7');
+  assert.equal(doorCard(evidence({ workerId: '' }), [], { ...config, unnamedWorker: undefined }).workerId, '');
+});

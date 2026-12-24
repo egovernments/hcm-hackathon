@@ -86,7 +86,7 @@ export function doorCard(evidence: VisitEvidence, flags: Flag[], config: Supervi
     visitId: evidence.visitId,
     shortId: shortId(evidence.visitId),
     kind: evidence.kind,
-    workerId: evidence.workerId,
+    workerId: evidence.workerId || config.unnamedWorker?.trim() || '',
     time: localTime(timeOf(evidence), config.timezone),
     status,
     flags,

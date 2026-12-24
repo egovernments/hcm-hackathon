@@ -167,6 +167,7 @@
     "gps": "The location was accurate to {accuracyM} m.",
     "skipReasonGiven": "The worker said why the house was skipped."
   },
+  "unnamedWorker": "Meera (demo)",
   "workers": {},
   "map": {
     "center": [
