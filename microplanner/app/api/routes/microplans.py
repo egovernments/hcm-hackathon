@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Response, status
 
+from app.adapters.db.models import MasterData
 from app.api.deps import Boundaries, CurrentUser, Db, TenantPlan
 from app.api.downloads import XLSX, attachment
 from app.api.schemas import (
@@ -23,7 +24,10 @@ from app.api.schemas import (
     DecideAll,
     DecidedOut,
     DecideIssue,
+    FigureOut,
+    FigureTableOut,
     IssueOut,
+    MasterDataOut,
     MicroplanOut,
     PreviewOut,
     StoryEntryOut,
@@ -34,6 +38,7 @@ from app.services.export.field_checks import field_checks_workbook
 from app.services.history.change_log import history
 from app.services.issues.commands import list_issues
 from app.services.issues.team import ask_team, team_is_done
+from app.services.master_data import active_master_data, figures_of, get_master_data
 from app.services.microplans.commands import create_microplan, list_microplans
 from app.services.planning.fixes import decide_all, decide_and_fix
 from app.services.planning.story import plan_story, preview_decision
@@ -42,12 +47,40 @@ from app.services.templates.sync import active_templates
 
 router = APIRouter()
 IssueId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
+MasterDataId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 
 
 @router.get("/campaign-templates", response_model=list[TemplateOut], tags=["templates"])
 def campaign_templates(db: Db) -> list[TemplateOut]:
     """The campaign-type dropdown: active templates only."""
     return [TemplateOut.model_validate(t) for t in active_templates(db)]
+
+
+@router.get("/master-data", response_model=list[MasterDataOut], tags=["master data"])
+def offered_master_data(db: Db, _: CurrentUser) -> list[MasterDataOut]:
+    """The standard figures a new plan can start from: the newest version of each."""
+    return [_master_data_out(row) for row in active_master_data(db)]
+
+
+@router.get("/master-data/{master_data_id}", response_model=MasterDataOut, tags=["master data"])
+def one_master_data(master_data_id: MasterDataId, db: Db, _: CurrentUser) -> MasterDataOut:
+    """Also an older version, the one a plan was created with."""
+    return _master_data_out(get_master_data(db, master_data_id))
+
+
+def _master_data_out(row: MasterData) -> MasterDataOut:
+    figures = figures_of(row)
+    return MasterDataOut(
+        id=row.id,
+        code=row.code,
+        version=row.version,
+        label=row.label,
+        currency=row.currency,
+        note=figures.note,
+        is_active=row.is_active,
+        tables={name: FigureTableOut.model_validate(t.model_dump()) for name, t in figures.tables.items()},
+        rates=[FigureOut.model_validate(f.model_dump()) for f in figures.rates],
+    )
 
 
 @router.post(
@@ -62,6 +95,7 @@ def new_microplan(body: CreateMicroplan, db: Db, user: CurrentUser, boundaries: 
         tenant_id=get_settings().hcm_tenant_id,
         actor=user,
         boundaries=boundaries,
+        master_data_id=body.master_data_id,
     )
     db.refresh(plan)  # load server-side defaults (timestamps)
     return MicroplanOut.model_validate(plan)

@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
-import type { PlanNumberDetail, Slot } from "../../api/types";
+import type { PlanNumberDetail, Slot, TotalChange } from "../../api/types";
+import { ChangePreview } from "../../components/ChangePreview";
 import { ReasonForm } from "../../components/ReasonForm";
 import { Chip, ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
+import { SITE_FACTS, VILLAGE_FACTS } from "../../lib/facts";
 import { parseNumber } from "../../lib/parse";
 import { codeLabel, fieldLabel, formatNumber, rateLabel, SLOT_LABEL, when } from "../../labels";
 
@@ -11,7 +13,8 @@ export function NumberDrawer(props: {
   planId: string;
   locationId: string;
   field: string;
-  vehicles: string[];
+  /** The codes a user can choose from, per field (vehicles, access, area types); other fields take a number. */
+  codes: Record<string, string[]>;
   editable: boolean;
   onClose: () => void;
   onChanged: (what: string) => Promise<void>;
@@ -29,7 +32,9 @@ export function NumberDrawer(props: {
 
   const place = detail.data;
   const n: PlanNumberDetail | undefined = place?.numbers[props.field];
-  const isVehicle = props.field === "transport_mode";
+  const choices = props.codes[props.field];
+  const isCode = choices !== undefined;
+  const isFact = [...VILLAGE_FACTS, ...SITE_FACTS].includes(props.field);
   const label = fieldLabel(props.field);
 
   const change = async (
@@ -44,7 +49,9 @@ export function NumberDrawer(props: {
     }
   };
 
-  const ownValue: number | string | null = isVehicle ? value || null : parseNumber(value);
+  const ownValue: number | string | null = isCode ? value || null : parseNumber(value);
+  const preview = (body: { value: number | string } | { choose: Slot }) => async (): Promise<TotalChange[]> =>
+    (await api.previewNumber(props.planId, props.locationId, props.field, body)).totals;
 
   return (
     <>
@@ -86,6 +93,7 @@ export function NumberDrawer(props: {
               <SlotCard
                 slot="file"
                 on={n.chosen === "file"}
+                preview={preview({ choose: "file" })}
                 value={n.file_value}
                 editable={props.editable}
                 busy={action.busy}
@@ -104,6 +112,7 @@ export function NumberDrawer(props: {
               <SlotCard
                 slot="computed"
                 on={n.chosen === "computed"}
+                preview={preview({ choose: "computed" })}
                 value={n.computed_value}
                 editable={props.editable}
                 busy={action.busy}
@@ -114,6 +123,7 @@ export function NumberDrawer(props: {
               <SlotCard
                 slot="user"
                 on={n.chosen === "user"}
+                preview={preview({ choose: "user" })}
                 value={n.user_value}
                 editable={props.editable}
                 busy={action.busy}
@@ -134,13 +144,18 @@ export function NumberDrawer(props: {
               </SlotCard>
             </div>
 
+            {isFact && (
+              <p className="muted small">
+                A fact about the place, not a figure to try out. If it is wrong, correct it here with the reason.
+              </p>
+            )}
             {props.editable ? (
               <div className="c pad">
                 <h3>Use your own {label.toLowerCase()}</h3>
-                {isVehicle ? (
+                {isCode ? (
                   <select className="i spaced-small" value={value} onChange={(e) => setValue(e.target.value)}>
-                    <option value="">Pick a vehicle</option>
-                    {props.vehicles.map((v) => (
+                    <option value="">Choose…</option>
+                    {choices.map((v) => (
                       <option key={v} value={v}>
                         {codeLabel(v)}
                       </option>
@@ -155,6 +170,7 @@ export function NumberDrawer(props: {
                     onChange={(e) => setValue(e.target.value)}
                   />
                 )}
+                <ChangePreview what={String(ownValue)} load={ownValue === null ? null : preview({ value: ownValue })} />
                 <ReasonForm
                   key={n.updated_at ?? "none"} // a fresh, empty reason after each change
                   multiline
@@ -191,6 +207,8 @@ function SlotCard(props: {
   editable: boolean;
   busy: boolean;
   onUse: (reason: string) => Promise<void>;
+  /** What choosing this one would change. */
+  preview: () => Promise<TotalChange[]>;
   children: ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
@@ -211,7 +229,8 @@ function SlotCard(props: {
         </button>
       )}
       {asking && (
-        <div className="gap-above">
+        <div className="gap-above stack tight">
+          <ChangePreview what={props.slot} load={props.preview} />
           <ReasonForm submitLabel="Use" busy={props.busy} onSubmit={props.onUse} onCancel={() => setAsking(false)} />
         </div>
       )}

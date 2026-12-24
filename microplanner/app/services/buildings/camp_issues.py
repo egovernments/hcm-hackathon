@@ -108,8 +108,8 @@ def _unplaced(picture: Picture) -> list[NewIssue]:
             severity=IssueSeverity.INFO,
             rule=UNPLACED,
             message=(
-                f"Nobody has said where {len(sites)} site(s) are: {some(s.name for s in sites)}. Choose the "
-                "village each one stands in, or put it on the map, to see who is too far away."
+                f"The position of {len(sites)} site(s) is not known: {some(s.name for s in sites)}. "
+                "Choose the village each one stands in, or put it on the map, to see who is too far away."
             ),
             dedupe_key=UNPLACED,
             evidence={"site_count": len(sites), "location_ids": [s.id for s in sites]},

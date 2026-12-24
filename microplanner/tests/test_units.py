@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from app.domain.profile import load_profile
+from app.domain.master_data import load_master_data
 from app.services.calculation.formulas import FormulaError, evaluate, round_half_up, variables
 from app.utils.numbers import to_number
 
@@ -30,10 +30,10 @@ def test_formula_missing_variable() -> None:
 
 # ---------- formulas: lookup tables
 def test_formula_lookup_function() -> None:
-    profile = load_profile("llin_mass_campaign")
+    vehicles = load_master_data("standard_figures").tables["vehicle"]
     expr = "ceil(bales / lookup('vehicle', transport_mode, 'bales_per_trip'))"
     env = {"bales": 24, "transport_mode": "tricycle"}
-    assert evaluate(expr, env, {"lookup": profile.lookup}) == 2
+    assert evaluate(expr, env, {"lookup": lambda _, row, column: vehicles.value(row, column)}) == 2
     with pytest.raises(FormulaError, match="lookup"):
         evaluate(expr, env)  # lookup() not provided -> not callable
 

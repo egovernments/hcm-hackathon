@@ -70,7 +70,7 @@ export function OwnChanges({
           planId={planId}
           locationId={drawer.locationId}
           field={drawer.field}
-          vehicles={data.vehicles}
+          codes={data.codes}
           editable
           onClose={() => setDrawer(null)}
           onChanged={onChanged}

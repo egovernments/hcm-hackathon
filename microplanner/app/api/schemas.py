@@ -25,6 +25,7 @@ from app.services.issues.guide import Step, find_out, step_of
 from app.services.mapping.queries import MappingView, SheetMappingView
 from app.services.planning.last_places import EarlierPlace
 from app.services.planning.queries import PlaceDetail, PlaceRow, RateRow
+from app.services.planning.rates import RateChange
 from app.services.upload.queries import FileView
 
 # Limits for untrusted input. Codes and ids are short tokens; free text is bounded.
@@ -34,6 +35,7 @@ NAME_MAX = 200
 NOTE_MAX = 1000
 LABEL_MAX = 60
 MAX_ASKED = 500
+PREVIEW_REASON = "Preview: nothing is stored"  # a preview needs no reason of the user
 Id = Annotated[str, Field(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 Name = Annotated[str, Field(min_length=1, max_length=NAME_MAX)]
 Reason = Annotated[str, Field(min_length=1, max_length=NOTE_MAX)]
@@ -52,6 +54,36 @@ class TemplateOut(_FromRow):
     label: str
 
 
+class FigureTableOut(BaseModel):
+    category: str
+    columns: list[str]
+    rows: dict[str, list[float]]
+    units: dict[str, str]
+    roads: dict[str, list[str]]
+
+
+class FigureOut(BaseModel):
+    key: str
+    value: float
+    category: str
+    unit: str | None
+    note: str | None
+
+
+class MasterDataOut(BaseModel):
+    """One version of the standard figures (Ch 9.10). ``money`` as a unit means ``currency``."""
+
+    id: str
+    code: str
+    version: int
+    label: str
+    currency: str
+    note: str | None
+    is_active: bool
+    tables: dict[str, FigureTableOut]
+    rates: list[FigureOut]
+
+
 class CreateMicroplan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=NAME_MAX, examples=["LLIN 2026 - Test District"])
@@ -59,11 +91,16 @@ class CreateMicroplan(BaseModel):
         max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["tpl_3f9a1c2b7d4e"]
     )
     boundary_code: str = Field(max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["TST_DIST"])
+    # Empty: the only master data offered, if there is one.
+    master_data_id: str | None = Field(
+        default=None, max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["md_3f9a1c2b7d4e"]
+    )
 
 
 class MicroplanOut(_FromRow):
     id: str
     campaign_template_id: str
+    master_data_id: str | None
     tenant_id: str
     name: str
     boundary_code: str
@@ -596,6 +633,12 @@ class MoveSettlement(BaseModel):
     reason: Reason = Field(examples=["Closer to this site"])
 
 
+class PreviewMove(MoveSettlement):
+    """As :class:`MoveSettlement`; the reason may be left out, nothing is stored."""
+
+    reason: Reason = PREVIEW_REASON
+
+
 class EarlierPlaceOut(BaseModel):
     """A facility of HCM from an earlier campaign."""
 
@@ -651,6 +694,12 @@ class ChangeValue(BaseModel):
         return self
 
 
+class PreviewValue(ChangeValue):
+    """As :class:`ChangeValue`; the reason may be left out, nothing is stored."""
+
+    reason: str = Field(default=PREVIEW_REASON, min_length=1, max_length=NOTE_MAX)
+
+
 class SetRate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # Required, so that null ("back to the template's value, or to the plan's") is said on purpose.
@@ -677,6 +726,114 @@ class RateOut(_FromRow):
     @classmethod
     def from_row(cls, row: RateRow) -> Self:
         return cls.model_validate(row.rate).model_copy(update={"location_name": row.location_name})
+
+
+# ---------------------------------------------------------------- try it out (L9)
+MAX_TRIED = 300  # changes in one scenario
+
+
+class RateChangeIn(BaseModel):
+    """A rate's value to try: for the whole plan, or (``location_id``) for one health area."""
+
+    model_config = ConfigDict(extra="forbid")
+    key: Id = Field(examples=["vehicle.motorbike.cost_per_km"])
+    location_id: Id | None = None
+    # Required, so that null (back to the default; a health area: to the plan's) is said on purpose.
+    value: StrictInt | StrictFloat | None = Field(examples=[200])
+
+    def as_change(self) -> RateChange:
+        return RateChange(self.key, self.location_id, self.value)
+
+
+class TryRates(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    changes: list[RateChangeIn] = Field(max_length=MAX_TRIED)
+
+    def as_changes(self) -> list[RateChange]:
+        return [c.as_change() for c in self.changes]
+
+
+class ApplyRates(TryRates):
+    changes: list[RateChangeIn] = Field(min_length=1, max_length=MAX_TRIED)
+    reason: Reason = Field(examples=["Rainy season: motorbikes cost more"])
+
+
+class SaveScenario(BaseModel):
+    """A name and the figures to keep; the same name again replaces its figures."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=60, examples=["Rainy season"])
+    changes: list[RateChangeIn] = Field(min_length=1, max_length=MAX_TRIED)
+
+    def as_changes(self) -> list[RateChange]:
+        return [c.as_change() for c in self.changes]
+
+
+class ApplyScenario(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: Reason = Field(examples=["The programme confirmed the new allowance"])
+
+
+class ScenarioChangeOut(BaseModel):
+    key: str
+    location_id: str | None
+    value: float | None
+
+
+class ScenarioOut(_FromRow):
+    """Only its figures: what they give is worked out with ``POST /try`` when it is opened (Ch 9.12)."""
+
+    id: str
+    name: str
+    changes: list[ScenarioChangeOut]
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+    applied_by: str | None
+    applied_at: datetime | None
+
+
+class AreaChangeOut(_FromRow):
+    location_id: str
+    name: str
+    totals: list[TotalChangeOut]
+
+
+class FieldChangeOut(_FromRow):
+    field: str
+    before: Any
+    after: Any
+
+
+class SiteChangeOut(_FromRow):
+    location_id: str
+    name: str
+    health_area_id: str | None
+    changes: list[FieldChangeOut]  # only the numbers that change
+
+
+class TryOut(_FromRow):
+    """The plan with the tried rates. Nothing was stored."""
+
+    totals: list[TotalChangeOut]  # the whole plan
+    areas: list[AreaChangeOut]  # health areas that change
+    sites: list[SiteChangeOut]  # sites that change, biggest change of total cost first, at most 50
+    currency: str | None  # what the unit "money" means
+
+
+class ChangePreviewOut(_FromRow):
+    """What a change by hand would do to the totals. Nothing was stored."""
+
+    totals: list[TotalChangeOut]
+
+
+class VehicleOptionOut(_FromRow):
+    vehicle: str
+    trips: float | None
+    transport_cost: float | None
+    allowed: bool  # can it use the site's access?
+    reason: str | None  # why not: "not on a dirt road"
+    is_current: bool
 
 
 # ---------------------------------------------------------------- the final check (Ch 13)

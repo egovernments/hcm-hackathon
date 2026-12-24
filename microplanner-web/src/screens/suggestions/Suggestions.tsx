@@ -1,11 +1,11 @@
-// Step 7, "Suggestions": what somebody should check on the ground. A list and a map, not a quiz: nothing here stops
+// Step 6, "Suggestions": what somebody should check on the ground. A list and a map, not a quiz: nothing here stops
 // the plan, and nothing changes until the user confirms it.
 
 import { useState } from "react";
 import { api } from "../../api/client";
 import type { Issue, Microplan } from "../../api/types";
 import { Chip, ErrorNote, Spinner } from "../../components/ui";
-import { isForNow, standingOf, STANDING, suggestionsOf, type Standing } from "../../lib/suggestions";
+import { isForNow, restsOnAssumed, standingOf, STANDING, suggestionsOf, type Standing } from "../../lib/suggestions";
 import { plural, when } from "../../labels";
 import { go } from "../../route";
 import { Answered } from "../decisions/Answered";
@@ -17,6 +17,7 @@ import { BuildingsPanel } from "../plan/Buildings";
 import { AddPlace } from "../plan/PlanEdits";
 import { ForNowCard } from "./ForNowCard";
 import { TeamList } from "./TeamList";
+import { TryButton } from "../try/TryButton";
 
 export function Suggestions({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
   const review = useReview(plan, onChange);
@@ -59,18 +60,24 @@ export function Suggestions({ plan, onChange }: { plan: Microplan; onChange: () 
 
   return (
     <ReviewFrame review={review} data={data}>
-      <h1 className="big">
-        {toCheck.length ? `${plural(toCheck.length, "suggestion")} to check on the ground` : "No suggestion is open ✓"}
-      </h1>
+      <div className="row page-head">
+        <h1 className="big grow flush">
+          {toCheck.length
+            ? `${plural(toCheck.length, "suggestion")} to check on the ground`
+            : "No suggestion is open ✓"}
+        </h1>
+        {editable && <TryButton plan={plan} from="suggestions" />}
+      </div>
       <p className="lead">
-        These come mostly from estimates, such as houses seen on satellite pictures. Somebody who knows the place should
-        look first. <strong>Your plan is complete without them</strong>, and nothing changes until you confirm it.
+        These come mostly from estimates, such as houses seen on satellite pictures. Someone who knows the area should
+        verify them first. <strong>Your plan is complete without them</strong>, and nothing changes until you confirm
+        it.
       </p>
       {!editable && <ReadOnlyNote plan={plan} />}
 
       <ol className="how">
         <li>
-          <strong>Ask the team.</strong> Mark what somebody should look at, and give them the list.
+          <strong>Ask the team.</strong> Mark what the field team should verify, and share the list with them.
         </li>
         <li>
           <strong>They check it</strong> on the ground, and write down what they find.
@@ -123,7 +130,7 @@ export function Suggestions({ plan, onChange }: { plan: Microplan; onChange: () 
                   return review.changed(what);
                 }}
                 badge={<Badge issue={current} />}
-                advice={<Advice issue={current} />}
+                advice={<Advice issue={current} assumed={restsOnAssumed(current, data.issues)} plan={plan} />}
                 first={
                   current.asked_team_at === null && (
                     <button className="b" disabled={busy} onClick={() => void ask([current])}>
@@ -195,12 +202,13 @@ export function Suggestions({ plan, onChange }: { plan: Microplan; onChange: () 
       )}
 
       <div className="row page-foot">
-        <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "check" })}>
-          Next: final check
+        <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "decisions" })}>
+          Next: decisions
         </button>
         {toCheck.length > 0 && (
           <span className="muted">
-            You can go on now. What is still open is listed in the final plan as “Still to check on the ground”.
+            You can go on while the team checks these. What is still open at the end is listed in the final plan as
+            “Still to check on the ground”.
           </span>
         )}
       </div>
@@ -213,7 +221,31 @@ function Badge({ issue }: { issue: Issue }) {
   return <Chip tone={tone}>{word}</Chip>;
 }
 
-function Advice({ issue }: { issue: Issue }) {
+/** The road and the depot distance count in a vehicle's cost: while they are defaults, say so, and where to fix them. */
+function AssumedNote({ fields, plan }: { fields: string[]; plan: Microplan }) {
+  if (!fields.length) return null;
+  const words = fields.map((f) => (f === "access" ? "the road to the site" : "the distance from the depot"));
+  return (
+    <p className="note">
+      Worked out with the default value for {words.join(" and ")}, not with values from your file. Answer them in{" "}
+      <button type="button" className="q" onClick={() => go({ page: "plan", id: plan.id, step: "decisions" })}>
+        Decisions
+      </button>{" "}
+      to make this suggestion exact; it is worked out again then.
+    </p>
+  );
+}
+
+function Advice({ issue, assumed, plan }: { issue: Issue; assumed: string[]; plan: Microplan }) {
+  return (
+    <>
+      <AssumedNote fields={assumed} plan={plan} />
+      <AdviceText issue={issue} />
+    </>
+  );
+}
+
+function AdviceText({ issue }: { issue: Issue }) {
   return issue.asked_team_at ? (
     <p>
       The team has this since {when(issue.asked_team_at)}. They find out: <strong>{issue.find_out}</strong> When you
@@ -221,7 +253,7 @@ function Advice({ issue }: { issue: Issue }) {
     </p>
   ) : (
     <p>
-      Somebody should find out first: <strong>{issue.find_out}</strong> If you know it already, answer now.
+      To verify on the ground: <strong>{issue.find_out}</strong> If you know it already, answer now.
     </p>
   );
 }

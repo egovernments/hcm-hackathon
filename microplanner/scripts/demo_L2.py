@@ -37,8 +37,9 @@ from app.services.issues.commands import list_issues
 from app.services.mapping.commands import confirm_sheet, set_column, set_value
 from app.services.mapping.propose import MappingTools, propose_plan, propose_values
 from app.services.mapping.queries import MappingView, mapping_view
+from app.services.master_data import sync_definitions
 from app.services.microplans.commands import create_microplan, get_microplan
-from app.services.templates.sync import active_templates, sync_templates
+from app.services.templates.sync import active_templates
 from app.services.upload.queries import list_rows
 from app.services.upload.receive import receive_file
 
@@ -161,7 +162,7 @@ class Demo:
     def __init__(self, tools: MappingTools) -> None:
         self.tools = tools
         with transaction(tools.sessions) as db:
-            sync_templates(db, tools.settings.profiles_dir)
+            sync_definitions(db, tools.settings)
             self.plan_id = create_microplan(
                 db,
                 name="LLIN 2026 – Test District",

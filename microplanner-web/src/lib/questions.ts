@@ -79,6 +79,7 @@ const a = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
 /** The question of rules whose message already says the rest. */
 const ASK: Record<string, string> = {
   area_missing_from_file: "Is a whole health area missing?",
+  area_type_assumed: "What kind of place are these villages: town, or houses far apart?",
   boundary_overlap: "Two village borders overlap. Is that a problem?",
   calculation_failed: "Which value is missing here?",
   coordinates_far_away: "Are these villages on the wrong place of the map?",
@@ -99,6 +100,13 @@ const ASK: Record<string, string> = {
 };
 
 /** Not answered with a click: the user enters something, inside the question. The words are for "go on without it". */
+/** A value the file did not give, so the template's default counts: what it is about, by field. */
+const ASSUMED_WHAT: Record<string, { ask: string; says: string }> = {
+  transport_mode: { ask: "Which vehicle do these sites use?", says: "which vehicle" },
+  access: { ask: "What road leads to these sites?", says: "what road access" },
+  depot_distance_km: { ask: "How far is the depot from these sites?", says: "how far from the depot" },
+};
+
 const BY_HAND: Record<string, string> = {
   coordinates_far_away: "Go on without their places",
   default_value_used: "Keep the usual vehicle for all",
@@ -155,7 +163,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
         };
       return {
         ask: `Is ${people(ours)} right for ${here}?`,
-        found: `${why} Maybe the last campaign missed some families, or your file counts too many.`,
+        found: `${why} Possible causes: the last campaign missed some households, or the file counts too many.`,
         yes: "Yes, my number is right",
         no: "",
         onlyNote: true,
@@ -243,7 +251,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
         ask: "Did the files miss a village here?",
         found: withoutAdvice(issue.message),
         yes: "Yes, add it",
-        no: "No, nobody lives there",
+        no: "No, the area is uninhabited",
         onlyNote: false,
       };
     case "site_without_position": {
@@ -261,14 +269,17 @@ export function questionOf(issue: Issue, places: Location[]): Question {
     }
     case "default_value_used": {
       const sites = Array.isArray(e.location_ids) ? e.location_ids.map((id) => name(text(id))).filter(Boolean) : [];
-      const assumed = text(e.assumed);
+      const assumed = typeof e.assumed === "number" ? `${formatNumber(e.assumed)} km` : text(e.assumed);
       if (!sites.length || !assumed) break;
+      const what = ASSUMED_WHAT[issue.field ?? ""] ?? ASSUMED_WHAT.transport_mode;
+      const them = sites.length === 1 ? sites[0] : plural(sites.length, "site");
+      const shown = typeof e.assumed === "number" ? assumed : codeLabel(assumed).toLowerCase();
       return {
-        ask: ASK.default_value_used as string,
+        ask: what?.ask ?? (ASK.default_value_used as string),
         found:
-          `Your file does not say which vehicle ${sites.length === 1 ? sites[0] : plural(sites.length, "site")} ` +
-          `${sites.length === 1 ? "has" : "have"}. The plan uses ${codeLabel(assumed).toLowerCase()} until you say more.`,
-        yes: `Keep ${codeLabel(assumed).toLowerCase()} for ${sites.length === 1 ? "it" : "all"}`,
+          `Your file does not say ${what?.says ?? "which vehicle"} ${them} ${sites.length === 1 ? "has" : "have"}. ` +
+          `The plan uses ${shown} until you say more.`,
+        yes: `Keep ${shown} for ${sites.length === 1 ? "it" : "all"}`,
         no: "",
         onlyNote: true,
       };
@@ -283,6 +294,14 @@ export function questionOf(issue: Issue, places: Location[]): Question {
         onlyNote: false,
       };
     }
+    case "area_type_differs":
+      return {
+        ask: "Is the file or the map right about what kind of place these villages are?",
+        found: withoutAdvice(issue.message),
+        yes: "Use what the buildings show",
+        no: "Keep what the file says",
+        onlyNote: false,
+      };
     case "coordinates_swapped":
       return {
         ask: "Turn these positions around?",

@@ -56,6 +56,23 @@ class CampaignTemplate(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class MasterData(Base):
+    """One version of the standard figures (Ch 9.10). Rows are never edited: a change is a new version."""
+
+    __tablename__ = "master_data"
+    __table_args__ = (UniqueConstraint("code", "version"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("md"))
+    code: Mapped[str] = mapped_column(Text)
+    version: Mapped[int]
+    label: Mapped[str] = mapped_column(Text)
+    currency: Mapped[str] = mapped_column(Text)
+    definition: Mapped[dict[str, Any]]  # the whole file
+    definition_sha256: Mapped[str] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class MicroplanStatus(StrEnum):
     DRAFT = "draft"
     MAPPING_REVIEW = "mapping_review"
@@ -82,6 +99,8 @@ class Microplan(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("mp"))
     campaign_template_id: Mapped[str] = mapped_column(ForeignKey("campaign_template.id"))
+    # The standard figures it started from; empty for plans made before them (Ch 9.10).
+    master_data_id: Mapped[str | None] = mapped_column(ForeignKey("master_data.id"))
     tenant_id: Mapped[str] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text)
     boundary_code: Mapped[str] = mapped_column(Text)
@@ -459,6 +478,7 @@ class RateSource(StrEnum):
     USER = "user"
     GOLDEN_SET = "golden_set_calibration"
     HCM_MDMS = "hcm_mdms"
+    MASTER_DATA = "master_data"
 
 
 class PlanAssumption(Base):
@@ -493,6 +513,30 @@ class PlanAssumption(Base):
     changed_by: Mapped[str | None] = mapped_column(Text)
     changed_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Scenario(Base):
+    """A named set of figures to try, kept so the planner can compare and pick later (Ch 9.12).
+
+    Only the figures are kept, never their results: those are worked out again whenever it is opened, so a
+    scenario can't go stale. ``changes``: ``[{"key", "location_id", "value"}]``, as ``POST /try`` takes them.
+    """
+
+    __tablename__ = "scenario"
+    __table_args__ = (
+        UniqueConstraint("microplan_id", "name"),
+        CheckConstraint("(applied_by IS NULL) = (applied_at IS NULL)", name="applied_who_and_when"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("sc"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    changes: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    created_by: Mapped[str] = mapped_column(Text)  # HCM user id
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+    applied_by: Mapped[str | None] = mapped_column(Text)  # the last time its figures became the plan's
+    applied_at: Mapped[datetime | None]
 
 
 # ---------------------------------------------------------------- Ch 10

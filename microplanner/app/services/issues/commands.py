@@ -283,7 +283,7 @@ def reopen_issue(session: Session, microplan_id: str, issue_id: str, actor: Acto
     if issue.status is IssueStatus.OPEN:
         raise ConflictError(f"issue {issue_id} is not decided")
     if issue.decided_by == Actor.system().id:
-        raise ConflictError("nobody decided this issue: it closed by itself")
+        raise ConflictError("this issue was closed by the engine, not by a decision")
     before = issue.status
     issue.status = IssueStatus.OPEN
     issue.decision_note = issue.decided_by = issue.decided_at = None

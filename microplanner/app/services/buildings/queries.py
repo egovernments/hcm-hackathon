@@ -187,5 +187,5 @@ def _middle(session: Session, place: Location) -> tuple[float, float]:
     stmt = select(func.ST_Y(point), func.ST_X(point)).where(Location.id == place.id)
     latitude, longitude = session.execute(stmt).one()
     if latitude is None:
-        raise ConflictError(f"nobody has said where {place.name} is")
+        raise ConflictError(f"the position of {place.name} is not known")
     return latitude, longitude

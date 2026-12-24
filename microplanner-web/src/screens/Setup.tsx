@@ -1,26 +1,36 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api/client";
-import type { AreaFound } from "../api/types";
+import type { AreaFound, MasterData } from "../api/types";
 import { AreaPicker } from "../components/AreaPicker";
 import { go } from "../route";
 import { ErrorNote, NotYet, useAction, useLoad } from "../components/ui";
 
 export function Setup() {
   const templates = useLoad(() => api.templates(), []);
+  const figures = useLoad(() => api.masterDataList(), []);
   const [name, setName] = useState("");
   const [templateId, setTemplateId] = useState("");
+  const [figuresId, setFiguresId] = useState("");
   const [area, setArea] = useState<AreaFound | null>(null);
   const action = useAction();
 
   useEffect(() => {
     if (!templateId && templates.data?.[0]) setTemplateId(templates.data[0].id);
   }, [templates.data, templateId]);
+  useEffect(() => {
+    if (!figuresId && figures.data?.[0]) setFiguresId(figures.data[0].id);
+  }, [figures.data, figuresId]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!area) return;
     const plan = await action.run(() =>
-      api.createMicroplan({ name: name.trim(), campaign_template_id: templateId, boundary_code: area.code }),
+      api.createMicroplan({
+        name: name.trim(),
+        campaign_template_id: templateId,
+        boundary_code: area.code,
+        master_data_id: figuresId || null,
+      }),
     );
     if (plan) go({ page: "plan", id: plan.id, step: "files" });
   };
@@ -53,12 +63,13 @@ export function Setup() {
               ))}
             </select>
           </label>
+          <StandardFigures list={figures.data} value={figuresId} onChange={setFiguresId} />
           <div className="f">
             <span id="area-label">Area</span>
             <span className="hint">The district or health zone the plan covers, as HCM has it.</span>
             <AreaPicker value={area} onChange={setArea} />
           </div>
-          <ErrorNote error={action.error ?? templates.error} />
+          <ErrorNote error={action.error ?? templates.error ?? figures.error} />
           <button className="b" disabled={action.busy || !templateId || !area}>
             {action.busy ? "Creating…" : "Create and add files"}
           </button>
@@ -66,10 +77,51 @@ export function Setup() {
       </form>
       <aside className="side stack">
         <NotYet title="Strategy defaults from the last campaign">
-          Rates come from the campaign template. You can change them on the plan screen. Past-campaign defaults are not
-          stored yet.
+          Rates come from the campaign template and the standard figures. You can change them on the plan screen.
+          Past-campaign defaults are not stored yet.
         </NotYet>
       </aside>
+    </div>
+  );
+}
+
+/** The standard figures the plan starts from: shown when there is one, a choice only when there are more. */
+function StandardFigures({
+  list,
+  value,
+  onChange,
+}: {
+  list: MasterData[] | null;
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  if (!list) return null;
+  const chosen = list.find((m) => m.id === value);
+  return (
+    <div className="f">
+      <span id="figures-label">Standard figures</span>
+      <span className="hint">
+        Work per area type, vehicles and costs. The plan keeps its own copy; you can change it later.{" "}
+        <button type="button" className="q small" onClick={() => go({ page: "masterData" })}>
+          See them
+        </button>
+      </span>
+      {list.length === 0 ? (
+        <span className="muted">None on this server: the plan will have no cost.</span>
+      ) : list.length === 1 ? (
+        <strong>
+          {chosen?.label} (v{chosen?.version}, {chosen?.currency})
+        </strong>
+      ) : (
+        <select className="i" aria-labelledby="figures-label" value={value} onChange={(e) => onChange(e.target.value)}>
+          {list.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label} (v{m.version}, {m.currency})
+            </option>
+          ))}
+        </select>
+      )}
+      {chosen?.note && <span className="muted small">{chosen.note}</span>}
     </div>
   );
 }

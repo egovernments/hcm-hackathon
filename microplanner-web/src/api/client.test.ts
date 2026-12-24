@@ -46,6 +46,30 @@ describe("the API client", () => {
     expect(JSON.parse(calls[0]?.[1].body as string)).toEqual({ issue_ids: ["iss_1", "iss_2"] });
   });
 
+  it("tries figures, applies them with a reason, and previews changes by hand (L9)", async () => {
+    const fetch = vi.fn().mockImplementation(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const changes = [{ key: "net_cost", location_id: null, value: 1500 }];
+    await api.tryRates("mp_1", changes);
+    await api.applyRates("mp_1", changes, "New supplier price");
+    await api.previewNumber("mp_1", "loc_s", "transport_mode", { value: "tricycle" });
+    await api.previewMove("mp_1", "loc_v", "loc_s2");
+    await api.vehicleOptions("mp_1", "loc_s");
+    await api.masterData("md_1");
+    const calls = fetch.mock.calls as [string, RequestInit][];
+    expect(calls.map(([url, init]) => [init.method, url])).toEqual([
+      ["POST", "/api/microplans/mp_1/try"],
+      ["POST", "/api/microplans/mp_1/rates/apply"],
+      ["POST", "/api/microplans/mp_1/plan/locations/loc_s/values/transport_mode/preview"],
+      ["POST", "/api/microplans/mp_1/plan/locations/loc_v/preview"],
+      ["GET", "/api/microplans/mp_1/plan/locations/loc_s/vehicles"],
+      ["GET", "/api/master-data/md_1"],
+    ]);
+    expect(JSON.parse(calls[0]?.[1].body as string)).toEqual({ changes });
+    expect(JSON.parse(calls[1]?.[1].body as string)).toEqual({ changes, reason: "New supplier price" });
+    expect(JSON.parse(calls[3]?.[1].body as string)).toEqual({ served_by_id: "loc_s2" });
+  });
+
   it("puts query values in the address, encoded", async () => {
     const fetch = answer(204, null);
     vi.stubGlobal("fetch", fetch);

@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import Issue, IssueStatus, MicroplanStatus
+from app.adapters.db.models import Issue, IssueStatus, MicroplanStatus, Slot
 from app.adapters.hcm.boundary import BoundarySource
 from app.core.errors import ConflictError, InvalidInputError
 from app.domain.actor import Actor
@@ -17,7 +17,7 @@ from app.services.buildings.camp_issues import HAVE_A_NEXT_BEST
 from app.services.buildings.checks import check_buildings
 from app.services.issues.commands import Decision, decide_issue, get_issue
 from app.services.microplans.commands import lock_microplan
-from app.services.planning.commands import lock_for_review, set_assumption, set_override
+from app.services.planning.commands import choose_values, lock_for_review, set_assumption, set_override
 from app.services.planning.last_places import LAST_PLACE
 from app.services.planning.places import (
     NewSettlement,
@@ -32,6 +32,7 @@ from app.services.planning.places import (
 )
 from app.services.planning.rates import RateBook
 
+ON_REJECT = "on_reject"  # in a fix: the slot that Reject chooses (choose_values only)
 # What Edit may change. The rest says what the issue is about: another place would be another change.
 EDITABLE = {
     "set_override": {"value"},
@@ -74,6 +75,8 @@ def decide_and_fix(
         fix = _edited(fix, edit or {})
     if fix and decision != "rejected":
         _run(session, issue, fix, actor, reason=note or issue.message, hcm=hcm)
+    elif fix and ON_REJECT in fix:  # rejecting it changes something too: the file's value is used again
+        _run(session, issue, fix | {"slot": fix[ON_REJECT]}, actor, reason=note or issue.message, hcm=hcm)
     look_again = decision == "rejected" and issue.rule in HAVE_A_NEXT_BEST
     if look_again and plan.status is MicroplanStatus.ISSUE_REVIEW:
         check_buildings(session, microplan_id, RateBook.load(session, microplan_id))
@@ -94,7 +97,7 @@ def _edited(fix: dict[str, Any] | None, edit: Mapping[str, Any]) -> dict[str, An
 def _run(
     session: Session, issue: Issue, fix: dict[str, Any], actor: Actor, *, reason: str, hcm: Area | None
 ) -> None:
-    values = {k: v for k, v in fix.items() if k != "command"}
+    values = {k: v for k, v in fix.items() if k not in ("command", ON_REJECT)}
     plan_id = issue.microplan_id
     match fix["command"]:
         case "set_override":
@@ -114,6 +117,9 @@ def _run(
             set_positions(
                 session, plan_id, actor, [_placement(p, reason, issue.id) for p in values["positions"]]
             )
+        case "choose_values":
+            slot = Slot(values.pop("slot"))
+            choose_values(session, plan_id, actor, **values, slot=slot, reason=reason, issue_id=issue.id)
         case "move_settlement":
             move_settlement(session, plan_id, actor, **values, reason=reason, issue_id=issue.id)
         case _:

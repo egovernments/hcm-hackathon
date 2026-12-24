@@ -1,4 +1,4 @@
-// Step 6, "Decisions": what the planner can answer at the desk, one question at a time. Each question says what the
+// Step 7, "Decisions": what the planner can answer at the desk, one question at a time. Each question says what the
 // answer would change, each answer says what it changed, and can be taken back. What somebody has to look at first
 // is in the next step, "Suggestions".
 
@@ -16,6 +16,7 @@ import { QuestionCard } from "./QuestionCard";
 import { QuestionList } from "./QuestionList";
 import { LastChange, ReadOnlyNote, ReviewFrame } from "./ReviewFrame";
 import { useReview } from "./useReview";
+import { TryButton } from "../try/TryButton";
 
 const LEVELS: Importance[] = ["must", "important", "optional"];
 
@@ -51,9 +52,12 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
 
   return (
     <ReviewFrame review={review} data={data}>
-      <h1 className="big">
-        {open.length ? `${plural(open.length, "question")} for you` : "Every question is answered ✓"}
-      </h1>
+      <div className="row page-head">
+        <h1 className="big grow flush">
+          {open.length ? `${plural(open.length, "question")} for you` : "Every question is answered ✓"}
+        </h1>
+        {editable && <TryButton plan={plan} from="decisions" />}
+      </div>
       <p className="lead">
         You can answer these now, at your desk. Each one says what we found, how we know it, and what your answer
         changes. Undo takes an answer back.
@@ -98,7 +102,7 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
               badge={<Chip tone={IMPORTANCE_TONE[importance(current)]}>{IMPORTANCE_WORDS[importance(current)]}</Chip>}
               more={(setMode) => (
                 <button className="q" disabled={busy} onClick={() => setMode("ask")}>
-                  I am not sure: ask the team
+                  Refer to the field team
                 </button>
               )}
             />
@@ -137,7 +141,8 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
       ) : (
         !open.length && (
           <p className="note ok">
-            All done here. Next: {toCheck ? `${plural(toCheck, "suggestion")} to check on the ground` : "suggestions"}.
+            All done here. Next: the final check
+            {toCheck ? `; ${plural(toCheck, "suggestion")} still to check on the ground` : ""}.
           </p>
         )
       )}
@@ -166,8 +171,8 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
       )}
 
       <div className="row page-foot">
-        <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "suggestions" })}>
-          Next: suggestions
+        <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "check" })}>
+          Next: final check
         </button>
         {open.length > 0 && (
           <span className="muted">

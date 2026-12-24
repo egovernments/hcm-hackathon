@@ -17,17 +17,29 @@ from app.api.schemas import (
     NOTE_MAX,
     AddSettlement,
     AddSite,
+    ApplyRates,
+    ApplyScenario,
+    ChangePreviewOut,
     ChangeValue,
     EarlierPlaceOut,
     LocationDetailOut,
     LocationOut,
     MoveSettlement,
     PlanOut,
+    PreviewMove,
+    PreviewValue,
     RateOut,
+    SaveScenario,
+    ScenarioOut,
     SetPosition,
     SetRate,
+    TotalChangeOut,
+    TryOut,
+    TryRates,
+    VehicleOptionOut,
 )
 from app.core.config import get_settings
+from app.domain.actor import Actor
 from app.services.outside_data.commands import collect
 from app.services.outside_data.from_hcm import refresh_from_hcm
 from app.services.planning.build import build_plan
@@ -46,9 +58,14 @@ from app.services.planning.places import (
     set_positions,
 )
 from app.services.planning.queries import list_places, list_rates, place_detail, plan_view
+from app.services.planning.scenarios import apply_scenario, delete_scenario, list_scenarios, save_scenario
+from app.services.planning.story import preview_change
+from app.services.planning.try_out import apply_changes, try_rates
+from app.services.planning.vehicles import site_vehicles
 
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["plan"])
 LocationId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
+ScenarioId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 LocationFilter = Annotated[str | None, Query(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 Name = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 
@@ -146,10 +163,32 @@ def move(
     plan: TenantPlan, location_id: LocationId, body: MoveSettlement, db: Db, user: CurrentUser
 ) -> LocationDetailOut:
     """Another site delivers to this village. Both sites are calculated again."""
+    _move(db, plan, user, location_id, body)
+    return LocationDetailOut.from_detail(place_detail(db, plan.id, location_id))
+
+
+@router.post("/plan/locations/{location_id}/preview", response_model=ChangePreviewOut)
+def preview_move(
+    plan: TenantPlan, location_id: LocationId, body: PreviewMove, db: Db, user: CurrentUser
+) -> ChangePreviewOut:
+    """What moving this village would do to the totals (cost too). Changes nothing; refused like the move."""
+    totals, _ = preview_change(db, plan, lambda: _move(db, plan, user, location_id, body))
+    return ChangePreviewOut(totals=[TotalChangeOut.model_validate(t) for t in totals])
+
+
+def _move(db: Session, plan: Microplan, user: Actor, location_id: str, body: MoveSettlement) -> None:
     move_settlement(
         db, plan.id, user, location_id=location_id, served_by_id=body.served_by_id, reason=body.reason
     )
-    return LocationDetailOut.from_detail(place_detail(db, plan.id, location_id))
+
+
+@router.get("/plan/locations/{location_id}/vehicles", response_model=list[VehicleOptionOut])
+def vehicles(plan: TenantPlan, location_id: LocationId, db: Db) -> list[VehicleOptionOut]:
+    """Every vehicle for this site: trips, transport cost, and whether it can use the site's access.
+
+    Allowed ones first, then the cheapest.
+    """
+    return [VehicleOptionOut.model_validate(o) for o in site_vehicles(db, plan, location_id)]
 
 
 @router.patch("/plan/locations/{location_id}/position", response_model=LocationDetailOut)
@@ -197,6 +236,22 @@ def change_number(
     *, plan: TenantPlan, location_id: LocationId, field: Name, body: ChangeValue, db: Db, user: CurrentUser
 ) -> LocationDetailOut:
     """Set your own number (``value``), or say which version counts (``choose``). Needs a reason."""
+    _change_number(db, plan, user, location_id, field, body)
+    return LocationDetailOut.from_detail(place_detail(db, plan.id, location_id))
+
+
+@router.post("/plan/locations/{location_id}/values/{field}/preview", response_model=ChangePreviewOut)
+def preview_number(
+    *, plan: TenantPlan, location_id: LocationId, field: Name, body: PreviewValue, db: Db, user: CurrentUser
+) -> ChangePreviewOut:
+    """What this change of a number would do to the totals (cost too). Changes nothing; refused like it."""
+    totals, _ = preview_change(db, plan, lambda: _change_number(db, plan, user, location_id, field, body))
+    return ChangePreviewOut(totals=[TotalChangeOut.model_validate(t) for t in totals])
+
+
+def _change_number(  # noqa: PLR0917  the route's own arguments, passed on
+    db: Session, plan: Microplan, user: Actor, location_id: str, field: str, body: ChangeValue
+) -> None:
     if body.choose is not None:
         choose_value(
             db, plan.id, user, location_id=location_id, field=field, slot=body.choose, reason=body.reason
@@ -205,7 +260,6 @@ def change_number(
         set_override(
             db, plan.id, user, location_id=location_id, field=field, value=body.value, reason=body.reason
         )
-    return LocationDetailOut.from_detail(place_detail(db, plan.id, location_id))
 
 
 @router.get("/rates", response_model=list[RateOut])
@@ -222,3 +276,50 @@ def change_rate(plan: TenantPlan, key: Name, body: SetRate, db: Db, user: Curren
     """
     set_assumption(db, plan.id, user, key=key, value=body.value, location_id=body.location_id, note=body.note)
     return [RateOut.from_row(r) for r in list_rates(db, plan.id)]
+
+
+@router.post("/try", response_model=TryOut)
+def try_out(plan: TenantPlan, body: TryRates, db: Db) -> TryOut:
+    """The plan with other rates, calculated in memory: totals, health areas and sites that change.
+
+    Stores nothing, logs nothing. Only while the plan is reviewed (409 otherwise).
+    """
+    return TryOut.model_validate(try_rates(db, plan, body.as_changes()))
+
+
+@router.get("/scenarios", response_model=list[ScenarioOut])
+def scenarios(plan: TenantPlan, db: Db) -> list[ScenarioOut]:
+    """The kept scenarios of the plan, oldest first. Only their figures: try them to see what they give."""
+    return [ScenarioOut.model_validate(s) for s in list_scenarios(db, plan.id)]
+
+
+@router.post("/scenarios", response_model=ScenarioOut, status_code=status.HTTP_201_CREATED)
+def keep_scenario(plan: TenantPlan, body: SaveScenario, db: Db, user: CurrentUser) -> ScenarioOut:
+    """Keep figures under a name, while the plan is reviewed. The same name again replaces its figures."""
+    row = save_scenario(db, plan.id, user, name=body.name, changes=body.as_changes())
+    db.refresh(row)  # timestamps of the server
+    return ScenarioOut.model_validate(row)
+
+
+@router.delete("/scenarios/{scenario_id}", status_code=status.HTTP_204_NO_CONTENT)
+def drop_scenario(plan: TenantPlan, scenario_id: ScenarioId, db: Db, user: CurrentUser) -> None:
+    delete_scenario(db, plan.id, user, scenario_id)
+
+
+@router.post("/scenarios/{scenario_id}/apply", response_model=list[TotalChangeOut])
+def go_ahead_with(
+    plan: TenantPlan, scenario_id: ScenarioId, body: ApplyScenario, db: Db, user: CurrentUser
+) -> list[TotalChangeOut]:
+    """Its figures become the plan's, logged with the reason; the totals before and after."""
+    totals = apply_scenario(db, plan, user, scenario_id, reason=body.reason)
+    return [TotalChangeOut.model_validate(t) for t in totals]
+
+
+@router.post("/rates/apply", response_model=list[TotalChangeOut])
+def apply(plan: TenantPlan, body: ApplyRates, db: Db, user: CurrentUser) -> list[TotalChangeOut]:
+    """Store what was tried out: every rate is changed and logged with the reason, then one recalculation.
+
+    Returns the totals before and after, the same as ``/try`` showed.
+    """
+    totals = apply_changes(db, plan, user, body.as_changes(), reason=body.reason)
+    return [TotalChangeOut.model_validate(t) for t in totals]

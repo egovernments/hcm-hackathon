@@ -13,6 +13,7 @@ import { ByHand } from "./ByHand";
 import { EditFixForm } from "./EditFixForm";
 import { Impact } from "./Impact";
 import { SpotMap } from "./SpotMap";
+import { TransportOptions } from "./TransportOptions";
 import { BuildingsCredit } from "./buildingsCredit";
 
 export type Mode = "no" | "edit" | "ask" | null;
@@ -77,6 +78,9 @@ export function QuestionCard(props: QuestionCardProps) {
         />
       )}
       {fix && !askPeople && !selfClosing && <Impact planId={planId} issueId={issue.id} no={reason.loss} />}
+      {issue.rule === "transport_suggestion" && fix && mode === null && (
+        <TransportOptions planId={planId} issue={issue} onDecide={onDecide} />
+      )}
       {selfClosing ? (
         <p className="note flush">{selfClosing}</p>
       ) : mode === "edit" && fix ? (

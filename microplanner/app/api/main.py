@@ -34,7 +34,7 @@ from app.api.routes import boundaries as boundaries_routes
 from app.api.routes import buildings, final, hcm_export, mapping, microplans, outside_data, plan, uploads
 from app.core.config import ConfigurationError, get_settings
 from app.core.errors import ConflictError, DomainError, InvalidInputError, NotFoundError, TooLargeError
-from app.services.templates.sync import sync_templates
+from app.services.master_data import sync_definitions
 
 log = logging.getLogger(__name__)
 
@@ -53,8 +53,8 @@ def _prepare_database(factory: sessionmaker[Session]) -> None:
     try:
         with transaction(factory) as session:
             ensure_schema_current(session.connection())
-            for result in sync_templates(session, get_settings().profiles_dir):
-                log.info("template %s v%s: %s", result.code, result.version, result.outcome)
+            for result in sync_definitions(session, get_settings()):
+                log.info("%s %s v%s: %s", result.file, result.code, result.version, result.outcome)
     except OperationalError as exc:
         reason = str(exc.orig).splitlines()[0] if exc.orig else exc.__class__.__name__
         raise ConfigurationError(

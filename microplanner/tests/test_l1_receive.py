@@ -15,8 +15,9 @@ from app.adapters.storage import LocalFileStore
 from app.core.config import get_settings
 from app.core.errors import NotFoundError
 from app.domain.actor import Actor
+from app.services.master_data import sync_definitions
 from app.services.microplans.commands import create_microplan
-from app.services.templates.sync import active_templates, sync_templates
+from app.services.templates.sync import active_templates
 from app.services.upload.queries import get_file, list_rows
 from app.services.upload.receive import receive_file
 from tests.conftest import FIXTURES
@@ -28,7 +29,7 @@ MESSY = (FIXTURES / "messy_microplan.csv").read_bytes()
 @pytest.fixture
 def plan_id(session_factory: sessionmaker[Session], boundaries: StaticBoundarySource) -> str:
     with transaction(session_factory) as db:
-        sync_templates(db, get_settings().profiles_dir)
+        sync_definitions(db, get_settings())
         return create_microplan(
             db,
             name="LLIN 2026 – Test District",

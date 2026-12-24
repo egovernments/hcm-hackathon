@@ -1,0 +1,207 @@
+{
+  "code": "standard_figures",
+  "version": 1,
+  "label": "Standard figures",
+  "currency": "USD",
+  "note": "The figures every new plan starts from. A plan can change its own copy; a change here is a new version of this file.",
+  "tables": {
+    "area_norm": {
+      "category": "workforce",
+      "columns": [
+        "households_per_team_day",
+        "walk_km"
+      ],
+      "units": {
+        "households_per_team_day": "households",
+        "walk_km": "km"
+      },
+      "rows": {
+        "urban": [
+          90,
+          1
+        ],
+        "rural": [
+          70,
+          3
+        ],
+        "rural_dense": [
+          70,
+          3
+        ],
+        "rural_sparse": [
+          40,
+          5
+        ],
+        "refugee_camp": [
+          110,
+          1
+        ],
+        "nomadic_camp": [
+          30,
+          5
+        ]
+      }
+    },
+    "vehicle": {
+      "category": "logistics",
+      "columns": [
+        "bales_per_trip",
+        "cost_per_km",
+        "cost_per_day",
+        "fuel_l_per_km"
+      ],
+      "units": {
+        "bales_per_trip": "bales",
+        "cost_per_km": "money",
+        "cost_per_day": "money",
+        "fuel_l_per_km": "litres"
+      },
+      "rows": {
+        "motorbike": [
+          2,
+          0.25,
+          17,
+          0.05
+        ],
+        "tricycle": [
+          22,
+          0.5,
+          33,
+          0.05
+        ],
+        "pickup": [
+          22,
+          0.75,
+          75,
+          0.15
+        ],
+        "truck_6t": [
+          110,
+          1.7,
+          150,
+          0.18
+        ],
+        "cart": [
+          8,
+          0.1,
+          8,
+          0
+        ],
+        "canoe": [
+          15,
+          0.7,
+          42,
+          0.1
+        ]
+      },
+      "roads": {
+        "motorbike": [
+          "paved",
+          "dirt_road",
+          "seasonal_only",
+          "no_road_footpath"
+        ],
+        "tricycle": [
+          "paved",
+          "dirt_road"
+        ],
+        "pickup": [
+          "paved",
+          "dirt_road",
+          "seasonal_only"
+        ],
+        "truck_6t": [
+          "paved",
+          "dirt_road"
+        ],
+        "cart": [
+          "dirt_road",
+          "seasonal_only",
+          "no_road_footpath"
+        ],
+        "canoe": []
+      }
+    },
+    "road": {
+      "category": "logistics",
+      "columns": [
+        "distance_factor",
+        "cost_factor"
+      ],
+      "rows": {
+        "paved": [
+          1.2,
+          1.0
+        ],
+        "dirt_road": [
+          1.4,
+          1.3
+        ],
+        "seasonal_only": [
+          1.6,
+          1.6
+        ],
+        "no_road_footpath": [
+          2.0,
+          2.0
+        ]
+      }
+    },
+    "area_class": {
+      "category": "facts",
+      "columns": [
+        "min_buildings_per_km2"
+      ],
+      "units": {
+        "min_buildings_per_km2": "buildings"
+      },
+      "rows": {
+        "urban": [
+          1500
+        ],
+        "rural_dense": [
+          150
+        ],
+        "rural_sparse": [
+          0
+        ]
+      }
+    }
+  },
+  "rates": [
+    {
+      "key": "teams_per_supervisor",
+      "value": 5,
+      "unit": "teams",
+      "category": "workforce"
+    },
+    {
+      "key": "agent_day_cost",
+      "value": 8,
+      "unit": "money",
+      "category": "cost",
+      "note": "allowance of one distributor for one day"
+    },
+    {
+      "key": "supervisor_day_cost",
+      "value": 13,
+      "unit": "money",
+      "category": "cost",
+      "note": "allowance of one supervisor for one day"
+    },
+    {
+      "key": "net_cost",
+      "value": 2.1,
+      "unit": "money",
+      "category": "cost",
+      "note": "one net, delivered to the district"
+    },
+    {
+      "key": "min_cost_saved",
+      "value": 20,
+      "unit": "money",
+      "category": "cost",
+      "note": "the smallest saving in transport cost that is worth suggesting another vehicle"
+    }
+  ]
+}

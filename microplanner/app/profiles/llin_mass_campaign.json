@@ -1,8 +1,8 @@
 {
   "profile_id": "llin_mass_campaign",
-  "version": 6,
+  "version": 7,
   "label": "LLIN (bed net) mass distribution",
-  "_note": "Assumption values are EXAMPLES. Real values are confirmed by the user at campaign setup (LAYER_DESIGN 2.10a).",
+  "_note": "Assumption values are EXAMPLES. Real values are confirmed by the user at campaign setup (LAYER_DESIGN 2.10a). From version 7 the costs, the vehicles and the work per area type come from the master data (Ch 9.10).",
 
   "levels": ["district", "health_area", "settlement"],
 
@@ -11,9 +11,11 @@
     "site":                {"description": "Distribution site or fixed post that serves the village", "level": "delivery_point", "hints": ["site", "sites", "site name", "distribution site", "distribution point", "fixed post", "site de distribution", "point de distribution", "nom du site"]},
     "settlement":          {"description": "Village, neighbourhood or locality name", "level": "settlement", "hints": ["village", "villages", "village name", "settlement", "settlement name", "locality", "community", "neighbourhood", "village / neighbourhood", "villages / neighbourhoods", "nom du village", "localite", "quartier", "village / quartier"]},
     "population":          {"description": "Number of people living there (a count of people, not households)", "type": "number", "unit": "people", "hints": ["population", "pop", "total population", "estimated population", "population totale", "pop totale", "population estimee", "nombre d'habitants"]},
-    "residence_type":      {"description": "Urban / rural / camp classification of the settlement", "type": "enum", "values": ["urban", "rural", "rural_dense", "rural_sparse", "refugee_camp", "nomadic_camp"], "hints": ["residence type", "area type", "setting", "type de residence", "milieu"]},
+    "residence_type":      {"description": "Urban / rural / camp classification of the settlement", "type": "enum", "values": ["urban", "rural", "rural_dense", "rural_sparse", "refugee_camp", "nomadic_camp"], "default": "rural_dense", "hints": ["residence type", "area type", "setting", "type de residence", "milieu"]},
     "distance_to_site_km": {"description": "Distance from the village to its site, in km", "type": "number", "unit": "km", "hints": ["distance", "distance (km)", "distance to site", "distance from site to village", "distance site to village", "distance site -> village (km)", "distance au site", "distance au site (km)", "distance site village (km)"]},
     "transport_mode":      {"description": "Vehicle used to bring stock to the site", "type": "enum", "level": "delivery_point", "values": ["motorbike", "tricycle", "pickup", "truck_6t", "cart", "canoe"], "default": "motorbike", "hints": ["transport", "means of transport", "mode of transport", "vehicle", "moyen de transport"]},
+    "access":              {"description": "Road access to the site, for the vehicle that brings the stock", "type": "enum", "level": "delivery_point", "values": ["paved", "dirt_road", "seasonal_only", "no_road_footpath"], "default": "dirt_road", "hints": ["access", "site access", "road access", "road to site", "access to site", "acces", "accessibilite", "route d'acces"]},
+    "depot_distance_km":   {"description": "Distance from the depot or warehouse the stock comes from to the site, in km, one way", "type": "number", "level": "delivery_point", "unit": "km", "default": 10, "hints": ["depot distance", "distance from depot", "distance to warehouse", "warehouse distance", "distance depot", "distance from store", "distance du depot", "distance magasin"]},
     "lat":                 {"description": "Latitude in decimal degrees", "type": "number", "hints": ["lat", "latitude"]},
     "lon":                 {"description": "Longitude in decimal degrees", "type": "number", "hints": ["lon", "long", "longitude"]},
     "terrain":             {"description": "Terrain around the settlement", "type": "enum", "values": ["plain", "hilly", "mountainous", "forest", "riverine_swamp", "desert"], "hints": ["terrain", "terrain type", "village terrain", "type de terrain"]},
@@ -31,27 +33,29 @@
     {"key": "people_per_household", "value": 5,  "unit": "people", "category": "targets",     "source": "profile", "note": "example; confirm at setup"},
     {"key": "people_per_net",       "value": 2,  "unit": "people", "category": "commodities", "source": "profile", "note": "LLIN universal coverage: 1 net per 2 people"},
     {"key": "nets_per_bale",        "value": 50, "unit": "nets",   "category": "commodities", "source": "profile", "note": "supplier-specific; confirm"},
-    {"key": "hh_per_team_day",      "value": 70, "unit": "households", "category": "workforce", "source": "profile", "note": "example (door-to-door)"},
     {"key": "distribution_days",    "value": 8,  "unit": "days",   "category": "workforce",   "source": "profile"},
     {"key": "agents_per_team",      "value": 2,  "unit": "agents", "category": "workforce",   "source": "profile"}
   ],
 
-  "lookups": {
-    "vehicle": {"key": "vehicle", "category": "logistics", "units": {"bales_per_trip": "bales"}, "columns": ["bales_per_trip", "fuel_l_per_km"],
-                "rows": {"motorbike": [2, 0.05], "tricycle": [22, 0.05], "pickup": [22, 0.15], "truck_6t": [110, 0.18], "cart": [8, 0], "canoe": [15, 0.10]}}
-  },
+  "lookups": {},
 
   "formulas": [
     {"output": "households", "level": "settlement",     "expression": "round(population / people_per_household)"},
     {"output": "nets",       "level": "settlement",     "expression": "round(population / people_per_net)"},
+    {"output": "team_days",  "level": "settlement",     "expression": "round(households / lookup('area_norm', residence_type, 'households_per_team_day'), 2)"},
     {"output": "population", "level": "delivery_point", "expression": "sum_population"},
     {"output": "households", "level": "delivery_point", "expression": "sum_households"},
     {"output": "nets",       "level": "delivery_point", "expression": "sum_nets"},
+    {"output": "team_days",  "level": "delivery_point", "expression": "round(sum_team_days, 2)"},
     {"output": "bales",      "level": "delivery_point", "expression": "ceil(nets / nets_per_bale)"},
-    {"output": "teams",      "level": "delivery_point", "expression": "max(1, ceil(households / (hh_per_team_day * distribution_days)))"},
+    {"output": "teams",      "level": "delivery_point", "expression": "max(1, ceil(round(team_days / distribution_days, 6)))"},
     {"output": "agents",     "level": "delivery_point", "expression": "teams * agents_per_team"},
-    {"output": "days",       "level": "delivery_point", "expression": "ceil(households / (hh_per_team_day * teams))"},
-    {"output": "trips",      "level": "delivery_point", "expression": "ceil(bales / lookup('vehicle', transport_mode, 'bales_per_trip'))"}
+    {"output": "days",       "level": "delivery_point", "expression": "ceil(round(team_days / teams, 6))"},
+    {"output": "trips",      "level": "delivery_point", "expression": "ceil(bales / lookup('vehicle', transport_mode, 'bales_per_trip'))"},
+    {"output": "transport_cost", "level": "delivery_point", "expression": "round(trips * 2 * depot_distance_km * lookup('vehicle', transport_mode, 'cost_per_km') * lookup('road', access, 'cost_factor'))"},
+    {"output": "staff_cost",     "level": "delivery_point", "expression": "agents * days * agent_day_cost + ceil(teams / teams_per_supervisor) * days * supervisor_day_cost"},
+    {"output": "commodity_cost", "level": "delivery_point", "expression": "round(nets * net_cost)"},
+    {"output": "total_cost",     "level": "delivery_point", "expression": "transport_cost + staff_cost + commodity_cost"}
   ],
 
   "rate_checks": [
@@ -67,14 +71,18 @@
     {"field": "teams",      "level": "delivery_point", "code": "workforce.distribution_team","section": "workforce",   "unit": "teams",      "label": "Distribution teams"},
     {"field": "agents",     "level": "delivery_point", "code": "workforce.distributor",      "section": "workforce",   "unit": "people",     "label": "Distributors"},
     {"field": "days",       "level": "delivery_point", "code": "logistics.distribution_days","section": "logistics",   "unit": "days",       "label": "Distribution days", "total": false},
-    {"field": "trips",      "level": "delivery_point", "code": "logistics.trips",            "section": "logistics",   "unit": "trips",      "label": "Transport trips"}
+    {"field": "trips",      "level": "delivery_point", "code": "logistics.trips",            "section": "logistics",   "unit": "trips",      "label": "Transport trips"},
+    {"field": "transport_cost", "level": "delivery_point", "code": "cost.transport",         "section": "cost",        "unit": "money",      "label": "Transport cost"},
+    {"field": "staff_cost",     "level": "delivery_point", "code": "cost.staff",             "section": "cost",        "unit": "money",      "label": "Staff cost"},
+    {"field": "commodity_cost", "level": "delivery_point", "code": "cost.commodity.llin",    "section": "cost",        "unit": "money",      "label": "Cost of the nets"},
+    {"field": "total_cost",     "level": "delivery_point", "code": "cost.total",             "section": "cost",        "unit": "money",      "label": "Total cost"}
   ],
   "hcm_target_columns": {
     "HCM_ADMIN_CONSOLE_TARGET":                 "target.households",
     "HCM_ADMIN_CONSOLE_TARGET_BEDNET_COLUMN_2": "target.population",
     "HCM_ADMIN_CONSOLE_TARGET_BEDNET_COLUMN_3": "commodity.llin.nets"
   },
-  "totals_headline": ["target.population", "commodity.llin.nets", "workforce.distributor", "logistics.trips"],
+  "totals_headline": ["target.population", "commodity.llin.nets", "workforce.distributor", "logistics.trips", "cost.total"],
 
   "dictionary": {
     "units": [{"code": "people"}, {"code": "households"}, {"code": "nets"}, {"code": "bales"}, {"code": "teams"}, {"code": "days"}, {"code": "trips"}],

@@ -5,6 +5,7 @@ import type {
   Answer,
   AreaFound,
   BoundaryFound,
+  ChangePreview,
   ChangeLogEntry,
   Check,
   Buildings,
@@ -22,6 +23,7 @@ import type {
   LocationLevel,
   Mapping,
   MapPoints,
+  MasterData,
   Microplan,
   NewSettlement,
   NewSite,
@@ -31,13 +33,18 @@ import type {
   Preview,
   Outline,
   Rate,
+  RateChange,
+  SavedScenario,
   ReferenceSource,
   SetPosition,
   Rows,
   Slot,
   StoryEntry,
   Template,
+  TotalChange,
+  Tried,
   UploadedFile,
+  VehicleOption,
   WithoutPastData,
 } from "./types";
 
@@ -153,8 +160,16 @@ export const api = {
   microplan: (id: string) => request<Microplan>("GET", plan(id)),
   /** HCM boundaries by name or code (2 characters or more), before a plan exists. Villages are never in it. */
   searchAreas: (text: string, limit = 20) => request<AreaFound[]>("GET", `/boundaries/search${q({ q: text, limit })}`),
-  createMicroplan: (body: { name: string; campaign_template_id: string; boundary_code: string }) =>
-    request<Microplan>("POST", "/microplans", body),
+  /** `master_data_id` empty: the only master data offered, if there is one. */
+  createMicroplan: (body: {
+    name: string;
+    campaign_template_id: string;
+    boundary_code: string;
+    master_data_id?: string | null;
+  }) => request<Microplan>("POST", "/microplans", body),
+  /** The active versions of the standard figures. */
+  masterDataList: () => request<MasterData[]>("GET", "/master-data"),
+  masterData: (id: string) => request<MasterData>("GET", `/master-data/${encodeURIComponent(id)}`),
   changeLog: (id: string) => request<ChangeLogEntry[]>("GET", `${plan(id)}/change-log`),
   issues: (id: string) => request<Issue[]>("GET", `${plan(id)}/issues`),
   decideIssue: (id: string, issueId: string, decision: "accepted" | "edited" | "rejected", answer: Answer = {}) =>
@@ -248,6 +263,19 @@ export const api = {
     field: string,
     change: { value: number | string; reason: string } | { choose: Slot; reason: string },
   ) => request<LocationDetail>("PATCH", `${plan(id)}/plan/locations/${locationId}/values/${field}`, change),
+  /** What `changeNumber` would do to the totals. Changes nothing. */
+  previewNumber: (
+    id: string,
+    locationId: string,
+    field: string,
+    change: { value: number | string } | { choose: Slot },
+  ) => request<ChangePreview>("POST", `${plan(id)}/plan/locations/${locationId}/values/${field}/preview`, change),
+  /** What moving a village would do to the totals. Changes nothing. */
+  previewMove: (id: string, locationId: string, servedById: string) =>
+    request<ChangePreview>("POST", `${plan(id)}/plan/locations/${locationId}/preview`, { served_by_id: servedById }),
+  /** Every vehicle for one site, with its trips and cost; those its access does not allow say why. */
+  vehicleOptions: (id: string, siteId: string) =>
+    request<VehicleOption[]>("GET", `${plan(id)}/plan/locations/${siteId}/vehicles`),
   addSettlement: (id: string, body: NewSettlement) =>
     request<LocationDetail>("POST", `${plan(id)}/plan/settlements`, body),
   addSite: (id: string, body: NewSite) => request<LocationDetail>("POST", `${plan(id)}/plan/sites`, body),
@@ -260,6 +288,20 @@ export const api = {
   removePlace: (id: string, locationId: string, reason: string) =>
     request<null>("DELETE", `${plan(id)}/plan/locations/${locationId}${q({ reason })}`),
   rates: (id: string) => request<Rate[]>("GET", `${plan(id)}/rates`),
+  /** "Try it out": the plan with other figures, worked out in memory. Stores nothing. */
+  tryRates: (id: string, changes: RateChange[]) => request<Tried>("POST", `${plan(id)}/try`, { changes }),
+  /** Every figure of a tried set becomes a plan rate, with one reason. */
+  applyRates: (id: string, changes: RateChange[], reason: string) =>
+    request<TotalChange[]>("POST", `${plan(id)}/rates/apply`, { changes, reason }),
+  /** Scenarios kept with the plan: only their figures. */
+  scenarios: (id: string) => request<SavedScenario[]>("GET", `${plan(id)}/scenarios`),
+  /** Keeps figures under a name; the same name again replaces them. */
+  saveScenario: (id: string, name: string, changes: RateChange[]) =>
+    request<SavedScenario>("POST", `${plan(id)}/scenarios`, { name, changes }),
+  deleteScenario: (id: string, scenarioId: string) => request<null>("DELETE", `${plan(id)}/scenarios/${scenarioId}`),
+  /** The scenario's figures become the plan's, with one reason. */
+  applyScenario: (id: string, scenarioId: string, reason: string) =>
+    request<TotalChange[]>("POST", `${plan(id)}/scenarios/${scenarioId}/apply`, { reason }),
   setRate: (id: string, key: string, value: number | null, locationId?: string | null, note?: string) =>
     request<Rate[]>("PATCH", `${plan(id)}/rates/${key}`, {
       value,
