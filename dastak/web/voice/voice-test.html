@@ -27,7 +27,7 @@
       button:disabled { background: #334155; color: #94a3b8; }
       .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
       #status { font-size: 2rem; text-align: center; margin: 0.75rem 0 0; }
-      #mic { text-align: center; color: #94a3b8; margin: 0; }
+      #mic, #voice-name { text-align: center; color: #94a3b8; margin: 0; }
       #last { font-size: 1.8rem; text-align: center; min-height: 2.7rem; }
       table { width: 100%; border-collapse: collapse; }
       td, th { border-bottom: 1px solid #334155; padding: 0.6rem 0.4rem; text-align: right; }
@@ -62,6 +62,7 @@
 
     <p id="status" role="status">stopped</p>
     <p id="mic">no microphone</p>
+    <p id="voice-name">Spoken voice: checking…</p>
     <ul id="errors" aria-live="assertive"></ul>
 
     <h2>Saved runs</h2>
@@ -90,7 +91,7 @@
     <ul id="heard"></ul>
 
     <script type="module">
-      import { createVoice, DEFAULT_AUDIO, describeGuards, StubVoiceEngine } from '/voice/index.js';
+      import { chosenVoice, createVoice, DEFAULT_AUDIO, describeGuards, StubVoiceEngine } from '/voice/index.js';
       import { micConstraints, preferredMic } from '/voice/browser.js';
       import { buildPayload, createFields, MicRecorder, saveRun, voiceSummary } from '/evidence/index.js';
 
@@ -207,7 +208,13 @@
       // Device changes do not change the status.
       setInterval(() => ($('mic').textContent = voice.micDescription ?? 'stub'), 2000);
 
+      const showVoice = () =>
+        chosenVoice().then((name) => ($('voice-name').textContent = `Spoken voice: ${name}`));
+      showVoice();
+
       $('start').onclick = async () => {
+        // Again, in case the phone listed its voices late.
+        showVoice();
         $('start').disabled = true;
         $('stop').disabled = false;
         run = { startedAt: Date.now(), commands: [], heard: [], errors: [], statuses: [], guards: guardsText };

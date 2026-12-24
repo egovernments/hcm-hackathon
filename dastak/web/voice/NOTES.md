@@ -72,7 +72,6 @@ The earphone's inline button (media key) repeats the last command.
 
 `speaker.ts`. Messages go out one at a time, sentence by sentence. Each
 sentence is watched (`sayWatched`):
-
 - Before every utterance, `speechSynthesis.cancel()` then `resume()`. Chrome on
   Android can leave speech stuck, or paused after another stream takes audio
   focus; `cancel()` alone does not undo a pause.
@@ -86,6 +85,19 @@ sentence is watched (`sayWatched`):
   `error:<code>`), never the words.
 
 Soak run in headless Chrome, with stalls faked: `web/visit/NOTES.md`.
+
+## Voice
+
+`voices.ts`. The language is `speechVoice.lang` in the tenant config (`en-IN`
+for `kb`), sent to the phone by `GET /api/voice/config`. A new value needs a
+server restart and a page reload.
+
+- Best installed voice: exact tag (`en_IN` counts), else a longer tag or the
+  tag in the voice's name; offline voices first.
+- None: the phone's default voice, with `utterance.lang` still set.
+- The voice is picked at each line, so a list that Android loads late is used
+  once it arrives. The test page shows the choice.
+- Until the server answers, `en-IN` is assumed.
 
 ## Speech service
 

@@ -112,6 +112,7 @@
   });
   window.fetch = async (input, init = {}) => {
     const path = new URL(String(input), window.location.href).pathname;
+    if (path === '/api/voice/config') return json({ lang: 'en-IN' });
     if (path === '/api/voice/token') return json({ token: 'soak', keyTerms: [] });
     if (path === '/api/duplicate/check') return json({ status: 'clear', spoken: 'Clear, go ahead.' });
     if (path === '/api/visit/analyse') {
