@@ -32,5 +32,5 @@ SELECT j.campaign || '/' || coalesce(j.area, '-') || '/' || check_name AS id, j.
        CAST(round(share * 100) AS INTEGER) || '% (' || CAST(bad AS BIGINT) || ' of ' || n || '); campaign: ' || CAST(round(usual * 100) AS INTEGER) || '%' AS reason,
        -- the same note without the campaign's figure, for people who see one area only. Empty when the area isn't known
        CASE WHEN p.lga IS NOT NULL THEN printf('%d%% (%d of %d)', round(share * 100)::INTEGER, bad::BIGINT, n) END AS reason_own
-FROM judged j LEFT JOIN (SELECT p.ward, p.country, p.state, p.lga, c.type AS campaign_type FROM place p JOIN campaign c ON c.id = p.campaignid WHERE p.level = 'Ward') p ON p.ward = j.area
+FROM judged j LEFT JOIN (SELECT p.ward, p.country, p.state, p.lga, c.type AS campaign_type FROM place p JOIN v_campaign c ON c.id = p.campaignid WHERE p.level = 'Ward') p ON p.ward = j.area
 ORDER BY 1;

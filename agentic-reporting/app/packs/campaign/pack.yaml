@@ -480,7 +480,7 @@ measures:
   - { key: records_too_fast, entity: tasks, agg: count, filter: "entry_speed <> 'Normal'", label: "Records entered 3 or more in a minute" }
   - { key: too_fast_share, entity: tasks, derived: "records_too_fast / records_checked", format: percent, label: "Share entered 3 or more in a minute", hint: "Records entered 3 or more in a minute / records checked." }
   - { key: records_not_live, entity: tasks, agg: count, filter: "entry_speed = 'Not possible live'", label: "Records not possible live", hint: "Not possible live: a lot is recorded for each child.", synonyms: ["records entered more than 3 in a minute"] }
-  - { key: records_no_location, entity: tasks, agg: count, filter: "checked = true AND latitude IS NULL", label: "Records without a location", hint: "GPS off, or the phone had no signal." }
+  - { key: records_no_location, entity: tasks, agg: count, filter: "checked = true AND missing_gps = true", label: "Records without a location", hint: "GPS off, or the phone had no signal." }
   - { key: no_location_share, entity: tasks, derived: "records_no_location / records_checked", format: percent, label: "Share without a location", hint: "Records without a location (checks) / records checked." }
   - { key: records_outside_hours, entity: tasks, agg: count, filter: "capture_hours <> 'In working hours'", label: "Records outside working hours", hint: "Before 07:00 or from 17:00, by the phone's clock.", synonyms: ["records captured outside working hours"] }
   - { key: outside_hours_share, entity: tasks, derived: "records_outside_hours / records_checked", format: percent, label: "Share outside working hours", hint: "Records captured outside working hours / records checked.", synonyms: ["share captured outside working hours"] }

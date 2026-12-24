@@ -4,7 +4,7 @@ CREATE TEMP MACRO r(k, why) AS hash(k || '#' || why) / 18446744073709551616.0;
 CREATE TEMP MACRO ms(d) AS epoch_ms(d::TIMESTAMP);
 
 -- Reference tables (not HCM's own names, except facility)
-CREATE TABLE campaign AS SELECT id, 'ng.state' tenantid, name, type, beneficiarytype, days FROM g_campaigns;
+CREATE TABLE campaign AS SELECT id, 'ng.state' tenantid, name, type, beneficiarytype, days, false AS istest FROM g_campaigns; -- istest: ours. A test campaign counts nowhere (facts.sql)
 CREATE TABLE campaign_cycle AS SELECT c.id, 'ng.state' tenantid, c.campaignid, c.number, c.name, c.days, min(d.date)::DATE startdate, max(d.date)::DATE enddate
   FROM g_cycles c JOIN g_days d ON d.cycleid = c.id GROUP BY ALL ORDER BY c.id;
 CREATE TABLE campaign_day AS SELECT id, 'ng.state' tenantid, campaignid, cycleid, number, name, date::DATE AS date, elapsed FROM g_days ORDER BY id;

@@ -137,6 +137,7 @@ export async function check(db) {
   // The tables agree with the registry and with each other
   const eq = async (name, a, b) => { const [x, y] = [await one(a), await one(b)]; t(name, Number(x) === Number(y), [x, y]); };
   await eq("every visit is in one campaign day", "SELECT count(*) FROM project_task", "SELECT sum(records)::INTEGER FROM fact_performance");
+  await eq("no visit is left out: a build with some must say why", "SELECT count(*) FROM fact_visit_left_out", "SELECT 0");
   await eq("visit ids are unique", "SELECT count(DISTINCT id) FROM fact_task", "SELECT count(*) FROM fact_task");
   await eq("treated by product add up to treated", "SELECT sum(treated)::INTEGER FROM fact_performance WHERE campaign_type = 'SMC'", "SELECT sum(coalesce(spaq1, 0) + coalesce(spaq2, 0))::INTEGER FROM fact_performance");
   await eq("full SMC target = target so far", "SELECT sum(target) FROM microplan_target WHERE campaignid = 'SMC-2026'", "SELECT sum(target) FROM fact_performance WHERE campaign_type = 'SMC'");

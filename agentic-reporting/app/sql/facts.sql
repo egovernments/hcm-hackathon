@@ -5,13 +5,17 @@
 -- The limits behind every status band, in one place. Both are settings to agree with each campaign.
 CREATE OR REPLACE TABLE report_setting AS SELECT 0.7 AS low_under, 0.95 AS high_from, 10 AS low_activity_under;
 
+-- The campaigns that count. A test campaign (campaign.istest) is left out here: places, households, stock, syncs and visits all come through this
+-- view. fact_task also asks for the visit's own project, since a test can be done in a place of a real campaign. fact_visit_left_out says how many.
+CREATE OR REPLACE VIEW v_campaign AS SELECT * FROM campaign WHERE NOT coalesce(istest, false);
+
 CREATE OR REPLACE VIEW v_place AS
 SELECT p.code AS localitycode, p.country, p.state, p.lga, p.ward, p.facility, p.community, c.id AS campaignid, c.name AS campaign, c.type AS campaign_type
-FROM place p JOIN campaign c ON c.id = p.campaignid;
+FROM place p JOIN v_campaign c ON c.id = p.campaignid;
 
 CREATE OR REPLACE TABLE fact_household AS
 SELECT h.id, h.tenantid, h.numberofmembers, h.addressid, h.householdtype, h.createdtime, d.id AS distributor, d.team, p.*,
-  EXISTS (SELECT 1 FROM household_member m WHERE m.householdid = h.id AND m.isheadofhousehold) AS has_head
+  EXISTS (SELECT 1 FROM household_member m WHERE m.householdid = h.id AND m.isheadofhousehold AND m.isdeleted = false) AS has_head
 FROM household h JOIN v_place p ON p.localitycode = h.localitycode LEFT JOIN distributor d ON d.localitycode = h.localitycode
 WHERE h.isdeleted = false ORDER BY h.createdtime;
 
@@ -21,7 +25,7 @@ CREATE OR REPLACE VIEW fact_individual AS SELECT i.id, i.tenantid, i.dateofbirth
 CREATE OR REPLACE VIEW fact_beneficiary AS SELECT b.id, b.tenantid, b.projectid, b.dateofregistration, b.createdby AS distributor, coalesce(m.householdid, CASE WHEN b.campaignid LIKE 'ITN%' THEN b.beneficiaryid END) AS householdid, p.*
 FROM project_beneficiary b JOIN v_place p ON p.localitycode = b.localitycode LEFT JOIN household_member m ON m.individualid = b.beneficiaryid AND m.isdeleted = false WHERE b.isdeleted = false;
 
-CREATE OR REPLACE VIEW fact_project AS SELECT v.*, c.name AS campaign, c.type AS campaign_type, p.country, p.state, p.lga FROM v_project v JOIN campaign c ON c.id = v.root LEFT JOIN place p ON p.code = v.boundary;
+CREATE OR REPLACE VIEW fact_project AS SELECT v.*, c.name AS campaign, c.type AS campaign_type, p.country, p.state, p.lga FROM v_project v JOIN v_campaign c ON c.id = v.root LEFT JOIN place p ON p.code = v.boundary;
 
 -- One row per visit record, with who was visited, the campaign day (by the phone's clock) and any data problem found in it.
 -- duplicate: the child or household was already treated in this cycle, or the same result was entered again on the same day.
@@ -30,6 +34,7 @@ CREATE OR REPLACE TABLE fact_task AS
 WITH t AS (
   SELECT t.*, b.beneficiaryid, epoch_ms(t.clientcreatedtime)::DATE AS date, json_extract_string(t.additionaldetails, '$.reDose') = 'true' AS redose
   FROM project_task t JOIN project_beneficiary b ON b.id = t.projectbeneficiaryid WHERE t.isdeleted = false
+    AND NOT EXISTS (SELECT 1 FROM v_project v JOIN campaign c ON c.id = v.root WHERE v.id = t.projectid AND c.istest) -- a test in a place of a real campaign
 ), x AS (
   SELECT t.*, p.* EXCLUDE (localitycode), cy.id AS cycleid, cy.name AS cycle, d.name AS campaign_day, d.id AS dayid,
     i.id AS childid, i.gender, datediff('day', i.dateofbirth, t.date) / 30.44 AS agemonths, i.id IS NOT NULL AND datediff('day', i.dateofbirth, t.date) < 90 AND i.dateofbirth >= DATE '2026-06-01' AS age_zero,
@@ -50,7 +55,7 @@ SELECT x.id, x.tenantid, x.projectid, x.projectbeneficiaryid, x.addressid, x.sta
   EXISTS (SELECT 1 FROM side_effect s WHERE s.taskid = x.id AND s.isdeleted = false) AS has_side_effect,
   coalesce(bool_or(x.status = 'ADMINISTRATION_SUCCESS') OVER (PARTITION BY x.projectbeneficiaryid, x.cycleid ORDER BY x.clientcreatedtime, x.id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), false)
     OR row_number() OVER (PARTITION BY x.projectbeneficiaryid, x.cycleid, x.date, x.status ORDER BY x.clientcreatedtime, x.id) > 1 AS duplicate,
-  x.latitude IS NULL AS missing_gps, h.id IS NOT NULL AND NOT h.has_head AS missing_head,
+  x.latitude IS NULL OR x.longitude IS NULL AS missing_gps, h.id IS NOT NULL AND NOT h.has_head AS missing_head,
   x.campaign_type = 'SMC' AND x.childhousehold IS NULL AS missing_household, x.campaign_type = 'SMC' AND x.childid IS NULL AS missing_child,
   x.campaign_type = 'SMC' AND x.childid IS NOT NULL AND x.gender IS NULL AS missing_gender, coalesce(x.age_zero, false) AS age_zero, coalesce(x.agemonths >= 60, false) AS age_over_59
 FROM x LEFT JOIN fact_household h ON h.id = CASE WHEN x.campaign_type = 'SMC' THEN x.childhousehold ELSE x.beneficiaryid END
@@ -87,7 +92,7 @@ WITH a AS (
 ), q AS (
   SELECT t.localitycode, t.dayid, sum(r.quantity) FILTER (r.productvariantid = 'PVAR-ITN') AS nets, count(DISTINCT t.id) FILTER (r.productvariantid = 'PVAR-SPAQ-3-11' AND r.isdelivered) AS spaq1, count(DISTINCT t.id) FILTER (r.productvariantid = 'PVAR-SPAQ-12-59' AND r.isdelivered) AS spaq2,
     count(*) FILTER (r.codeentry = 'SCANNED') AS nets_scanned, count(*) FILTER (r.codeentry = 'MANUAL') AS nets_manual, count(*) FILTER (r.codeentry = 'MISSING') AS nets_no_code
-  FROM task_resource r JOIN fact_task t ON t.id = r.taskid GROUP BY 1, 2
+  FROM fact_resource r JOIN fact_task t ON t.id = r.taskid GROUP BY 1, 2 -- fact_resource: without the deleted rows
 )
 SELECT m.localitycode || '-' || d.id AS id, m.tenantid, d.date, d.name AS campaign_day, d.number AS daynumber, cy.id AS cycleid, cy.name AS cycle, p.*, dd.id AS distributor, dd.team,
   m.target / cy.days AS target, m.targetpopulation / cy.days AS target_people, m.targethouseholds / cy.days AS target_households, m.targetnets / cy.days AS target_nets,
@@ -114,6 +119,23 @@ SELECT p.*, m.target AS target_whole, m.targetnets AS target_nets_whole, p.local
   sum(coalesce(p.treated, 0)) OVER w AS treated_to_date, sum(p.cov_treated) OVER w AS cov_treated_to_date, CASE WHEN p.campaign_type = 'ITN' THEN sum(p.cov_nets) OVER w END AS cov_nets_to_date, CASE WHEN p.campaign_type = 'ITN' THEN sum(coalesce(p.nets, 0)) OVER w END AS nets_to_date
 FROM fact_performance p JOIN microplan_target m ON m.localitycode = p.localitycode AND m.cycleid = p.cycleid
 WINDOW w AS (PARTITION BY p.localitycode, p.cycleid ORDER BY p.date) ORDER BY p.date, p.id;
+
+-- Visits left out of "Visit records", and why. It is what fact_performance doesn't hold, so nothing can go missing without a row here:
+-- visits received = visit records + visits left out. A deleted visit is not one of them. The place is empty when the visit names none we know.
+-- One row per visit, so that none counts as 0. Its own number, not the visit's: those are numbered in the order they were made.
+CREATE OR REPLACE TABLE fact_visit_left_out AS
+WITH t AS (SELECT *, epoch_ms(clientcreatedtime)::DATE AS date FROM project_task WHERE isdeleted IS DISTINCT FROM true),
+counted AS (SELECT f.id FROM fact_task f JOIN fact_performance p ON p.localitycode = f.localitycode AND p.date = f.date AND p.cycleid = f.cycleid),
+x AS (
+  SELECT t.id, t.tenantid, t.date, coalesce(pc.name, c.name) AS campaign, coalesce(pc.type, c.type) AS campaign_type, p.country, p.state, p.lga, p.ward, p.facility, p.community,
+    CASE WHEN coalesce(c.istest, false) OR coalesce(pc.istest, false) THEN 'Test campaign' WHEN t.isdeleted IS NULL THEN 'Not known whether deleted' WHEN b.id IS NULL THEN 'Child or household not found'
+      WHEN t.localitycode IS NULL OR t.localitycode = '' THEN 'No place recorded' WHEN p.code IS NULL THEN 'Place not in the list of places' WHEN t.date IS NULL THEN 'No date recorded'
+      WHEN d.id IS NULL THEN 'Outside the campaign days' WHEN NOT d.elapsed THEN 'Campaign day still to come' WHEN m.localitycode IS NULL THEN 'Place not in the target plan' ELSE 'Other' END AS left_out_reason
+  FROM t LEFT JOIN v_project v ON v.id = t.projectid LEFT JOIN campaign pc ON pc.id = v.root LEFT JOIN place p ON p.code = t.localitycode LEFT JOIN campaign c ON c.id = p.campaignid
+  LEFT JOIN project_beneficiary b ON b.id = t.projectbeneficiaryid LEFT JOIN campaign_day d ON d.campaignid = p.campaignid AND d.date = t.date LEFT JOIN microplan_target m ON m.localitycode = p.code AND m.cycleid = d.cycleid
+  WHERE NOT EXISTS (SELECT 1 FROM counted k WHERE k.id = t.id)
+)
+SELECT 'LEFT-' || row_number() OVER (ORDER BY md5(id)) AS id, x.* EXCLUDE (id) FROM x ORDER BY md5(x.id);
 
 -- One row per facility and cycle: the full target, the target so far, and the status band.
 -- Coverage for the band: SMC, treated / target so far. Bed nets, nets given / target nets so far.

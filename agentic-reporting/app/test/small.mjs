@@ -77,7 +77,7 @@ export async function smallCampaign(more = []) {
   const visits = [...VISITS, ...more];
   const db = await open(), cycles = Object.keys(DAYS), codes = Object.keys(PLACES), facilities = [...new Set(codes.map((c) => PLACES[c][1]))];
   const dayid = (cycle, date) => `${cycle}-${DAYS[cycle].indexOf(date) + 1}`, cycleOn = (code, date) => cycles.find((c) => c.startsWith(campaignOf(code)) && DAYS[c].includes(date));
-  await db.table("campaign", "id VARCHAR, tenantid VARCHAR, name VARCHAR, type VARCHAR", [["SMC-T", T, "SMC small", "SMC"], ["ITN-T", T, "Nets small", "ITN"]]);
+  await db.table("campaign", "id VARCHAR, tenantid VARCHAR, name VARCHAR, type VARCHAR, istest BOOLEAN", [["SMC-T", T, "SMC small", "SMC", false], ["ITN-T", T, "Nets small", "ITN", false]]);
   await db.table("campaign_cycle", "id VARCHAR, tenantid VARCHAR, campaignid VARCHAR, number INTEGER, name VARCHAR, days INTEGER, startdate DATE, enddate DATE",
     cycles.map((c) => [c, T, c.slice(0, 5), +c.at(-1), c.startsWith("ITN") ? "Single round" : `Cycle ${c.at(-1)}`, DAYS[c].length, DAYS[c][0], DAYS[c].at(-1)]));
   await db.table("campaign_day", "id VARCHAR, tenantid VARCHAR, campaignid VARCHAR, cycleid VARCHAR, number INTEGER, name VARCHAR, date DATE, elapsed BOOLEAN", cycles.flatMap((c) => DAYS[c].map((d, i) => [`${c}-${i + 1}`, T, c.slice(0, 5), c, i + 1, `Day 0${i + 1}`, d, true])));
