@@ -283,7 +283,10 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 - People and their areas come from the `assignment` table.
 - The engine does not send email itself. It puts the message on Kafka topic `egov.core.notification.email`, and
   HCM's `egov-notification-mail` sends it. `egov-hrms` and `project-factory` send their emails the same way.
-- Nothing is handed over until `SPRING_KAFKA_BOOTSTRAP_SERVERS` is set. Alerts wait in `outbox`.
+- Where Kafka cannot be reached, as on the sandbox, the engine sends to a mail server itself: `FIELDWATCH_SMTP_HOST`, `_PORT` (587), `_USERNAME`, `_PASSWORD` and `_FROM`.
+  The line must be encrypted. The made-up supervisors have addresses that end in `@example.invalid`; their emails go to `FIELDWATCH_DEMO_MAIL_TO`, with
+  the supervisor's name in front of the subject. When that is empty, those emails are dropped.
+- Nothing is handed over until one of `SPRING_KAFKA_BOOTSTRAP_SERVERS` and `FIELDWATCH_SMTP_HOST` is set. Alerts wait in `outbox`.
 - If Kafka does not accept a message, it is tried again after 1, 5 and 15 minutes, then marked `FAILED`. `SENT` means Kafka accepted it.
   What happens after that is in the log of `egov-notification-mail`.
 - Retries use real time, everything else campaign time.
