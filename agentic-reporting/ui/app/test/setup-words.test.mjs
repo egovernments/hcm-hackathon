@@ -44,3 +44,9 @@ test("a figure the file names itself is found at its key number, not at a table'
   const { marks } = await import("../server/setup/explain.mjs"), first = "Treated, facilities with a target", at = (t, x, y) => `<block xMin="${x}" yMin="${y}" xMax="400" yMax="${y + 10}"><line xMin="${x}" yMin="${y}" xMax="400" yMax="${y + 10}">${line(t, x, y)}</line></block>`;
   const html = page(at("Treated", 200, 300), at(first, 200, 320), at("15,191", 260, 340), at(first, 50, 500), at("75,195", 50, 540)), k = marks(html, [{ id: "k", show: "kpi", title: "Treated", first }]).k; assert.deepEqual([k.x, k.y], [0.1, 0.5]);
 });
+test("the second line of a title is no heading of its own", async () => { // "Target" was found in "Treated, facilities with a / target", the box beside it
+  const { marks } = await import("../server/setup/explain.mjs"), block = (x, y, ...ls) => `<block xMin="${x}" yMin="${y}" xMax="400" yMax="${y + 10 * ls.length}">${ls.map((t, i) => `<line xMin="${x}" yMin="${y + 10 * i}" xMax="400" yMax="${y + 10 * i + 10}">${line(t, x, y + 10 * i)}</line>`).join("")}</block>`;
+  const html = page(block(50, 392, "Target achievement"), block(150, 392, "Treated, facilities with a", "target", "Only where campaign is", "SMC 2026"), block(150, 440, "126,982"), block(260, 392, "Target"), block(260, 440, "149,040"), block(370, 392, "Treated where there is no", "target"), block(370, 440, "1,577"));
+  const kpi = (id, title) => ({ id, show: "kpi", title }), at = marks(html, [kpi("a", "Target achievement"), kpi("b", "Treated, facilities with a target"), kpi("c", "Target"), kpi("d", "Treated where there is no target")]);
+  assert.deepEqual(["a", "b", "c", "d"].map((k) => [at[k]?.x, at[k]?.y]), [[0.1, 0.392], [0.3, 0.392], [0.52, 0.392], [0.74, 0.392]]);
+});

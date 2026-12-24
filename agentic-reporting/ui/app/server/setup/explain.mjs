@@ -125,10 +125,12 @@ export function endOf(html) {
   return end;
 }
 export function marks(html, sections) {
-  const at = {}, used = new Set(), all = [];
+  const at = {}, used = new Set(), all = [], titles = new Set(sections.flatMap((s) => [s.title, s.first, ...(s.or ?? [])]).filter(Boolean).map(flat));
+  /** The lines of a title that takes several: "Treated, facilities with a / target" holds no heading "Target". */
+  const within = (raws) => { const out = new Set(); for (let a = 0; a < raws.length; a++) for (let z = raws.length; z > a + 1; z--) { const t = raws.slice(a, z).join(" ").replace(NUMBER, ""); if (titles.has(flat(t)) || titles.has(flat(t.replace(DATED, "")))) { for (let n = a; n < z; n++) out.add(n); break; } } return out; };
   html.split("<page ").slice(1).forEach((pg, i) => { const [, w, h] = /width="([\d.]+)" height="([\d.]+)"/.exec(pg) ?? []; for (const [, x, y, inner] of pg.matchAll(/<block xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>([\s\S]*?)<\/block>/g)) {
     const lines = [...inner.matchAll(/<line xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>([\s\S]*?)<\/line>/g)].map(([, lx, ly, t]) => ({ x: +lx, y: +ly, raw: PLAINLY([...t.matchAll(/>([^<]+)<\/word>/g)].map((m) => m[1]).join(" ")) }));
-    const put = (was, lx, ly) => { const raw = was.replace(NUMBER, ""), open = raw.endsWith("…"); all.push({ numbered: raw !== was, page: i + 1, x: lx / w, y: ly / h, t: flat(raw), dated: flat(raw.replace(DATED, "")), cut: open ? raw.split(", ").slice(0, -1).map((_, n) => flat(raw.split(", ").slice(0, n + 1).join(", "))) : [], start: open ? flat(raw) : "" }); }; put(lines.map((l) => l.raw).join(" "), +x, +y); if (lines.length > 1) { lines.forEach((l) => put(l.raw, l.x, l.y)); for (let n = 2; n < lines.length; n++) put(lines.slice(0, n).map((l) => l.raw).join(" "), +x, +y); }
+    const put = (was, lx, ly) => { const raw = was.replace(NUMBER, ""), open = raw.endsWith("…"); all.push({ numbered: raw !== was, page: i + 1, x: lx / w, y: ly / h, t: flat(raw), dated: flat(raw.replace(DATED, "")), cut: open ? raw.split(", ").slice(0, -1).map((_, n) => flat(raw.split(", ").slice(0, n + 1).join(", "))) : [], start: open ? flat(raw) : "" }); }; put(lines.map((l) => l.raw).join(" "), +x, +y); if (lines.length > 1) { const inside = within(lines.map((l) => l.raw)); lines.forEach((l, n) => inside.has(n) || put(l.raw, l.x, l.y)); for (let n = 2; n < lines.length; n++) put(lines.slice(0, n).map((l) => l.raw).join(" "), +x, +y); }
   } });
   const end = all.findLastIndex((b) => b.t === "how the numbers were worked out"); if (end >= 0) all.splice(end); // behind it are lists of terms, not the parts
   const alone = (b) => !all.some((o) => o.page === b.page && Math.abs(o.y - b.y) < 0.005 && /^\d{1,3}$/.test(o.t)), begins = (b) => b.start.length > 20 && sections.filter((s) => flat(s.title ?? "").startsWith(b.start)).length === 1;

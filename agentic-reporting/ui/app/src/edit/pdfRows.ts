@@ -30,6 +30,8 @@ export function layOut(spec: Spec, m: Made): Lay {
   // Key numbers in boxes: their row ends with the boxes, and what follows, such as the contents, is no part's.
   const boxes = (r: (typeof rows)[number]) => { const l = r.l.map((p) => (isTile.get(p.id) ? m.cards?.[p.id] : undefined)); return l.every((c) => !!c) ? (l as Card[]) : null; };
   for (const r of rows) { const b = boxes(r); if (b) r.y = Math.max(TOP, Math.min(...b.map((c) => c.y)) - 0.003); }
+  // Boxes that begin at one height are one row, however their titles stand in them: a row without height would have no piece.
+  for (let i = rows.length - 2; i >= 0; i--) { const r = rows[i]!, n = rows[i + 1]!; if (r.page === n.page && Math.abs(n.y - r.y) < 0.004) rows.splice(i, 2, { page: r.page, y: Math.min(r.y, n.y), l: [...r.l, ...n.l].sort((a, b) => a.x - b.x) }); }
   const last = { page: m.end?.page ?? m.pages, y: m.end ? Math.max(TOP, m.end.y - 0.005) : FOOT }, cols = [...new Set(all.filter((p) => isTile.get(p.id)).map((p) => Math.round(p.x * 200) / 200))].sort((a, b) => a - b), pad = Math.min(0.04, Math.max(0.004, (cols[0] ?? 0.106) - SIDE));
   const out: Lay = { rows: [], pieces: {}, rest: [] }; let carried: Piece[] = [];
   /** From one place to another, over as many pages as lie between; the edges of the pages in between come along. */
@@ -41,6 +43,7 @@ export function layOut(spec: Spec, m: Made): Lay {
   if (!rows.length) { out.rest = span({ page: 1, y: 0 }, { page: m.pages, y: 1 }); return out; }
   rows.forEach((r, i) => {
     const next = rows[i + 1] ?? last, l = span(r, next.page < r.page ? { page: r.page, y: FOOT } : next), before = i ? [] : span({ page: 1, y: 0 }, r);
+    if (!l.length) l.push(wide(r.page, r.y, r.y + 0.004)); // whatever the places say, the pages are drawn
     // What is left when the next one begins at the head of a page is only the edges between two pages: they belong to nobody.
     const tail: Piece[] = []; while (l.length > 1 && l.at(-1)!.edge) tail.unshift(l.pop()!);
     out.rows.push({ ids: r.l.map((p) => p.id), before: [...(i ? carried : []), ...before] }); carried = tail;

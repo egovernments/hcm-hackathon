@@ -37,3 +37,14 @@ test("a box is found by its ground, and plain white has none", () => {
 test("a key number with a heading and a table of its own has the whole width", () => {
   const m = { ...made, marks: { ...made.marks }, cards: {} }, l = layOut(spec, m); for (const s of spec.sections.filter((x) => x.show === "kpi" && Object.keys(m.marks).filter((i) => m.marks[i].page === m.marks[x.id]?.page && Math.abs(m.marks[i].y - m.marks[x.id].y) < 0.008).length === 1)) assert.equal(l.pieces[s.id][0].w, 1);
 });
+/** The places of a report made from the Superset dashboard "Campaign results": two titles were found in one box, one line apart. Opening it stopped the whole page. */
+const fromSuperset = { sections: [sec("over", "text"), sec("a", "kpi"), sec("b", "kpi"), sec("c", "kpi"), sec("d", "kpi"), sec("how", "text")] };
+const oneBox = { id: "x", pages: 1, ratio: 0.7071, end: null, marks: { over: { page: 1, x: 0.0762, y: 0.3537 }, a: { page: 1, x: 0.0913, y: 0.3922 }, b: { page: 1, x: 0.3066, y: 0.3922 }, c: { page: 1, x: 0.3066, y: 0.4041 }, d: { page: 1, x: 0.7371, y: 0.3922 }, how: { page: 1, x: 0.0762, y: 0.494 } }, cards: { a: { x: 0.0762, y: 0.382, w: 0.2, h: 0.09 }, b: { x: 0.2914, y: 0.382, w: 0.2, h: 0.09 }, c: { x: 0.2914, y: 0.382, w: 0.2, h: 0.09 }, d: { x: 0.722, y: 0.382, w: 0.2, h: 0.09 } } };
+test("titles at different heights in boxes side by side are one row, and every part keeps a place", () => {
+  const l = layOut(fromSuperset, oneBox); assert.deepEqual(l.rows.map((r) => [...r.ids].sort()), [["over"], ["a", "b", "c", "d"], ["how"]]);
+  for (const s of fromSuperset.sections) { const [p] = l.pieces[s.id]; assert.ok(p.w > 0.05 && p.h > 0.02, `${s.id}: ${p.w} x ${p.h}`); }
+});
+test("whatever the places say, the pages are drawn", () => { // two parts at one spot, a box above the row before it, a part below the end
+  const odd = [{ ...oneBox, cards: {} }, { ...oneBox, cards: { ...oneBox.cards, d: { x: 0.722, y: 0.2, w: 0.2, h: 0.09 } } }, { ...oneBox, end: { page: 1, x: 0.0762, y: 0.1 } }, { ...oneBox, marks: Object.fromEntries(Object.keys(oneBox.marks).map((k) => [k, oneBox.marks.over])) }];
+  for (const [i, m] of odd.entries()) { const l = layOut(fromSuperset, m); for (const s of fromSuperset.sections) assert.ok(l.pieces[s.id]?.[0], `case ${i}: ${s.id}`); }
+});
