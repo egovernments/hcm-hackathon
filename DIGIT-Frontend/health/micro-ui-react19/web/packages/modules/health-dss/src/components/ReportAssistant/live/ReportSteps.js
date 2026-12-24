@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
-import { back, choicesMade, inPast, nextStep, specOf, SUMMARY } from "../../../services/reportAssistant/ask";
+import { back, choicesMade, inPast, keptLines, nextStep, specOf, SUMMARY } from "../../../services/reportAssistant/ask";
 import { now } from "../../../services/reportAssistant/clock";
 import { fill } from "../../../services/reportAssistant/insights";
 import { rowLimitOf } from "../../../services/reportAssistant/reportSpec";
@@ -78,6 +78,11 @@ const Summary = ({ client, context, steps, onAnswer, onGenerate, onSchedule, onE
           </li>
         ))}
       </ul>
+      {keptLines(flow, t, i18n.language).map(([label, text]) => (
+        <p key={label}>
+          {label}: <strong>{text}</strong>
+        </p>
+      ))}
       <div role="status" className="ra-stack">
         {loaded.loading && <p>{t(RA.LOADING)}</p>}
         {rows > 0 && <p>{`${t(RA.ABOUT_ROWS)} ${formatNumber(rows, i18n.language)}`}</p>}
