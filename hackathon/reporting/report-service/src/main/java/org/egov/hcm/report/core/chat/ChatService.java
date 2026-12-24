@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.egov.hcm.report.adapter.projecttree.BoundaryChildren;
@@ -153,6 +155,7 @@ public class ChatService {
     private final ConfigPort config;
     private final MeteredLlm llm;
     private final AiBudget budget;
+    private final Map<String, ReentrantLock> inFlight = new ConcurrentHashMap<>();
     private final ChatRepository chats;
     private final SpecStore stored;
     private final Idempotency idempotency;
@@ -305,6 +308,17 @@ public class ChatService {
         }
         Session session = session(identity, request.getSessionId());
         ResolvedScope scope = scope(identity, session);
+        // ponytail: per-replica lock and one entry per user, a Postgres lease if the service runs on several replicas
+        ReentrantLock lock = inFlight.computeIfAbsent(scope.tenantId() + "|" + identity.uuid(), key -> new ReentrantLock());
+        lock.lock();
+        try {
+            return turn(request, typed, identity, session, scope);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Sent turn(ChatMessageCreateRequest request, boolean typed, Identity identity, Session session, ResolvedScope scope) {
         String hash = idempotency.hash(json.valueToTree(new ChatMessageCreateRequest().text(request.getText()).spec(request.getSpec())
                 .reply(request.getReply())));
         var first = chats.turn(session.id(), request.getIdempotencyKey());

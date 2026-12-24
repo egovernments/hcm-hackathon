@@ -635,6 +635,30 @@ class ChatTests {
     }
 
     @Test
+    void oneUserHasOneTurnInFlightSoParallelSessionsCannotOvershootTheBudget() throws Exception {
+        String one = open(national);
+        String two = open(national);
+        jdbc.sql("""
+                INSERT INTO llm_call (id, created_at, tenant_id, user_uuid, task, round, fallback, input_tokens, output_tokens,
+                    cache_read_tokens, cache_write_tokens, cost_micro_usd, latency_ms, status, system_chars, tools_chars, user_chars)
+                VALUES (gen_random_uuid(), '2026-01-20T01:00:00Z', 'north', CAST(:user AS uuid), 'CHAT', 0, false, 1999990, 0,
+                    0, 0, 0, 0, 'OK', 0, 0, 0)""").param("user", national).update();
+        org.mockito.Mockito.doAnswer(call -> {
+            Thread.sleep(1000);
+            return new Reply("refuse", json.valueToTree(Map.of("reason", "OFF_TOPIC", "text", "")), "", "test-model", 10, 5);
+        }).when(llm).ask(any(), any(), any(), any());
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var first = pool.submit(() -> send(national, one, Map.of("text", "hello")).andReturn().getResponse().getStatus());
+            var second = pool.submit(() -> send(national, two, Map.of("text", "hello")).andReturn().getResponse().getStatus());
+            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(200, 429);
+        } finally {
+            pool.shutdown();
+        }
+        verify(llm, times(1)).ask(any(), any(), any(), any());
+    }
+
+    @Test
     void theModelIsToldWhichReportsTheRoleMayRun() throws Exception {
         String session = open(national);
         model("refuse", Map.of("reason", "PERSONAL_DATA", "text", ""));

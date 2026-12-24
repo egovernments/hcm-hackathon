@@ -46,15 +46,12 @@ public class MeteredLlm {
         return llm.available();
     }
 
-    // Checked once per turn, so the rounds of a started turn finish and may overshoot a limit slightly.
     public Reply ask(Caller caller, Task task, String system, String user, List<Tool> tools) {
-        if (caller.round() == 0) {
-            try {
-                budget.check(caller);
-            } catch (ReportException e) {
-                record(caller, task, system, user, tools, Usage.NONE, 0, "REFUSED_QUOTA", e.code().getValue());
-                throw e;
-            }
+        try {
+            budget.check(caller);
+        } catch (ReportException e) {
+            record(caller, task, system, user, tools, Usage.NONE, 0, "REFUSED_QUOTA", e.code().getValue());
+            throw e;
         }
         long started = System.nanoTime();
         Usage usage = Usage.NONE;
