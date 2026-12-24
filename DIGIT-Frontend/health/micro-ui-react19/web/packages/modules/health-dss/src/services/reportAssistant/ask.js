@@ -6,9 +6,10 @@ import { RA } from "../../configs/reportAssistant/keys";
 import { FORMATS, isoDay } from "../../components/ReportAssistant/format";
 import { previewFacts } from "./chat";
 import { contentsOf } from "./contents";
+import { filtersIn } from "./guide";
 import { fill } from "./insights";
 import { ALL, missingChoices, requestOf, requiredChoices, SAME, startingChoices } from "./required";
-import { labelOf, rerunSpec, templateDescription, templateName } from "./reportSpec";
+import { labelOf, readable, rerunSpec, templateDescription, templateName } from "./reportSpec";
 
 export const SUMMARY = "summary";
 export const REPEATS = { once: RA.ONCE, day: RA.DAILY, week: RA.WEEKLY, month: RA.MONTHLY };
@@ -142,11 +143,18 @@ export const introText = ({ template, preview }, t) => {
   return `${templateName(t, template)}: ${templateDescription(t, template)}\n${t(RA.COLUMNS)}: ${columns.join(", ")}`;
 };
 
+/** What else the request asks for, which no question covers: its rows and their order, as [label, text]. */
+export const keptLines = ({ template, preview, areas, spec }, t, language) => {
+  const kept = contentsOf({ preview, spec, template, areas, missing: [] }, t, language).filter(([label]) => [RA.ONLY_ROWS, RA.ORDER].includes(label));
+  return [
+    ...filtersIn(spec, t).map(([key, text]) => [labelOf(t, `HCM_REPORT_FILTER_${key.toUpperCase()}`, readable(key)), text]),
+    ...kept.map(([label, text]) => [t(label), text]),
+  ];
+};
+
 /** What the user has said already and is not asked again, or "". */
 export const understoodText = (flow, t, language) => {
-  const { template, preview, areas, spec } = flow;
-  const kept = contentsOf({ preview, spec, template, areas, missing: [] }, t, language).filter(([label]) => [RA.ONLY_ROWS, RA.ORDER].includes(label));
-  const known = [...choicesMade(flow, t).map(({ label, text }) => [label, text]), ...kept.map(([label, text]) => [t(label), text])];
+  const known = [...choicesMade(flow, t).map(({ label, text }) => [label, text]), ...keptLines(flow, t, language)];
   return known.length ? fill(t(RA.ALREADY_CLEAR), { choices: known.map(([label, text]) => `${label}: ${text}`).join("; ") }) : "";
 };
 
@@ -157,4 +165,26 @@ export const lastWeek = ({ campaignStartDate: start, campaignEndDate: end }, now
   const first = new Date(Date.parse(to) - 6 * DAY_MS).toISOString().slice(0, 10);
   const from = start && start > first ? start : first;
   return from <= to ? { from, to } : null;
+};
+
+/** The choices of the thread as the tags of the window keep them: { answers, rest, kept }. `kept` is what no tag shows. */
+export const forTags = (flow, t) => {
+  const { choices, spec, areas } = flow;
+  const { area, period, from, to, cycles, cycle } = choices;
+  const { date_range: _dates, cycle: several, ...filters } = specOf(flow).filters || {};
+  const [{ rowFilter, sort } = {}] = spec.sheets || [];
+  const name = area === SAME ? sameAreas(flow, t) : areas.find(({ code }) => code === area)?.label;
+  return {
+    answers: {
+      area: area === ALL ? RA.OPT_CAMPAIGN : name,
+      period: period || undefined,
+      range: period === RA.OPT_CUSTOM && from && to ? `${from} → ${to}` : undefined,
+    },
+    rest: { area, cycles, cycle },
+    kept: {
+      ...(area === SAME && { area: name, codes: spec.boundaryCodes }),
+      filters: { ...filters, ...(cycles === SAME && { cycle: several }) },
+      sheet: { ...(rowFilter && { rowFilter }), ...(sort?.length && { sort }) },
+    },
+  };
 };
