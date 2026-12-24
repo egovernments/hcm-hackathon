@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
+import Choices from "./Choices";
 
 /** The custom date range question. */
 const DateRange = ({ start, end, onUse }) => {
@@ -31,10 +32,42 @@ const DateRange = ({ start, end, onUse }) => {
   );
 };
 
+/** What is understood so far, each part a button that asks for it again. */
+export const Tags = ({ report, conversation }) => {
+  const { t } = useTranslation();
+  return (
+    <div className="ra-tags" aria-live="polite">
+      {report.prompts.map((item) => (
+        <button key={item.id} type="button" title={t(RA.LETS_CHANGE)} onClick={() => conversation.change(item)}>
+          <span>{t(item.label)}</span> {conversation.answerText(item.id)} ▾
+        </button>
+      ))}
+    </div>
+  );
+};
+
+/** The question of the tag being changed. */
+export const Question = ({ conversation, campaign }) => {
+  const { t } = useTranslation();
+  const { prompt, needsDates, answer } = conversation;
+  if (needsDates) return <DateRange start={campaign.start} end={campaign.end} onUse={(range) => answer("range", range)} />;
+  if (!prompt) return null;
+  return (
+    <div className="ra-turn" key={prompt.id}>
+      <p className="ra-bubble">{t(prompt.text)}</p>
+      <Choices
+        label={t(prompt.label)}
+        options={prompt.options.map((option) => ({ value: option, label: t(option) }))}
+        onChoose={([{ value }]) => answer(prompt.id, value)}
+      />
+    </div>
+  );
+};
+
 /** The chat side of the assistant: what is understood so far, the thread and the text box. */
 const ConversationPane = ({ report, conversation, campaign }) => {
   const { t } = useTranslation();
-  const { log, prompt, needsDates, answerText, answer, change, send } = conversation;
+  const { log, prompt, needsDates, send } = conversation;
   const [typed, setTyped] = useState("");
   const end = useRef(null);
 
@@ -50,13 +83,7 @@ const ConversationPane = ({ report, conversation, campaign }) => {
 
   return (
     <section className="ra-chat" aria-label={t(RA.CONVERSATION)}>
-      <div className="ra-tags">
-        {report.prompts.map((item) => (
-          <button key={item.id} type="button" title={t(RA.LETS_CHANGE)} onClick={() => change(item)}>
-            <span>{t(item.label)}</span> {answerText(item.id)} ▾
-          </button>
-        ))}
-      </div>
+      <Tags report={report} conversation={conversation} />
       <div className="ra-thread" aria-live="polite">
         {log.map((line, index) => (
           // Lines are only ever added, so their position identifies them.
@@ -64,17 +91,7 @@ const ConversationPane = ({ report, conversation, campaign }) => {
             {line.text}
           </p>
         ))}
-        {needsDates && <DateRange start={campaign.start} end={campaign.end} onUse={(range) => answer("range", range)} />}
-        {!needsDates && prompt && (
-          <div className="ra-turn" key={prompt.id}>
-            <p className="ra-bubble">{t(prompt.text)}</p>
-            <div className="ra-row">
-              {prompt.options.map((option) => (
-                <Button key={option} variation="secondary" size="medium" label={t(option)} onClick={() => answer(prompt.id, option)} />
-              ))}
-            </div>
-          </div>
-        )}
+        <Question conversation={conversation} campaign={campaign} />
         <div ref={end} />
       </div>
       <form className="ra-composer" onSubmit={submit}>
@@ -97,8 +114,16 @@ DateRange.propTypes = {
   onUse: PropTypes.func.isRequired,
 };
 
+const campaignDates = PropTypes.shape({ start: PropTypes.string, end: PropTypes.string }).isRequired;
+const reportPrompts = PropTypes.shape({ prompts: PropTypes.array }).isRequired;
+
+Tags.propTypes = { report: reportPrompts, conversation: PropTypes.shape({ change: PropTypes.func, answerText: PropTypes.func }).isRequired };
+Question.propTypes = {
+  conversation: PropTypes.shape({ prompt: PropTypes.object, needsDates: PropTypes.bool, answer: PropTypes.func }).isRequired,
+  campaign: campaignDates,
+};
 ConversationPane.propTypes = {
-  report: PropTypes.shape({ prompts: PropTypes.array }).isRequired,
+  report: reportPrompts,
   conversation: PropTypes.shape({
     answers: PropTypes.object,
     log: PropTypes.array,
@@ -109,7 +134,7 @@ ConversationPane.propTypes = {
     change: PropTypes.func,
     send: PropTypes.func,
   }).isRequired,
-  campaign: PropTypes.shape({ start: PropTypes.string, end: PropTypes.string }).isRequired,
+  campaign: campaignDates,
 };
 
 export default ConversationPane;

@@ -5,14 +5,12 @@ import { Button, CheckBox } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { keptRows, previewFacts } from "../../../services/reportAssistant/chat";
-import { now } from "../../../services/reportAssistant/clock";
-import { previewRows } from "../../../services/reportAssistant/liveData";
-import { labelOf, withColumns } from "../../../services/reportAssistant/reportSpec";
+import { alertOff, isOver, previewRows } from "../../../services/reportAssistant/liveData";
+import { labelOf, rowLimitOf, withColumns } from "../../../services/reportAssistant/reportSpec";
 import DeliveryPanel from "../DeliveryPanel";
 import HowCalculated from "../HowCalculated";
 import PreviewEditor from "../PreviewEditor";
 import ProgressSteps from "../ProgressSteps";
-import { isoDay } from "../format";
 import AlertForm from "./AlertForm";
 import ErrorNote from "./ErrorNote";
 
@@ -49,36 +47,39 @@ const ReportPane = ({
   const formats = template.formats.filter((item) => context.formats.includes(item));
   /** The report as chosen here: its columns, in this order. */
   const chosen = (format) => withColumns(specFor(format, patch), template, columns);
+  // Leaving out the filtered column lifts the row filter, which changes the figures.
+  const filtered = Boolean(chosen(formats[0]).sheets[0].rowFilter);
 
   const preview = useLoad(
     useMemo(
       // Every column of the template is asked for, so that one left out can be ticked again.
-      () => (waiting ? null : () => client.preview(withColumns(specFor(formats[0], patch), template, template.sheets[0].columns))),
+      () => (waiting ? null : () => client.preview(withColumns(chosen(formats[0]), template, template.sheets[0].columns))),
       // The first format only shapes the preview; formats is derived from the template and campaign.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [client, template, specFor, patch, waiting]
+      [client, template, specFor, patch, waiting, filtered]
     )
   );
-  // The service accepts no schedule for a campaign that is over.
-  const canSchedule = context.features.includes("SCHEDULE") && context.campaignEndDate >= isoDay(now());
-  const canAlert = context.features.includes("ALERT") && context.campaignEndDate >= isoDay(now());
   const shown = preview.data?.preview;
   const rows = shown?.estimate?.rows || 0;
   const advisory = shown?.advisory;
   const kept = shown && previewFacts(shown, [], t).kept;
   // A threshold is offered on the first percentage the report shows.
   const measure = shown?.columns.find(({ type }) => type === "percent");
+  const noAlert = alertOff(context, Boolean(measure));
   const blocked = Boolean(advisory) && (!advisory.continueAllowed || !accepted);
 
   const act = async (action) => {
+    let done = true;
     setBusy(true);
     setFailure(null);
     try {
       await action();
     } catch (error) {
       setFailure(error);
+      done = false;
     }
     setBusy(false);
+    return done;
   };
 
   return (
@@ -94,7 +95,8 @@ const ReportPane = ({
             rows={keptRows(shown, previewRows(shown))}
             onTitle={setTitle}
             onColumns={setColumns}
-            onSaveTemplate={() => act(() => client.saveTemplate(title.trim(), chosen(formats[0]), newKey()))}
+            onSaveTemplate={(visibility) => act(() => client.saveTemplate(title.trim(), chosen(formats[0]), newKey(), visibility))}
+            canSaveForTeam={context.features.includes("SHARE")}
           />
           {kept && (
             <p>
@@ -133,11 +135,16 @@ const ReportPane = ({
             formats={formats.map((item) => item.toLowerCase())}
             downloadLabel={RA.CREATE_REPORT}
             initialFormat={initialFormat}
-            canSchedule={canSchedule}
+            pdfLimit={rowLimitOf(context, "PDF")}
+            canSchedule={context.features.includes("SCHEDULE")}
+            ended={isOver(context.campaignEndDate)}
+            latestEnd={failure?.params?.latestEndDate}
             onDownload={(format) => act(() => onCreate(chosen(format.toUpperCase()), accepted))}
             onSchedule={(when, format, form) => act(() => onSchedule(chosen(format.toUpperCase()), form))}
           />
-          {canAlert && measure && (
+          {noAlert ? (
+            <p className="ra-note">{t(noAlert)}</p>
+          ) : (
             <AlertForm
               column={labelOf(t, measure.labelCode, measure.label)}
               disabled={busy}
