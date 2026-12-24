@@ -140,6 +140,17 @@ export function questionOf(issue: Issue, places: Location[]): Question {
   const within = reach === undefined ? "near their site" : `within ${formatNumber(reach)} km of their site`;
 
   switch (issue.rule) {
+    case "value_no_code": {
+      const word = text(e.raw_value);
+      if (!word) break;
+      return {
+        ask: `The plan does not know the word “${word}”. Is that fine?`,
+        found: withoutAdvice(issue.message),
+        yes: "Yes, go on without it",
+        no: "",
+        onlyNote: true,
+      };
+    }
     case "transport_suggestion": {
       if (!evidence.transport) break;
       const { from, to } = evidence.transport;

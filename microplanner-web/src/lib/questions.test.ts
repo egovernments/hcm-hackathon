@@ -135,6 +135,25 @@ it("names the sites whose place is not known", () => {
   expect(two.found).toContain("Site Alpha 1, Site Beta 1");
 });
 
+it("asks about a word the plan does not know, without our own codes", () => {
+  const issue = makeIssue({
+    rule: "value_no_code",
+    field: "transport_mode",
+    message: '"bicycle" stands in 6 row(s). The plan does not know this word, so it goes on without it.',
+    evidence: { raw_value: "bicycle", row_count: 6 },
+    suggested_fix: null,
+  });
+  expect(questionOf(issue, places)).toEqual({
+    ask: "The plan does not know the word “bicycle”. Is that fine?",
+    found: '"bicycle" stands in 6 rows. The plan does not know this word, so it goes on without it.',
+    yes: "Yes, go on without it",
+    no: "",
+    onlyNote: true,
+  });
+  // Found before the word was stored next to it.
+  expect(questionOf({ ...issue, evidence: {} }, places).ask).toBe("Unknown word");
+});
+
 describe("spotOf", () => {
   it("shows the places of a question about a place", () => {
     const closer = makeIssue({

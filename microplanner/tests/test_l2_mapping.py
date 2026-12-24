@@ -166,7 +166,9 @@ def test_harder_sheet_needs_the_user(
 
     issue = issues(client, plan_id)["value_no_code"]
     assert (issue["severity"], issue["field"], issue["status"]) == ("warning", "transport_mode", "open")
-    assert '"bicycle"' in issue["message"]
+    assert issue["message"].startswith('"bicycle" stands in 1 row(s).')
+    assert "transport_mode" not in issue["message"]  # words for a planner, not for us
+    assert issue["evidence"]["raw_value"] == "bicycle"
 
     # A later decision reaches the confirmed sheet at once.
     screen.set_value("bicycle", "cart")

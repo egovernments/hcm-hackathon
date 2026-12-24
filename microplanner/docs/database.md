@@ -877,7 +877,7 @@ The `row_count` includes filled-down rows: "Motorbike" is typed once, in row 4, 
 | vm_23 | residence_type | camp | refugee_camp | 0.62 | refugee_camp | 50 | **nomadic_camp** | **user** | ✔ | u_91c2 |
 
 - **Boat**: the AI is right, but code can't confirm it, so the user ticks it.
-- **Bicycle**: none of the allowed codes fit. The user confirms "no code". The villages keep the raw text, and Ch 11 raises a warning: *"4 village row(s) use "bicycle", which is not one of the known transport_mode codes. Choose a code, or add one to the template."*
+- **Bicycle**: none of the allowed codes fit. The user confirms "no code". The villages keep the raw text, and Ch 11 raises a warning: *"“bicycle” stands in 4 row(s). The plan does not know this word, so it goes on without it. If you know what it means, choose that under “Words in your files” in the Columns step."*
 - **Camp**: two codes are plausible. The user knows it's a nomadic camp and corrects the AI, so the method is `user`.
 
 ### 5.7 When the user changes a value

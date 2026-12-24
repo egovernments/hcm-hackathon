@@ -153,12 +153,13 @@ def _value_without_code(value: ValueMapping) -> NewIssue:
         severity=IssueSeverity.WARNING,
         rule=VALUE_NO_CODE,
         message=(
-            f'{value.row_count} village row(s) use "{value.raw_value}", which is not one of the known '
-            f"{value.field} codes. Choose a code, or add one to the template."
+            f'"{value.raw_value}" stands in {value.row_count} row(s). The plan does not know this word, '
+            'so it goes on without it. If you know what it means, choose that under "Words in your files" in '
+            "the Columns step."
         ),
         dedupe_key=f"{VALUE_NO_CODE}:{value.field}:{value.raw_value}",
         field=value.field,
-        evidence={"value_mapping_id": value.id, "row_count": value.row_count},
+        evidence={"value_mapping_id": value.id, "raw_value": value.raw_value, "row_count": value.row_count},
     )
 
 
