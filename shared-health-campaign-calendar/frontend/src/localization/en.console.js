@@ -66,7 +66,7 @@ const enConsole = {
   SHCC_CS_UPDATES_TITLE: "Updates on your campaigns",
   SHCC_CS_N_NEW: "{{count}} new",
   SHCC_CS_NEW_ITEM: "new",
-  SHCC_CS_MARK_ALL_READ: "Mark All as Read",
+  SHCC_CS_MARK_ALL_READ: "Mark all as read",
   SHCC_CS_RECENT_LEAD: "What changed, and overlaps the calendar found.",
   SHCC_CS_RECENT_NONE: "No changes yet.",
   SHCC_CS_COMING_TITLE: "Other organisations’ campaigns on the calendar",

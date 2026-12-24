@@ -39,6 +39,7 @@ import AddLayout, { ErrMsg, ErrorToast, Field, focusFirstError } from "./AddLayo
 import { AddIcon, PlatformMark } from "./addIcons";
 import { authed } from "./session";
 import { MINE_KEY, useConsoleText } from "./useConsole";
+import { namesOnly } from "../../localization/enDigitLibrary";
 
 const NAME = {
   DHIS2: "SHCC_SOURCE_NAME_DHIS2",
@@ -475,7 +476,7 @@ const ConnectPlatform = ({ onBack }) => {
                         ariaLabel={t("SHCC_AC_TYPE_OF", {
                           name: p.campaignName || p.programName,
                         })}
-                        t={(x) => x}
+                        t={namesOnly(t)}
                       />
                     </Field>
                   )}

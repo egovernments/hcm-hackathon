@@ -25,6 +25,7 @@ import { comingUp, jumpTo, keysForCountry, myCounts, sameDays, unreadOf } from "
 import { Icon } from "./icons";
 import { displayName, saveProfile } from "./profileStore";
 import { changedLast, useConsoleText, useHistories, useMyCampaigns } from "./useConsole";
+import { namesOnly } from "../../localization/enDigitLibrary";
 
 const helloKey = (hour) => (hour < 12 ? "SHCC_CS_HELLO_MORNING" : hour < 17 ? "SHCC_CS_HELLO_AFTERNOON" : "SHCC_CS_HELLO_EVENING");
 
@@ -120,7 +121,7 @@ const ConsoleHome = () => {
               // The prototype marks this field as a search; DIGIT's own search icon does that.
               showSearchIcon
               ariaLabel={t("SHCC_CS_FIND_TITLE")}
-              t={(x) => x}
+              t={namesOnly(t)}
             />
           ) : (
             <Loader className="cs-loader" />

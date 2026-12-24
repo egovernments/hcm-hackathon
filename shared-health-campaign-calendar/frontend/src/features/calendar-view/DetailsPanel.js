@@ -47,6 +47,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
   // medium buttons would wrap onto two lines (a phone, a long language).
   const actions = useRef(null);
   const actionSize = ["medium", "small"][useFit(actions, 2, wrapped, `${locale}|${follow === "on"}`)];
+  const [allPlaces, setAllPlaces] = useState(false); // every boundary of the campaign, listed
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   // The area can arrive later (a campaign without a country follows its first boundary, loaded on opening).
@@ -93,7 +94,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
     ];
     const rows = areas.map((a) => [title, c.code, c.countryKey ? country : "", placePath(a), disease(c.disease), organisation(c), source(c.source), isoOf(sp.s), isoOf(sp.e)]);
     download(`${String(c.code || c.id).replace(/[^\w-]+/g, "-")}-boundaries.csv`, boundariesCsv(head, rows), "text/csv;charset=utf-8");
-    onToast(n(areas.length, "SHCC_BOUNDARIES_DONE"));
+    onToast(t("SHCC_BOUNDARIES_DONE"));
   };
 
   const submitFollow = async (e) => {
@@ -153,11 +154,22 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
       <Button
         variation="link"
         size="medium"
-        icon="FileDownload"
+        icon={allPlaces ? "ExpandLess" : "ExpandMore"}
         isSuffix
-        label={t("SHCC_VIEW_ALL_BOUNDARIES")}
-        onClick={saveBoundaries}
+        label={t(allPlaces ? "SHCC_HIDE_ALL_BOUNDARIES" : "SHCC_VIEW_ALL_BOUNDARIES")}
+        aria-expanded={allPlaces}
+        onClick={() => setAllPlaces(!allPlaces)}
       />
+      {allPlaces && (
+        <div className="hcal-dx-all">
+          <ul aria-label={t("SHCC_BOUNDARIES")} tabIndex={0}>
+            {areas.map((a, i) => (
+              <li key={`${a.key || a.code || ""}-${i}`}>{placePath(a)}</li>
+            ))}
+          </ul>
+          <Button variation="link" size="medium" icon="FileDownload" isSuffix label={t("SHCC_DOWNLOAD_BOUNDARIES")} onClick={saveBoundaries} />
+        </div>
+      )}
     </>
   ) : c.areaCount ? (
     n(c.areaCount, "SHCC_N_AREAS")

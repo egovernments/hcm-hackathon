@@ -39,12 +39,37 @@ describe("FilterPanel", () => {
       "SHCC_DISEASE_MALARIA_SHORT - SHCC_N_CAMPAIGNS_MANY",
     ]);
     expect(chip(group, "SHCC_ALL_DISEASES")).toHaveAttribute("aria-pressed", "true");
-    expect(chip(group, "SHCC_DISEASE_MALARIA_SHORT")).toHaveAttribute("aria-pressed", "false");
+    // Every disease is shown, so every box is ticked; unticking one leaves the others.
+    expect(chip(group, "SHCC_DISEASE_MALARIA_SHORT")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(chip(group, "SHCC_DISEASE_MALARIA_SHORT"));
+    expect(setFilter).toHaveBeenCalledWith("diseases", ["polio"]);
+  });
+
+  it("empties the boxes when All diseases is unticked, to pick one", () => {
+    const { setFilter } = show();
+    const group = screen.getByRole("group", { name: "SHCC_DISEASE" });
+    fireEvent.click(chip(group, "SHCC_ALL_DISEASES"));
+    expect(setFilter).toHaveBeenLastCalledWith("diseases", []);
+    within(group).getAllByRole("button").forEach((b) => expect(b).toHaveAttribute("aria-pressed", "false"));
     fireEvent.click(chip(group, "SHCC_DISEASE_MALARIA_SHORT"));
     expect(setFilter).toHaveBeenCalledWith("diseases", ["malaria"]);
   });
 
-  it("turns a picked disease off, and All diseases clears them", () => {
+  it("is All diseases again once every disease is picked", () => {
+    const { setFilter } = show({ filters: { ...NONE, diseases: ["malaria"] }, filtersOn: 1 });
+    fireEvent.click(chip(screen.getByRole("group", { name: "SHCC_DISEASE" }), "SHCC_DISEASE_POLIO_SHORT"));
+    expect(setFilter).toHaveBeenCalledWith("diseases", []);
+  });
+
+  it("clears the countries picked too with Clear all", () => {
+    const countries = [{ key: "chad", name: "Chad" }, { key: "nigeria", name: "Nigeria" }];
+    const { onClearAll, onCountries } = show({ countries, picked: ["nigeria"] });
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_CLEAR_ALL" }));
+    expect(onClearAll).toHaveBeenCalled();
+    expect(onCountries).toHaveBeenCalledWith([]);
+  });
+
+  it("turns a picked disease off, and All diseases ticks them all", () => {
     const { setFilter } = show({ filters: { ...NONE, diseases: ["malaria", "polio"] }, filtersOn: 2 });
     const group = screen.getByRole("group", { name: "SHCC_DISEASE" });
     expect(chip(group, "SHCC_DISEASE_MALARIA_SHORT")).toHaveAttribute("aria-pressed", "true");
@@ -130,7 +155,7 @@ describe("FilterPanel", () => {
     expect(within(types).getAllByRole("checkbox").map((b) => b.closest("label").textContent)).toEqual(["nOPV2", "SMC"]);
     fireEvent.click(within(types).getByRole("checkbox", { name: "SMC" }));
     expect(setFilter).toHaveBeenCalledWith("types", ["nOPV2"]);
-    fireEvent.click(chip(screen.getByRole("group", { name: "SHCC_DISEASE" }), "SHCC_DISEASE_POLIO_SHORT"));
+    fireEvent.click(chip(screen.getByRole("group", { name: "SHCC_DISEASE" }), "SHCC_DISEASE_MALARIA_SHORT")); // leaves polio
     expect(setFilter).toHaveBeenCalledWith("diseases", ["polio"]);
     expect(setFilter).toHaveBeenCalledWith("types", ["nOPV2"]);
   });

@@ -58,7 +58,7 @@ const enAdd = {
   SHCC_AC_DAYS: "Number of days",
   SHCC_AC_RUNS: "Your campaign runs {{dates}}",
   SHCC_AC_GUEST_CONNECT: "Is your campaign on DHIS2, CommCare or Reveal? Connect the platform",
-  SHCC_AC_GUEST_NEXT: "Next, sign in with Google to add a few more details and publish. Your answers are kept.",
+  SHCC_AC_GUEST_NEXT: "Next, sign in with Google to finish and publish. What you've filled in stays here.",
   SHCC_AC_TITLE_MORE: "A few more details",
   SHCC_AC_LEAD_MORE: "Tell people where your campaign runs and how far along your plans are. The name and events are optional.",
   SHCC_AC_SUM_STARTS: "Starts {{date}}",
@@ -89,6 +89,7 @@ const enAdd = {
   SHCC_AC_ERR_EVENT_DATES: "Choose the start and end dates for {{name}}",
   SHCC_AC_ERR_EVENT_END:
     "The end date of {{name}} must be on or after its start date",
+  SHCC_AC_ERR_EVENT_ORDER: "{{name}} can't start before {{before}}",
   SHCC_AC_ERR_EVENT_OUTSIDE: "{{name}} must fall inside the campaign dates",
 
   // Manual: where

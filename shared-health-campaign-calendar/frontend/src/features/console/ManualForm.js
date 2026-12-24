@@ -449,13 +449,15 @@ const ManualForm = ({ organisation = "", guest = false, onBack }) => {
     );
   } else {
     const setEv = (id, patch) => {
-      setD((x) => ({
-        ...x,
-        events: x.events.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+      const events = d.events.map((e) => (e.id === id ? { ...e, ...patch } : e));
+      setD((x) => ({ ...x, events }));
+      // Dates are checked as they are chosen: every event that has both of its dates.
+      const found = checkStep(key, { ...d, events }, today, opts);
+      const dated = events.filter((e) => e.start && e.end).map((e) => `ev-${e.id}`);
+      setErrors((x) => ({
+        ...Object.fromEntries(Object.entries(x).filter(([k]) => k !== `ev-${id}` && !dated.includes(k))),
+        ...Object.fromEntries(Object.entries(found).filter(([k]) => dated.includes(k))),
       }));
-      setErrors((x) =>
-        Object.fromEntries(Object.entries(x).filter(([k]) => k !== `ev-${id}`)),
-      );
     };
     body = (
       <>

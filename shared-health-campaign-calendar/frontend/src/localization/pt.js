@@ -191,9 +191,10 @@ const pt = {
   SHCC_ABOUT_CAMPAIGN: "Sobre esta campanha",
   SHCC_BOUNDARIES: "Áreas administrativas",
   SHCC_VIEW_ALL_BOUNDARIES: "Ver todas as áreas administrativas da campanha",
+  SHCC_HIDE_ALL_BOUNDARIES: "Ocultar a lista completa",
+  SHCC_DOWNLOAD_BOUNDARIES: "Descarregar a lista",
   SHCC_NO_BOUNDARIES: "Não indicadas",
-  SHCC_BOUNDARIES_DONE_ONE: "Descarregou {{count}} área administrativa num ficheiro CSV. Abre no Excel.",
-  SHCC_BOUNDARIES_DONE_MANY: "Descarregou {{count}} áreas administrativas num ficheiro CSV. Abre no Excel.",
+  SHCC_BOUNDARIES_DONE: "A lista de áreas está a ser descarregada em CSV. Abre no Excel.",
   SHCC_CSV_CAMPAIGN: "Campanha",
   SHCC_CSV_CODE: "Código da campanha",
   SHCC_CSV_BOUNDARY: "Área administrativa",
@@ -489,7 +490,7 @@ const pt = {
   SHCC_AC_DAYS: "Número de dias",
   SHCC_AC_RUNS: "Datas da sua campanha: {{dates}}",
   SHCC_AC_GUEST_CONNECT: "A sua campanha está no DHIS2, CommCare ou Reveal? Ligue a plataforma",
-  SHCC_AC_GUEST_NEXT: "A seguir, inicie sessão com o Google para adicionar mais alguns detalhes e publicar. As suas respostas ficam guardadas.",
+  SHCC_AC_GUEST_NEXT: "A seguir, inicie sessão com o Google para terminar e publicar. O que preencheu fica aqui.",
   SHCC_AC_TITLE_MORE: "Mais alguns detalhes",
   SHCC_AC_LEAD_MORE: "Indique onde decorre a sua campanha e em que ponto estão os seus planos. O nome e os eventos são opcionais.",
   SHCC_AC_SUM_STARTS: "Início: {{date}}",
@@ -520,6 +521,7 @@ const pt = {
   SHCC_AC_ERR_EVENT_DATES: "Escolha as datas de início e de fim para {{name}}",
   SHCC_AC_ERR_EVENT_END:
     "Para {{name}}, a data de fim tem de ser igual ou posterior à data de início",
+  SHCC_AC_ERR_EVENT_ORDER: "{{name}} não pode começar antes de {{before}}",
   SHCC_AC_ERR_EVENT_OUTSIDE: "Para {{name}}, as datas têm de ficar dentro do período da campanha",
 
   // Manual: where

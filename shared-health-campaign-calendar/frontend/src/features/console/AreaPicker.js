@@ -160,7 +160,7 @@ const AreaPicker = ({ draft, errors, onChange }) => {
             placeholder={t("SHCC_AC_CHOOSE_COUNTRY")}
             ariaLabel={t("SHCC_AC_COUNTRY")}
             isSearchable
-            t={(x) => x}
+            t={namesOnly(t)}
           />
         </Field>
       ) : isLoading ? (

@@ -104,6 +104,7 @@ describe("CalendarBoard", () => {
   it("filters by disease, organisation and platform, says when nothing matches, and clears the filters", () => {
     show();
     const group = screen.getByRole("group", { name: "SHCC_DISEASE" });
+    fireEvent.click(within(group).getByRole("button", { name: "SHCC_ALL_DISEASES" })); // empties the boxes
     fireEvent.click(within(group).getByRole("button", { name: /^SHCC_DISEASE_MALARIA_SHORT/ }));
     expect(track).toHaveBeenCalledWith(EVENTS.FILTER_APPLIED, { filter_type: "disease", filter_value: "malaria" });
     expect(screen.getByRole("button", { name: "SHCC_FILTER_N" })).toBeInTheDocument();
@@ -125,6 +126,7 @@ describe("CalendarBoard", () => {
     expect(track).toHaveBeenCalledWith(EVENTS.FILTER_APPLIED, { filter_type: "campaign_type", filter_value: "SMC round" });
     expect(screen.queryAllByRole("button", { name: /^nOPV2, Nigeria/ })).toHaveLength(0);
     // Polio has no SMC round: picking it drops the type.
+    fireEvent.click(within(screen.getByRole("group", { name: "SHCC_DISEASE" })).getByRole("button", { name: "SHCC_ALL_DISEASES" }));
     fireEvent.click(within(screen.getByRole("group", { name: "SHCC_DISEASE" })).getByRole("button", { name: /^SHCC_DISEASE_POLIO_SHORT/ }));
     expect(within(types()).getAllByRole("checkbox").map((b) => b.closest("label").textContent)).toEqual(["nOPV2"]);
     expect(screen.getAllByRole("button", { name: /^nOPV2, Nigeria/ }).length).toBeGreaterThan(0);

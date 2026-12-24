@@ -427,7 +427,8 @@ const SetupSteps = ({ me }) => {
               variation="link"
               size="medium"
               label={t("SHCC_SU_SKIP")}
-              onClick={() => onNext()}
+              // A logo chosen but not wanted after all is left out; one already saved stays.
+              onClick={() => state !== "saving" && onNext({ ...a, logo: logoSrc(me.logoUrl) })}
             />
           )}
         </ButtonBar>

@@ -272,6 +272,25 @@ describe("checkStep", () => {
     });
   });
 
+  it("keeps the preset events in order: one cannot start before the one above it", () => {
+    const [plan, train, deliver] = presetEvents();
+    const at = (ev, start, end) => ({ ...ev, start, end });
+    const check = (events) =>
+      checkStep(
+        "more",
+        draft({ country: { key: "x", name: "X" }, stage: "PLANNED", start: "2026-12-24", end: "2027-01-22", showEvents: true, events }),
+        TODAY,
+        { eventName: named },
+      );
+    const e = check([at(plan, "2026-12-31", "2026-12-31"), at(train, "2026-12-28", "2026-12-30"), at(deliver, "2026-12-24", "2026-12-29")]);
+    expect(e["ev-1"]).toBeUndefined();
+    expect(e["ev-2"]).toEqual(["SHCC_AC_ERR_EVENT_ORDER", { name: train.key, before: plan.key }]);
+    expect(e["ev-3"]).toEqual(["SHCC_AC_ERR_EVENT_ORDER", { name: deliver.key, before: plan.key }]);
+    // The same start is fine, and so is a team's own event at any time.
+    const own = { id: 9, key: "", name: "Radio", start: "2026-12-24", end: "2026-12-24" };
+    expect(check([at(plan, "2026-12-24", "2026-12-26"), at(train, "2026-12-24", "2026-12-30"), own])).toEqual({});
+  });
+
   it("asks for a country, then a Level 1 boundary when the country lists them", () => {
     const ask = (over, opts) =>
       checkStep("more", draft({ stage: "PLANNED", ...over }), TODAY, opts);

@@ -10,6 +10,7 @@ import { calendarApi } from "../../services/calendarApi";
 import { checkDraft, draftOf, sameDraft, titleCase, toEditDetails } from "./campaignEdit";
 import { useModal } from "./ReasonDialog";
 import { useAreaCountries, useCampaignTypes, useConsoleText } from "./useConsole";
+import { namesOnly } from "../../localization/enDigitLibrary";
 
 /** The fields the form needs, in the order they are shown. */
 const FIELDS = ["name", "country", "type", "start", "end"];
@@ -117,7 +118,7 @@ const EditDialog = ({ c, onCancel, onSave, busy = false, error = "" }) => {
                 select={(o) => set({ country: o.code })}
                 isSearchable
                 ariaLabel={t("SHCC_MY_FIELD_COUNTRY")}
-                t={(x) => x}
+                t={namesOnly(t)}
               />
             </div>
             <div>
@@ -129,7 +130,7 @@ const EditDialog = ({ c, onCancel, onSave, busy = false, error = "" }) => {
                 select={(o) => set({ type: o.code })}
                 isSearchable
                 ariaLabel={t("SHCC_MY_FIELD_TYPE")}
-                t={(x) => x}
+                t={namesOnly(t)}
               />
             </div>
           </div>

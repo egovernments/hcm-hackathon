@@ -83,7 +83,7 @@ describe("DetailsPanel", () => {
     expect(dialog).toHaveTextContent("SHCC_N_ROUNDS_MANY");
   });
 
-  it("says while boundaries load, then offers them as a CSV file", () => {
+  it("says while boundaries load, then lists them and offers them as a CSV file", () => {
     URL.createObjectURL = jest.fn(() => "blob:1");
     URL.revokeObjectURL = jest.fn();
     const { dialog, rerender, onToast } = renderPanel(campaign(), { areas: [], isLoading: true });
@@ -91,9 +91,13 @@ describe("DetailsPanel", () => {
     useCampaignAreas.mockReturnValue({ areas: ["Kano", "Kaduna"], isLoading: false });
     rerender(<DetailsPanel c={campaign()} today={today} countryName={countryName} closeRef={createRef()} onClose={jest.fn()} onToast={onToast} />);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /SHCC_VIEW_ALL_BOUNDARIES/ }));
+    // Seen first; the file only when asked for.
+    expect(within(screen.getByRole("list", { name: "SHCC_BOUNDARIES" })).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["Kano", "Kaduna"]);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /SHCC_DOWNLOAD_BOUNDARIES/ }));
     const blob = URL.createObjectURL.mock.calls[0][0];
     expect(blob.type).toBe("text/csv;charset=utf-8");
-    expect(onToast).toHaveBeenCalledWith("SHCC_BOUNDARIES_DONE_MANY");
+    expect(onToast).toHaveBeenCalledWith("SHCC_BOUNDARIES_DONE");
   });
 
   it("names the places of the campaign, under their state", () => {

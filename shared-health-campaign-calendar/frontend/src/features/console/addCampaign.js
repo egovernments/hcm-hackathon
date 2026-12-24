@@ -242,6 +242,7 @@ export const checkStep = (
     else if (levelOne && !(d.picks[0] || []).length)
       e["level-0"] = ["SHCC_AC_ERR_FIRST_LEVEL"];
     if (!stageNow(d, today)) e.stage = ["SHCC_AC_ERR_STAGE"];
+    let earlier = null; // the latest-starting of the preset events above, which come in order: planning, training, delivery
     filledEvents(d).forEach((ev) => {
       const k = `ev-${ev.id}`;
       const name = eventName(ev);
@@ -255,6 +256,13 @@ export const checkStep = (
         (ev.start < d.start || ev.end > d.end)
       )
         e[k] = ["SHCC_AC_ERR_EVENT_OUTSIDE", { name }];
+      else if (ev.key && earlier && ev.start < earlier.start)
+        e[k] = [
+          "SHCC_AC_ERR_EVENT_ORDER",
+          { name, before: eventName(earlier) },
+        ];
+      if (ev.key && ISO.test(ev.start) && (!earlier || ev.start > earlier.start))
+        earlier = ev;
     });
   }
   return e;

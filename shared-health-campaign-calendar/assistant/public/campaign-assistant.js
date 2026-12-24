@@ -320,18 +320,29 @@ class CampaignAssistant extends HTMLElement {
     this.readLast = null;
     if (canSay && a.text) {
       let reading = false;
-      const looks = (on) => { reading = on; words()?.classList.toggle('reading', on); b.replaceChildren(icon(on ? 'stop' : 'sound', 18), on ? t.stopReading : t.readAloud); };
+      let paused = false; // stopped halfway, to go on from the sentence at `place`
+      let place = 0;
+      const looks = (on) => {
+        reading = on;
+        words()?.classList.toggle('reading', on);
+        b.replaceChildren(icon(on ? 'pause' : paused ? 'play' : 'sound', 18), on ? t.pauseReading : paused ? t.goOnReading : t.readAloud);
+        stop.hidden = !on && !paused;
+      };
       const words = () => line.parentElement?.querySelector('.words');
       const read = () => {
+        const from = paused ? place : 0;
+        paused = false;
         looks(true);
-        sayAloud(a.text, this.spoken.value, (problem) => { looks(false); words()?.replaceChildren(a.text); if (problem) this.hint.textContent = t.noSpeaker; }, (part, word) => {
+        sayAloud(a.text, this.spoken.value, (problem) => { looks(false); if (!paused) words()?.replaceChildren(a.text); if (problem) this.hint.textContent = t.noSpeaker; }, (part, word, at) => {
+          place = at;
           const inside = word ? [a.text.slice(part.from, word.from), el('mark', { text: a.text.slice(word.from, word.to) }), a.text.slice(word.to, part.to)] : [a.text.slice(part.from, part.to)];
           words()?.replaceChildren(a.text.slice(0, part.from), el('span', { class: 'said' }, inside), a.text.slice(part.to));
-        });
+        }, from);
       };
-      const b = el('button', { class: 'listen', type: 'button', onclick: () => (reading ? hush() : read()) });
+      const b = el('button', { class: 'listen', type: 'button', onclick: () => { if (!reading) { read(); return; } paused = true; hush(); } });
+      const stop = el('button', { class: 'listen', type: 'button', onclick: () => { const was = paused; paused = false; place = 0; if (reading) { hush(); return; } if (was) { looks(false); words()?.replaceChildren(a.text); b.focus(); } } }, icon('stop', 18), t.stopReading);
       looks(false);
-      line.prepend(b);
+      line.prepend(b, stop);
       this.readLast = read;
     }
     const why = el('div', { class: 'row', hidden: true }, el('span', { class: 'fine', text: t.why }), Object.entries(t.reasons).map(([reason, text]) => el('button', { class: 'chip', type: 'button', text, onclick: async () => { if (await rate(false, reason)) why.replaceChildren(el('span', { class: 'fine', text: t.thanks })); } })));
