@@ -5,6 +5,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ## Unreleased
 
 ### Findings panel fixes
+- Fixed: a finding about a lower area could not be dismissed ("no longer available"). An area outside the user's own is still refused.
 - Fixed: the "Stock to watch" sentence stayed in English on a French or Portuguese screen.
 
 ### Browser pop-ups
