@@ -165,7 +165,7 @@ public class CampaignDay {
         if (properties.day() == null) return Instant.now();
         double speed = properties.replaySpeed();
         Clock asked = onDemand;
-        if (asked != null) return onDemandNow(asked, speed);
+        if (asked != null) return notAhead(onDemandNow(asked, speed));
         Loaded on = loaded;
         if (on == null) return speed <= 0 ? endOf(0) : startOf(properties.day());
         boolean goesOn = clockGoesOn && on.place() == nextDays.size();
@@ -175,6 +175,12 @@ public class CampaignDay {
         Duration replay = Duration.ofMillis((long) (Duration.between(start, end).toMillis() / speed));
         if (elapsed.compareTo(replay) < 0) return start.plusMillis((long) (elapsed.toMillis() * speed));
         return goesOn ? end.plus(elapsed.minus(replay)) : end;
+    }
+
+    /** On the campaign day itself records are still coming, so an analysis must not mark a time as read that has not been yet. */
+    static Instant notAhead(Instant time) {
+        Instant real = Instant.now();
+        return time.isAfter(real) ? real : time;
     }
 
     private Instant onDemandNow(Clock asked, double speed) {

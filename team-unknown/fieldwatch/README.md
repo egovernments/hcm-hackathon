@@ -328,7 +328,7 @@ still judge it as a visit at 11:00. On one real campaign day 65% of the records 
   A day is looked at again for 48 hours (`FIELDWATCH_TUNING_ENGINE_REPLAY_LENGTH`). Records that arrive later than that are not checked.
 - The bookmark moves only when every rule ran (`COMPLETED`). After `PARTIAL` or `FAILED` the next analysis reads the same time again.
 - One runs at a time. A restart ends it as `FAILED` with the code `INTERRUPTED`, and it can be started again.
-- `"scope": "ALL"` reads everything again. `fromDay` begins on an earlier day. `dataUntil` is for a demo: act as if it were this time.
+- `"scope": "ALL"` reads everything again. `fromDay` begins on an earlier day. `dataUntil` is for a demo: act as if it were this time. It is never later than the real time.
 - `found` and `byRule` count the whole campaign, so only the campaign manager gets them. A flag knows the analysis that raised it (`analysisId`).
 
 ## Live updates
