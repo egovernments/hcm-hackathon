@@ -3,9 +3,9 @@ name: UnifyHack reporting
 # Builds, tests and scans hackathon/reporting. It uses no secrets and no real data.
 on:
   push:
-    paths: ["hackathon/reporting/**", "hackathon/hcm_report_templates.json", ".github/workflows/unifyhack-reporting.yml"]
+    paths: ["hackathon/reporting/**", "hackathon/hcm_report_templates.json", "DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/health-dss/src/**", ".github/workflows/unifyhack-reporting.yml"]
   pull_request:
-    paths: ["hackathon/reporting/**", "hackathon/hcm_report_templates.json", ".github/workflows/unifyhack-reporting.yml"]
+    paths: ["hackathon/reporting/**", "hackathon/hcm_report_templates.json", "DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/health-dss/src/**", ".github/workflows/unifyhack-reporting.yml"]
 
 permissions:
   contents: read
@@ -52,6 +52,20 @@ jobs:
       # see frontend/README.md.
       - name: Scan the dependencies (npm audit)
         run: npm audit --audit-level=critical
+
+  # The dashboard has no test tools of its own, so its tests run with those of the reporting frontend.
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: hackathon/reporting/frontend
+      - name: Test the Report Assistant
+        run: hackathon/reporting/frontend/node_modules/.bin/vitest run --root DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/health-dss/src
 
   report-service:
     runs-on: ubuntu-latest

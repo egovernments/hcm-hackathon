@@ -190,6 +190,25 @@ class PartingWriterTests {
     }
 
     @Test
+    void theNotesAreOnEveryPart() throws IOException {
+        List<Finished> finished = new ArrayList<>();
+        PartingWriter parting = new PartingWriter(new PdfWriter(), OPTIONS, new RowLimit(2, RowScope.FILE), MAX_SHEETS,
+                FileNames.of("r", Map.of(), false), dir, finished::add);
+        parting.beginSheet(new ReportWriter.Sheet("s", "S", COLUMNS, List.of("Campaign: C1")));
+        for (long i = 0; i < 3; i++) {
+            parting.row(new Object[] {i});
+        }
+        parting.endSheet();
+        parting.close();
+        assertThat(finished).hasSize(2);
+        for (Finished f : finished) {
+            try (PdfReader pdf = new PdfReader(f.file().toString())) {
+                assertThat(new PdfTextExtractor(pdf).getTextFromPage(1)).contains("Campaign: C1");
+            }
+        }
+    }
+
+    @Test
     void misuseIsRejected() {
         PartingWriter parting = new PartingWriter(new CsvWriter(), OPTIONS, new RowLimit(2, RowScope.FILE), MAX_SHEETS,
                 FileNames.of("r", Map.of(), false), dir, f -> { });
