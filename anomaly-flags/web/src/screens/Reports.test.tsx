@@ -12,13 +12,14 @@ const as = (role: "manager" | "supervisor") =>
 const wrap = (ui: React.ReactNode) => render(<SessionProvider>{ui}</SessionProvider>);
 
 describe("Metrics", () => {
-  it("shows the timings and labels the accuracy as synthetic only", async () => {
+  it("shows the timings and says the accuracy is about the synthetic day", async () => {
     as("manager");
     fakeApi({ "GET /metrics": { body: metrics() } });
     wrap(<Metrics />);
     expect(await screen.findByText("flags raised")).toBeInTheDocument();
     expect(screen.getByText("4.5 min")).toBeInTheDocument();
-    expect(screen.getByText("Synthetic data only")).toBeInTheDocument();
+    expect(screen.queryByText("Synthetic data only")).toBeNull();
+    expect(screen.getByText(/deliberately planted in the synthetic day/)).toBeInTheDocument();
     expect(screen.getByText(/says nothing about how accurate the rules are on real data/)).toBeInTheDocument();
     expect(screen.getByText("92%")).toBeInTheDocument();
   });
@@ -125,6 +126,6 @@ describe("Alerts", () => {
     as("manager");
     fakeApi({ "GET /outbox": { body: [] } });
     wrap(<Alerts />);
-    expect(await screen.findByText(/manager's list is normally empty/)).toBeInTheDocument();
+    expect(await screen.findByText(/normally the team's supervisor/)).toBeInTheDocument();
   });
 });

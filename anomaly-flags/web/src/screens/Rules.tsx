@@ -1,7 +1,7 @@
 import { ruleName } from "../lib/explain";
 import { useState } from "react";
 import { api } from "../api/client";
-import type { Rule, RuleChange, RulePatch, Severity } from "../api/types";
+import type { ActsRole, Rule, RuleChange, RulePatch, Severity } from "../api/types";
 import { Chip, Empty, ErrorNote, Skeleton, useAction, useLoad } from "../components/ui";
 import { clock, num } from "../lib/format";
 import { describeChange, paramLabel } from "../lib/ruleDiff";
@@ -14,12 +14,14 @@ interface Draft {
   enabled: boolean;
   severity: Severity;
   notify: string[];
+  acts_role: ActsRole;
   params: Params;
 }
 const draftOf = (r: Rule): Draft => ({
   enabled: r.enabled,
   severity: r.severity,
   notify: [...r.notify],
+  acts_role: r.acts_role ?? "supervisor",
   params: structuredClone(r.params),
 });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -187,6 +189,7 @@ function RuleCard({
       if (draft.enabled !== base.enabled) patch.enabled = draft.enabled;
       if (draft.severity !== base.severity) patch.severity = draft.severity;
       if (!same(draft.notify, base.notify)) patch.notify = draft.notify;
+      if (draft.acts_role !== base.acts_role) patch.acts_role = draft.acts_role;
       if (!same(draft.params, base.params)) patch.params = draft.params;
       onSaved(await api.updateRule(rule.id, patch));
     });
@@ -229,8 +232,20 @@ function RuleCard({
             ))}
           </select>
         </label>
+        <label className="f flush">
+          Who acts on new flags
+          <select
+            className="i"
+            value={draft.acts_role}
+            disabled={!canEdit}
+            onChange={(e) => setDraft({ ...draft, acts_role: e.target.value as ActsRole })}
+          >
+            <option value="supervisor">Team supervisor</option>
+            <option value="manager">Campaign manager</option>
+          </select>
+        </label>
         <fieldset className="rows">
-          <legend>Tell the supervisor by</legend>
+          <legend>Tell them by</legend>
           <div className="row tight">
             {CHANNELS.map((c) => (
               <label key={c} className="check">
@@ -275,7 +290,7 @@ function RuleCard({
                 ))}
               </ul>
               The rule is checked again straight away: flags that no longer match are marked superseded, and new matches
-              are raised.
+              are raised. Flags already raised stay with the same person.
             </div>
           )}
           <ErrorNote error={action.error} />

@@ -141,10 +141,14 @@ export function EvidencePicture({ d, shift }: { d: FlagDetail; shift: [number, n
     case "GEOFENCE":
       return (
         <>
-          <p className="muted cap">The flagged deliveries (red) compared with the assigned area (green circle).</p>
+          <p className="muted cap">
+            The flagged deliveries (red) compared with the assigned area (green circle).
+            {d.route.length > 1 && ` The blue line is the route of ${w.id} from the GPS of the phone.`}
+          </p>
           <FlagMap
             points={points}
             area={area}
+            route={d.route}
             height={320}
             label={`Map of the assigned area of ${w.id} and the flagged deliveries`}
           />
@@ -162,9 +166,11 @@ export function EvidencePicture({ d, shift }: { d: FlagDetail; shift: [number, n
               <p className="muted cap gap-above">
                 Assigned households now: red ones have no delivery yet (
                 {num(d.households.filter((h) => h.visited === false).length)} of {num(d.households.length)}).
+                {d.route.length > 1 && " The blue line is the GPS route of the phone."}
               </p>
               <FlagMap
                 area={area}
+                route={d.route}
                 households={d.households}
                 showUnvisited
                 height={320}

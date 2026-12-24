@@ -29,7 +29,7 @@ function say(v: unknown): string {
   return String(v);
 }
 
-type Snapshot = { enabled?: unknown; severity?: unknown; notify?: unknown; params?: unknown };
+type Snapshot = { enabled?: unknown; severity?: unknown; notify?: unknown; params?: unknown; acts_role?: unknown };
 
 export function describeChange(before: Snapshot | null | undefined, after: Snapshot | null | undefined): string[] {
   const b = before ?? {};
@@ -38,6 +38,8 @@ export function describeChange(before: Snapshot | null | undefined, after: Snaps
   if (b.enabled !== a.enabled) out.push(a.enabled ? "Switched on" : "Switched off");
   if (b.severity !== a.severity) out.push(`Severity ${say(b.severity)} → ${say(a.severity)}`);
   if (JSON.stringify(b.notify) !== JSON.stringify(a.notify)) out.push(`Alerts via ${say(b.notify)} → ${say(a.notify)}`);
+  if ((b.acts_role ?? "supervisor") !== (a.acts_role ?? "supervisor"))
+    out.push(`New flags go to the ${say(b.acts_role ?? "supervisor")} → ${say(a.acts_role)}`);
   const bp = (b.params ?? {}) as Record<string, unknown>;
   const ap = (a.params ?? {}) as Record<string, unknown>;
   for (const k of new Set([...Object.keys(bp), ...Object.keys(ap)])) {

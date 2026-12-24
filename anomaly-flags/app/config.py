@@ -109,3 +109,5 @@ SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
 SMTP_USER = os.environ.get("SMTP_USER", "")
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
 SMTP_FROM = os.environ.get("SMTP_FROM", "")
+# The simulated people have made-up addresses. For a demo, e-mail alerts of a SYNTHETIC database go to this inbox instead.
+DEMO_ALERT_EMAIL = os.environ.get("NIRAMAYA_DEMO_ALERT_EMAIL", "").strip()

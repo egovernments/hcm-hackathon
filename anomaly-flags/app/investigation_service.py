@@ -270,7 +270,7 @@ class InvestigationService:
             state = "failed"
         else:
             state = "disabled" if not enabled else "none"
-        owner = user["role"] == "supervisor" and flag["supervisor_id"] == user["id"]
+        owner = flag["supervisor_id"] == user["id"]
         wait = self.cooldown_remaining(fid)
         reason = (None if owner and enabled and not pending and not wait else
                   "not_owner" if not owner else "disabled" if not enabled else "pending" if pending else "cooldown")

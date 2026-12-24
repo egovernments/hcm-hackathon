@@ -25,6 +25,7 @@ DISMISS_REASONS = {
 
 
 MAX_LIST_ITEMS = 24
+ACTS_ROLES = ("supervisor", "manager")       # who is responsible for the NEW flags of a rule
 
 
 class WorkflowError(Exception):
@@ -33,8 +34,12 @@ class WorkflowError(Exception):
         self.status = status
 
 
-def can_see(user, flag):
-    return user["role"] == "manager" or flag["supervisor_id"] == user["id"]
+def can_see(user, flag, db=None):
+    """The manager, the person responsible for the flag, and (given `db`) the supervisor of the flag's team: a rule can make the
+    manager responsible, and the supervisor must still see what is raised in their own team."""
+    if user["role"] == "manager" or flag["supervisor_id"] == user["id"]:
+        return True
+    return db is not None and bool(db.one("SELECT 1 x FROM teams WHERE id=? AND supervisor_id=?", (flag["team_id"], user["id"])))
 
 
 def transition(db: Db, flag_id, user, to, now, note=None, reason_code=None):
@@ -44,10 +49,10 @@ def transition(db: Db, flag_id, user, to, now, note=None, reason_code=None):
 
 def _transition(db, flag_id, user, to, now, note, reason_code):
     f = db.one("SELECT * FROM flags WHERE id=?", (flag_id,))
-    if not f or not can_see(user, f):        # same answer for "missing" and "not yours": no probing other teams
+    if not f or not can_see(user, f, db):        # same answer for "missing" and "not yours": no probing other teams
         raise WorkflowError("Flag not found", 404)
-    if user["role"] != "supervisor" or f["supervisor_id"] != user["id"]:
-        raise WorkflowError("Only the responsible supervisor can act on this flag", 403)
+    if f["supervisor_id"] != user["id"]:
+        raise WorkflowError("Only the person responsible for this flag can act on it", 403)
     frm = f["status"]
     if to not in TRANSITIONS.get(frm, set()):
         raise WorkflowError(f"Cannot move a flag from {frm} to {to}")
@@ -79,7 +84,7 @@ def _transition(db, flag_id, user, to, now, note, reason_code):
 
 def comment(db, flag_id, user, now, note):
     f = db.one("SELECT * FROM flags WHERE id=?", (flag_id,))
-    if not f or not can_see(user, f):
+    if not f or not can_see(user, f, db):
         raise WorkflowError("Flag not found", 404)
     if not note.strip():
         raise WorkflowError("Empty comment")
@@ -118,7 +123,8 @@ def update_rule(db: Db, rule_id, user, now, patch, default_params):
     r = db.one("SELECT * FROM rules WHERE id=?", (rule_id,))
     if not r:
         raise WorkflowError("Rule not found", 404)
-    before = {"enabled": bool(r["enabled"]), "severity": r["severity"], "params": jl(r["params"]), "notify": jl(r["notify"])}
+    before = {"enabled": bool(r["enabled"]), "severity": r["severity"], "params": jl(r["params"]), "notify": jl(r["notify"]),
+              "acts_role": r["acts_role"]}
     after = dict(before)
     if "enabled" in patch:
         after["enabled"] = bool(patch["enabled"])
@@ -126,6 +132,10 @@ def update_rule(db: Db, rule_id, user, now, patch, default_params):
         if patch["severity"] not in ("LOW", "MEDIUM", "HIGH"):
             raise WorkflowError("severity must be LOW, MEDIUM or HIGH")
         after["severity"] = patch["severity"]
+    if "acts_role" in patch:
+        if patch["acts_role"] not in ACTS_ROLES:
+            raise WorkflowError("acts_role must be supervisor or manager")
+        after["acts_role"] = patch["acts_role"]
     if "notify" in patch:
         if not isinstance(patch["notify"], list) or any(c not in ("in_app", "sms", "whatsapp", "email") for c in patch["notify"]):
             raise WorkflowError("notify must be a list of in_app, sms, whatsapp, email")
@@ -140,6 +150,6 @@ def update_rule(db: Db, rule_id, user, now, patch, default_params):
         after["params"] = newp
     if after == before:
         return before, after
-    db.run("UPDATE rules SET enabled=?, severity=?, params=?, notify=?, version=version+1, updated_at=?, updated_by=? WHERE id=?",
-           (int(after["enabled"]), after["severity"], jd(after["params"]), jd(after["notify"]), now, user["id"], rule_id))
+    db.run("UPDATE rules SET enabled=?, severity=?, params=?, notify=?, acts_role=?, version=version+1, updated_at=?, updated_by=? WHERE id=?",
+           (int(after["enabled"]), after["severity"], jd(after["params"]), jd(after["notify"]), after["acts_role"], now, user["id"], rule_id))
     return before, after

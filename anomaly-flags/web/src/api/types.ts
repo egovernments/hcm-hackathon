@@ -188,6 +188,8 @@ export interface Investigation {
   };
 }
 
+/** Who is responsible for the new flags of a rule. */
+export type ActsRole = "supervisor" | "manager";
 export interface Rule {
   id: string;
   name: string;
@@ -196,6 +198,7 @@ export interface Rule {
   severity: Severity;
   params: Record<string, unknown>;
   notify: string[];
+  acts_role: ActsRole | null;
   version: number;
   updated_at: number | null;
   updated_by: string | null;
@@ -206,6 +209,7 @@ export interface RulePatch {
   severity?: Severity;
   params?: Record<string, unknown>;
   notify?: string[];
+  acts_role?: ActsRole;
 }
 export interface RuleChange {
   before: Record<string, unknown>;

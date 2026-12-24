@@ -1,11 +1,12 @@
 # Niramaya - field activity and anomaly flags (HCM hackathon, use case 05)
 
-Watches frontline activity, raises **signals to check** (never findings against a worker), alerts the *responsible supervisor*
+Watches frontline activity, raises **signals to check** (never findings against a worker), alerts the *person responsible*
 and follows every flag to a recorded closure.
 
 > **What this demo is.** It replays a **synthetic, HCM-shaped campaign day** (12 workers, 2 teams, 11 planted anomalies and
 > 1 decoy). It is *not* live HCM data and uses no real records. Detection is **fixed rules**, and investigations are
-> **templates** by default. A supervisor can ask for an AI explanation only if the server has it switched on (off by default). SMS and WhatsApp alerts are **simulated** unless a gateway is configured.
+> **templates** by default. A supervisor can ask for an AI explanation only if the server has it switched on (off by default). SMS and WhatsApp alerts are
+> **simulated** unless a gateway is configured; e-mail is real only when SMTP is set.
 > Superset is **not** integrated.
 
 ## Documentation
@@ -33,26 +34,25 @@ Before a demo set `NIRAMAYA_ALLOW_DEMO_RESET=1` to enable *Reset day*. Details, 
 
 ## Demo script (about 5 minutes)
 
-At 150x the simulated day (05:00 to 21:00) lasts a little over 6 minutes. Start from a fresh or reset day.
+At 150x the simulated day (05:00 to 21:00) lasts a little over 6 minutes. Start from a fresh or reset day, with the React
+dashboard built (`cd web`, `npm ci`, `npm run build`).
 
-1. **Sign in as `M-1`.** Activity appears on the map and team table: deliveries, per hour, route, household coverage, last sync.
-2. **Open a flag:** the rule and thresholds, the data behind it, the investigation, the worker's route and assigned area,
-   other flags on the worker.
-3. **Sign in as `S-1` or `S-2`.** *Alerts inbox* shows the messages routed only to that supervisor, with a link to the flag.
-   (The manager's inbox is empty.)
-4. **Work a flag to closure:** Review, Validated, Action, Closed. Validated, Action and Closed need a note; each step is audited.
-5. **False alarm:** as `S-2`, dismiss the `W-09` geofence flag (a legitimate border community). A reason is mandatory.
-   *Feedback* shows the dismissal rate and a tuning suggestion.
-6. **Change a rule without code:** as `M-1`, set `GEOFENCE` `radius_factor` to `1.5` in *Rules* and save. The change is
-   versioned and logged, and the real out-of-area flags remain. Because step 5 already dismissed the `W-09` flag, it reports
-   **0 superseded**. To show superseding, make this change while the `W-09` flag is still open.
-7. **Metrics:** event-to-flag, flag-to-closure, dismissal rate, planted anomalies caught, coverage gaps during and after shift.
+1. **Sign in as `M-1`.** *Campaigns* opens. The **Simulated** tag marks the replayed day. Open the running campaign, then a team, then
+   a worker: deliveries, coverage and flags at each level.
+2. **Open a flag for work outside the assigned area.** The screen shows what to check first, the assigned area, the flagged deliveries
+   and the worker's GPS route on the map, the possible explanations, and the worker's other flags.
+3. **Sign in as `S-1` or `S-2`.** *Alerts sent* shows only the messages for that supervisor, each with a link to its flag. If
+   e-mail is set up, the flags for unaccounted stock also arrive in the inbox.
+4. **Work a flag to closure:** review, confirm it is real, act, close. The last three need a note, and each step is recorded.
+5. **False alarm:** as `S-2`, dismiss the `W-09` flag (a legitimate border community). A reason is mandatory. As `M-1`,
+   *What we learned* then shows the dismissal rate and a tuning suggestion.
+6. **Change a rule without code:** as `M-1`, in *Rules*, change a threshold, the severity, how people are told, or **who acts on new
+   flags** (the team's supervisor or the campaign manager). The change is versioned and logged. Flags already raised stay with the
+   same person.
+7. **Results:** event-to-flag, flag-to-closure, dismissal rate, planted anomalies caught, coverage gaps.
 
-Step order and wording come from the code; rehearse it on the demo machine.
-
-**Which dashboard.** The app serves the React dashboard when it has been built (`cd web`, `npm ci`, `npm run build`), otherwise the
-older `static/` page. The script names the tabs of the `static/` page; in the React dashboard the same steps are under *Flags*,
-*What we learned*, *Rules*, *Results* and *Alerts sent*. Both show a synthetic replay, not live data.
+Rehearse it on the demo machine. If `web/` is not built, the app serves the older `static/` page, which has other tab names and
+no campaign pages or choice of who acts.
 
 ## Status at a glance
 
@@ -76,11 +76,12 @@ The full list with evidence is in [docs/level-2-status.md](docs/level-2-status.m
 ## Guardrails
 
 - Flags are worded "signal to check". No endpoint changes a worker's status, pay or record.
-- Another team's flag answers 404, and only the responsible supervisor moves a flag. **Team isolation is verified on synthetic
+- Another team's flag answers 404, and only the person responsible (by default the team's supervisor) moves a flag. **Team isolation is verified on synthetic
   SQLite:** a `DUPLICATE_BENEFICIARY` flag that matches another team's delivery tells its supervisor only that a match may exist,
   not whose it is, which household, when or where (fixed in `3e9ace52`, with tests). Row-level security in a database is not
   implemented.
-- The manager can view all teams, comment, edit rules and control the replay.
+- The manager can view all teams, comment, edit rules and control the replay. The manager moves a flag only if its rule names the
+  manager as the person who acts.
 - Workers are identified by code only. Opening a flag's detail is written to `access_log`.
 - Secrets come from environment variables only.
 

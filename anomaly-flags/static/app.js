@@ -371,7 +371,7 @@ function showFact(id) {
 async function boot() {
   if (!token) return showLogin();
   await poll();
-  const m = location.hash.match(/flag-(\d+)/); if (m) openFlag(+m[1]);
+  const m = location.hash.match(/^#(?:flag-|\/flags\/)(\d+)$/); if (m) openFlag(+m[1]);
 }
 setInterval(poll, 2000);
 boot();

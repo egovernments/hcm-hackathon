@@ -232,7 +232,9 @@ class Engine:
     def _ctx(self):
         workers = {w["id"]: w for w in self.db.all("SELECT * FROM workers")}
         teams = {t["id"]: t for t in self.db.all("SELECT * FROM teams")}
-        return {"workers": workers, "teams": teams, "rules": self.rules(), "issues": set(), "undetermined": set()}
+        manager = self.db.one("SELECT id FROM users WHERE role='manager' ORDER BY id LIMIT 1")
+        return {"workers": workers, "teams": teams, "manager": (manager or {}).get("id"), "rules": self.rules(),
+                "issues": set(), "undetermined": set()}
 
     def audit(self, flag_id, now, actor, role, action, frm=None, to=None, note=None):
         self.db.run("INSERT INTO audit(flag_id,ts_sim,ts_wall,actor,actor_role,action,from_status,to_status,note) VALUES(?,?,?,?,?,?,?,?,?)",
@@ -320,7 +322,8 @@ class Engine:
                 return "updated", row["id"]
             return None, row["id"]
         w = ctx["workers"][c["worker"]]
-        sup = ctx["teams"][w["team_id"]]["supervisor_id"]
+        # Who acts is part of the rule: the team's supervisor, or the campaign manager. `supervisor_id` holds whoever is responsible.
+        sup = (ctx["manager"] if rule["acts_role"] == "manager" else None) or ctx["teams"][w["team_id"]]["supervisor_id"]
         msg = (f"Signal to check - not a finding about the worker. {rule['name']}: {c['title']}. "
                f"Worker {c['worker']} ({w['area_name']}).")
         cur = self.db.run(

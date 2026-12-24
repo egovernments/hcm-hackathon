@@ -95,6 +95,7 @@ costs money. The default model, Claude Opus 5.6, requires 30-day data retention.
 | `NOTIFY_BATCH` | `20` | alerts attempted per delivery pass |
 | `NOTIFY_WORKERS` | `4` | alerts sent in parallel, so one slow gateway call does not hold the others |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | unset (port `587`) | real e-mail over STARTTLS |
+| `NIRAMAYA_DEMO_ALERT_EMAIL` | empty | with a **synthetic** database only, all e-mail alerts go to this inbox instead of the made-up addresses; the API shows it as "demo inbox" |
 | `ALERT_WEBHOOK_URL` | empty | `http(s)` URL that receives each non-in-app alert as JSON |
 
 A non-numeric value in a numeric setting stops the service at start-up. Never commit secrets.
@@ -111,6 +112,11 @@ An alert is stored as `pending` with its flag. Detection never sends: a separate
 sends it within about `NOTIFY_POLL_SECONDS`. One left `failed`, or `pending` after a restart, is retried no sooner than
 `NOTIFY_RETRY_SECONDS` after its last attempt (a first attempt is immediate), while its flag is open or in review. Delivery is at
 least once. The database lock is never held during a gateway call.
+
+To show a real e-mail in a demo, set the `SMTP_*` values, `NIRAMAYA_DEMO_ALERT_EMAIL` and `PUBLIC_BASE_URL` (the address people open
+the dashboard at) before the day is replayed. An alert already stored as `simulated` is not sent again, so use *Reset day*. By
+default only `LOAD_MISMATCH` uses e-mail; the manager can add it to other rules. For a Google account the host is `smtp.gmail.com`,
+the port `587` and the password an app password.
 
 With both SMTP and a webhook set, an e-mail is attempted by both, but the stored status and detail are **the webhook's only**:
 an SMTP failure is hidden if the webhook succeeds, and the reverse.

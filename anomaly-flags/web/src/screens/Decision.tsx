@@ -15,7 +15,7 @@ const STEPS: { from: Status; text: string }[] = [
 ];
 const ORDER: Status[] = ["OPEN", "IN_REVIEW", "VALIDATED", "ACTION_TAKEN", "CLOSED"];
 const HINT: Partial<Record<Status, string>> = {
-  OPEN: "Your manager will see that this flag is in review.",
+  OPEN: "Others will see that this flag is in review.",
   IN_REVIEW: "Speak to the worker first. Confirming asks for a short note.",
   VALIDATED: "Write down what you did about it.",
   ACTION_TAKEN: "Close it once nothing more is needed.",
@@ -131,7 +131,7 @@ export function Decision({
               ? "This flag is finished. Its history is kept."
               : status === "SUPERSEDED"
                 ? "The rule changed and this flag no longer applies."
-                : `Only the supervisor responsible (${detail.flag.supervisor_id}) can review it. You can add a comment.`}
+                : `Only the person responsible (${detail.flag.supervisor_id}) can review it. You can add a comment.`}
           </p>
           {onNext && (status === "CLOSED" || status === "DISMISSED") && (
             <button className="b block" onClick={onNext}>

@@ -149,7 +149,7 @@ function BarCell({ n, top }: { n: number; top: number }) {
 }
 
 function Source({ source }: { source: CampaignSummary["source"] }) {
-  return source === "hcm" ? <Chip tone="green">HCM data</Chip> : <Chip tone="amber">Synthetic data</Chip>;
+  return source === "hcm" ? <Chip tone="green">HCM data</Chip> : <Chip>Simulated</Chip>;
 }
 
 function Trail({ children }: { children: ReactNode }) {
@@ -348,7 +348,7 @@ function Tiles({ real, waiting }: { real: CampaignSummary[]; waiting: number }) 
           note={`In ${num(times(main))} of ${plural(real.length, "campaign")}`}
         />
       )}
-      <Tile label="Flags waiting, demo day" value={num(waiting)} note="Synthetic data. Open today" href="#/today" />
+      <Tile label="Flags waiting in running campaigns" value={num(waiting)} note="Open today" href="#/today" />
     </div>
   );
 }
@@ -427,15 +427,18 @@ function List({ tick, waiting }: { tick: string | undefined; waiting: number }) 
           </section>
         )}
         {demo.map((c) => (
-          <section className={`c pad ${disease(c.type)} dcard`} aria-label="Demo campaign" key={c.id}>
+          <section className={`c pad ${disease(c.type)} dcard`} aria-label="Running campaign" key={c.id}>
             <div className="row between">
               <h2 className="flush row tight">
-                <a href={link(c.id)}>{c.name}</a> <Source source="demo" />
+                Running campaign <Source source="demo" />
               </h2>
               <DiseaseName type={c.type} />
             </div>
+            <h3>
+              <a href={link(c.id)}>{c.name}</a>
+            </h3>
             <BarList
-              label="Problems in the demo campaign"
+              label="Problems in the running campaign"
               bars={c.problems.map((p) => ({
                 key: p.rule_id,
                 name: <a href={problemLink(c.id, p.rule_id)}>{problemName(p.rule_id, c.source)}</a>,

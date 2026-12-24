@@ -191,6 +191,7 @@ export const rule = (id: string, over: Partial<Rule> = {}): Rule => ({
   severity: "MEDIUM",
   params: { radius_factor: 1, min_events: 2 },
   notify: ["whatsapp"],
+  acts_role: "supervisor",
   version: 1,
   updated_at: null,
   updated_by: null,

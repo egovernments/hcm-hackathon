@@ -35,6 +35,8 @@ export const NAV: Record<Role, { page: Page; label: string }[]> = {
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (parts[0] === "flags" && /^\d{1,9}$/.test(parts[1] ?? "")) return { page: "flags", flag: Number(parts[1]) };
+  const old = /^flag-(\d{1,9})$/.exec(parts[0] ?? ""); // the link in alerts sent before the addresses changed
+  if (old && parts.length === 1) return { page: "flags", flag: Number(old[1]) };
   const id = /^[\w-]{1,64}$/;
   if (parts[0] === "campaigns" && id.test(parts[1] ?? "") && parts[2] === "problem" && id.test(parts[3] ?? ""))
     return { page: "campaigns", flag: null, campaign: parts[1], problem: parts[3] };

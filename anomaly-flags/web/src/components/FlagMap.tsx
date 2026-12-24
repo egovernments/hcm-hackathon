@@ -121,7 +121,7 @@ export function FlagMap({
       if (showUnvisited) add(h.lat, h.lon);
     }
     const line = route.filter((p) => finite(p.lat) && finite(p.lon)).map((p) => [p.lat, p.lon] as L.LatLngTuple);
-    if (line.length > 1) L.polyline(line, { color: "#6b7885", weight: 2, opacity: 0.6 }).addTo(g);
+    if (line.length > 1) L.polyline(line, { color: "#1f4fbf", weight: 3, opacity: 0.8 }).addTo(g);
     for (const p of points) {
       if (!finite(p.lat) || !finite(p.lon)) continue;
       L.circleMarker([p.lat, p.lon], { radius: 7, color: "#fff", weight: 2, fillColor: "#912018", fillOpacity: 1 })

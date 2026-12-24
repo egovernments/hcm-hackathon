@@ -105,9 +105,12 @@ export function Shell({ page, flagOpen, children }: { page: Page; flagOpen: bool
             ))}
           </nav>
           <div className="about">
-            {state && page !== "campaigns" && (
-              <Chip tone={synthetic ? "amber" : "blue"} title="Where the data on this screen comes from">
-                {synthetic ? "Synthetic data" : state.data_class ? `Data: ${state.data_class}` : "Data source unknown"}
+            {state && synthetic && page !== "campaigns" && (
+              <Chip title="This campaign day is simulated. No real worker or family is shown.">Simulated</Chip>
+            )}
+            {state && !synthetic && page !== "campaigns" && (
+              <Chip tone="blue" title="Where the data on this screen comes from">
+                {state.data_class ? `Data: ${state.data_class}` : "Data source unknown"}
               </Chip>
             )}
             {state && page !== "campaigns" && (

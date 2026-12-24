@@ -80,13 +80,17 @@ const list = (over: Partial<CampaignList> = {}): Record<string, Reply> => ({
 });
 
 describe("campaign list", () => {
-  it("keeps HCM and synthetic campaigns apart, and labels both", async () => {
+  it("keeps HCM and demo campaigns apart, and labels each with where its data comes from", async () => {
     await show(list());
     const real = within(await screen.findByRole("region", { name: "HCM campaigns" }));
-    const demo = within(screen.getByRole("region", { name: "Demo campaign" }));
+    const demo = within(screen.getByRole("region", { name: "Running campaign" }));
     expect(real.getByText("HCM data")).toBeInTheDocument();
     expect(real.queryByText("Campaign demo")).toBeNull();
-    expect(demo.getByText("Synthetic data")).toBeInTheDocument();
+    expect(demo.getByRole("heading", { name: "Running campaign Simulated" })).toBeInTheDocument();
+    expect(demo.getByRole("link", { name: "Campaign demo" })).toHaveAttribute("href", "#/campaigns/demo");
+    expect(demo.queryByText("HCM data")).toBeNull();
+    expect(demo.getByText("Simulated")).toBeInTheDocument();
+    expect(real.queryByText("Simulated")).toBeNull();
     expect(demo.queryByText("Campaign new")).toBeNull();
     // the file time is UTC; in India it was already the 24th. The end date in the file is the day after the last one.
     expect(real.getByText(/on 24 Dec 2026/)).toBeInTheDocument();

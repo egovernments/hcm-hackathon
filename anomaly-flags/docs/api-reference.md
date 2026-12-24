@@ -27,10 +27,10 @@ expected not to render because the Content-Security-Policy blocks their external
 | `GET /api/health` | anyone | liveness |
 | `GET /api/state` | signed in | clock, workers, flags, counts |
 | `GET /api/flags/{id}` | team access | one flag with context |
-| `POST /api/flags/{id}/transition` | responsible supervisor | move the flag |
+| `POST /api/flags/{id}/transition` | person responsible | move the flag |
 | `POST /api/flags/{id}/comment` | team access | add an audit comment |
 | `GET /api/flags/{id}/investigation` | team access | stored investigation |
-| `POST /api/flags/{id}/investigation/regenerate` | responsible supervisor | queue a new run |
+| `POST /api/flags/{id}/investigation/regenerate` | person responsible | queue a new run |
 | `GET /api/rules` | signed in | rules and defaults |
 | `PUT /api/rules/{rule_id}` | manager | change a rule |
 | `GET /api/config-log` | signed in | last 50 rule changes |
@@ -39,7 +39,8 @@ expected not to render because the Content-Security-Policy blocks their external
 | `GET /api/outbox` | signed in | alerts addressed to you (latest 60) |
 | `POST /api/replay` | manager | demo controls |
 
-"Team access" means the manager, or the supervisor responsible for the flag. A missing flag and another team's flag both answer
+"Team access" means the manager, or the supervisor of the flag's team. The "person responsible" is that supervisor, or the manager if
+the rule had `acts_role` `manager` when the flag was raised (`supervisor_id` holds their id). A missing flag and another team's flag both answer
 404 `Flag not found`. A duplicate-beneficiary flag that matches another team's delivery shows its supervisor only
 `cross_team_match: true`, not that delivery's worker, household, time or location; the manager sees everything.
 
@@ -97,7 +98,7 @@ Writes an `access_log` row.
 | `other_flags_for_worker` | up to 10 |
 | `audit` | `ts_sim, ts_wall, actor, actor_role, action, from_status, to_status, note` |
 | `alerts` | `channel, recipient_id, status, detail, ts_sim` |
-| `next_statuses` | allowed moves; empty unless you are the responsible supervisor |
+| `next_statuses` | allowed moves; empty unless you are the person responsible |
 | `dismiss_reasons` | reason code to label |
 
 ## `POST /api/flags/{id}/transition`
@@ -118,7 +119,7 @@ Returns the same body as `GET /api/flags/{id}`.
 - `VALIDATED`, `ACTION_TAKEN` and `CLOSED` need a note of at least 3 characters. Notes are limited to 2000.
 - `DISMISSED` needs a `reason_code`: `OUTSIDE_AREA_LEGITIMATE`, `DEVICE_OR_NETWORK`, `DATA_ENTRY_ERROR`, `APPROVED_EXCEPTION`,
   `DUPLICATE_FLAG`, `RULE_TOO_SENSITIVE` or `OTHER` (which also needs a note of at least 5 characters).
-- Errors: 400 invalid move or missing note or reason; 403 not the responsible supervisor; 404; 409 the flag changed meanwhile.
+- Errors: 400 invalid move or missing note or reason; 403 not the person responsible; 404; 409 the flag changed meanwhile.
 
 ## `POST /api/flags/{id}/comment`
 
@@ -154,12 +155,13 @@ version, updated_at, updated_by, defaults`.
 `PUT /api/rules/{rule_id}` takes any of:
 
 ```json
-{"enabled": true, "severity": "LOW", "params": {"radius_factor": 1.5}, "notify": ["whatsapp", "email"]}
+{"enabled": true, "severity": "LOW", "params": {"radius_factor": 1.5}, "notify": ["whatsapp", "email"], "acts_role": "manager"}
 ```
 
 Returns `{"before": {...}, "after": {...}, "effect": {"created": 0, "updated": 0, "superseded": 0}}`.
 
 - `params` are merged; `notify` is replaced (`in_app`, `sms`, `whatsapp`, `email`).
+- `acts_role` is `supervisor` or `manager`: who is responsible for the **new** flags of the rule. Flags already raised do not move.
 - `include_same_worker` must be `true` or `false`. Numbers must be 0 to 100000, times `HH:MM`, checkpoint lists 1 to 24 items with exactly `at` and `min_pct`.
   Values are not cross-checked (for example start before end).
 - A real change raises the version, re-evaluates that rule, supersedes `OPEN` and `IN_REVIEW` flags that no longer match

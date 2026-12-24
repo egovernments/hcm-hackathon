@@ -9,8 +9,8 @@ import { detail, flag, investigation, state } from "../test/fixtures";
 import { FlagView } from "./FlagView";
 
 vi.mock("../components/FlagMap", () => ({
-  FlagMap: ({ label, showUnvisited }: { label: string; showUnvisited?: boolean }) => (
-    <div role="region" aria-label={label} data-unvisited={showUnvisited} />
+  FlagMap: ({ label, showUnvisited, route }: { label: string; showUnvisited?: boolean; route?: unknown[] }) => (
+    <div role="region" aria-label={label} data-unvisited={showUnvisited} data-route={route?.length ?? 0} />
   ),
 }));
 
@@ -97,6 +97,20 @@ describe("FlagView: what it says", () => {
     );
     expect(await screen.findByText(/no delivery yet \(1 of 2\)/)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: /households assigned/ })).toHaveAttribute("data-unvisited", "true");
+  });
+  const track = [1, 2, 3].map((n) => ({ lat: 12.9 + n / 100, lon: 77.6 }));
+  it.each([
+    ["GEOFENCE", {}],
+    ["COVERAGE_GAP", { checkpoint: "15:00", visited: 1, assigned: 2, visited_pct: 50, expected_min_pct: 60 }],
+  ])("draws the worker's route on the map of a %s flag and says what the line is", async (id, evidence) => {
+    open(withEvidence(id, evidence, { route: track, households: [{ lat: 1, lon: 2, visited: false }] }));
+    expect(await screen.findByText(/blue line is/)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /^Map of/ })).toHaveAttribute("data-route", "3");
+  });
+  it("does not mention a route when there are no positions to draw", async () => {
+    open(withEvidence("GEOFENCE", {}, { route: [] }));
+    expect(await screen.findByText(/compared with the assigned area/)).toBeInTheDocument();
+    expect(screen.queryByText(/blue line/)).toBeNull();
   });
   it("says a cross-team record exists without showing it", async () => {
     open(
@@ -250,7 +264,7 @@ describe("FlagView: deciding", () => {
 
   it("tells someone who is not responsible who is, and lets them comment", async () => {
     open({ "GET /flags/2": { body: detail({ next_statuses: [] }) }, "POST /flags/2/comment": { body: { ok: true } } });
-    expect(await screen.findByText(/Only the supervisor responsible \(S-1\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/Only the person responsible \(S-1\)/)).toBeInTheDocument();
     const history = screen.getByRole("region", { name: "History" });
     await userEvent.type(within(history).getByLabelText("Add a comment"), "Seen by the manager");
     await click("Add comment");

@@ -30,7 +30,7 @@ describe("sign-in", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("heading", { name: "1 worker to speak to" })).toBeInTheDocument();
     expect(screen.getByText("45 units unaccounted for")).toBeInTheDocument();
-    expect(screen.getByText("Synthetic data")).toBeInTheDocument();
+    expect(screen.getByText("Simulated")).toBeInTheDocument();
     expect(f.calls.find((c) => c.path === "/state")?.headers["X-Token"]).toBe("tok-1");
   });
 

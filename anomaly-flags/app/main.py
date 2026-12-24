@@ -272,7 +272,7 @@ def state(u=Depends(current_user)):
 @app.get("/api/flags/{flag_id}")
 def flag_detail(flag_id: int, u=Depends(current_user)):
     f = db.one("SELECT * FROM flags WHERE id=?", (flag_id,))
-    if not f or not workflow.can_see(u, f):
+    if not f or not workflow.can_see(u, f, db):
         raise HTTPException(404, "Flag not found")
     log_access(u, "view_flag_with_location", f"flag:{flag_id}/worker:{f['worker_id']}")
     f["evidence"] = jl(f["evidence"])
@@ -330,7 +330,7 @@ def flag_comment(flag_id: int, body: Note, u=Depends(current_user)):
 def _visible_flag_or_404(flag_id, u):
     """Same answer for a missing flag and another team's flag, so flag IDs cannot be probed."""
     f = db.one("SELECT * FROM flags WHERE id=?", (flag_id,))
-    if not f or not workflow.can_see(u, f):
+    if not f or not workflow.can_see(u, f, db):
         raise HTTPException(404, "Flag not found")
     return f
 
@@ -343,8 +343,8 @@ def flag_investigation(flag_id: int, u=Depends(current_user)):
 @app.post("/api/flags/{flag_id}/investigation/regenerate", status_code=202)
 def flag_investigation_regenerate(flag_id: int, ai: bool = False, u=Depends(current_user)):
     f = _visible_flag_or_404(flag_id, u)
-    if u["role"] != "supervisor" or f["supervisor_id"] != u["id"]:
-        raise HTTPException(403, "Only the responsible supervisor can regenerate an investigation")
+    if f["supervisor_id"] != u["id"]:
+        raise HTTPException(403, "Only the person responsible for this flag can regenerate an investigation")
     try:
         return investigations.request_regeneration(flag_id, ai)
     except InvestigationAiUnavailable:
@@ -374,6 +374,7 @@ class RulePatch(BaseModel):
     severity: str | None = None
     params: dict | None = None
     notify: list[str] | None = None
+    acts_role: str | None = Field(None, max_length=16)
 
 
 @app.put("/api/rules/{rule_id}")
@@ -444,7 +445,11 @@ def get_metrics(u=Depends(current_user)):
 
 @app.get("/api/outbox")
 def outbox(u=Depends(current_user)):
-    return db.all("SELECT id,flag_id,channel,recipient,body,status,detail,ts_sim FROM outbox WHERE recipient_id=? ORDER BY id DESC LIMIT 60", (u["id"],))
+    rows = db.all("SELECT id,flag_id,channel,recipient,body,status,detail,ts_sim FROM outbox WHERE recipient_id=? ORDER BY id DESC LIMIT 60", (u["id"],))
+    for r in rows:
+        if C.DEMO_ALERT_EMAIL and r["recipient"] == C.DEMO_ALERT_EMAIL:
+            r["recipient"] = "demo inbox"                # a real person's address: never on a screen that is being presented
+    return rows
 
 
 # ---------------------------------------------------------------- demo controls

@@ -100,7 +100,7 @@ describe("disease groups", () => {
       "20,0002 campaigns from HCM",
     );
     expect(screen.getByText("Workers with a flag", { selector: ".d" }).parentElement).toHaveTextContent("40%");
-    expect(screen.getByText("Flags waiting, demo day").parentElement).toHaveTextContent("2Synthetic data");
+    expect(screen.getByText("Flags waiting in running campaigns").parentElement).toHaveTextContent("2Open today");
     expect(screen.getByRole("link", { name: /Campaign old, Too many in one minute: 90 per 1,000/ })).toHaveAttribute(
       "href",
       "#/campaigns/old/problem/RATE",
