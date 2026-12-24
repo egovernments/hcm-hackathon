@@ -15,10 +15,16 @@
     "seed:results": "node seed/seed.js --results",
     "mcp": "node mcp.js",
     "test": "node --test test/*.test.js",
-    "questions": "node test/ask-claude.js"
+    "questions": "node test/ask-claude.js",
+    "lint": "eslint --max-warnings 0 ."
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
     "nodemailer": "^11.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1"
   }
 }
