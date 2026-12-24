@@ -2,18 +2,17 @@
 
 Ask for a campaign report in plain language. Get the table, the logic behind it, a short summary, and ways to share it.
 
-Status: stage 1 is running. To run and test it, see [backend/README.md](backend/README.md).
-To put it on the hackathon sandbox, see [DEPLOY.md](DEPLOY.md).
+Status: works end to end on sandbox data, from the question in the HCM dashboard to the downloaded file. Sharing, schedules and alerts stay inside HCM: nothing is sent by e-mail or SMS yet. What works, the gaps and the roadmap are in [SUBMISSION.md](SUBMISSION.md).
 
-| Your role | Read |
+| To | Read |
 | --- | --- |
-| Everyone, first | [Unified plan and stage outputs](plan.md) |
-| Everyone, second | [Shared context and contracts](plan/00-shared-context.md) |
-| Data engineer | [Data plan](plan/01-data-engineer.md), [data context](plan/data-context.md) |
-| Backend 1 | [Report engine plan](plan/02-backend-engine.md) |
-| Backend 2 | [Agent and sharing plan](plan/03-backend-agent.md) |
-| Frontend | [Frontend plan](plan/04-frontend.md) |
-| QA | [QA plan](plan/05-qa.md) |
-| Everyone, last | [Demo and innovation](plan/06-demo-and-innovation.md) |
+| Run it on one machine | [compose/README.md](compose/README.md) |
+| Understand the design | [docs/DESIGN.md](docs/DESIGN.md) |
+| Change the report service | [docs/RULEBOOK.md](docs/RULEBOOK.md), then [report-service/README.md](report-service/README.md) |
+| Work on the screens | [docs/UI-INTEGRATION.md](docs/UI-INTEGRATION.md) |
+| Review security and privacy | [docs/SECURITY.md](docs/SECURITY.md) |
+| Give the demo | [docs/DEMO.md](docs/DEMO.md) |
 
-To start with Claude Code, open it in this folder and say: "I am the <role>. Read my plan and ask me anything unclear before starting stage 1."
+`backend/`, `frontend/`, `plan.md` and `plan/` are the first prototype and its plan. [DEPLOY.md](DEPLOY.md) puts that prototype on the hackathon sandbox.
+
+Licence: [MIT](LICENSE).

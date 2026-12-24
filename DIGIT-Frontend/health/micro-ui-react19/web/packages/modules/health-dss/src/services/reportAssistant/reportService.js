@@ -9,10 +9,11 @@ export const reportServiceUrl = (globalConfigs) => (globalConfigs?.getConfig("RE
 
 /** An error answer of the service, or a failure to reach it (code "UNREACHABLE"). */
 export class ReportError extends Error {
-  constructor(code, message, correlationId) {
+  constructor(code, message, correlationId, params = {}) {
     super(message || code);
     this.code = code;
     this.correlationId = correlationId;
+    this.params = params;
   }
 }
 
@@ -29,7 +30,7 @@ const identity = (user) =>
 const failure = async (response) => {
   const body = await response.json().catch(() => ({}));
   const error = body.Errors?.[0];
-  return new ReportError(error?.code || "UNREACHABLE", error?.message, body.ResponseInfo?.correlationId);
+  return new ReportError(error?.code || "UNREACHABLE", error?.message, body.ResponseInfo?.correlationId, error?.params);
 };
 
 /**

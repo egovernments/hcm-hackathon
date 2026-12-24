@@ -32,6 +32,7 @@ const HowCalculated = ({ report, answerText, columnNames, rows, note = RA.PROTOT
             <strong>{t(RA.QUERY)}</strong>
           </p>
           <pre className="ra-query">{query}</pre>
+          <p className="ra-note">{t(RA.QUERY_PLACEHOLDERS)}</p>
         </>
       )}
       <p className="ra-note">{t(note)}</p>
