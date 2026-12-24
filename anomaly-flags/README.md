@@ -14,6 +14,7 @@ and follows every flag to a recorded closure.
 | Document | Contents |
 |---|---|
 | [docs/anomaly-flags-story.pdf](docs/anomaly-flags-story.pdf) | the slides: problem, approach, solution, impact (simulated day) |
+| [docs/anomaly-flags-demo.mp4](docs/anomaly-flags-demo.mp4) | the demo video, 4 min 25 s (simulated day) |
 | [docs/architecture.md](docs/architecture.md) | components, data flow, rules, database, what is planned |
 | [docs/setup-and-operations.md](docs/setup-and-operations.md) | install, configure, run, Docker, data and reset, tests, troubleshooting |
 | [docs/deploy.md](docs/deploy.md) | the hackathon sandbox, and merging into `niramaya` |
