@@ -227,7 +227,7 @@ All text and all analytics code ship inside the bundle: nothing is read from the
 | `events.js` | Eleven events (`country_selected`, `filter_applied`, `campaign_viewed`, `calendar_view_changed`, `calendar_file_downloaded`, `calendar_link_opened`, `subscription_created`, `login`, `campaign_added`, `campaign_file_imported`, `telemetry_consent`), each with its allowed parameters |
 | `sanitize.js` | Keeps only allowed parameters; drops objects, arrays and anything that looks like an email; cuts values at 100 characters; drops unknown events |
 | `usePageTracking.js` | A page view on each route change |
-| `providers/ga4.js`, `providers/gtm.js` | Google Analytics 4 (`GA_MEASUREMENT_ID`) and Tag Manager (`GTM_CONTAINER_ID`); always on (`TELEMETRY_REQUIRE_CONSENT` is false) |
+| `providers/ga4.js`, `providers/gtm.js` | Google Analytics 4 (`GA_MEASUREMENT_ID`) and Tag Manager (`GTM_CONTAINER_ID`); always on (`TELEMETRY_REQUIRE_CONSENT` is false). Deployed through Tag Manager `GTM-W8NM265Q`, whose GA4 tag `G-H62L9W4QK7` counts page views; reports on the [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG) |
 | `providers/backend.js` | Batches events (20, or every 5 s) and sends them with `navigator.sendBeacon` to `TELEMETRY_BACKEND_URL`, falling back to `fetch` with `keepalive`; no cookie, no user id |
 | `providers/console.js` | Logs events to the browser console when `TELEMETRY_DEBUG` is on |
 
@@ -925,7 +925,7 @@ Names and meanings only; values live in `globalConfigs.js` for the website and i
 | `GOOGLE_CLIENT_ID` | Google OAuth web client; empty turns sign-in off | Empty |
 | `ASSISTANT_URL` | Kalenda address; empty hides the chat | Empty (sandbox `/kalenda`) |
 | `HCM_CONSOLE_URL` | Link to the HCM Console | Empty (sandbox `/console`) |
-| `GA_MEASUREMENT_ID`, `GTM_CONTAINER_ID` | Analytics | Empty |
+| `GA_MEASUREMENT_ID`, `GTM_CONTAINER_ID` | Analytics; set one, not both, or every page counts twice | Empty (`globalConfigs.js`, local and sandbox: `GTM_CONTAINER_ID` `GTM-W8NM265Q`) |
 | `TELEMETRY_BACKEND_URL` | First-party telemetry sink | Empty (sandbox `/kalenda/dashboard/v1/website`) |
 | `TELEMETRY_REQUIRE_CONSENT`, `TELEMETRY_DEBUG` | Consent gate (off), console logging | `false`, `false` |
 | `LOCALE_DEFAULT`, `LOCALE_REGION` | Language and region when nothing else decides | `en`, `IN` |
@@ -983,14 +983,14 @@ Each part fails soft: the backend reports every problem with a code, the fronten
 
 | Part | Framework | Size | Covers |
 | --- | --- | --- | --- |
-| Frontend | Jest 29, Testing Library, jsdom; DIGIT stand-ins in `tests/__mocks__` | 73 suites, 663 tests, all passing on 24 Dec 2026 (commit eef23975) | Pages, forms, the first questions before sign-in and the kept draft, overlap popup with Send a Message, logos, sign-in, Kalenda kept off the buttons (`ButtonBar`), header fitting (`useFit`), dates, localization key sets, telemetry filter, master-data schemas |
+| Frontend | Jest 29, Testing Library, jsdom; DIGIT stand-ins in `tests/__mocks__` | 74 suites, 668 tests, all passing on 24 Dec 2026 (commit d08bece2) | Pages, forms, the first questions before sign-in and the kept draft, overlap popup with Send a Message, logos, sign-in, Kalenda kept off the buttons (`ButtonBar`), header fitting (`useFit`), dates, localization key sets, telemetry filter, master-data schemas |
 | HCM share step | Jest, in the isolated folder campaign-manager/test with its own package.json | 2 files, 26 tests | Building the record, 409 answered with a sync, retry, the share and retry pop-ups |
 | Backend | JUnit 5, AssertJ, Mockito; ical4j for .ics | 64 classes, 379 test methods (386 runs), 13 of them `@WebMvcTest` controller slices, all passing on 24 Dec 2026 | Match engine, flag service, decision rules, validators, area matching, OpenStreetMap, tokens, email, partner messages, connectors, import, .ics output, audit |
 | Backend API | Postman collection (`postman/campaign-calendar.postman_collection.json`) | 128 requests, 282 checks, all passing on 24 Dec 2026; none for `_message`, which needs a signed-in partner | End-to-end calls against a running service and database |
 | Kalenda | `node:test` with a Claude stand-in; `evals/questions.json` with `evals/run.js` | 15 test files, 132 tests on Node 24; 29 real-Claude cases, capped at `EVAL_MOST_USD` (0.25) a run | Tools, guard, fact check, streaming, usage, voice listening |
 | Deploy tooling | Bash (`tests/build_shared_calendar_test.sh`, `tests/deploy_test.sh`) | 2 scripts | Build paths, source maps dropped, config swap, deploy commands |
 
-The backend has no database-backed test (no `@SpringBootTest`, no Testcontainers), so its SQL is exercised only by the Postman run. CI (`.github/workflows/shared-calendar-ci.yml`) runs `mvn verify` on Java 17, the campaign-manager module’s lint and tests on Node 20, Kalenda’s `npm test` on Node 24, and a security job.
+The backend has no database-backed test (no `@SpringBootTest`, no Testcontainers), so its SQL is exercised only by the Postman run. CI (`.github/workflows/shared-calendar-ci.yml`) runs `mvn verify` on Java 17, the campaign-manager module’s lint and tests on Node 20, Kalenda’s `npm test` on Node 24, and a security job. A second workflow, `.github/workflows/frontend-ci.yml`, runs the website’s lint, tests and production build on Node 20 when the website or `master-data` changes.
 
 ### Commands
 
