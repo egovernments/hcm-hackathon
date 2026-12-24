@@ -51,7 +51,7 @@ const PLACE = { lga: "District", state: "State", ward: "Ward", facility: "Health
 /** One paragraph of somebody's words. Lines that start with a dash or a dot are a list. */
 const words = (p) => { const l = p.split("\n"), dot = /^\s*[-*•]\s+/; return l.every((x) => dot.test(x)) ? `<ul class="rd-list">${l.map((x) => `<li>${esc(x.replace(dot, ""))}</li>`).join("")}</ul>` : `<p>${esc(p)}</p>`; };
 /** A list by two kinds of place is about the smaller one; the larger only says where that is. */
-const about = (q) => LEVELS.indexOf(q.by) > LEVELS.indexOf(q.dimension) && LEVELS.includes(q.dimension) ? q.by : q.dimension ?? "time";
+const about = (q) => { const l = within(q)?.dimension ?? q.dimension; return LEVELS.includes(l) && LEVELS.indexOf(q.by) > LEVELS.indexOf(l) ? q.by : l ?? "time"; };
 export function part(s, res, { labels, formats, partner, open, change }) {
   const to = (r) => s.opens && open && s.query.dimension === s.opens.filter && r.group ? open(s.opens, r.group) : undefined;
   const label = (k) => toLook(s.columnLabels?.[k] ?? PLACE[k] ?? REASONS[k] ?? labels.get(k) ?? k);
@@ -84,7 +84,7 @@ export function part(s, res, { labels, formats, partner, open, change }) {
     return !d.rows.length ? from : (shown.length ? some(shown, 8, (l) => bars(l.map((r) => ({ name: name(r), value: ms.length ? show(r[ms[0]], c[ms[0]].format, true) : "", x: ms.length ? +r[ms[0]] || 0 : undefined, note: ms.slice(1).map((i) => `<span>${esc(c[i].label || c[i].key)}: <b>${show(r[i], c[i].format, true)}</b></span>`).join("") })), { max: c[ms[0]]?.format === "percent" ? 1 : max })) : "") + none + from; };
   if (isHeading(s)) return `<h2 class="rd-tab">${esc(toLook(s.title))}</h2>`;
   const b = body(); if (!b) return "";
-  return `<section${s.block === "conclusion" ? ' class="rd-end"' : ""}><h2>${esc(toLook(s.title || "Part of this report"))}</h2>${s.note ? `<p>${esc(toLook(s.note))}</p>` : ""}${b}</section>`;
+  return `<section${s.block === "conclusion" ? ' class="rd-end"' : ""}><h2>${esc(toLook(titled(s) || "Part of this report"))}</h2>${s.note ? `<p>${esc(toLook(s.note))}</p>` : ""}${b}</section>`;
 }
 
 /** The records of some lists are one place on one day. They need these columns to say which. */
@@ -98,11 +98,14 @@ function byDay(s, records) {
   const end = at(l.at(-1)); return { records: l.filter((r) => at(r) === end), columns, said: `The latest day only: ${say(l.at(-1))}.` };
 }
 const low = (t) => t.replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase());
-/** A list by district on a page about one ward has the ward's figures, not the district's: its row says so. */
+/** A list by district on a page about one ward has the ward's figures, not the district's: its row says so, and so do its title and the line under it. */
 const LEVELS = ["state", "lga", "ward", "facility"];
-function named(s, rows) {
-  const at = LEVELS.indexOf(s.query.dimension), inside = at < 0 ? null : (s.query.filters ?? []).filter((f) => (f.op ?? "eq") === "eq" && LEVELS.indexOf(f.dimension) > at).sort((a, b) => LEVELS.indexOf(b.dimension) - LEVELS.indexOf(a.dimension))[0];
-  return inside ? rows.map((r) => ({ ...r, group: r.group ? `${inside.value}, in ${r.group}` : r.group })) : rows;
+const within = (q) => { const at = LEVELS.indexOf(q?.dimension); return at < 0 ? undefined : (q.filters ?? []).filter((f) => (f.op ?? "eq") === "eq" && LEVELS.indexOf(f.dimension) > at).sort((a, b) => LEVELS.indexOf(b.dimension) - LEVELS.indexOf(a.dimension))[0]; };
+function named(s, rows) { const f = within(s.query); return f ? rows.map((r) => ({ ...r, group: r.group ? `${f.value}, in ${r.group}` : r.group })) : rows; }
+/** "Results by district" about one ward is "Results by ward". A title that doesn't name the level stays. */
+export function titled(s) {
+  const f = within(s.query), [one, many] = WORD[s.query?.dimension] ?? []; if (!f || !s.title) return s.title;
+  return s.title.replace(new RegExp(`\\b(?:${many}|${one})\\b`, "gi"), (m, at) => { const w = WORD[f.dimension][m.toLowerCase() === many ? 1 : 0]; return at ? w : w[0].toUpperCase() + w.slice(1); });
 }
 /** Places without records are never the lowest, so a short list ends before them. They are named under it, in the editor's words. */
 /** Children counted as lost only because their clinic sent nothing in the later cycle: in which area, how many, whose. */
