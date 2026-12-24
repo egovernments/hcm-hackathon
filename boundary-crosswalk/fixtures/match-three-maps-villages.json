@@ -1,0 +1,81 @@
+[
+  {
+    "boundaryCode": "A01",
+    "similarVillage": [
+      {
+        "hierarchyType": "HEALTH",
+        "boundaryCode": "H01",
+        "confidence": 1.0,
+        "band": "same"
+      },
+      {
+        "hierarchyType": "CENSUS",
+        "boundaryCode": "C01",
+        "confidence": 1.0,
+        "band": "same"
+      }
+    ]
+  },
+  {
+    "boundaryCode": "A02",
+    "similarVillage": [
+      {
+        "hierarchyType": "HEALTH",
+        "boundaryCode": "H02",
+        "confidence": 0.8854,
+        "band": "same"
+      },
+      {
+        "hierarchyType": "CENSUS",
+        "boundaryCode": "C02",
+        "confidence": 0.8826,
+        "band": "same"
+      }
+    ]
+  },
+  {
+    "boundaryCode": "A03",
+    "similarVillage": [
+      {
+        "hierarchyType": "HEALTH",
+        "boundaryCode": "H03",
+        "confidence": 0.6833,
+        "band": "close"
+      }
+    ]
+  },
+  {
+    "boundaryCode": "A04",
+    "similarVillage": [
+      {
+        "hierarchyType": "HEALTH",
+        "boundaryCode": "H04",
+        "confidence": 1.0,
+        "band": "same"
+      },
+      {
+        "hierarchyType": "CENSUS",
+        "boundaryCode": "C04N",
+        "confidence": 0.4756,
+        "band": "weak"
+      }
+    ]
+  },
+  {
+    "boundaryCode": "A05",
+    "similarVillage": [
+      {
+        "hierarchyType": "HEALTH",
+        "boundaryCode": "H05",
+        "confidence": 0.859,
+        "band": "same"
+      },
+      {
+        "hierarchyType": "CENSUS",
+        "boundaryCode": "C05",
+        "confidence": 0.859,
+        "band": "same"
+      }
+    ]
+  }
+]
