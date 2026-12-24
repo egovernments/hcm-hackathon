@@ -25,7 +25,7 @@ export function build(pack: any, cat: any): Model {
     const a = ce.get(key), p = packEnt.get(key);
     const listed: Field[] = (a?.fields ?? []).map((f: any) => ({ type: "text", plain: "", ...f, sensitive: !!f.sensitive, safe: f.partnerSafe === true, now: !!p && packDims.has(f.key) }));
     const extra: Field[] = c.dimensions.filter((d: any) => d.entity === key && !listed.some((f) => f.key === d.key))
-      .map((d: any) => ({ key: d.key, label: d.label, plain: d.hint ?? "", type: d.type, sensitive: false, safe: !cat, now: true }));
+      .map((d: any) => ({ key: d.key, label: d.label, plain: d.hint ?? "", type: d.type, sensitive: false, safe: false, now: true }));
     return {
       key, label: a?.label ?? words(key), plain: a?.plain ?? words(p?.grain ?? key), grain: a?.grain ?? p?.grain ?? "", group: a?.group ?? "Everything else",
       icon: a?.icon ?? "circle", fields: [...listed, ...extra], now: !!p, availability: p ? "now" : a?.availability ?? "idea", source: a?.source ?? {}, hasTime: !!p?.hasTime, hasLocation: !!p?.hasLocation,
@@ -33,11 +33,11 @@ export function build(pack: any, cat: any): Model {
   });
   const byKey: Record<string, Entity> = Object.fromEntries(entities.map((e) => [e.key, e]));
   const field = (d: any): Field | undefined => byKey[d.entity]?.fields.find((f) => f.key === d.key) ?? entities.flatMap((e) => e.fields).find((f) => f.key === d.key);
-  const dims = Object.fromEntries(c.dimensions.map((d: any) => { const f = field(d); return [d.key, { key: d.key, label: f?.label ?? d.label, plain: f?.plain || d.hint || "", entity: d.entity, type: d.type, sensitive: !!f?.sensitive, safe: cat ? f?.safe === true : true, synonyms: [...(d.synonyms ?? []), d.label] }]; }));
+  const dims = Object.fromEntries(c.dimensions.map((d: any) => { const f = field(d); return [d.key, { key: d.key, label: f?.label ?? d.label, plain: f?.plain || d.hint || "", entity: d.entity, type: d.type, sensitive: !!f?.sensitive, safe: !!cat && f?.safe === true, synonyms: [...(d.synonyms ?? []), d.label] }]; }));
   const cm = new Map<string, any>((cat?.measures ?? []).map((m: any) => [m.key, m])), pm = new Map<string, any>(c.measures.map((m: any) => [m.key, m]));
   const measures = Object.fromEntries([...new Set([...cm.keys(), ...pm.keys()])].map((key) => {
     const a = cm.get(key), p = pm.get(key);
-    return [key, { key, label: a?.label ?? p?.label ?? words(key), plain: a?.plain ?? p?.hint ?? "", formula: a?.formula ?? "", entity: p?.entity ?? a?.entity ?? "", format: p?.format ?? "number", nature: p?.nature ?? "", safe: cat ? a?.partnerSafe === true : true, now: !!p, availability: p ? "now" : a?.availability ?? "idea", synonyms: [...(p?.synonyms ?? []), p?.label ?? ""], good: a?.goodDirection ?? "none", hint: p?.hint ?? "", types: a?.campaignTypes, apart: a?.notConnected ?? [], groupBy: a?.groupBy ?? (p ? c.dimensions.filter((d: any) => d.type !== "time" && (d.entity === p.entity || d.alsoOn?.includes(p.entity) || packEnt.get(p.entity)?.reaches?.includes(d.entity))).map((d: any) => d.key) : []) }];
+    return [key, { key, label: a?.label ?? p?.label ?? words(key), plain: a?.plain ?? p?.hint ?? "", formula: a?.formula ?? "", entity: p?.entity ?? a?.entity ?? "", format: p?.format ?? "number", nature: p?.nature ?? "", safe: !!cat && a?.partnerSafe === true, now: !!p, availability: p ? "now" : a?.availability ?? "idea", synonyms: [...(p?.synonyms ?? []), p?.label ?? ""], good: a?.goodDirection ?? "none", hint: p?.hint ?? "", types: a?.campaignTypes, apart: a?.notConnected ?? [], groupBy: a?.groupBy ?? (p ? c.dimensions.filter((d: any) => d.type !== "time" && (d.entity === p.entity || d.alsoOn?.includes(p.entity) || packEnt.get(p.entity)?.reaches?.includes(d.entity))).map((d: any) => d.key) : []) }];
   }));
   const links = (cat?.links ?? []).filter((l: any) => byKey[l.from] && byKey[l.to]);
   return { entities, byKey, dims, measures, links, questions: cat?.questions ?? [], reports: cat?.reports ?? [], groups: [...new Set([...entities.filter((e) => e.now), ...entities].map((e) => e.group))], hasCatalogue: !!cat };

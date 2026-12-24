@@ -37,12 +37,12 @@ export async function loadPack(): Promise<Pack> {
   for (const e of c?.entities ?? []) for (const f of e.fields ?? []) if (!cf.has(f.key)) cf.set(f.key, f);
   const measures = new Map<string, Measure>(p.catalogue.measures.map((m: any) => {
     const x = cm.get(m.key);
-    return [m.key, { ...m, packLabel: m.label, label: x?.label || m.label, plain: x?.plain || m.hint, formula: x?.formula, good: x?.goodDirection, overRange: x?.overRange, partnerSafe: x?.partnerSafe, groupBy: x?.groupBy, notConnected: x?.notConnected }];
+    return [m.key, { ...m, packLabel: m.label, label: x?.label || m.label, plain: x?.plain || m.hint, formula: x?.formula, good: x?.goodDirection, overRange: x?.overRange, partnerSafe: c ? x?.partnerSafe : false, groupBy: x?.groupBy, notConnected: x?.notConnected }];
   }));
   unsafe.clear(); for (const m of measures.values()) if (m.partnerSafe === false) unsafe.add(m.key);
   const dimensions = new Map<string, Dimension>(p.catalogue.dimensions.map((d: any) => {
     const x = cf.get(d.key);
-    return [d.key, { ...d, label: x?.label || d.label, plain: x?.plain || d.hint, hint: d.hint, sensitive: !!x?.sensitive, partnerSafe: x?.partnerSafe }];
+    return [d.key, { ...d, label: x?.label || d.label, plain: x?.plain || d.hint, hint: d.hint, sensitive: !!x?.sensitive, partnerSafe: c ? x?.partnerSafe : false }];
   }));
   for (const d of dimensions.values()) if (d.partnerSafe === false) unsafe.add(d.key);
   const entities = new Map<string, Entity>(p.catalogue.entities.map((e: any) => {

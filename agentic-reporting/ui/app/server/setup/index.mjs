@@ -3,6 +3,7 @@ import { loadPolicy } from "../../../../platform/access/lib/policy.mjs";
 import { catalogue, No } from "./dates.mjs";
 import { isOpen, quiet, quietRights } from "./quiet.mjs"; // setting up without seeing figures
 import { NO_DEMO } from "../mode.mjs";
+import { openToPartners } from "../settings.mjs";
 import { body, call, DATA_TENANT, logged, mustSetUp, note, outside, OWN_ID, rights, SELF, share } from "./base.mjs";
 import { explained, rows } from "./figures.mjs";
 import { mine, sendOf, setup, small, types, typesFor } from "./lists.mjs";
@@ -38,6 +39,13 @@ async function quietly(req, r, p, u) {
   const page = req.headers["x-page-person"]; if (page && req.person && page !== `${req.person.tenant}:${req.person.sub}`) throw new No(409, "OTHER_PERSON", "Somebody else has signed in since this page was opened. Nothing was saved.");
   const f = ONLY_SETUP[`${req.method} ${p}`]; if (!f) throw new No(404, "NOT_FOUND", "There is nothing here."); return f(req, r, req.method === "POST" ? await body(req) : null, u.searchParams);
 }
+const SHOWS = ["preview", "pageview", "explain", "rows", "titles", "once", "test"].map((x) => `/api/${x}`);
+/** While the catalogue is missing or broken nobody can say what is open to partners: they get nothing here, as on every other page, and nobody else gets a partner version. Saving goes on, so that no work is lost. */
+async function notForPartners(req, p) {
+  const { whoAsks } = await import("../lens.mjs"); // the app has it loaded; here only when it is needed
+  await whoAsks(req).catch((e) => { throw new No(e.status ?? 503, e.code ?? "BUSY", e.status ? e.message : "Your access could not be checked just now."); });
+  if (req.method === "POST" && SHOWS.includes(p) && (await body(req)).spec?.audience === "partner") throw new No(503, "BUSY", "A version for partners can't be made just now. Try again in a few minutes.");
+}
 /** `path` is what follows /setup, such as /api/types. */
 export async function setupApi(req, res, path, u) {
   const p = path;
@@ -47,6 +55,7 @@ export async function setupApi(req, res, path, u) {
     // The browser says who may write here: only this app's own pages.
     if (req.method !== "GET" && !["same-origin", undefined].includes(req.headers["sec-fetch-site"])) throw new No(403, "OTHER_SITE", "This change came from another page.");
     const q = quietRights(req, { tenant: DEMO_TENANT(), demo: !NO_DEMO }); if (q) return json(res, 200, await quietly(req, q, p, u));
+    if (!openToPartners()) await notForPartners(req, p);
     // The page says for whom it was opened. Somebody else may have signed in since, in another tab: nothing typed by one person is saved as another.
     const page = req.headers["x-page-person"]; if (page && req.person && page !== `${req.person.tenant}:${req.person.sub}`) throw new No(409, "OTHER_PERSON", "Somebody else has signed in since this page was opened. Nothing was saved.");
     const f = API[`${req.method} ${p}`]; if (f) { if (req.method === "POST") await body(req); /* first, so that the log can name what was refused */ const out = await f(req, u.searchParams); if (req.method === "POST") note(req, out, OWN_ID); return json(res, 200, out); }
