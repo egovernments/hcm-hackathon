@@ -6,6 +6,14 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Your templates and team templates have their own sub-tabs
 - Create a report has three sub-tabs, each with its count: Default templates, Your templates and Team templates. A template of a kind the page does not know is shown with the default templates, so it is not lost.
+### The chat suggests a grouping or a filter
+- After the required questions the chat asks what else fits this report, such as "One row for each of which area type?" or "Only the areas that are behind?": at most three, one at a time, each with a Skip. The questions and their wording come from the service (`questions` of a preview); without any the summary comes at once, as before.
+- What was picked is listed in the summary. A tap asks it again, where it can also be dropped. An answer that switches to another report, such as totals instead of a list, moves the window beside the chat to that report too.
+- A cycle the report must cover in full can no longer be tapped in the summary.
+- The file type and the columns chosen in the chat are carried to the panel beside it.
+
+### Your templates and team templates have their own tabs
+- The page has four tabs: My reports, Create a report, Your templates and Team templates. Create a report shows only the default reports. A template of a kind the page does not know is shown there too, so it is not lost.
 - Reports and templates are always cards; the dropdown on the page is gone. The chat keeps its dropdown.
 - An empty sub-tab says how a template gets there and has a button that opens the default templates.
 - A template just saved is on its sub-tab at once, without a reload of the page.

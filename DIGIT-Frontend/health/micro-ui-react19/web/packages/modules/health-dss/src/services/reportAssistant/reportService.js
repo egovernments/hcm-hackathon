@@ -72,7 +72,8 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
       return { ...found, templates: (found.templates || []).filter((item) => item.enabled !== false) };
     },
     template: (tenantId, code) => post("/templates/_get", { tenantId, code }),
-    preview: (spec) => post("/reports/_preview", { spec: zoned(spec) }),
+    /** `askedQuestions` are the keys of the questions the service need not suggest again. */
+    preview: (spec, askedQuestions) => post("/reports/_preview", { spec: zoned(spec), ...(askedQuestions && { askedQuestions }) }),
     create: (spec, idempotencyKey, acknowledgeLarge) => post("/reports/_create", { spec: zoned(spec), idempotencyKey, acknowledgeLarge }),
     /** Newest first. `criteria` narrows the user's own runs further. */
     runs: (tenantId, contextId, offset = 0, criteria = {}) =>
@@ -82,7 +83,8 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
     cancel: (tenantId, id) => post("/reports/_cancel", { tenantId, id }),
     download: (tenantId, id) => post("/reports/_download", { tenantId, id }),
     /** `visibility` is USER for the user alone, or TEAM. */
-    saveTemplate: (name, spec, idempotencyKey, visibility = "USER") => post("/templates/_create", { idempotencyKey, template: { name, visibility, spec } }),
+    saveTemplate: (name, spec, idempotencyKey, visibility = "USER") =>
+      post("/templates/_create", { idempotencyKey, template: { name, visibility, spec } }),
     schedules: (tenantId, contextId, offset = 0) =>
       post("/schedules/_search", { criteria: { tenantId, contextId, status: ["ACTIVE"] }, limit: 50, offset }),
     schedule: (schedule, idempotencyKey) => post("/schedules/_create", { idempotencyKey, schedule }),
