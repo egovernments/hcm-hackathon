@@ -107,8 +107,7 @@ const Campaign = ({ client: service, context, contexts, heading, onCampaign, ope
     ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale, t)),
     ...withOpened(reports.data?.runs || [], opened).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
   ];
-  // Another user's report, opened from a notification, is on top of the user's own.
-  const total = (reports.data?.total || 0) + (opened && opened.owner !== session().user.uuid ? 1 : 0);
+  const total = reports.data?.total || 0;
   const running = jobs.filter((job) => job.state === "running").length;
   const scheduled = reports.data?.schedules.length || 0;
   const counts = { all: total + scheduled, scheduled, running, history: total - running };

@@ -32,6 +32,20 @@ test("an error answer keeps the service's code, support reference and values", a
   await expect(client.runs("demo", "c")).rejects.toMatchObject({ code: "OUT_OF_SCOPE", correlationId: "c-1", params: { field: "area" } });
 });
 
+test("the reports list asks for the user's own runs and those shared with them", async () => {
+  const calls = [];
+  const client = createReportClient("/svc", session, async (url, init) => {
+    calls.push([url, JSON.parse(init.body)]);
+    return answer(200, { runs: [], totalCount: 0 });
+  });
+  await client.runs("demo", "c", 50, { status: ["COMPLETED"] });
+  expect(calls[0][0]).toBe("/svc/reports/_search");
+  expect(calls[0][1]).toMatchObject({
+    criteria: { tenantId: "demo", contextId: "c", status: ["COMPLETED"], mine: true, includeShared: true },
+    offset: 50,
+  });
+});
+
 test("a service that cannot be reached is reported as such", async () => {
   const client = createReportClient("/svc", session, async () => Promise.reject(new TypeError("offline")));
   await expect(client.templates("demo", "c")).rejects.toMatchObject({ code: "UNREACHABLE" });
