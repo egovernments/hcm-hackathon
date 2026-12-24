@@ -13,6 +13,7 @@ import org.egov.fieldwatch.auth.SignIn;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.AreaNames;
+import org.egov.fieldwatch.engine.CampaignDates;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.web.access.HcmUsers;
 import org.egov.fieldwatch.web.access.RequestAccess;
@@ -43,6 +44,7 @@ class UserApiController {
     private final FieldWatchProperties properties;
     private final AreaNames names;
     private final CampaignDay day;
+    private final CampaignDates dates;
 
     @PostMapping(value = RequestAccess.SIGN_IN, consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     @SecurityRequirements
@@ -72,10 +74,12 @@ class UserApiController {
                                                   @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         var areas = viewer.assignments().stream()
                 .map(a -> Assignment.builder().areaPath(a.path()).areaName(names.of(a.path())).level(a.level()).role(auth.roleOf(a.level())).build()).toList();
+        CampaignDates.Dates known = dates.find().orElse(new CampaignDates.Dates(null, null));
         return ResponseEntity.ok(SupervisorResponse.builder().responseInfo(ResponseInfoFactory.createResponseInfo(request.getRequestInfo(), true))
                 .supervisor(Supervisor.builder().userName(viewer.userId()).tenantId(properties.tenant())
                         .roles(areas.stream().map(Assignment::getRole).distinct().toList()).assignments(areas)
-                        .campaign(Campaign.builder().id(properties.campaign()).name(names.ofCampaign()).day(day.day()).tz(properties.timezone().getId()).build())
+                        .campaign(Campaign.builder().id(properties.campaign()).name(names.ofCampaign()).day(day.day()).tz(properties.timezone().getId())
+                                .startDate(known.start()).endDate(known.end()).build())
                         .build()).build());
     }
 }

@@ -15,6 +15,8 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.StreamSupport;
 import org.awaitility.Awaitility;
+import org.egov.fieldwatch.api.RuleService;
+import org.egov.fieldwatch.checks.RuleVersion.ProposedBy;
 import org.egov.fieldwatch.engine.AnalysisRunner;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.junit.jupiter.api.AfterAll;
@@ -57,7 +59,8 @@ class AnalysisTest {
         hcm.sql("""
                 CREATE TABLE boundary_relationship (tenantid text, hierarchytype text, code text, ancestralmaterializedpath text);
                 CREATE SCHEMA aa;
-                CREATE TABLE aa.eg_cm_campaign_details (tenantid text, campaignnumber text, projectid text, hierarchytype text, campaignname text);
+                CREATE TABLE aa.eg_cm_campaign_details (tenantid text, campaignnumber text, projectid text, hierarchytype text, campaignname text,
+                    startdate bigint, enddate bigint);
                 CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text, additionaldetails jsonb);
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.stock (id text, tenantid text, productvariantid text, quantity bigint, referenceid text, referenceidtype text,
@@ -72,6 +75,7 @@ class AnalysisTest {
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL), ('v1', 'aa', 'root.v1'), ('v2', 'aa', 'root.v2'), ('other', 'aa', 'root2.other');
                 INSERT INTO aa.project_address VALUES ('v1', 'v1'), ('v2', 'v2'), ('other', 'v1');
                 """).update();
+        hcm.sql("UPDATE aa.eg_cm_campaign_details SET startdate = ?, enddate = ?").params(ms("2026-01-14T00:00"), ms("2026-01-16T23:59:59")).update();
         registry.add("spring.datasource.url", () -> ours.getJdbcUrl("postgres", "postgres"));
         registry.add("fieldwatch.database-url", () -> "postgresql://postgres:postgres@localhost:" + theirs.getPort() + "/postgres");
         registry.add("fieldwatch.auth.users", () -> String.join(",", List.of("cm", "s1").stream().map(u -> u + ":" + TestUsers.hash()).toList()));
@@ -87,6 +91,7 @@ class AnalysisTest {
     @Autowired AnalysisRunner runner;
     @Autowired CampaignDay day;
     @Autowired AutowireCapableBeanFactory app;
+    @Autowired RuleService rules;
 
     static long ms(String local) {
         return LocalDateTime.parse(local).atZone(ZONE).toInstant().toEpochMilli();
@@ -163,7 +168,9 @@ class AnalysisTest {
         search("s1", "").andExpect(jsonPath("$.Current.mayStart").value(false));
         DigitCalls.call(mvc, "s1", "aa", "/supervisor/v1/_search", "").andExpect(jsonPath("$.Supervisor.campaign.id").value("CMP-1"))
                 .andExpect(jsonPath("$.Supervisor.campaign.name").value("Malaria round 1")).andExpect(jsonPath("$.Supervisor.campaign.day").value("2026-01-15"))
-                .andExpect(jsonPath("$.Supervisor.campaign.tz").value("Asia/Kolkata"));
+                .andExpect(jsonPath("$.Supervisor.campaign.tz").value("Asia/Kolkata"))
+                .andExpect(jsonPath("$.Supervisor.campaign.startDate").value(ms("2026-01-14T00:00")))
+                .andExpect(jsonPath("$.Supervisor.campaign.endDate").value(ms("2026-01-16T23:59:59")));
         assertThat(flags("R-HOURS-01")).isZero();
     }
 
@@ -311,5 +318,28 @@ class AnalysisTest {
         assertThat(all.at("/progress/daysTotal").asInt()).isEqualTo(2);
         found(all, 69, 6, 1, 0);
         assertThat(flags("R-HOURS-01") + flags("R-LOAD-01")).isEqualTo(before + 1);
+    }
+
+    /** The campaign ends on 16 January at midnight. */
+    @Test
+    @Order(11)
+    void theRulesStayTheSameUntilTheCampaignEnds() throws Exception {
+        int version = TestRules.real("R-RATE-01").version();
+        String change = RuleApiTest.rate(35, 10, ",'reason':'Too many false alarms','basedOnVersion':" + version);
+        RuleApiTest.fails(DigitCalls.call(mvc, "cm", "aa", "/rule/v1/_create", change), 400, "CAMPAIGN_RUNNING");
+        for (String action : List.of("ACTIVATE", "PAUSE", "REJECT")) RuleApiTest.fails(decide(version, action), 400, "CAMPAIGN_RUNNING");
+        DigitCalls.call(mvc, "cm", "aa", "/rule/v1/_preview", change).andExpect(status().isOk());
+        // What the AI layer suggests waits as a draft.
+        int draft = rules.draft(TestRules.real("R-RATE-01"), version, "Learned", "cm", ProposedBy.AI).rule().version();
+        RuleApiTest.fails(decide(draft, "ACTIVATE"), 400, "CAMPAIGN_RUNNING");
+
+        analyse("2026-01-17T00:00", "");
+        DigitCalls.call(mvc, "cm", "aa", "/rule/v1/_create", change).andExpect(status().isAccepted());
+        decide(draft, "ACTIVATE").andExpect(status().isAccepted()).andExpect(jsonPath("$.Rule.status").value("ACTIVE"));
+    }
+
+    private ResultActions decide(int version, String action) throws Exception {
+        return DigitCalls.call(mvc, "cm", "aa", "/rule/v1/_update",
+                "'Rule':{'id':'R-RATE-01','version':" + version + "},'workflow':{'action':'" + action + "','comments':'Agreed'}");
     }
 }
