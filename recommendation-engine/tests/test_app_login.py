@@ -1,6 +1,7 @@
 """Who may use the app service. In a shared place only the DIGIT login counts, never what the phone says about itself."""
 import uuid
 from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -31,12 +32,15 @@ class Hcm:
             asked = body["MdmsCriteria"]["moduleDetails"][0]
             lists = {"actions-test": [{"id": i, "url": a} for i, a in self.apis.items()], "roleactions": [{"actionid": str(i), "rolecode": r} for i, r in self.may]}
             return {"MdmsRes": {asked["moduleName"]: {k: v for k, v in lists.items() if k == asked["masterDetails"][0]["name"]}}}
+        if "/project/" in url:                                              # one page, as HCM does
+            asked = {k: int(v[0]) for k, v in parse_qs(urlsplit(url).query).items() if k in ("limit", "offset")}
+            page = lambda rows: rows[asked["offset"]:asked["offset"] + asked["limit"]]
         if "/project/staff/" in url:
-            return {"ProjectStaff": [{"projectId": str(i)} for i, _ in enumerate(self.projects) if body["ProjectStaff"]["staffId"] == ["u-1"]]}
+            return {"ProjectStaff": page([{"projectId": str(i)} for i, _ in enumerate(self.projects) if body["ProjectStaff"]["staffId"] == ["u-1"]])}
         if "/project/v1/" in url and "referenceID" in body["Projects"][0]:
-            return {"Project": [{"referenceID": p["referenceID"]} for p in body["Projects"] if p["referenceID"] in self.campaigns]}
+            return {"Project": page([{"referenceID": p["referenceID"]} for p in body["Projects"] if p["referenceID"] in self.campaigns])}
         if "/project/v1/" in url:
-            return {"Project": [{"referenceID": self.projects[int(p["id"])][0], "projectType": self.kind, "address": {"boundary": self.projects[int(p["id"])][1]}} for p in body["Projects"]]}
+            return {"Project": page([{"referenceID": self.projects[int(p["id"])][0], "projectType": self.kind, "address": {"boundary": self.projects[int(p["id"])][1]}} for p in body["Projects"]])}
         self.asked.append(url)
         if "access_token=good&" not in url:
             raise fail(400)
@@ -92,6 +96,12 @@ def test_wrong_role_campaign_or_facility(app, hcm, pg, card, change):
     vars(hcm).update(change)
     calls = [("_search", LIST), ("decision/_create", {"insightId": card, "decision": "ACCEPTED"}), ("suggestion/_create", {"id": card, "insightId": card, "suggestion": "x"})]
     assert [ask(app, path=path, **body) for path, body in calls] == [(403, "FORBIDDEN")] * 3 and pg.execute("SELECT * FROM nba.decision").fetchall() == []
+
+
+@pytest.mark.parametrize("others", [99, 100, 250])
+def test_a_supervisor_with_many_projects_keeps_every_facility(app, hcm, card, others):
+    hcm.projects = [("other campaign", f"G{i}") for i in range(others)] + [("camp-1", "F")]
+    assert ask(app) == (200, "ok") and ask(app, campaignNumber="camp-1", boundaryCode="G1") == (403, "FORBIDDEN")
 
 
 def test_a_project_of_one_community_opens_only_its_cards(app, hcm, card):

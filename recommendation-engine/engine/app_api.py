@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from . import access
 from .brief import brief, millis
-from .mdms import login, post
+from .mdms import PAGE, login, post
 from .score import REASONS
 from .store import connect, setup
 
@@ -88,18 +88,28 @@ def user(token, local_user, api) -> dict:
     return {"id": u["uuid"], "tenant": u["tenantId"], "roles": ",".join(roles)}
 
 
+def search_all(path, key, tenant, **body):
+    """Every row of an HCM search. HCM gives them in pages, so one call is not enough for a supervisor with many projects."""
+    found, page = [], None
+    while page is None or len(page) >= PAGE:
+        page = hcm(f"{path}?tenantId={quote(tenant)}&limit={PAGE}&offset={len(found)}", **body).get(key) or []
+        found += page
+    return found
+
+
 def check_boundary(who, campaign, kind, *boundaries):
     """A supervisor sees and answers only what lies in a project of this campaign that is assigned to them.
     Older projects have a number of their own, so there only the campaign type can tell, as in facts.campaign_filter."""
     if who["roles"] == "LOCAL":      # laptop mode only; no setting switches this off for a DIGIT login
         return
-    q = f"?tenantId={quote(who['tenant'])}&limit=100&offset=0"
-    ids = {s["projectId"] for s in hcm("/project/staff/v1/_search" + q, ProjectStaff={"staffId": [who["id"]]}).get("ProjectStaff") or []}
-    find = lambda *asked: hcm("/project/v1/_search" + q, Projects=[{"tenantId": who["tenant"], **a} for a in asked]).get("Project") or []
-    here = [p for p in (find(*({"id": i} for i in sorted(ids))) if ids else []) if (p.get("address") or {}).get("boundary") in boundaries]
+    tenant = who["tenant"]
+    ids = sorted({s["projectId"] for s in search_all("/project/staff/v1/_search", "ProjectStaff", tenant, ProjectStaff={"staffId": [who["id"]]})})
+    mine = search_all("/project/v1/_search", "Project", tenant, Projects=[{"tenantId": tenant, "id": i} for i in ids]) if ids else []
+    here = [p for p in mine if (p.get("address") or {}).get("boundary") in boundaries]
     if any(p.get("referenceID") == campaign for p in here):
         return
-    if not (kind and any(p.get("projectType") == kind for p in here)) or find({"referenceID": campaign}):
+    known = lambda: hcm(f"/project/v1/_search?tenantId={quote(tenant)}&limit=1&offset=0", Projects=[{"tenantId": tenant, "referenceID": campaign}]).get("Project")
+    if not (kind and any(p.get("projectType") == kind for p in here)) or known():
         raise ApiError(*FORBIDDEN)
 
 
