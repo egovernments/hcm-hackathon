@@ -29,7 +29,7 @@ class ScopeResolverTests {
     static final ProjectTreeScope PORT = new ProjectTreeScope(TestPlatformDb.directory(TestPlatformDb.url()),
             AnalyticsTestStore.store(Duration.ofSeconds(10), 1000), CONFIG,
             new ProjectTree(new ProjectTree.Tables("rpt_project", "rpt_project_address")));
-    static final ScopeResolver RESOLVER = new ScopeResolver(PORT, CONFIG, Duration.ZERO, Duration.ZERO, 100, Duration.ofSeconds(30));
+    static final ScopeResolver RESOLVER = new ScopeResolver(PORT, CONFIG, Duration.ZERO, Duration.ZERO, 100, Duration.ZERO, Duration.ofSeconds(30));
 
     static ResolvedScope resolve(String user, String... roles) {
         return RESOLVER.resolve(new Identity(user, "north", List.of(roles)), "n0");

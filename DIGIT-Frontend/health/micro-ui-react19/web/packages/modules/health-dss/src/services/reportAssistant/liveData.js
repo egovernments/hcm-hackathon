@@ -74,6 +74,19 @@ export const runToJob = (run, names, language, canShare = true) => ({
   ...(run.status === "COMPLETED" && { actions: ["download", "rerun", ...(canShare ? ["share"] : [])] }),
 });
 
+/** A run while no campaign can load: nothing that needs one is offered. */
+export const runToOutageJob = (run, language) => ({
+  ...runToJob(run, {}, language),
+  actions: run.status === "COMPLETED" ? ["download"] : [],
+});
+
+export const notificationRows = (t, notifications, language) =>
+  (notifications || []).map((item) => ({
+    ...item,
+    titleCode: labelOf(t, item.titleCode),
+    createdAt: new Date(item.createdAt).toLocaleString((language || "en_IN").replace("_", "-")),
+  }));
+
 export const scheduleToJob = (schedule, names, language, t = (code) => code) => ({
   id: schedule.id,
   schedule,
