@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { asDropdown, chosenFormat, formReply, isComplete, keptRows, lastPreview, previewFacts, specOfButton } from "./chat";
+import { asDropdown, chosenFormat, formReply, formText, isComplete, keptRows, lastPreview, previewFacts, resumeMessage, specOfButton } from "./chat";
 
 const form = {
   id: "act-dates",
@@ -16,6 +16,20 @@ test("a form is sent with its defaults and the user as the recipient", () => {
     actionId: "act-dates",
     values: { date_range: { from: "2026-01-01", to: "2026-01-02" }, format: "XLSX", recipients: ["u-1"] },
   });
+});
+
+test("a form is shown in words, without the recipients", () => {
+  const values = { date_range: { from: "2026-01-01", to: "2026-01-02" }, recipients: ["u-1"] };
+  const named = { fields: form.fields.map((field) => ({ ...field, labelCode: field.key })) };
+  expect(formText(named, values, (code) => code)).toBe("date_range: 2026-01-01 → 2026-01-02, format: XLSX");
+});
+
+test("a new session gets the words of a choice and the last report", () => {
+  const spec = { templateCode: "COVERAGE" };
+  const lines = [{ preview: { spec } }, { text: "Which cycle?" }];
+  expect(resumeMessage({ reply: { actionId: "a", optionCodes: ["1"] } }, "Cycle 1", lines)).toEqual({ text: "Cycle 1", spec });
+  expect(resumeMessage({ text: "hello" }, "hello", [])).toEqual({ text: "hello" });
+  expect(resumeMessage({ text: "go", spec: { templateCode: "STOCK" } }, "go", lines).spec.templateCode).toBe("STOCK");
 });
 
 test("a form waits for a date range that runs forwards", () => {

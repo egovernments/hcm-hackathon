@@ -14,6 +14,27 @@ export const formReply = (action, values, userId) => ({
   }, {}),
 });
 
+/** What the user filled in, in words. A new session knows only these words, not the form. */
+export const formText = (action, values, nameOf) =>
+  action.fields
+    .flatMap(({ kind, key, labelCode, options, default: initial }) => {
+      if (kind === "recipients") return [];
+      const value = values[key] || initial;
+      if (!value) return [];
+      const said = kind === "date_range" ? `${value.from} → ${value.to}` : options?.find(({ code }) => code === value)?.text || value;
+      return [`${nameOf(labelCode)}: ${said}`];
+    })
+    .join(", ");
+
+/**
+ * The message to repeat in a new session: the old one's choices are unknown there, so their words
+ * are sent, with the last report to carry on from.
+ */
+export const resumeMessage = (message, shown, lines) => {
+  const spec = message.spec || lastPreview(lines)?.preview.spec;
+  return { text: message.text || shown, ...(spec && { spec }) };
+};
+
 /** A form can be sent once every field it requires, and the user can fill, has a value. */
 export const isComplete = (action, values) =>
   action.fields.every(({ kind, key, required, default: initial }) => {
