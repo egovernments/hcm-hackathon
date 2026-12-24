@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { between, listed, opened, page, readRecords, todayAgainst } from "./records.mjs";
+import { between, listed, opened, page, placesShown, readRecords, todayAgainst } from "./records.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), SHARED = path.join(HERE, "../../ui/shared"), AT = "/chat-log/";
 const JS = "text/javascript", CSS = "text/css", HTML = "text/html";
@@ -78,10 +78,10 @@ export function makeServer({ app, state, settings, more, from, now = () => new D
     const one = /^api\/turns\/([\w-]{1,80})$/.exec(rest)?.[1];
     if (one) {
       const t = read().turns.find((x) => x.id === one); if (!t) return send(res, 404, { error: "There is no such answer." });
-      // The measures by the name the catalogue gives them; without the catalogue, by their key.
-      const c = t.looked.length ? await ask(w.cookie, "/lens/api/campaign").then((r) => r.body?.catalogue, () => null) : null, label = (l, k) => l?.find?.((x) => x.key === k)?.label ?? k, o = opened(t);
-      const places = (l) => l.map((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k === "op" ? k : label(c?.dimensions, k), v])));
-      return send(res, 200, { ...o, looked: o.looked.map((l) => ({ ...l, measure: label(c?.measures, l.measure), by: label(c?.dimensions, l.by), asked: places(l.asked), covers: places(l.covers), ...(l.filters ? { filters: l.filters.map((f) => ({ ...f, dimension: label(c?.dimensions, f.dimension) })) } : {}) })) });
+      // The campaign's own words, as the reports app gives them to this person: names of figures and splits, and which places there are.
+      const c = t.looked.length ? await ask(w.cookie, "/guide/model").then((r) => r.body, () => null) : null, label = (l, k) => l?.find?.((x) => x.key === k)?.label ?? k, o = opened(t);
+      const places = (l) => placesShown(l, c?.places).map((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k === "op" ? k : label(c?.dims, k), v])));
+      return send(res, 200, { ...o, looked: o.looked.map((l) => ({ ...l, measure: label(c?.measures, l.measure), by: label(c?.dims, l.by), asked: places(l.asked), covers: places(l.covers), ...(l.filters ? { filters: l.filters.map((f) => ({ ...f, dimension: label(c?.dims, f.dimension) })) } : {}) })) });
     }
     const x = await added?.at(rest, q, { me: w.me, read, named }); if (x) return send(res, 200, x.body, x.type, { styles: x.styles });
     return send(res, 404, { error: "There is no such page." });

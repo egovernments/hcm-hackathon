@@ -31,12 +31,20 @@ export function readRecords(dir, { tenant, from }) {
   return { events: events.sort((a, b) => (a.at < b.at ? 1 : -1)), turns, spent };
 }
 
+/** Filters whose value may be shown: fixed lists of the campaign, never a person, a team, a record or free text. The chat marks doubtful values too; this holds without its mark. */
+const SHOWN = new Set(["campaign", "campaign_type", "cycle", "campaign_day", "product", "outcome", "non_delivery_reason", "child_age", "age_band", "stock_level", "stock_leg", "sync_status"]);
+export const UNKNOWN = "a place that isn't known", UNCHECKED = "a place that can't be checked just now";
+/** The chat writes down a place as it was asked for, so a typed word could stand there. Only a name on the campaign's own list of places is shown; a place without records is on it too. */
+export const placesShown = (asked, known) => asked.map((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => {
+  if (k === "op") return [k, v]; const one = (x) => !known ? UNCHECKED : typeof x === "string" && Object.hasOwn(known, k) && Object.hasOwn(known[k], x) ? x : UNKNOWN;
+  return [k, Array.isArray(v) ? [...new Set(v.map(one))] : one(v)];
+})));
 /** One answer opened. Only fields named here leave the service. */
 export const opened = (t) => ({
   calls: t.calls.map((c) => ({ at: c.at, model: c.model, tokens: { in: c.input, cached: c.cached, out: c.output }, usd: c.usd, seconds: c.ms / 1000, ok: c.ok, ...(c.ok ? {} : { error: String(c.error ?? "failed").slice(0, 80) }) })),
   looked: t.looked.map((l) => ({ kind: l.kind, measure: l.measure ?? null, by: l.by ?? null, asked: l.asked ?? [], covers: l.covers ?? [], rows: l.rows ?? 0, refused: Boolean(l.refused),
     // Written since the chat's release after 24 December. Older lines don't have them, and the page says so.
-    ...(Array.isArray(l.filters) ? { dates: l.dates ?? null, filters: l.filters.map((f) => ({ dimension: f.dimension, op: f.op, ...(f.withheld ? { withheld: true } : { value: f.value }) })), seconds: (l.ms ?? 0) / 1000 } : {}) })),
+    ...(Array.isArray(l.filters) ? { dates: l.dates ?? null, filters: l.filters.map((f) => ({ dimension: f.dimension, op: f.op, ...(f.withheld || !SHOWN.has(f.dimension) ? { withheld: true } : { value: f.value }) })), seconds: (l.ms ?? 0) / 1000 } : {}) })),
 });
 export const listed = ({ calls, looked, user, ...t }) => ({ ...t, calls: calls.length, looked: looked.length });
 

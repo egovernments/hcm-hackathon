@@ -14,7 +14,7 @@ writeFileSync(path.join(dir, "audit.jsonl"), J([{ ...turn("x", "ONE.asha", "t0")
   { at: "2026-12-24T09:40:00Z", user: "ONE.asha", action: "assistant-share", outcome: "ok", detail: "sent to someone@example.org" }]));
 writeFileSync(path.join(dir, "assistant-cost.jsonl"), J([{ at: "2026-12-24T09:00:00Z", person: "p_1", turn: "t3", for: "question" }, call("2026-12-23T09:00:01Z", "t2", 0.25), call("2026-12-23T09:00:03Z", "t2", 0.5), call("2026-12-24T09:00:01Z", "t3", 0.125, false)]));
 writeFileSync(path.join(dir, "assistant-lookups.jsonl"), J([{ at: "2026-12-23T09:00:02Z", turn: "t2", role: "state", kind: "breakdown", measure: "m_one", by: "ward", covers: [], asked: [{ ward: "Here" }], rows: 3, came_back: ["Secret ward"] },
-  { at: "2026-12-24T09:00:02Z", turn: "t3", role: "state", kind: "value", measure: "m_one", covers: [], asked: [], dates: { from: "2026-08-01T00:00:00Z", to: "2026-08-05T00:00:00Z" }, filters: [{ dimension: "ward", op: "neq", withheld: true, extra: "x" }, { dimension: "cycle", op: "eq", value: "Cycle 1" }], rows: 1, ms: 250 }]));
+  { at: "2026-12-24T09:00:02Z", turn: "t3", role: "state", kind: "value", measure: "m_one", covers: [], asked: [{ ward: "typed words" }, { ward: ["Here", "more typed", "No records yet"], op: "in" }, { lga: "toString" }], dates: { from: "2026-08-01T00:00:00Z", to: "2026-08-05T00:00:00Z" }, filters: [{ dimension: "ward", op: "neq", withheld: true, extra: "x" }, { dimension: "cycle", op: "eq", value: "Cycle 1" }, { dimension: "team", op: "eq", value: "typed words" }], rows: 1, ms: 250 }]));
 const settings = path.join(dir, "chat.yaml"); writeFileSync(settings, "x:\n      limits: { usdPerDay: 9, questionsPerPersonPerDay: 150 }\n");
 
 const ROLES = ["national", "state", "district", "supervisor", "analyst", "admin", "partner"], asked = [];
@@ -26,12 +26,13 @@ const app = http.createServer((req, res) => {
   if (u.pathname === "/share/me") return send(200, { me: { id: `ONE.${role}`, label: "A person", role: role === "other" ? "national" : role, signIn: { by: "token", username: role, tenant: role === "other" ? "THREE" : "ONE" } } });
   if (u.pathname === "/share/audit" && peopleAway) return send(503, { code: "PEOPLE_UNAVAILABLE" });
   if (u.pathname === "/share/audit") return send(200, { entries: u.searchParams.get("person") === "ONE.asha" ? [{ person: { id: "ONE:some-number", label: "Asha (made up)" } }] : [] });
-  if (u.pathname === "/lens/api/campaign") return send(200, { catalogue: { measures: [{ key: "m_one", label: "Measure one" }], dimensions: [{ key: "ward", label: "Ward" }] } });
+  if (u.pathname === "/guide/model" && modelAway) return send(503, {});
+  if (u.pathname === "/guide/model") return send(200, { measures: [{ key: "m_one", label: "Measure one" }], dims: [{ key: "ward", label: "Ward" }], places: { ward: { Here: {}, "No records yet": {} } } });
   send(404, {});
 });
 /** Stands for a file that adds a page of its own. */
 const more = () => ({ link: { href: "extra/", text: "More" }, pages: ["extra/"], at: async (rest) => rest === "extra/" ? { body: "<p>More</p>", type: "text/html", styles: true } : null });
-let server, base, peopleAway = false; const listen = (s) => new Promise((ok) => s.listen(0, "127.0.0.1", () => ok(`http://127.0.0.1:${s.address().port}`)));
+let server, base, peopleAway = false, modelAway = false; const listen = (s) => new Promise((ok) => s.listen(0, "127.0.0.1", () => ok(`http://127.0.0.1:${s.address().port}`)));
 before(async () => {
   server = makeServer({ app: await listen(app), state: dir, settings, more, from: "2026-12-23", now }); base = await listen(server);
 });
@@ -72,7 +73,12 @@ test("one answer opened: look-ups by their name, model calls, and no list of pla
 });
 test("a look-up's dates, filters and time where they were recorded, and nothing made up where they weren't", async () => {
   const [l] = (await (await get("api/turns/t3")).json()).looked, [old] = (await (await get("api/turns/t2")).json()).looked;
-  assert.deepEqual([l.dates.from, l.filters, l.seconds], ["2026-08-01T00:00:00Z", [{ dimension: "Ward", op: "neq", withheld: true }, { dimension: "cycle", op: "eq", value: "Cycle 1" }], 0.25]); assert.equal("filters" in old, false);
+  assert.deepEqual([l.dates.from, l.filters, l.seconds], ["2026-08-01T00:00:00Z", [{ dimension: "Ward", op: "neq", withheld: true }, { dimension: "cycle", op: "eq", value: "Cycle 1" }, { dimension: "team", op: "eq", withheld: true }], 0.25]); assert.equal("filters" in old, false);
+});
+test("a place is shown only when the campaign's list has it, and nothing somebody typed", async () => {
+  const get3 = async () => { const text = await (await get("api/turns/t3")).text(); assert.doesNotMatch(text, /typed/); return JSON.parse(text).looked[0].asked; };
+  assert.deepEqual(await get3(), [{ Ward: "a place that isn't known" }, { Ward: ["Here", "a place that isn't known", "No records yet"], op: "in" }, { lga: "a place that isn't known" }]);
+  modelAway = true; try { assert.deepEqual((await get3())[0], { ward: "a place that can't be checked just now" }); } finally { modelAway = false; }
 });
 test("when the audit can't look people up, the page says so; an empty answer is only a number", async () => {
   assert.equal((await (await get("api/turns")).json()).notes.names, undefined);
