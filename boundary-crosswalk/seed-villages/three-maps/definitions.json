@@ -1,0 +1,85 @@
+{
+  "ResponseInfo": {
+    "apiId": "seed",
+    "status": "successful"
+  },
+  "totalCount": 3,
+  "BoundaryHierarchy": [
+    {
+      "id": "seed-admin",
+      "tenantId": "three-maps",
+      "hierarchyType": "ADMIN",
+      "boundaryHierarchy": [
+        {
+          "boundaryType": "STATE",
+          "parentBoundaryType": null,
+          "active": true
+        },
+        {
+          "boundaryType": "DISTRICT",
+          "parentBoundaryType": "STATE",
+          "active": true
+        },
+        {
+          "boundaryType": "WARD",
+          "parentBoundaryType": "DISTRICT",
+          "active": true
+        },
+        {
+          "boundaryType": "VILLAGE",
+          "parentBoundaryType": "WARD",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "seed-health",
+      "tenantId": "three-maps",
+      "hierarchyType": "HEALTH",
+      "boundaryHierarchy": [
+        {
+          "boundaryType": "STATE",
+          "parentBoundaryType": null,
+          "active": true
+        },
+        {
+          "boundaryType": "HEALTH_ZONE",
+          "parentBoundaryType": "STATE",
+          "active": true
+        },
+        {
+          "boundaryType": "HEALTH_AREA",
+          "parentBoundaryType": "HEALTH_ZONE",
+          "active": true
+        },
+        {
+          "boundaryType": "VILLAGE",
+          "parentBoundaryType": "HEALTH_AREA",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "seed-census",
+      "tenantId": "three-maps",
+      "hierarchyType": "CENSUS",
+      "boundaryHierarchy": [
+        {
+          "boundaryType": "STATE",
+          "parentBoundaryType": null,
+          "active": true
+        },
+        {
+          "boundaryType": "BLOCK",
+          "parentBoundaryType": "STATE",
+          "active": true
+        },
+        {
+          "boundaryType": "VILLAGE",
+          "parentBoundaryType": "BLOCK",
+          "active": true
+        }
+      ]
+    }
+  ]
+}

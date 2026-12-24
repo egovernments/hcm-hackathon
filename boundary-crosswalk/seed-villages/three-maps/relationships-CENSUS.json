@@ -1,0 +1,70 @@
+{
+  "ResponseInfo": {
+    "apiId": "seed",
+    "status": "successful"
+  },
+  "TenantBoundary": [
+    {
+      "tenantId": "three-maps",
+      "hierarchyType": "CENSUS",
+      "boundary": [
+        {
+          "id": "seed-cen",
+          "code": "CEN",
+          "boundaryType": "STATE",
+          "children": [
+            {
+              "id": "seed-c_block",
+              "code": "C_BLOCK",
+              "boundaryType": "BLOCK",
+              "children": [
+                {
+                  "id": "seed-c01",
+                  "code": "C01",
+                  "boundaryType": "VILLAGE",
+                  "children": []
+                },
+                {
+                  "id": "seed-c02",
+                  "code": "C02",
+                  "boundaryType": "VILLAGE",
+                  "children": []
+                },
+                {
+                  "id": "seed-c04n",
+                  "code": "C04N",
+                  "boundaryType": "VILLAGE",
+                  "children": []
+                },
+                {
+                  "id": "seed-c04s",
+                  "code": "C04S",
+                  "boundaryType": "VILLAGE",
+                  "children": []
+                },
+                {
+                  "id": "seed-c05",
+                  "code": "C05",
+                  "boundaryType": "VILLAGE",
+                  "children": []
+                },
+                {
+                  "id": "seed-c07",
+                  "code": "C07",
+                  "boundaryType": "VILLAGE",
+                  "children": []
+                },
+                {
+                  "id": "seed-c09",
+                  "code": "C09",
+                  "boundaryType": "VILLAGE",
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

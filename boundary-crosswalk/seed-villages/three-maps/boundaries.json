@@ -1,0 +1,25 @@
+{
+  "ResponseInfo": {"apiId": "seed", "status": "successful"},
+  "Boundary": [
+    {"id": "seed-a01", "tenantId": "three-maps", "code": "A01", "geometry": {"type": "Polygon", "coordinates": [[[1.992, 1.989], [2.008, 1.989], [2.008, 2.005], [1.992, 2.005], [1.992, 1.989]]]}, "additionalDetails": null},
+    {"id": "seed-a02", "tenantId": "three-maps", "code": "A02", "geometry": {"type": "Polygon", "coordinates": [[[2.016, 1.993], [2.032, 1.993], [2.032, 2.009], [2.016, 2.009], [2.016, 1.993]]]}, "additionalDetails": null},
+    {"id": "seed-a03", "tenantId": "three-maps", "code": "A03", "geometry": {"type": "Polygon", "coordinates": [[[2.034, 1.992], [2.05, 1.992], [2.05, 2.008], [2.034, 2.008], [2.034, 1.992]]]}, "additionalDetails": null},
+    {"id": "seed-a04", "tenantId": "three-maps", "code": "A04", "geometry": {"type": "Polygon", "coordinates": [[[2.009, 2.01], [2.025, 2.01], [2.025, 2.026], [2.009, 2.026], [2.009, 2.01]]]}, "additionalDetails": null},
+    {"id": "seed-a05", "tenantId": "three-maps", "code": "A05", "geometry": {"type": "Polygon", "coordinates": [[[1.991, 2.033], [2.007, 2.033], [2.007, 2.049], [1.991, 2.049], [1.991, 2.033]], [[1.996, 2.038], [2.002, 2.038], [2.002, 2.044], [1.996, 2.044], [1.996, 2.038]]]}, "additionalDetails": null},
+    {"id": "seed-a06", "tenantId": "three-maps", "code": "A06", "geometry": null, "additionalDetails": null},
+    {"id": "seed-h01", "tenantId": "three-maps", "code": "H01", "geometry": {"type": "Polygon", "coordinates": [[[1.992, 1.989], [2.008, 1.989], [2.008, 2.005], [1.992, 2.005], [1.992, 1.989]]]}, "additionalDetails": null},
+    {"id": "seed-h02", "tenantId": "three-maps", "code": "H02", "geometry": {"type": "Polygon", "coordinates": [[[2.0165, 1.9935], [2.0325, 1.9935], [2.0325, 2.0095], [2.0165, 2.0095], [2.0165, 1.9935]]]}, "additionalDetails": null},
+    {"id": "seed-h03", "tenantId": "three-maps", "code": "H03", "geometry": {"type": "Polygon", "coordinates": [[[2.037, 1.992], [2.053, 1.992], [2.053, 2.008], [2.037, 2.008], [2.037, 1.992]]]}, "additionalDetails": null},
+    {"id": "seed-h04", "tenantId": "three-maps", "code": "H04", "geometry": {"type": "MultiPolygon", "coordinates": [[[[2.009, 2.01], [2.017, 2.01], [2.017, 2.026], [2.009, 2.026], [2.009, 2.01]]], [[[2.017, 2.01], [2.025, 2.01], [2.025, 2.026], [2.017, 2.026], [2.017, 2.01]]]]}, "additionalDetails": null},
+    {"id": "seed-h05", "tenantId": "three-maps", "code": "H05", "geometry": {"type": "Polygon", "coordinates": [[[1.991, 2.033], [2.007, 2.033], [2.007, 2.049], [1.991, 2.049], [1.991, 2.033]]]}, "additionalDetails": null},
+    {"id": "seed-h06", "tenantId": "three-maps", "code": "H06", "geometry": {"type": "Polygon", "coordinates": [[[2.08, 2.08], [2.096, 2.08], [2.096, 2.096], [2.08, 2.096], [2.08, 2.08]]]}, "additionalDetails": null},
+    {"id": "seed-h07", "tenantId": "three-maps", "code": "H07", "geometry": {"type": "Point", "coordinates": [1.998, 2.056]}, "additionalDetails": null},
+    {"id": "seed-c01", "tenantId": "three-maps", "code": "C01", "geometry": {"type": "Polygon", "coordinates": [[[1.992, 1.989], [2.008, 1.989], [2.008, 2.005], [1.992, 2.005], [1.992, 1.989]]]}, "additionalDetails": null},
+    {"id": "seed-c02", "tenantId": "three-maps", "code": "C02", "geometry": {"type": "Polygon", "coordinates": [[[2.0155, 1.9925], [2.0315, 1.9925], [2.0315, 2.0085], [2.0155, 2.0085], [2.0155, 1.9925]]]}, "additionalDetails": null},
+    {"id": "seed-c04n", "tenantId": "three-maps", "code": "C04N", "geometry": {"type": "Polygon", "coordinates": [[[2.009, 2.0184], [2.025, 2.0184], [2.025, 2.026], [2.009, 2.026], [2.009, 2.0184]]]}, "additionalDetails": null},
+    {"id": "seed-c04s", "tenantId": "three-maps", "code": "C04S", "geometry": {"type": "Polygon", "coordinates": [[[2.009, 2.01], [2.025, 2.01], [2.025, 2.0176], [2.009, 2.0176], [2.009, 2.01]]]}, "additionalDetails": null},
+    {"id": "seed-c05", "tenantId": "three-maps", "code": "C05", "geometry": {"type": "Polygon", "coordinates": [[[1.991, 2.033], [2.007, 2.033], [2.007, 2.049], [1.991, 2.049], [1.991, 2.033]]]}, "additionalDetails": null},
+    {"id": "seed-c07", "tenantId": "three-maps", "code": "C07", "geometry": {"type": "Point", "coordinates": [2.04, 2.0]}, "additionalDetails": null},
+    {"id": "seed-c09", "tenantId": "three-maps", "code": "C09", "geometry": {"type": "Polygon", "coordinates": [[[2.08, 1.95], [2.096, 1.95], [2.096, 1.966], [2.08, 1.966], [2.08, 1.95]]]}, "additionalDetails": null}
+  ]
+}
