@@ -12,7 +12,7 @@ from enum import StrEnum
 from app.services.buildings.camp_issues import ADD, CLOSER, LOW, MOVE
 from app.services.buildings.gaps import MISSED, NOT_IN_PLAN
 from app.services.outside_data.checks import AREA_GAP, MISSING, VILLAGE_GAP
-from app.services.planning.issues import ASSUMED, OLD_DISTANCE, TRANSPORT
+from app.services.planning.issues import ASSUMED, OLD_DISTANCE, TRANSPORT, ZERO_DEPOT
 from app.services.planning.last_places import LAST_PLACE
 
 
@@ -37,6 +37,7 @@ _DECISIONS = {
     MISSING: "Does this village exist? If yes: how many people live there.",
     ASSUMED: "Which vehicle does each of these sites have?",
     LAST_PLACE: "Does the site still stand at this place?",
+    ZERO_DEPOT: "How many kilometres is it by road from the depot to each of these sites?",
 }
 ANYTHING_ELSE = "Is this right? If not: what is the right value."
 
