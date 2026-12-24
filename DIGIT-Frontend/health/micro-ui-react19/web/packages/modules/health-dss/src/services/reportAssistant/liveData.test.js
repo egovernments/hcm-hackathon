@@ -64,3 +64,7 @@ test("the reason for no alert is given", () => {
   expect(alertOff({ ...running, campaignEndDate: "2026-12-01" }, true, today)).toBe(RA.ALERT_OFF_ENDED);
   expect(alertOff({ ...running, features: [] }, true, today)).toBe(RA.ALERT_OFF_ROLE);
 });
+
+test.each(["ONCE", "DAILY", "WEEKLY", "MONTHLY"])("a schedule of type %s is shown in words", (type) => {
+  expect(scheduleToJob({ id: "s", templateCode: "A", type }, {}, "en_IN", (code) => `<${code}>`).when).toBe(`<HCM_RA_${type}>`);
+});

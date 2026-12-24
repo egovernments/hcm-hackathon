@@ -67,7 +67,7 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
     [templates.data, t],
   );
   const jobs = [
-    ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale)),
+    ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale, t)),
     ...withOpened(reports.data?.runs || [], opened).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
   ];
   const notifications = (inbox.data?.notifications || []).map((item) => ({
