@@ -239,7 +239,7 @@ function doorCard(card: DoorCard, where: 'live' | 'map'): HTMLElement {
   const box = el('article', undefined, `card ${card.status}`);
   const head = el('div', undefined, 'card-head');
   head.append(
-    el('strong', workerLabel(card.workerId)),
+    el('strong', workerLabel(card.workerId, card.unnamedWorker)),
     el('span', card.time, 'meta'),
     el('span', `${card.kind === 'skip' ? 'Skip' : 'Visit'} ${card.shortId}`, 'meta'),
     el('span', badgeText(card.status), `badge ${card.status}`),

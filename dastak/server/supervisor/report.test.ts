@@ -193,10 +193,10 @@ test('map: every filed door with its card, and a shaded count that matches the h
   });
 });
 
-test('a visit with no worker id shows the made-up name from config, and no phone', () => {
+test('a visit with no worker id carries the configured label, and no phone', () => {
   const card = doorCard(evidence({ workerId: '' }), [], config);
-  assert.equal(card.workerId, 'Meera (demo)');
+  assert.equal(card.unnamedWorker, 'Worker not set');
   assert.equal(card.phone, null);
-  assert.equal(doorCard(evidence({ workerId: 'worker-7' }), [], config).workerId, 'worker-7');
-  assert.equal(doorCard(evidence({ workerId: '' }), [], { ...config, unnamedWorker: undefined }).workerId, '');
+  assert.equal(doorCard(evidence({ workerId: 'worker-7' }), [], config).unnamedWorker, null);
+  assert.equal(doorCard(evidence({ workerId: '' }), [], { ...config, unnamedWorker: undefined }).unnamedWorker, null);
 });

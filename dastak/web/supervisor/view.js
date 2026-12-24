@@ -7,9 +7,9 @@ export function telHref(phone) {
     const digits = (phone ?? '').replace(/[^\d+]/g, '');
     return /\d{3,}/.test(digits) ? `tel:${digits}` : null;
 }
-/** "Worker w-12", or a plain statement when the phone sent no worker id. */
-export function workerLabel(workerId) {
-    return workerId ? `Worker ${workerId}` : 'Worker not recorded';
+/** "Worker w-12"; with no worker id, the configured label or a plain statement. */
+export function workerLabel(workerId, unnamed = null) {
+    return workerId ? `Worker ${workerId}` : unnamed || 'Worker not recorded';
 }
 export const LIVE = 'live';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

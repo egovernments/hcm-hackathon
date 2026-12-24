@@ -189,8 +189,8 @@ gains a shape, it can replace the box for both.
   now on skips too, so every card shows "Worker not recorded" and no "Call
   worker" button. The server keeps whatever id is sent, for both; filling it
   in is the coming login work. Until then `unnamedWorker` in
-  `config/supervisor-flags.json` puts a made-up name on those cards; remove it
-  once real ids arrive.
+  `config/supervisor-flags.json` is the label on those cards ("Worker not
+  set").
 - **A skip carries no start time and no GPS accuracy** (`SkipRecord` has no
   fields for them). A skip after an analyse takes them from it; a plain skip
   has neither, so it never gets the short-visit or poor-GPS flag.

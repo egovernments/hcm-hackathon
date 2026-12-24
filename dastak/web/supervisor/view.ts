@@ -35,6 +35,7 @@ export interface DoorCard {
   shortId: string;
   kind: 'visit' | 'skip';
   workerId: string;
+  unnamedWorker: string | null;
   time: string;
   status: DoorStatus;
   flags: Flag[];
@@ -118,9 +119,9 @@ export function telHref(phone: string | null): string | null {
   return /\d{3,}/.test(digits) ? `tel:${digits}` : null;
 }
 
-/** "Worker w-12", or a plain statement when the phone sent no worker id. */
-export function workerLabel(workerId: string): string {
-  return workerId ? `Worker ${workerId}` : 'Worker not recorded';
+/** "Worker w-12"; with no worker id, the configured label or a plain statement. */
+export function workerLabel(workerId: string, unnamed: string | null = null): string {
+  return workerId ? `Worker ${workerId}` : unnamed || 'Worker not recorded';
 }
 
 /** The day row: 'live' for today, else a date. */

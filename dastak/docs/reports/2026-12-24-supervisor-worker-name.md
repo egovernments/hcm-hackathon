@@ -1,10 +1,10 @@
-# Supervisor page: made-up worker name (#315)
+# Supervisor page: label for visits with no worker (#315)
 
-Cards read "Worker not recorded" because the phone sends no worker id. They now
-show `unnamedWorker` from `config/supervisor-flags.json`, "Meera (demo)".
+Cards with no worker id (the phone sends none yet) now read "Worker not set",
+from `unnamedWorker` in `config/supervisor-flags.json`. No name is invented.
 
-- Every visit with no id gets the same name. It is not stored with the visit.
-- No "Call worker" button is added.
-- Remove the setting once workers log in as themselves.
+- Display only: nothing is stored with the visit, and there is no "Call
+  worker" button.
+- A real worker id still shows as "Worker <id>".
 
 Lint, typecheck and `npm test` pass. Not checked on the deployed sandbox.

@@ -131,7 +131,7 @@ export interface SupervisorConfig {
   passed: Record<PassedLine, string>;
   /** By worker id. A phone is personal data: set it on the server, never commit one. */
   workers: Record<string, { phone?: string }>;
-  /** A made-up name shown when a visit carries no worker id. Unset: the page says none was recorded. */
+  /** The whole label for a visit with no worker id. Unset: the page says none was recorded. */
   unnamedWorker?: string;
   map: MapConfig;
 }

@@ -37,6 +37,8 @@ export interface DoorCard {
   shortId: string;
   kind: 'visit' | 'skip';
   workerId: string;
+  /** The configured label when there is no worker id, else null. */
+  unnamedWorker: string | null;
   /** HH:MM in the configured zone. */
   time: string;
   status: DoorStatus;
@@ -86,7 +88,8 @@ export function doorCard(evidence: VisitEvidence, flags: Flag[], config: Supervi
     visitId: evidence.visitId,
     shortId: shortId(evidence.visitId),
     kind: evidence.kind,
-    workerId: evidence.workerId || config.unnamedWorker?.trim() || '',
+    workerId: evidence.workerId,
+    unnamedWorker: evidence.workerId ? null : config.unnamedWorker?.trim() || null,
     time: localTime(timeOf(evidence), config.timezone),
     status,
     flags,
