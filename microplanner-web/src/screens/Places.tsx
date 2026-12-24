@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { CheckFigures } from "./CheckFigures";
 import type { BoundaryFound, Microplan, Place, Places as PlacesData } from "../api/types";
 import { Chip, ErrorNote, Spinner, useAction, useLoad } from "../components/ui";
+import { Working } from "../components/Working";
 import { plural } from "../labels";
 import { go } from "../route";
 
@@ -96,6 +97,12 @@ export function Places({ plan, onChange }: { plan: Microplan; onChange: () => Pr
               <button className="b" disabled={action.busy} onClick={() => void build()}>
                 {action.busy ? "Building the plan…" : planBuilt ? "Build the plan again" : "Build my first plan"}
               </button>
+              {action.busy && (
+                <Working
+                  title="Building the plan…"
+                  detail="Every village and site is worked out, compared with the outside data and, if the server has them, with the buildings around each village. That can take up to a minute; you can stay on this page."
+                />
+              )}
             </div>
           )}
 

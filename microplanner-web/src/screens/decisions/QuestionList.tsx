@@ -6,6 +6,7 @@ import { api } from "../../api/client";
 import type { Issue, Location } from "../../api/types";
 import { ReasonForm } from "../../components/ReasonForm";
 import { Chip, ErrorNote, useAction } from "../../components/ui";
+import { Working } from "../../components/Working";
 import { matches } from "../../lib/filters";
 import { canAcceptAll, canRejectAll, changesTotals, groupByRule, ruleLabel, type IssueGroup } from "../../lib/issues";
 import { questionOf } from "../../lib/questions";
@@ -153,6 +154,14 @@ function Kind({
             busy={action.busy}
             onSubmit={(note) => decideAll("rejected", note)}
             onCancel={() => setAsking(null)}
+          />
+        </div>
+      )}
+      {action.busy && (
+        <div className="gap-above">
+          <Working
+            title={`Answering ${plural(all, "question")}…`}
+            detail="Each answer is saved with its history and the plan is worked out again. With buildings on, this can take a few seconds per question; you can stay on this page."
           />
         </div>
       )}
