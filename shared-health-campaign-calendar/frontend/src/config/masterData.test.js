@@ -81,10 +81,12 @@ describe("the website reads master-data", () => {
   });
 
   it("takes platforms and their source systems from Platforms", () => {
-    expect(SOURCES.map((s) => s.key)).toEqual(["hcm", "dhis2", "commcare", "reveal", "other", "spreadsheet", "paper"]);
+    expect(SOURCES.map((s) => s.key)).toEqual(["hcm", "dhis2", "commcare", "reveal", "other", "paper"]);
     expect(sourceFor("")).toBe("hcm");
     expect(sourceFor("self_reported")).toBe("paper");
     expect(sourceFor("ODK")).toBe("other");
+    // SPREADSHEET is in the list but switched off
+    expect(sourceFor("CSV")).toBe("other");
   });
 
   it("hides the statuses CampaignStatuses keeps off the public calendar", () => {
