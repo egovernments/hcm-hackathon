@@ -28,7 +28,8 @@ AREAS = [("code_quality", 20, "code quality", "quality"),
          ("reusability", 15, "reusability", "reuse"),
          ("commit_quality", 10, "commit quality", "commits"),
          ("hygiene", 10, "hygiene", "hygiene"),
-         ("progress", 10, "steady progress", "pace")]
+         ("progress", 10, "steady progress", "pace"),
+         ("delivery", 5, "delivery evidence", "demo")]
 MIN_COMMITS = 5          # agreed bar: "5 commits + 1 build"
 # Rank movement. The cron runs every five minutes, so comparing against the
 # previous run would make arrows flicker on and off all day; six hours is long
@@ -104,6 +105,18 @@ PII = [
                                             r"localhost|foo|bar)[\w-]{3,}\.[a-z]{2,}")),
 ]
 PII_SAFE = re.compile(r"(?i)(example|sample|dummy|fake|mock|test|fixture|placeholder|lorem)")
+
+# Delivery evidence: can a judge open the thing, or only read about it?
+# Added on the final day because the other six areas had saturated -- five of
+# the seven bars were full for every team and the field sat inside eight
+# points. This is additive, so it can only raise a score, and every input is
+# something a judge would go looking for regardless.
+SUBMISSION = re.compile(r"(?i)(^|/)(submission|demo)[^/]*\.md$")
+DEPLOYED = re.compile(r"(?i)https?://[\w.-]*(hack\.digit|azmk8s|\.org\.in|"
+                      r"herokuapp|vercel|netlify|onrender|github\.io)")
+WALKTHROUGH = re.compile(r"(?i)(youtu\.be|youtube\.com|loom\.com|"
+                         r"drive\.google\.com/file|\.mp4)")
+SCREENS = re.compile(r"(?i)(^|/)(screens?|screenshots?|mock)/.*\.(png|jpe?g|gif)$")
 
 # Platform fit: is the work wired into HCM/DIGIT, and is it configurable?
 PLATFORM = re.compile(r"(?i)(egov|digit|health-?campaign|hcm|mdms|project-?factory|"
@@ -660,6 +673,29 @@ def score_team(slug, name, usecase, members=()):
     areas["progress"]["blocks"] = [active, available]
     if took_part is not None:
         areas["progress"]["members"] = [took_part, listed]
+
+    # 8. Delivery evidence 5 — what a judge can open, not what they must take
+    #    on trust. Two for a written submission, two for somewhere it runs,
+    #    one for a walkthrough or screenshots.
+    dl, dn = 0, []
+    md = "\n".join("\n".join(added_lines(f.get("patch")))
+                   for f in authored if f["filename"].endswith(".md"))
+    if any(SUBMISSION.search(f["filename"]) for f in authored):
+        dl += 2
+    else:
+        dn.append("no submission or demo document")
+        tips.append(("Write a SUBMISSION.md a judge can read in two minutes", 2))
+    if DEPLOYED.search(md):
+        dl += 2
+    else:
+        dn.append("no deployed address")
+        tips.append(("Put the address it runs at in your README", 2))
+    if WALKTHROUGH.search(md) or any(SCREENS.search(f["filename"]) for f in authored):
+        dl += 1
+    else:
+        dn.append("no walkthrough or screenshots")
+        tips.append(("Add screenshots or a short walkthrough", 1))
+    area("delivery", 5, dl, "; ".join(dn) or "submission, address and a walkthrough")
 
     # Points earned out of the full 100, NOT rescaled to what each team
     # happens to have measurable. Rescaling put teams on different

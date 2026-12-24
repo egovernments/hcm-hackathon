@@ -138,6 +138,7 @@ want to wire it into a hook of your own. Nobody will install one for you.
 | Commit quality | 10 | structured messages, focused commits, issue references |
 | Hygiene | 10 | no build output or huge files committed, work goes through a PR |
 | Steady progress | 10 | **7** for work spread across the event rather than one burst, measured in three-hour blocks from your first commit. **3** for how much of the team was in it: the share of your listed members who have committed, counted across every branch your team works on, not only the one named after you |
+| Delivery evidence | 5 | what a judge can open rather than take on trust: **2** for a submission or demo document, **2** for an address it actually runs at, **1** for a walkthrough or screenshots |
 
 **Red flags are not points.** A committed credential or real personal data
 raises a flag for a judge to review. Health campaign data must be synthetic.
@@ -179,6 +180,14 @@ measurable.** Rescaling put teams on different denominators — 89 out of 90 and
 comparable, and a quarter of the rubric going unmeasured still read as near
 perfect. Points that cannot be earned yet are simply not earned; nothing is
 deducted, so adopting CI remains purely additive.
+
+**Delivery evidence was added on the final day, and only adds.** Five of the
+seven areas had saturated -- every team held a full bar on code quality,
+security, reusability, commit quality and hygiene, and the whole field sat
+inside eight points, so the board had stopped telling anyone apart. Nothing
+was taken away and no existing area was re-scored: a team that had already
+earned a point still has it. Teams were producing this evidence anyway, which
+is the point -- it is what a judge opens.
 
 **Participation counts people, not commits.** Coverage alone could not tell
 one person working through the night from six people pacing themselves: one
