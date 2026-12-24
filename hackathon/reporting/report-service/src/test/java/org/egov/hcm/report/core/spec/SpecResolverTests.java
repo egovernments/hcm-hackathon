@@ -266,11 +266,35 @@ class SpecResolverTests {
                 "filters", Map.of("measure", Map.of("values", List.of("ADMINISTRATION_SUCCESS"))))).filters()).isEqualTo(spec.filters());
         assertRefused(NATIONAL, spec("templateCode", "SYNC_STATUS",
                 "filters", Map.of("not_synced_hours", Map.of("values", List.of(48)))), ErrorCode.INVALID_SPEC);
+        assertThat(resolve(NATIONAL, spec("templateCode", "UNSYNCED_DEVICES")).filters().get("not_synced_hours").values()).containsExactly(24L);
         assertRefused(NATIONAL, spec("templateCode", "USER_PERFORMANCE",
                 "filters", Map.of("cycle", Map.of("values", List.of(1)))), ErrorCode.INVALID_SPEC);
         ResolvedSpec household = resolve(NATIONAL, spec("templateCode", "HOUSEHOLD_LIST",
                 "filters", Map.of("delivery_status", Map.of("values", List.of("DELIVERED")))));
         assertThat(household.sheets().getFirst().filters().get("delivery_status").column()).isEqualTo("bednet_delivery_status");
+    }
+
+    @Test
+    void aReportWithAColumnPerDayCoversTheCampaignUnlessTheUserPicksDates() {
+        LocalDate start = LocalDate.of(2026, 1, 5);
+        LocalDate end = LocalDate.of(2026, 1, 9);
+        ResolvedScope dated = TestScopes.of("tenant.a", "CTX-A", CONFIG.role("NATIONAL_SUPERVISOR").orElseThrow(), 1,
+                start, end, "BND_COUNTRY_A");
+        for (String code : List.of("USER_PERFORMANCE", "USER_DAYWISE_DISTRIBUTION")) {
+            ResolvedSpec spec = resolve(dated, spec("templateCode", code));
+            FilterSetting range = spec.sheets().getFirst().filters().get("date_range");
+            assertThat(range.from()).isEqualTo(start);
+            assertThat(range.to()).isEqualTo(end);
+            assertThat(range.explicit()).isFalse();
+            assertThat(RESOLVER.resolve(spec.toSpec(), dated).filters()).isEqualTo(spec.filters());
+            FilterSetting chosen = resolve(dated, spec("templateCode", code, "filters",
+                    Map.of("date_range", Map.of("from", "2026-01-07")))).filters().get("date_range");
+            assertThat(chosen.from()).isEqualTo(LocalDate.of(2026, 1, 7));
+            assertThat(chosen.to()).isNull();
+            assertThat(chosen.explicit()).isTrue();
+            assertThat(resolve(NATIONAL, spec("templateCode", code)).filters()).doesNotContainKey("date_range");
+        }
+        assertThat(resolve(dated, spec("templateCode", "COVERAGE_BY_BOUNDARY")).filters()).doesNotContainKey("date_range");
     }
 
     @Test
