@@ -431,9 +431,10 @@
   "HCM_RA_AI_FALLBACK": "Modelo alternativo",
   "HCM_RA_AI_SHOWN_ONLY": "Os totais cobrem as linhas mostradas.",
   "HCM_RA_AI_EMPTY": "Nenhum uso do assistente nos últimos 30 dias.",
-  "HCM_RA_AI_NOTE": "Últimos 30 dias. Estimado a partir dos preços configurados. O registo de uso não guarda texto do chat.",
+  "HCM_RA_AI_NOTE": "Últimos 30 dias. Estimado a partir dos preços configurados. O registo de uso não guarda texto das conversas.",
   "HCM_RA_ERR_AI_DAILY": "Atingiu o limite diário do assistente. O catálogo de relatórios continua a funcionar.",
-  "HCM_RA_ERR_AI_SESSION": "Este chat é demasiado longo. Inicie um novo chat para continuar.",
+  "HCM_RA_ERR_AI_SESSION": "Esta conversa é demasiado longa. Inicie uma nova conversa para continuar.",
   "HCM_RA_ERR_AI_MONTH": "O assistente está em pausa este mês. O catálogo de relatórios continua a funcionar.",
-  "HCM_RA_ERR_AI_LIMIT": "O assistente atingiu um limite de uso. O catálogo de relatórios continua a funcionar."
+  "HCM_RA_ERR_AI_LIMIT": "O assistente atingiu um limite de uso. O catálogo de relatórios continua a funcionar.",
+  "HCM_RA_ERR_TURN_IN_PROGRESS": "O assistente ainda está a responder à sua última mensagem. Tente novamente dentro de momentos."
 }

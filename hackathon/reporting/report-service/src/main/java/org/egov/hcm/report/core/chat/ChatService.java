@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -310,11 +311,23 @@ public class ChatService {
         ResolvedScope scope = scope(identity, session);
         // ponytail: per-replica lock and one entry per user, a Postgres lease if the service runs on several replicas
         ReentrantLock lock = inFlight.computeIfAbsent(scope.tenantId() + "|" + identity.uuid(), key -> new ReentrantLock());
-        lock.lock();
+        if (!held(lock)) {
+            throw new ReportException(ErrorCode.CHAT_TURN_IN_PROGRESS, "The assistant is still answering your last message.",
+                    "Try again in a moment.", Map.of("retryAfterSeconds", String.valueOf(Math.max(1, (settings.turnWait().toMillis() + 999) / 1000))));
+        }
         try {
             return turn(request, typed, identity, session, scope);
         } finally {
             lock.unlock();
+        }
+    }
+
+    private boolean held(ReentrantLock lock) {
+        try {
+            return lock.tryLock(settings.turnWait().toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 

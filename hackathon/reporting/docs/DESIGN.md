@@ -358,7 +358,7 @@ Every model call (chat rounds, summary wording, retries and fallback) goes throu
 - Tokens counted: input + output + cache read + cache write.
 - A reached limit answers 429 `AI_QUOTA_EXCEEDED` with `limit` and `retryAfterSeconds`.
 - When the tenant cap is reached, chat is off. Reports still work and summaries keep the template text.
-- One chat turn in flight per user (in-service lock, per replica); a second turn waits and checks the budget again.
+- One chat turn in flight per user (in-service lock, per replica). A second turn waits up to `report.chat.turn-wait` (default 2 s), then answers 409 `CHAT_TURN_IN_PROGRESS` with `retryAfterSeconds`.
 - Request rate limits stay with the gateway. Token budgets are ours, because the gateway cannot see tokens.
 
 | Topic | Position |
@@ -446,6 +446,7 @@ Output formats are a registry of writers. A new format is one entry.
 | File store upload fails | Retry with backoff; run ends `FAILED` with a code |
 | Model timeout, refusal or invalid output | One retry, then the fallback model; chat reports "assistant unavailable"; summaries use a template |
 | AI usage limit reached | 429 `AI_QUOTA_EXCEEDED` with the limit; reports outside the chat still work; summaries keep the template text |
+| Second chat turn while the user's first still runs | 409 `CHAT_TURN_IN_PROGRESS` after `report.chat.turn-wait`; retryable after `retryAfterSeconds`; no model call |
 | Scope, config or label source down | Serve from cache; no cache means deny for scope, codes for labels |
 | Scope source fails again and again | That user's scope is not asked for again within the configured backoff; one request per user asks at a time |
 | Notification fails | Share status `FAILED`, visible and re-sendable |

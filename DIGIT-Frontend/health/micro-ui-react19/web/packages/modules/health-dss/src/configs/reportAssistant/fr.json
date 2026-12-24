@@ -435,5 +435,6 @@
   "HCM_RA_ERR_AI_DAILY": "Vous avez atteint la limite de l’assistant pour aujourd’hui. Le catalogue des rapports reste disponible.",
   "HCM_RA_ERR_AI_SESSION": "Cette discussion est trop longue. Commencez une nouvelle discussion pour continuer.",
   "HCM_RA_ERR_AI_MONTH": "L’assistant est suspendu pour ce mois. Le catalogue des rapports reste disponible.",
-  "HCM_RA_ERR_AI_LIMIT": "L’assistant a atteint une limite d’utilisation. Le catalogue des rapports reste disponible."
+  "HCM_RA_ERR_AI_LIMIT": "L’assistant a atteint une limite d’utilisation. Le catalogue des rapports reste disponible.",
+  "HCM_RA_ERR_TURN_IN_PROGRESS": "L’assistant répond encore à votre dernier message. Réessayez dans un instant."
 }

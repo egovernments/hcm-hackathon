@@ -134,6 +134,7 @@ report:
     idle-timeout: ${REPORT_CHAT_IDLE_TIMEOUT:PT5M}
     past-reports: ${REPORT_CHAT_PAST_REPORTS:20}
     level-tries: ${REPORT_CHAT_LEVEL_TRIES:3}
+    turn-wait: ${REPORT_CHAT_TURN_WAIT:PT2S}
   workflow:
     base-url: ${REPORT_WORKFLOW_BASE_URL}
     username: ${REPORT_WORKFLOW_USERNAME}

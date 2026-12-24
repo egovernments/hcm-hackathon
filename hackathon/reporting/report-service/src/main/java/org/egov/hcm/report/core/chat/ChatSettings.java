@@ -12,5 +12,5 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("report.chat")
 public record ChatSettings(@Min(1) int rounds, @Min(1) int historyTurns, @Min(0) int cards, @Min(1) int areaMatches,
         @NotNull @DurationMin(seconds = 1) Duration idleTimeout,
-        @Min(0) @Max(26) int pastReports, @Min(0) int levelTries) {
+        @Min(0) @Max(26) int pastReports, @Min(0) int levelTries, @NotNull Duration turnWait) {
 }

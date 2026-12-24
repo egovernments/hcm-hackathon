@@ -635,24 +635,27 @@ class ChatTests {
     }
 
     @Test
-    void oneUserHasOneTurnInFlightSoParallelSessionsCannotOvershootTheBudget() throws Exception {
+    void aSecondTurnOfTheSameUserIsRefusedWhileTheFirstRuns() throws Exception {
         String one = open(national);
         String two = open(national);
-        jdbc.sql("""
-                INSERT INTO llm_call (id, created_at, tenant_id, user_uuid, task, round, fallback, input_tokens, output_tokens,
-                    cache_read_tokens, cache_write_tokens, cost_micro_usd, latency_ms, status, system_chars, tools_chars, user_chars)
-                VALUES (gen_random_uuid(), '2026-01-20T01:00:00Z', 'north', CAST(:user AS uuid), 'CHAT', 0, false, 1999990, 0,
-                    0, 0, 0, 0, 'OK', 0, 0, 0)""").param("user", national).update();
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
         org.mockito.Mockito.doAnswer(call -> {
-            Thread.sleep(1000);
+            entered.countDown();
+            release.await();
             return new Reply("refuse", json.valueToTree(Map.of("reason", "OFF_TOPIC", "text", "")), "", "test-model", 10, 5);
         }).when(llm).ask(any(), any(), any(), any());
-        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
         try {
             var first = pool.submit(() -> send(national, one, Map.of("text", "hello")).andReturn().getResponse().getStatus());
-            var second = pool.submit(() -> send(national, two, Map.of("text", "hello")).andReturn().getResponse().getStatus());
-            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(200, 429);
+            entered.await();
+            JsonNode busy = body(send(national, two, Map.of("text", "hello")).andExpect(status().isConflict()));
+            assertThat(busy.at("/Errors/0/code").asString()).isEqualTo("CHAT_TURN_IN_PROGRESS");
+            assertThat(busy.at("/Errors/0/params/retryAfterSeconds").asString()).isEqualTo("2");
+            release.countDown();
+            assertThat(first.get()).isEqualTo(200);
         } finally {
+            release.countDown();
             pool.shutdown();
         }
         verify(llm, times(1)).ask(any(), any(), any(), any());

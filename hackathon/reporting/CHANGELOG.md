@@ -156,6 +156,14 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Usage insights on the screen
 - The findings panel shows what others ask for, and opens that report.
 
+### AI usage and limits
+- Dashboard: an "AI usage" tab for roles with `AUDIT`, and a clear chat message when an AI limit is reached.
+- Contract: `AI_QUOTA_EXCEEDED` (429) on chat messages, `meta/usage/_search` for roles with `AUDIT`, and the caller's `budget` on a chat answer.
+- Usage log: every model call writes one `llm_call` row with tokens, cost estimate, latency and status, and no prompt or chat text.
+- Limits: daily tokens per user, turns per chat session and monthly model cost per tenant, all configuration.
+- Usage search: totals by user, session, day, model or task, for cost checks.
+- One chat turn in flight per user: a second message waits up to `REPORT_CHAT_TURN_WAIT` (default 2 s), then answers 409 `CHAT_TURN_IN_PROGRESS` (retryable). The dashboard says the assistant is still answering.
+- Docs: design, threat model and rulebook cover usage, limits and cost.
 ### Usage insights
 - `insights/_search` returns `usage`: the most requested reports for the caller's areas, and what others with the caller's role use. It names nobody and needs at least `REPORT_INSIGHTS_MIN_USERS` different people (default 3).
 ### Report Assistant in Portuguese

@@ -2525,7 +2525,7 @@ components:
                     description: Use a new idempotencyKey for a new request.
                     params: { idempotencyKey: ui-run-coverage-a1-01 }
     ChatMessageConflict:
-      description: The session was closed, or the idempotency key was used before with a different body. Not retryable as sent.
+      description: The session was closed, the idempotency key was used before with a different body, or another chat turn of the same user is still running. Only `CHAT_TURN_IN_PROGRESS` is retryable, after `retryAfterSeconds`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -2548,6 +2548,15 @@ components:
                     message: This request key was already used for a different request.
                     description: Use a new idempotencyKey for a new request.
                     params: { idempotencyKey: ui-chat-msg-01 }
+            chatTurnInProgress:
+              summary: A second message while the first is still being answered
+              value:
+                ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-error-23, resMsgId: res-error-23, status: failed, correlationId: corr-demo-409f }
+                Errors:
+                  - code: CHAT_TURN_IN_PROGRESS
+                    message: The assistant is still answering your last message.
+                    description: Try again in a moment.
+                    params: { retryAfterSeconds: '2' }
     RunStateConflict:
       description: The run is not in a state that allows this action. Not retryable until the state changes.
       content:
@@ -2775,6 +2784,7 @@ components:
         - LARGE_REPORT_NOT_ACKNOWLEDGED
         - IDEMPOTENCY_KEY_CONFLICT
         - SESSION_CLOSED
+        - CHAT_TURN_IN_PROGRESS
         - RUN_NOT_READY
         - RUN_NOT_CANCELLABLE
         - FILE_EXPIRED
@@ -4268,6 +4278,7 @@ x-error-catalogue:
   - { code: LARGE_REPORT_NOT_ACKNOWLEDGED, httpStatus: 400, retryable: false, meaning: "The estimate is above warnRows and acknowledgeLarge was not sent." }
   - { code: IDEMPOTENCY_KEY_CONFLICT, httpStatus: 409, retryable: false, meaning: "The idempotency key was used before with a different body." }
   - { code: SESSION_CLOSED, httpStatus: 409, retryable: false, meaning: "The chat session was closed after a time without messages. Open a new session and send the message there with a new idempotency key." }
+  - { code: CHAT_TURN_IN_PROGRESS, httpStatus: 409, retryable: true, meaning: "Another chat turn of this user is still running. Retry after it ends. params.retryAfterSeconds says when to try again." }
   - { code: RUN_NOT_READY, httpStatus: 409, retryable: false, meaning: "The run has no files yet or did not complete." }
   - { code: RUN_NOT_CANCELLABLE, httpStatus: 409, retryable: false, meaning: "The run has already finished." }
   - { code: FILE_EXPIRED, httpStatus: 410, retryable: false, meaning: "The run's files were removed by retention." }

@@ -422,6 +422,7 @@ export const RA = {
   ERR_AI_SESSION: "HCM_RA_ERR_AI_SESSION",
   ERR_AI_MONTH: "HCM_RA_ERR_AI_MONTH",
   ERR_AI_LIMIT: "HCM_RA_ERR_AI_LIMIT",
+  ERR_TURN_IN_PROGRESS: "HCM_RA_ERR_TURN_IN_PROGRESS",
 };
 
 /** What each of the service's reports holds, by template code. */

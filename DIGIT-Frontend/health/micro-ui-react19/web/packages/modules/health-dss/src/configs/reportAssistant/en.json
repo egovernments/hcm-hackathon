@@ -435,5 +435,6 @@
   "HCM_RA_ERR_AI_DAILY": "You have used today's assistant limit. The report catalogue still works.",
   "HCM_RA_ERR_AI_SESSION": "This chat is too long. Start a new chat to continue.",
   "HCM_RA_ERR_AI_MONTH": "The assistant is paused for this month. The report catalogue still works.",
-  "HCM_RA_ERR_AI_LIMIT": "The assistant has reached a usage limit. The report catalogue still works."
+  "HCM_RA_ERR_AI_LIMIT": "The assistant has reached a usage limit. The report catalogue still works.",
+  "HCM_RA_ERR_TURN_IN_PROGRESS": "The assistant is still answering your last message. Try again in a moment."
 }
