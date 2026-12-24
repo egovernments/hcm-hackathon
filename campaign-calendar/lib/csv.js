@@ -81,7 +81,7 @@ export const validateCampaign = (input, findDistrict, today = null) => {
   if (ambiguous.length) errors.push(`More than one district is called ${ambiguous.join(", ")}. Write it as "Name (State)"`);
   if (errors.length) return { errors };
   // Left out when it was not sent, so an older file does not erase a saved link
-  return { value: { name, category, source, start, end, status, ...(input.microplan === undefined ? {} : { microplan: link && readLink(link) }), reference: text(input.reference, 80), districts: [...new Set(asked.map(findDistrict))] } };
+  return { value: { name, category, source, start, end, status, ...(input.microplan === undefined ? {} : { microplan: link && readLink(link) }), ...(text(input.moveReason, 200) ? { moveReason: text(input.moveReason, 200) } : {}), reference: text(input.reference, 80), districts: [...new Set(asked.map(findDistrict))] } };
 };
 
 const columnsOf = (header = []) => header.map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
