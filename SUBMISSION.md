@@ -99,6 +99,7 @@ This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December ever
 
 ### Video, deck and this file
 
+- **Video:** [next-best-action-story-v6-cut4.mp4 on Google Drive](https://drive.google.com/file/d/1_hb2zcYQ4hV8Ks7Zd9eHjstIDcL5c4J0/view?usp=sharing), 4 min 42 s, open to anyone with the link. The same video plays on the last slide of the deck.
 - All three use the same screen names and the same line on limits: notices are **written** and kept in our service, not sent.
 - The video in the deck (4 min 42 s) opens with drawn scenes of the problem and then follows one supervisor through "End of day" and "Team plans" on the **practice campaign**. Its situations are chosen through the API (`/api/practice`), which has no page. So the video shows three risks and this journey, on the sample day, shows nine.
 - A later cut of the video (4 min 56 s) adds one scene: the evening that was not finished, and the plan made the next day. The deck has no slide for that case; it is described above under "Messy data".
