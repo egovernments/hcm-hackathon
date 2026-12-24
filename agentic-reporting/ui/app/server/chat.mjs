@@ -24,7 +24,9 @@ export async function chat(req, res, rest) {
     const h = { "cache-control": "no-store", "x-accel-buffering": "no" }; for (const k of KEEP) if (up.headers.get(k)) h[k] = up.headers.get(k);
     res.writeHead(up.status, h); res.flushHeaders();
     if (!up.body) return res.end();
-    await pipeline(Readable.fromWeb(up.body), res);
+    // The listener stays: if the person has just left, pipeline stops listening at once, and a later time-out would stop the whole server.
+    const answer = Readable.fromWeb(up.body); answer.on("error", () => {});
+    await pipeline(answer, res);
   } catch {
     if (gone.signal.aborted) return;
     // Cut off halfway: end the connection as broken, so the page can tell it from a finished answer.
