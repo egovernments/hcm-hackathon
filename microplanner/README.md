@@ -119,7 +119,8 @@ GeoTIFF of the country on the server (`MP_WORLDPOP_FILE` and `MP_WORLDPOP_YEAR`,
 curl $API/comparison                                            # every source next to our numbers
 curl $API/comparison/without-past-data                          # villages HCM has no households of
 # HCM does not have them? Upload a CSV; it then counts instead of HCM's:
-curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/golden_set.csv" -F "label=LLIN 2025 (synthetic)" \
+uv run python scripts/invented_points.py var/invented           # invented households, to try it
+curl -H "X-User-Id: u_91c2" -F "file=@var/invented/households.csv" -F "label=LLIN 2025 (synthetic)" \
     -F "data_year=2025" $API/reference-datasets/golden-set
 curl $API/dashboard                                             # per health area: the plan, every source, what needs a look
 ```

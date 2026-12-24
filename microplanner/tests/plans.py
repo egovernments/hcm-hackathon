@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
+from invented_points import households
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.models import IssueSeverity, IssueType
@@ -150,7 +151,7 @@ class Plan:
 
     def golden(self, data: bytes | None = None, **form: Any) -> Json:
         """The households of the last campaign; without ``data`` those of the story."""
-        response = self.post_golden(data or (FIXTURES / "golden_set.csv").read_bytes(), **form)
+        response = self.post_golden(data or households(), **form)
         assert response.status_code == 201, response.text
         return dict(response.json())
 

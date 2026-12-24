@@ -7,6 +7,6 @@
 !app
 !tests/fixtures/boundaries.json
 !tests/fixtures/worldpop.*
-!tests/fixtures/buildings.csv
+!scripts/invented_points.py
 **/__pycache__
 **/*.env

@@ -26,6 +26,7 @@ from typing import Any
 
 import httpx
 from demo_staff import add_demo_staff
+from invented_points import households
 from load_hcm_tables import Files, LoadError, Tenant, load
 from sqlalchemy import Connection, create_engine
 
@@ -69,13 +70,10 @@ def load_district(connection: Connection, tenant: Tenant) -> None:
 
 def _households(path: Path) -> Path:
     """The invented households of the tests, with the columns of the loader."""
-    with (
-        (FIXTURES / "golden_set.csv").open(encoding="utf-8") as rows,
-        path.open("w", encoding="utf-8", newline="") as out,
-    ):
+    with path.open("w", encoding="utf-8", newline="") as out:
         writer = csv.writer(out)
         writer.writerow(["household_id", "village_code", "lat", "lon", "members"])
-        for number, row in enumerate(csv.DictReader(rows)):
+        for number, row in enumerate(csv.DictReader(households().decode().splitlines())):
             writer.writerow(
                 [f"H{number:05}", row["boundary_code"], row["latitude"], row["longitude"], row["people"]]
             )

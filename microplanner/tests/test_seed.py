@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import seed
 from dotenv import dotenv_values
+from invented_points import buildings
 from pydantic import SecretStr
 
 from app.core.config import get_settings
@@ -35,8 +36,9 @@ def make_pack(folder: Path, **changes: Any) -> Path:
     path = folder / "district.zip"
     with zipfile.ZipFile(path, "w") as pack:
         pack.writestr("seed.json", json.dumps(MANIFEST | changes))
-        for name in ("boundaries.json", "shapes.geojson", "worldpop.asc", "buildings.csv"):
+        for name in ("boundaries.json", "shapes.geojson", "worldpop.asc"):
             pack.write(FIXTURES / name, name)
+        pack.writestr("buildings.csv", buildings())
         for name in ("households.csv", "facilities.xlsx", "upload/plan.csv"):
             pack.writestr(name, "")
     return path

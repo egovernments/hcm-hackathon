@@ -14,6 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import invented_points
 from demo_L4 import FIXTURES, USER, Demo, title
 from demo_L6 import load
 from sqlalchemy import create_engine
@@ -140,7 +141,8 @@ def main() -> None:
         demo = Demo(
             MappingTools(sessions, store, settings, llm=None), BoundaryTools(sessions, boundaries, settings)
         )
-        demo.roofs = OpenBuildingsFile(FIXTURES / "buildings.csv", 2023)
+        invented_points.write(Path(folder))
+        demo.roofs = OpenBuildingsFile(Path(folder) / invented_points.BUILDINGS, 2023)
         title("Load households, outlines and buildings, build the plan")
         load(demo)
         load_outlines(demo)

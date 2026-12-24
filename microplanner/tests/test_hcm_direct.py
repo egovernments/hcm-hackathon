@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from invented_points import households
 from load_hcm_tables import Files, Tenant, load
 from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -44,10 +45,10 @@ def connection(session_factory: sessionmaker[Session], monkeypatch: pytest.Monke
 def story_files(tmp_path: Path) -> Files:
     """HCM knows the households of the story's last campaign and its outlines."""
     path = tmp_path / "households.csv"
-    with (FIXTURES / "golden_set.csv").open(encoding="utf-8") as rows, path.open("w", newline="") as out:
+    with path.open("w", newline="") as out:
         writer = csv.writer(out)
         writer.writerow(["household_id", "village_code", "lat", "lon", "members"])
-        for n, r in enumerate(csv.DictReader(rows)):
+        for n, r in enumerate(csv.DictReader(households().decode().splitlines())):
             writer.writerow([f"H{n:05}", r["boundary_code"], r["latitude"], r["longitude"], r["people"]])
     return Files(
         FIXTURES / "boundaries.json",
