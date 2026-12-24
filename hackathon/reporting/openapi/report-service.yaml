@@ -145,6 +145,7 @@ paths:
                         - key: rows_below
                           kind: ROW_FILTER
                           text: Only the areas that are behind?
+                          input: OPTIONS
                           options:
                             - code: below_80
                               text: Only below 80%
