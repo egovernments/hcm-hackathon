@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the dashboard with the Report Assistant on the team's sandbox as "ui", from the image that GitHub Actions built.
+# Run the dashboard with the Report Assistant on the team's sandbox as "app", the team's main address, from the image that GitHub Actions built.
 #
 #   SANDBOX_SSH=<login> hackathon/reporting/ui-sandbox/deploy.sh <commit>
 #
@@ -15,4 +15,4 @@ commit="${1:?Give the full id of the commit whose image to run}"
 ssh "$SANDBOX_SSH" "cd ~/report-ui \
   && { [ -f .env ] || { echo 'No ~/report-ui/.env on the server: write it first (see .env.example).' >&2; exit 1; }; } \
   && chmod 600 .env \
-  && hack-deploy ui --port 80 --cpu 500m --mem 256Mi --image ghcr.io/egovernments/hcm-hackathon/report-ui:$commit --env-file .env"
+  && hack-deploy app --port 80 --cpu 500m --mem 256Mi --image ghcr.io/egovernments/hcm-hackathon/report-ui:$commit --env-file .env"

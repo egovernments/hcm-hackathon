@@ -148,7 +148,7 @@ Limits on the sandbox:
 
 ## Dashboard (Report Assistant screen)
 
-The DIGIT dashboard with the Report Assistant runs as its own service, `ui`. Deploy the report service first.
+The DIGIT dashboard with the Report Assistant runs as its own service, `app`, at the team's main address. Deploy the report service first.
 
 1. On the server, write `~/report-ui/.env` from `hackathon/reporting/ui-sandbox/.env.example`.
 2. On your computer, from the repository root:
