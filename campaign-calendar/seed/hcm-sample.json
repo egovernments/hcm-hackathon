@@ -1,10 +1,10 @@
 {
   "note": "Made-up places and campaigns in the shape project-factory and boundary-service return. startInDays is turned into real epoch dates by seed.js so the demo never goes stale.",
   "districts": [
-    { "code": "DEMO_ASHWATI", "name": "Ashwati", "state": "Demo State" }, { "code": "DEMO_BELUR", "name": "Belur North", "state": "Demo State" },
-    { "code": "DEMO_CHANDRA", "name": "Chandrapuri", "state": "Demo State" }, { "code": "DEMO_DEVNAGAR", "name": "Devnagar", "state": "Demo State" },
-    { "code": "DEMO_HARITA", "name": "Harita", "state": "Demo State" }, { "code": "DEMO_KAVERI", "name": "Kaveri West", "state": "Demo State" },
-    { "code": "DEMO_MALNAD", "name": "Malnad", "state": "Demo State" }, { "code": "DEMO_SAGARA", "name": "Sagara", "state": "Demo State" }
+    { "code": "DEMO_ASHWATI", "name": "Ashwati", "state": "Western Province" }, { "code": "DEMO_BELUR", "name": "Belur North", "state": "Western Province" },
+    { "code": "DEMO_CHANDRA", "name": "Chandrapuri", "state": "Western Province" }, { "code": "DEMO_DEVNAGAR", "name": "Devnagar", "state": "Western Province" },
+    { "code": "DEMO_HARITA", "name": "Harita", "state": "Western Province" }, { "code": "DEMO_KAVERI", "name": "Kaveri West", "state": "Western Province" },
+    { "code": "DEMO_MALNAD", "name": "Malnad", "state": "Western Province" }, { "code": "DEMO_SAGARA", "name": "Sagara", "state": "Western Province" }
   ],
   "campaigns": [
     { "campaignNumber": "CMP-DEMO-001", "campaignName": "Bednet round 2027", "projectType": "Bednet", "status": "created", "startInDays": 31, "days": 5, "slots": [1, 2, 3] },
