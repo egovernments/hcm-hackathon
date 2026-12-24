@@ -8,6 +8,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
@@ -15,6 +16,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.egov.hcm.report.adapter.anthropic.LlmSettings.Profile;
+import org.egov.hcm.report.port.LlmPort.Attempt;
 import org.egov.hcm.report.port.LlmPort.LlmException;
 import org.egov.hcm.report.port.LlmPort.Reply;
 import org.egov.hcm.report.port.LlmPort.Task;
@@ -111,12 +113,18 @@ class AnthropicLlmTests {
     }
 
     @Test
-    void aRejectedAnswerIsChargedToTheFallbackReplyAndToTheFinalFailure() {
+    void eachAttemptKeepsItsOwnModelTokensAndError() {
         answers("model-a", 200, "refusal", CALL);
         answers("model-b", 200, "tool_use", CALL);
-        assertThat(llm("test-key", "model-b").ask(Task.CHAT, "s", "u", TOOLS).usage()).isEqualTo(new Usage("model-b", 24, 6, 80, 14, true));
+        Reply reply = llm("test-key", "model-b").ask(Task.CHAT, "s", "u", TOOLS);
+        assertThat(reply.attempts()).extracting(Attempt::usage)
+                .containsExactly(new Usage("model-a", 12, 3, 40, 7, false), new Usage("model-b", 12, 3, 40, 7, true));
+        assertThat(reply.attempts()).extracting(Attempt::error).containsExactly("STOPPED_refusal", null);
+        assertThat(reply.usage()).isEqualTo(new Usage("model-b", 24, 6, 80, 14, true));
         answers("model-b", 529, null, null);
         assertThatThrownBy(() -> llm("test-key", "model-b").ask(Task.CHAT, "s", "u", TOOLS)).isInstanceOfSatisfying(LlmException.class,
-                e -> assertThat(e.usage()).isEqualTo(new Usage("model-a", 12, 3, 40, 7, false)));
+                e -> assertThat(e.attempts()).extracting(Attempt::usage, Attempt::error).containsExactly(
+                        tuple(new Usage("model-a", 12, 3, 40, 7, false), "STOPPED_refusal"),
+                        tuple(new Usage("model-b", 0, 0, 0, 0, true), "HTTP_529")));
     }
 }

@@ -16,6 +16,7 @@ import com.anthropic.models.messages.Tool.InputSchema;
 import com.anthropic.models.messages.ToolChoiceAuto;
 import com.anthropic.models.messages.ToolUseBlock;
 import jakarta.annotation.PreDestroy;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -80,18 +81,21 @@ public class AnthropicLlm implements LlmPort {
         }
         Profile profile = profiles.get(task);
         LlmException failed = null;
-        Usage spent = Usage.NONE;
+        List<Attempt> attempts = new ArrayList<>();
         for (String model : Stream.of(profile.model(), profile.fallback()).filter(m -> m != null && !m.isBlank()).toList()) {
+            long started = System.nanoTime();
             try {
                 Reply reply = once(clients.get(task), profile, model, system, user, tools);
-                return new Reply(reply.tool(), reply.input(), reply.text(), spent.plus(reply.usage()));
+                attempts.add(new Attempt(reply.usage(), null, (System.nanoTime() - started) / 1_000_000));
+                return new Reply(reply.tool(), reply.input(), reply.text(), attempts);
             } catch (LlmException e) {
                 log.warn("llm task={} model={} failed cause={}", task, model, e.getMessage());
-                spent = spent.plus(e.usage());
+                Usage used = e.usage().model() != null ? e.usage() : new Usage(model, 0, 0, 0, 0, !model.equals(profile.model()));
+                attempts.add(new Attempt(used, e.getMessage(), (System.nanoTime() - started) / 1_000_000));
                 failed = e;
             }
         }
-        throw new LlmException(failed.getMessage(), spent);
+        throw new LlmException(failed.getMessage(), attempts);
     }
 
     private Reply once(AnthropicClient client, Profile profile, String model, String system, String user, List<Tool> tools) {

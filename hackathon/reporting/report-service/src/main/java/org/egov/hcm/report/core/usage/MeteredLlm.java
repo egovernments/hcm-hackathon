@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.port.LlmPort;
+import org.egov.hcm.report.port.LlmPort.Attempt;
 import org.egov.hcm.report.port.LlmPort.LlmException;
 import org.egov.hcm.report.port.LlmPort.Reply;
 import org.egov.hcm.report.port.LlmPort.Task;
@@ -58,23 +59,29 @@ public class MeteredLlm {
             throw e;
         }
         long started = System.nanoTime();
-        Usage usage = Usage.NONE;
+        List<Attempt> attempts = List.of();
         String status = "FAILED";
         String error = null;
         try {
             Reply reply = llm.ask(task, system, user, tools);
-            usage = reply.usage();
+            attempts = reply.attempts();
             status = "OK";
             return reply;
         } catch (LlmException e) {
-            usage = e.usage();
+            attempts = e.attempts();
             error = e.getMessage();
             throw e;
         } catch (RuntimeException e) {
             error = e.getClass().getSimpleName();
             throw e;
         } finally {
-            record(caller, task, system, user, tools, usage, (System.nanoTime() - started) / 1_000_000, status, error);
+            if (attempts.isEmpty()) {
+                record(caller, task, system, user, tools, Usage.NONE, (System.nanoTime() - started) / 1_000_000, status, error);
+            }
+            for (Attempt attempt : attempts) {
+                record(caller, task, system, user, tools, attempt.usage(), attempt.latencyMs(), attempt.error() == null ? "OK" : "FAILED",
+                        attempt.error());
+            }
         }
     }
 
