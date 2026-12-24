@@ -60,7 +60,13 @@ We tried the start on 24 December 2026 in a container without network, with Clic
 
 You choose a made-up person at the top right; there is no password. Keep it on your own machine: this is a simulation of roles, for made-up data only.
 
-The report setup screen: `cd ui/console && node build.mjs`. To check that every report in the catalogue has its data:
+The report setup screen shows the real PDF as its preview, so it needs Poppler (`pdfinfo`, `pdftotext` and `pdftoppm`; the package is `poppler-utils`, or `poppler` in Homebrew). While `./start.sh` runs, in a second terminal:
+
+```bash
+cd ui/console && node build.mjs && node server.mjs            # then open http://127.0.0.1:8540
+```
+
+To check that every report in the catalogue has its data:
 
 ```bash
 cd app && mkdir -p state && node ../lenspack/packages/hosts/serve/dist/cli.js serve --config lenspack.yaml
