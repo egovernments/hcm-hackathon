@@ -1,31 +1,26 @@
 # Six PM Sharp · Supervisor Next Best Action
 
-Use case 6: Supervisor Next Best Action. Branch: `six-pm-sharp`.
+Use case 03: Supervisor Next Best Action. Branch: `six-pm-sharp`.
 
-Every evening a field supervisor has to close the day and set up tomorrow for five or six teams. We turn the day's data into a short list of risks, each with evidence and a suggested next action, and turn the supervisor's decisions into a checked plan for tomorrow.
+Every evening a field supervisor has to close the day and set up tomorrow for five or six teams. We turn the day's data into a short, ranked list of risks, each with its evidence and a suggested next action, and turn the supervisor's decisions into a checked plan with one card for each team. The system suggests. The supervisor decides.
 
-## What this submission is today (23 December)
+## What this submission is today (24 December)
 
-- **The supervisor's screen, inside the HCM Console.** Four views: Today so far, Close the day, Day summary and Campaign summary. It is a page of the console's dashboard module (`/console/employee/dss/next-best-action`) and reuses the console login. Our build of the console is at `console-spare1.hack.digit.org/console/`. Checked on 23 Dec in a browser with the team's supervisor login. The supervisor's console home shows a Dashboard card that links to it. Details and limits: [six-pm-sharp/docs/hcm-integration.md](six-pm-sharp/docs/hcm-integration.md).
-- **The service behind it.** Nine rules, the daily run, the store, decisions, tomorrow's plan, the plan check, no-reply follow-up, the risk lifecycle and both summaries, all through one API, with 134 tests. The list is ranked: each risk states what is at stake as one number, and the most severe with the most at stake comes first. Tomorrow's plan tells every team what to do next, also a team with no risk: its target, why, and what the decisions add. Python standard library only.
-- **Rules set per campaign, with hourly alerts.** The rules file prepares a rule set for each campaign type; every prepared rule is on by default, and a supervisor can switch one off or change a threshold for the campaign, and reset it. Three rules (refusals, work outside the assigned area, another team working here) are also checked every hour: when one reaches its threshold the supervisor gets one alert with the suggested action. The page is `/rules.html`, the Settings item of the screen. Built and tested on sample data; run once on the real data, where the demo day raises no alert; not on the deployed address yet. Alerts are stored and shown on that page; nothing is sent to a phone. Details: [six-pm-sharp/docs/rules-catalogue.md](six-pm-sharp/docs/rules-catalogue.md).
-- **Real data.** With database settings in the environment, the service reads shared HCM data (read-only, counts only) for one campaign and one supervisor's area. The demo source is Postgres (Day 2 hand-checked against a separate query); a second source on ClickHouse exists as a fallback (run, not hand-checked). All four views draw the service's figures on real data; in browser runs the figures on screen equalled the API's.
-- **Deployed.** `spare1.hack.digit.org` runs this branch on the real Postgres data. Its store lives in the container, so a new deploy clears the decisions; `/?reset=1` starts the demo day again.
-- **How the evaluator sees it.** Started with no settings, the service runs on built-in sample figures and serves the same screen, plus twelve phone screens that are a design mock. The journey below is written for that.
-- **Sign-in on the service's own address.** A sign-in box that asks HCM to check the name and password; the service keeps no password and stores which HCM user made each decision. Tested against a stand-in for HCM only. Inside the console this box is not used.
-- **Not built.** Nothing is written to HCM: targets, instructions and notifications stay in our store. On real data two of the nine rules (missed children, work by another team) are not read.
-- **Data.** The repo holds no campaign data and no credentials. Sample figures are made up.
-
-Programme documents, in reading order:
+- **One screen with a left menu.** Day 0 "Preparation", then each day. Today has the moments "Morning meeting", "During the day", "End of day" and "Day summary". Below them: "Campaign summary", "Team plans", "Rules for this campaign", "Rule sets by campaign type" and "Campaigns".
+- **The service behind it.** Nine rules in one versioned file, the daily run, stored decisions, tomorrow's plan, a plan check, follow-up, late data with plan versions, extension of the campaign, an hourly check for three rules, and both summaries. Python standard library only. 221 unit tests and 24 browser scripts in `six-pm-sharp/tests/`.
+- **Three kinds of data.** Started with no settings it runs on **made-up sample figures**. With `PRACTICE_CAMPAIGN=1` it adds a **practice campaign** (simulated, one day at a time). With a read-only database login it reads **counts from the shared HCM Postgres data** for one campaign and one supervisor's area.
+- **Which day is today.** On HCM data, today comes from the campaign's dates and the calendar (India time): Day 1 before the start, the last day after the end. `TODAY` names a day for a demonstration on a campaign that is over. With `DEMO_RESET=1` the left menu shows a "Demonstration" box with "Go to Day N" and "Back to Day N"; it moves today only and changes no data. On sample data today is fixed at Day 2 and the box is not shown.
+- **Deployed.** `spare1.hack.digit.org` runs this branch on the shared Postgres data. On 24 December its `/health` answered `postgres` with four campaign days, and the demonstration box was on. Changes made later on 24 December reach it only with a new deploy. The same screen is also a page inside our build of the HCM Console (`console-spare1.hack.digit.org/console/`, checked on 23 December): [six-pm-sharp/docs/hcm-integration.md](six-pm-sharp/docs/hcm-integration.md).
+- **Not built, in one line.** Nothing reaches a team's phone, a team cannot acknowledge, and nothing is written to HCM. The full list is under "Known gaps".
 
 | Document | What it settles |
 |---|---|
-| [six-pm-sharp/docs/intent.md](six-pm-sharp/docs/intent.md) | Why: problem, outcome, constraints, success criteria S1 to S9, open questions, decisions |
-| [six-pm-sharp/docs/spec.md](six-pm-sharp/docs/spec.md) | What: requirements R1 to R16, architecture, data, store, API, plan check, tests |
-| [six-pm-sharp/docs/plan.md](six-pm-sharp/docs/plan.md) | How: changes W0-01 to W3-05, each with its proof, order of work, proof of each criterion |
-| [six-pm-sharp/RECOMMENDATIONS.md](six-pm-sharp/RECOMMENDATIONS.md) | How recommendations, follow-up and the plan check work |
-| [six-pm-sharp/docs/rules-catalogue.md](six-pm-sharp/docs/rules-catalogue.md) | The rules: sets by campaign type, the nine rules with thresholds and actions, the hourly alert, rules proposed and not built |
-| [six-pm-sharp/docs/demo-script.md](six-pm-sharp/docs/demo-script.md) | Demo: the 4-minute walk-through, what we say and do not say, the video shot list, the run-through sheet |
+| [six-pm-sharp/service/README.md](six-pm-sharp/service/README.md) | Every route and every setting |
+| [six-pm-sharp/docs/rules-catalogue.md](six-pm-sharp/docs/rules-catalogue.md) | The nine rules, thresholds, rule sets by campaign type, the hourly check |
+| [six-pm-sharp/docs/read-layer.md](six-pm-sharp/docs/read-layer.md) | What is read from the shared data, and how |
+| [six-pm-sharp/docs/late-data-and-versions.md](six-pm-sharp/docs/late-data-and-versions.md) | Late data and plan versions |
+| [six-pm-sharp/docs/whole-campaign-check.md](six-pm-sharp/docs/whole-campaign-check.md) | One simulated campaign walked from Day 0 to the last day, and the three faults it found |
+| [six-pm-sharp/docs/intent.md](six-pm-sharp/docs/intent.md), [spec.md](six-pm-sharp/docs/spec.md), [plan.md](six-pm-sharp/docs/plan.md) | Why, what and how, as written on 22 and 23 December |
 
 ## run
 
@@ -33,183 +28,136 @@ Programme documents, in reading order:
 cd six-pm-sharp && python3 -m service
 ```
 
-Then open `http://localhost:8080/`. The service uses the Python standard library only, so there is nothing to install and no environment variable is needed. With Docker: `docker build -t six-pm-sharp six-pm-sharp && docker run -p 8080:8080 six-pm-sharp`.
+Then open `http://localhost:8080/`. Nothing to install and no environment variable is needed. `PORT` changes the port. With Docker: `docker build -t six-pm-sharp six-pm-sharp && docker run -p 8080:8080 six-pm-sharp`. Tests: `cd six-pm-sharp && python3 -m unittest discover -s tests`.
 
 ## journey
 
+This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December every step was run in a browser at 1366 by 900 and at 360 by 740, on a service started as above. On a phone, press "Days and pages" first to open the left menu.
+
 ```journey
-1. Open http://localhost:8080/?reset=1 (the `reset=1` starts the sample day again, so the steps below always begin from a clean day). The web console shows "Today so far" for Day 2: progress by team, the projection, the risk if nothing changes, and ways to finish.
-2. Click the "Team 5" row. Its five people appear by code; one has sent no data for 3 days.
-3. Click "Day 1" (top right). The figures change, a "view only" note appears, and the starting plan is shown.
-4. Click "Day 2", then "Close the day". Click step 3 "Choose next actions".
-5. On the Team 6 card click "Notify team to sync". The risk moves to Decided and shows "Waiting · check by 19:00".
-6. Click "No reply" on that row. The risk comes back on top as "No reply · step 2" and now suggests "I will call the team lead".
-7. Click step 4 "Plan for tomorrow". In "Move work between teams" type 500, then click "Move". Team 1 shows "Not possible", Team 4 shows "Unusual change", and Confirm is blocked.
-8. In "Plan check" click "Remove the moves into Team 1". The problems clear.
-9. Click "Validate plan", then "Apply" on the "Better" line. Team 4 is within capacity.
-10. Click "Confirm plan and notify teams". The plan shows "Version 2 · confirmed".
-11. Click "Day summary" to see what went well, what went badly and the decisions taken.
-12. Click "Campaign summary" to see the end-of-campaign view.
-13. Scroll down to "Mobile app" for the twelve phone screens, including notifications and what a team lead receives.
+1. Open http://localhost:8080/?reset=1 (the `reset=1` starts the sample day again). The left menu shows "Day 0 Preparation", "Day 1 Closed" and "Day 2 Today". The screen is "During the day, Day 2 of 5" and says "One team has sent nothing today. Call it."
+2. Click the "Team 5" row. Its five people appear by code. D-21 shows "no data for 3 days".
+3. In the left menu click "End of day". The headline says "Day 2 is not complete: 5 of 6 teams have synced". Under "Decide before you leave" there are nine numbered risks. The first is "Team 6 · Planned work, nothing received".
+4. On that card click "Why this is here", then "Notify team to sync". The risk moves to "Decided" and shows "Waiting · check by 19:00".
+5. Click "No reply" on that row. The card comes back on top with "Already tried, no reply and nothing changed". Click the new suggestion, "I will call the team lead".
+6. On the card "Village 12 · Missed children" click "Revisit tomorrow · Team 4". In the plan on the right, Team 4 gains "+96 Village 12" and the line "Revisit Village 12 before 09:00".
+7. Click the step "Change the plan". In "Move work between teams" type 500, then click "Move". Team 1 shows "Not possible", Team 4 shows "Unusual change", and the confirm button reads "Fix 1 problem to confirm".
+8. In "Plan check" click "Remove the moves into Team 1". Click "Validate plan", then "Apply" on the "Better" line. Part of Team 4's work moves to Team 1.
+9. Click "Confirm plan and notify teams". The plan shows "Version 2 · confirmed".
+10. In the left menu click "Team plans for Day 3". There is one card for each team with "Confirmed" and "Notice written for the team lead". The menu of this page also shows "Morning meeting".
+11. In the left menu click "Day 2", then "Day summary": what went well, what went badly, and "What you did about it" with the two decisions.
+12. Click "Day 1". A note says "Day 1 is closed: view only".
+13. Click "Campaign summary". On sample data it is marked "Sample result. Days 3 to 5 are invented figures".
+14. Click "Day 0 Preparation". It says "Not ready: 1 team cannot start" and lists the open points before Day 1.
+15. Click "Rules for this campaign". Under "Alerts to the supervisor" choose 16:00 and click "Run the hourly check". Three alerts appear, for Village 7, Village 3 and Village 9.
+16. Open http://localhost:8080/?prototype and scroll to "Mobile app". These twelve phone screens are pictures of a design. They are not a working app.
 ```
+
+## What a judge may look for
+
+### Messy data
+
+- **A team sends nothing.** It is shown as "no data", unknown and not zero. Its target stays as planned and the plan says "Based on incomplete data". The plan can still be confirmed.
+- **Data arrives late.** "Run again with the late data" counts it under the day the work was done and keeps the decisions. A confirmed plan is flagged and compared, never changed silently.
+- **Duplicate and odd records (shared Postgres data).** A record synced twice is counted once, by its client reference id. Deleted records are left out. A record with no area stays in its team's total and the day says how many there are. A status the service does not know is counted as "other". The two campaigns we read had no such records, so this is proven by unit tests (`tests/test_read.py`), not by real cases. Stock and out-of-area figures come from prepared views whose own handling is not checked.
+- **A wrong number in the plan.** The plan check blocks a team below zero or above one and a half times the daily limit, and warns above the limit (steps 7 and 8).
+- **A wrong campaign file.** The file is checked when it is loaded. Days out of order, repeated teams or a target of zero are refused.
+- **Not handled.** Tally sheets are not compared with synced data. "Missed" is not split into absent, closed house and refused.
+
+### Another state, HCM boundaries and MDMS
+
+- A campaign is a configuration file: state, campaign id, the supervisor's boundary code and type, the days with dates, and each team's HCM project id, boundary code and target. Three files exist: the demo ward in Punjab, a second Punjab ward and a campaign in Gujarat. The last two are offered on the "Campaigns" page when the database login is set. Their figures are not hand-checked.
+- Boundary codes are HCM's own, copied into the file by hand. The service does not read the HCM boundary service, so the screen shows codes, not names. There is no map.
+- **MDMS is not used.** Rule sets by campaign type (SMC, AZT, bed nets, spraying) live in our rules file and our store. The sets for bed nets and spraying are assumed and were never run on such a campaign.
+- Fixed to India: the time zone and the field day of 08:00 to 18:00. Only the evening run time is a setting.
+
+### HCM APIs, secrets and SQL
+
+- **HCM API.** Only sign-in uses an HCM API: HCM checks the login and the service keeps the user id, name and roles in memory. No password or token is stored. Sign-in attempts are limited to five a minute for each address.
+- **Campaign data is read with SQL from the shared database, not through HCM APIs.** The session is read-only with a 60 second limit. Values go in as named parameters. The one name put into the text is the state schema, which the campaign file check limits to letters and digits.
+- **Paging.** No query returns rows about records: each returns counts grouped by team, day or place for one campaign. So reads are not paged.
+- **Secrets.** All settings come from environment variables ([six-pm-sharp/.env.example](six-pm-sharp/.env.example) has names only). The build runs a secret scan, a dependency scan and a linter with security checks.
+- **Writes.** None to HCM. Decisions, plans, notices and alerts go to our own SQLite store.
+
+### Totals, not rows about people
+
+- No child or household is read or shown. Queries return counts.
+- A field worker appears as a code made from a one-way hash of the login. The login never leaves the read layer.
+- **Small counts.** In "During the day", a person's count above 0 and below 5 is not sent to the screen, which shows "fewer than 5". So that it cannot be worked out from the team total, the counts of the other people of that team show "not shown". The estimate for a silent person follows the same limit. A count of 0 stays, because "nothing received" needs action. Limits: team totals are always exact, so a team with one active person still shows that person's count. Counts by village in the evening risks (for example 11 households refusing) are not suppressed. The sample day has no count under 5, so this is proven by unit tests (`tests/test_live.py`).
+- The HCM user id of the supervisor who decided is stored with each decision.
+
+### On a phone (360 by 740)
+
+- The left menu is shut behind a "Days and pages" button, so the headline and the work come first.
+- At 360 wide no page of the journey scrolls sideways, and every button in "End of day" is at least 40 px high (`tests/browser/phone-check.js`).
+- The main task (steps 3 to 9: decide, check the plan, confirm) was completed at 360 by 740 by a script. We have not timed a person.
+- Limit: in "End of day" the first risk card starts about two and a half screens down, below the headline, the late-data notice and the step buttons.
+
+### Video, deck and this file
+
+- All three use the same screen names and the same line on limits: notices are **written** and kept in our service, not sent.
+- The video (4 min 58 s) follows one supervisor through "End of day" and "Team plans" on the **practice campaign**. Its situations are chosen through the API (`/api/practice`), which has no page. So the video shows three risks and this journey, on the sample day, shows nine.
+- The video and deck say 205 tests. That was the count when they were made.
+- No real field data is in the video. We claim no gain in coverage or time: nothing was measured in the field.
 
 ## Plan
 
-### Our plan, point by point
+### Status
 
-This is the team's working plan (version 2, 38 points, plus 4 added after we checked it against the shared data), in campaign order. Status key: **Mock** = shown in the frozen mock · **Build** = to build on real data · **Later** = only if time allows · **Changed** = changed after the data check · **Out** = not in this hackathon.
-
-**Before the campaign: rules and work plan**
-
-| # | Point | Status |
+| Part | Status | Data it was checked on |
 |---|---|---|
-| 1 | Define the rule set from microplanning data: campaign type, wards, health facility, campaign days, teams | Build (rules file; targets read from the microplan data) |
-| 2 | Split the target across teams and days, by ward, target and team size | Mock (Day 1 starting plan) · Build |
-| 3 | Let the supervisor rearrange the proposed plan at the start | Mock (editable plan) |
-| 4 | Share the agreed plan with all teams | Mock (illustrative; nothing is sent) |
+| Day 0 "Preparation": open points and a suggested day plan | Works | Sample, practice |
+| "During the day": teams and people so far, hourly check for three rules | Works | Sample, practice, Postgres |
+| "End of day": ranked risks, decide, own instruction, undo | Works | Sample, practice, Postgres |
+| Plan for tomorrow, plan check, confirm as a version | Works | Sample, practice, Postgres |
+| Follow-up of an action with no result | Works when the day is run again. No timer | Sample (button), practice and unit tests (by the run) |
+| Late data and plan versions | Works | Sample, practice |
+| Extension of the campaign, last day | Works | Practice |
+| "Team plans" and notices | Works on the supervisor's side. Written, not delivered | Sample, practice |
+| Rules for a campaign, rule sets by type | Works | Sample |
+| Today from the campaign's dates, demonstration box | Works | Unit tests, and the deployed service through its API |
+| Sign-in with an HCM account, roles | Works | A stand-in for HCM in tests; the console login on the deployed service |
+| Missed children, another team working here | Rules exist. **Not read from the shared data** | Sample and practice only |
+| Notice on a team's phone, acknowledgement, task done | **Not built.** Design pictures only | |
+| Writing targets or tasks to HCM, MDMS, boundary names, map | **Not built** | |
 
-**During the day: field data**
+### Mocked parts, marked
 
-| # | Point | Status |
-|---|---|---|
-| 5 | Use record statuses as inputs: delivered, refused, absent, closed household, missed | Build (the data has these statuses) |
-| 6 | Capture work done ahead of plan | Mock · Build |
-| 7 | Capture risks raised by teams | Later |
-| 8 | Detect the same boundary worked by different teams | Mock · Build |
+- **Sample figures** are made up (`service/sample.py`). On sample data the supervisor screen shows the figures and wording frozen in the page; decisions and the plan are still stored through the API. So the screen says "Version 2" and "Rules v3" where the service and "Team plans" say version 1 and rules version 4.
+- **The sample "Campaign summary"** is invented for Days 3 to 5 and says so. Its line about a list "handed over for mop-up" is not a feature.
+- **"Plan v2 saved · teams notified"** on the confirm button is old wording. A notice is written. Nothing is sent.
+- **"Waiting · check by 19:00"** is a label. There is no timer.
+- **The phone screens** (`/?prototype`) are pictures.
+- **The practice campaign** is simulated data inside our service.
 
-**Device sync**
+### Next steps
 
-| # | Point | Status |
-|---|---|---|
-| 9 | Show each device's sync state | Changed: three states the server can see (received on time, received late, nothing received) |
-| 10 | Show who holds the device and when it was reassigned | Out: the data has one user per device and no reassignment |
-| 11 | Make sync mandatory before the day is closed | Changed: warn, do not block. The plan is labelled "based on incomplete data" |
-| 12 | Next action for an unsynced device: alert the team, then call, run with what we have, update when the sync arrives | Mock (follow-up steps and refresh with late data) · Build |
-
-**Map and markers**
-
-| # | Point | Status |
-|---|---|---|
-| 13 to 16 | Households as map markers with a status; tap to update; supervisor map of what is left | Out: no boundary shapes in the shared data, and household location is restricted |
-| 17 to 19 | Plan by markers from Day 2, a route per team, marker data into next-day planning | Out: no routing in this hackathon |
-
-**At 6 PM: the daily run**
-
-| # | Point | Status |
-|---|---|---|
-| 20 | Run daily at 6 PM, time configurable | Build |
-| 21 | Compare planned against completed work, per team and boundary | Mock · Build |
-| 22 | Generate risks and recommendations from that comparison and from anomalies | Mock · Build |
-| 23 | Alert teams that have not synced data for planned work | Mock (illustrative) |
-
-**End-of-day review by the supervisor**
-
-| # | Point | Status |
-|---|---|---|
-| 24 | Show progress and target achieved per team and ward | Mock · Build |
-| 25 | Show the day's generated risks and recommendations | Mock · Build |
-| 26 | Let the supervisor add or edit items, with a separate flag | Mock ("Added by you") |
-| 27 | Recommend an action for records outside the team's area | Mock (a suggestion the supervisor confirms) |
-| 28 | Record remarks and decisions in the system | Mock · Build |
-
-**Planning the next day**
-
-| # | Point | Status |
-|---|---|---|
-| 29 | Build tomorrow's target from the plan plus today's shortfalls and anomalies | Mock · Build |
-| 30 | Carry incomplete work forward | Mock · Build |
-| 31 | Allow deferral to a later day | Mock ("Leave open for tomorrow") |
-| 32 | One screen with today's progress beside tomorrow's plan | Mock |
-| 33 | Send remarks and action items to team members as notifications | Mock (phone screens; nothing is sent) |
-
-**Dashboards**
-
-| # | Point | Status |
-|---|---|---|
-| 34 | Progress and completion per boundary against target | Mock (Today so far, by team) · Build |
-| 35 | Planned against completed per team and day | Mock · Build |
-| 36 | Overlap of boundaries worked by more than one team | Mock (as a risk) |
-| 37 | Device sync view | Changed: the data check step, with the three sync states |
-| 38 | Map view of remaining markers and routes | Out |
-
-**Added after the data check**
-
-| # | Point | Status |
-|---|---|---|
-| 39 | Estimate when the campaign will finish at the current pace | Mock · Build |
-| 40 | Give each risk a lifecycle: open, decided, resolved, came back | Mock (new today, decided, came back) · Build |
-| 41 | Make runs numbered and repeatable; a later run keeps earlier decisions | Mock (Run 1 and Run 2) · Build |
-| 42 | Keep our own mapping of wards and worker logins to each team | Build |
-
-**Added while designing the screens**
-
-- A person who has sent no data for several days is a risk of its own, with contact options.
-- An action that gets no reply comes back with the next step up.
-- Recommendations go down to teams and up to the district supervisor or campaign manager.
-- The plan is checked before it goes out; an impossible figure blocks confirm.
-- A day summary and a campaign summary: what went well, what went badly, what was done about it.
-- Day 1 shows the starting plan; earlier days are view only.
-
-### Where we are and where we are going
-
-| | 22 December | 23 December |
-|---|---|---|
-| Screen | Clickable mock with sample figures | The same screens reading from our service, shown inside the HCM Console |
-| Risks | Written by hand in the mock | Produced by rules from the day's data |
-| Data | None | Counts from the shared Postgres database, read-only |
-| Decisions | Kept in the browser only | Stored with run, rule version, who and when |
-| Tomorrow's plan | Calculated in the browser | Calculated, checked and versioned by the service |
-| HCM | Not touched | A page added to the console's dashboard module, in our own build. No HCM service changes, no writes to shared data |
-
-### Scope
-
-**In scope**
-
-- Today so far: progress by team and by person, projection with stated assumptions, risk if nothing changes, ways to finish in the days left.
-- Close the day: data check, today's result, a next action for each risk, tomorrow's plan.
-- Follow-up when an action gets no reply.
-- Editable plan with a check before it is confirmed.
-- Day summary and campaign summary.
-- A record of every run, recommendation, decision and plan version.
-
-**Out of scope**
-
-- Road-aware routing and maps (the shared data has no boundary shapes).
-- Machine-learned predictions.
-- Automatic penalties, payment changes or reassignments. The supervisor decides.
-- Household-level location in the demo.
-- Sending real notifications, or changing anything in the shared HCM app.
-
-### Waves
-
-The full plan, with every change, what it depends on and its proof, is in [six-pm-sharp/docs/plan.md](six-pm-sharp/docs/plan.md). In short:
-
-| Wave | Changes | What it delivers | Done when | Status |
-|---|---|---|---|---|
-| 0. Understand and design | W0-01 to W0-05 | Use case claimed, data check, the 42-point plan reviewed, frozen mock, intent, spec and plan | All five changes pushed | Done, 22 December |
-| 1. Working slice on real data | W1-01 to W1-13 | Service skeleton, rules file, daily run, store, decisions, tomorrow's plan, plan check, the screen on the API, deployment, the page inside the HCM Console | The Close-the-day journey passes on real aggregates from the deployed service | Done, 23 December: built, tested, deployed on the real Postgres data and shown inside the HCM Console. Open: thresholds are assumed; two rules are not read from real data |
-| 2. Follow-up and summaries | W2-01 to W2-04 | No-reply follow-up by the next run, generated day summary, campaign summary, risk lifecycle | An unanswered action reopens by itself; the day summary matches the day's decisions | Built, with tests. Day summary and Campaign summary are drawn from the API on real data |
-| 3. Demo | W3-01 to W3-05 | Demo script, slides, video, final `SUBMISSION.md`, a run-through by someone outside the team | That person completes the journey unaided | Started 22 December (owner: Pradeep): demo script and slides drafted; the 13 journey steps pass in an automated browser at desktop and phone width; a silent recording of the journey exists. Not done: the narrated video, the run-through by a person outside the team, and the last pass on this file once Waves 1 and 2 land |
-
-Wave 1 ran as three streams in parallel: data and rules; store, decisions and plan; screen and deploy.
-
-Risks, open questions and decisions are kept in one place each: risks in [plan.md](six-pm-sharp/docs/plan.md) §7, open questions and dated decisions in [intent.md](six-pm-sharp/docs/intent.md).
+1. Deliver the notice to the team lead's phone, with "got it" and a tick for each instruction.
+2. Read missed children and other teams' work from the shared data. Send leftover work to the mop-up days the campaign already defines.
+3. Take campaigns, boundaries and rule sets from HCM and MDMS in place of our files. Limit each supervisor to their own area.
+4. Keep a full history of changed decisions, and ask for approval before a threshold is loosened.
+5. Pilot in one district and measure how long the evening takes.
 
 ## Known gaps
 
-- Nothing is written back to HCM. Tomorrow's targets, instructions to teams and notifications are stored by our service and shown on screen; nothing is sent.
-- The screen sits inside the console page in a frame. It is not rewritten in the console's own components.
-- The home-page link exists in our build of the console only. In HCM's own console it needs an entry in the shared access settings, which we have not made.
-- Inside the console, HCM confirms the login is live, but the user id is the one the console states (see the integration document).
-- On real data, missed children and work by another team are not read, so seven of the nine rules can fire. On demo Day 2 three risks are raised: the campaign will not finish on time, Team 4 is short by more than it can catch up, and Team 3 reached 44% of its day (lower priority: its gap fits into tomorrow, the cause is not known).
-- Today so far counts only what had reached the server by 14:00, so it can show a later finish day (Day 8 on the demo data) than the evening run (Day 7). The screen says so.
-- Records arrive late. Close the day and the Campaign summary totals count what the latest run knows, so they agree (on the demo data: finish on Day 7). The summary's columns and team rows show each day as of its own evening run and say how many children arrived later. Today so far is a 14:00 estimate and can differ (Day 8 on the demo data).
-- On sample data the screen's wording is the mock's and differs from the service in places (for example the first confirmed plan is "Version 2" on screen and version 1 in the service).
-- The supervisor's area is not taken from their HCM account: every user sees the one demo ward.
-- The store is a file in the container. A new deploy clears the decisions.
-- The phone screens are pictures, not a working app.
-- Thresholds (5% buffer, capacity of about 460 a team a day, 30% for an unusual change) are assumed and need agreeing.
+- **Delivery.** Notices are stored and shown on the supervisor's side. Nothing is pushed to a phone or sent by SMS. The supervisor still briefs the teams.
+- **Acknowledgement.** A team cannot reply, accept, reject or mark a task done. Only the health facility supervisor's "read" is counted.
+- **No writes to HCM.** Targets, instructions and notices stay in our store.
+- **MDMS and boundaries.** Not used. Campaigns, teams and boundary codes come from files we prepared by hand.
+- **Follow-up has no scheduler.** An action is checked when the day is run again. The only background job is the optional hourly check for three rules (`HOURLY_CHECK=1`); its alerts are shown on the rules page and not sent.
+- **Mop-up days** are in the campaign file and not used. Work not done goes to the next days.
+- **History.** A changed decision overwrites the earlier one and an undo removes it. Each confirmed plan version keeps the decisions as they stood.
+- **Two of nine rules have no real data.** Missed children and another team working here run on sample and practice data only.
+- **A silent team counts as zero in the campaign pace** until it syncs, so a "will not finish" risk on such a day may come from missing data alone.
+- **Thresholds are assumed**: 5% buffer, about 460 a team a day for every team, 30% for an unusual change, small counts below 5. A planner can loosen a rule for her own campaign without approval.
+- **Ranking** compares numbers in different units (children, households, doses).
+- **Stock.** Only the count gap is checked. There is no "will run short tomorrow" rule.
+- **Access.** Every user sees the one demo area. Inside the console the user id is taken as the console states it. Sessions are in memory. No locking: the last decision stands.
+- **The store is a file in the container.** A new deploy clears decisions.
+- **Console.** The page sits in a frame, and the home-page link exists in our build only.
+- **ClickHouse source.** A fallback that was run and not hand-checked. "During the day" is not built on it.
+- **Not tested.** No load test, no field use, no run-through by a person outside the team.
 
 ## Team
 
-Hari Prasad, Pradeep Kumar C M, Nikhil Mulinti
+Hari Prasad, Pradeep Kumar C M
