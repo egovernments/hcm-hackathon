@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { RA } from "../../configs/reportAssistant/keys";
-import { alertOff, datesOf, isOver, patchOf, previewRows, runToJob, scheduleToJob, toReport, toSchedule } from "./liveData";
+import { alertOff, datesOf, isOver, patchOf, previewRows, runToJob, runToOutageJob, scheduleToJob, toReport, toSchedule } from "./liveData";
 
 test("a period becomes dates, and the whole campaign none", () => {
   const now = new Date(2026, 11, 23, 12);
@@ -90,4 +90,9 @@ test("an answer picked on a tag is kept as the thread's own steps keep it", () =
   const week = { from: "2026-01-25", to: "2026-01-31" };
   expect(patchOf({ id: "period", value: RA.OPT_WEEK }, areas, now, week)).toEqual({ period: RA.OPT_CUSTOM, ...week });
   expect(patch("period", RA.OPT_CUSTOM, "2026-03-01 → 2026-03-05")).toEqual({ period: RA.OPT_CUSTOM, from: "2026-03-01", to: "2026-03-05" });
+});
+
+test("without campaigns a finished report can only be downloaded, and others offer nothing", () => {
+  expect(runToOutageJob({ id: "1", templateCode: "A", status: "COMPLETED" }, "en_IN")).toMatchObject({ name: "A", actions: ["download"] });
+  expect(runToOutageJob({ id: "2", templateCode: "A", status: "FAILED" }, "en_IN").actions).toEqual([]);
 });

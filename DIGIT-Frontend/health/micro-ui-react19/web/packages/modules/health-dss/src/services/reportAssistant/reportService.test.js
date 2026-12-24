@@ -71,3 +71,14 @@ test("a preview, a new report and one run again carry the user's time zone", asy
   zone.mockRestore();
   expect(sent).toEqual([{ templateCode: "A", timezone: "Africa/Maputo" }, { templateCode: "A", timezone: "Africa/Maputo" }, { templateCode: "A" }]);
 });
+
+test("without a campaign the user's own runs of every campaign are asked for", async () => {
+  let body;
+  const client = createReportClient("/svc", session, async (url, init) => {
+    body = JSON.parse(init.body);
+    return answer(200, { runs: [] });
+  });
+  await client.runs("demo");
+  expect(body.criteria).toEqual({ tenantId: "demo", mine: true });
+  expect(body.limit).toBe(50);
+});
