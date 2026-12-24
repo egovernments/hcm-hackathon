@@ -120,7 +120,7 @@ It has lists for past days of AZT and MR-DN campaigns, made from the sandbox dat
 
 ## Demo video and deck
 - Demo video (3-5 min, link): not ready yet
-- Slide deck (link, and/or a PDF/PPTX in `submission/`): not ready yet
+- Slide deck (link, and/or a PDF/PPTX in `submission/`): `submission/the-daily-dozen-deck.pptx`, 12 slides with speaker notes. It follows one problem from the family's doorstep to the supervisor's list, the answer and the changed rule. The examples are made up
 
 ## Data use
 - The logins in the sandbox data are encrypted, and we do not decrypt them. Superset, the app and our tables show a short code for a team.
@@ -154,6 +154,7 @@ This is our proposal, in this order.
 We will measure three numbers in the pilot: how many recommendations are accepted, how many problems are solved the next day, and on how many days the list was ready before 18:00.
 
 ## What changed since last feedback
+- New: the slide deck, in `submission/`.
 - The app page now reads and saves through our service. Before, it had sample data.
 - The daily run starts by itself and includes the penalty.
 - The app page has filters by severity, and sends all answers with one Submit.
