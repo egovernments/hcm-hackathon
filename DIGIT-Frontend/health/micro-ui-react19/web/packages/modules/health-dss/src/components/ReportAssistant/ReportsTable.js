@@ -3,9 +3,12 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
+import { measured } from "../../hooks/reportAssistant/measured";
 import { FORMATS, PDF_ROW_LIMIT } from "../../services/reportAssistant/files";
 import { nameOf } from "./format";
 
+const measureToolbar = measured("--ra-tools");
+const measureHead = measured("--ra-head");
 const STATES = {
   scheduled: RA.STATE_SCHEDULED,
   running: RA.STATE_RUNNING,
@@ -90,7 +93,7 @@ const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight
 
   return (
     <section className="ra-panel" aria-label={t(RA.TAB_MY_REPORTS)}>
-      <div className="ra-toolbar">
+      <div ref={measureToolbar} className="ra-toolbar">
         <div className="ra-segments">
           {FILTERS.map((item) => (
             <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>
@@ -114,7 +117,7 @@ const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight
         <p className="ra-empty">{t(RA.NO_REPORTS)}</p>
       ) : (
         <table className="ra-jobs">
-          <thead>
+          <thead ref={measureHead}>
             <tr>
               {[RA.COL_REPORT, RA.COL_FORMAT, RA.COL_STATUS, RA.COL_WHEN, RA.COL_ACTIONS].map((key) => (
                 <th key={key} scope="col">

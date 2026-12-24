@@ -1,5 +1,6 @@
 /** The insight cards of the report service: which area to look at and which cards are worth showing. */
 import { RA } from "../../configs/reportAssistant/keys";
+import { labelOf } from "./reportSpec";
 
 /** The deepest area that everything sits under, such as the only state of a country; none when the top level already has several. */
 export const focusArea = async (client, criteria) => {
@@ -50,5 +51,17 @@ export const headline = ({ rule, values = {}, boundaryCode }, nameOf, t) => {
       sentence: fill(t(RA.INSIGHTS_FORECAST), { ...values, area }),
     };
   }
+  if (rule === "STOCK_RISK" && values.balanceCount) {
+    const atRisk = values.lowCount + values.negativeCount;
+    return {
+      figure: `${atRisk}/${values.balanceCount}`,
+      caption: t(RA.INSIGHTS_CAPTION_STOCK),
+      share: (100 * atRisk) / values.balanceCount,
+      sentence: fill(t(RA.INSIGHTS_STOCK), { ...values, area }),
+    };
+  }
   return {};
 };
+
+/** The findings in one line: the first one, or that there is only news of what others use. */
+export const summaryLine = ([card], nameOf, t) => (card ? headline(card, nameOf, t).sentence || labelOf(t, card.titleCode) : t(RA.USAGE_TITLE));

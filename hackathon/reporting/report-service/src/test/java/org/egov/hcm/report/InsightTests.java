@@ -158,6 +158,24 @@ class InsightTests {
     }
 
     @Test
+    void aCardOfALowerAreaCanBeDismissedButNotOneOutsideTheScope() throws Exception {
+        refresh("tenant.a", "CTX-A");
+        Map<String, Object> stock = Map.of("rules", List.of("STOCK_RISK"), "boundaryCode", "BND_PROVINCE_A1");
+        String lower = cards(national, "tenant.a", "CTX-A", stock).getFirst().get("id").asString();
+        call("insights/_acknowledge", national, "tenant.a", Map.of("tenantId", "tenant.a", "ids", List.of(lower))).andExpect(status().isOk());
+        assertThat(cards(national, "tenant.a", "CTX-A", stock)).isEmpty();
+
+        refresh("north", "n0");
+        String parent = cards(national, "north", "n0", Map.of()).getFirst().get("id").asString();
+        String sibling = cards(national, "north", "n0", Map.of("boundaryCode", "N_D2")).getFirst().get("id").asString();
+        for (String outside : List.of(parent, sibling)) {
+            call("insights/_acknowledge", district, "north", Map.of("tenantId", "north", "ids", List.of(outside))).andExpect(status().isNotFound());
+        }
+        assertThat(jdbc.sql("SELECT count(*) FROM insight_ack WHERE user_uuid = :user").param("user", UUID.fromString(district))
+                .query(Long.class).single()).isZero();
+    }
+
+    @Test
     void aCardNotRefreshedForLongIsStale() throws Exception {
         refresh("north", "n0");
         when(clock.instant()).thenReturn(NOW.plusSeconds(3 * 86400));

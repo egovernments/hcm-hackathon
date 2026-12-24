@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { RA } from "../../configs/reportAssistant/keys";
-import { alertOff, datesOf, isOver, previewRows, runToJob, scheduleToJob, toSchedule } from "./liveData";
+import { alertOff, datesOf, isOver, previewRows, runToJob, scheduleToJob, toReport, toSchedule } from "./liveData";
 
 test("a period becomes dates, and the whole campaign none", () => {
   const now = new Date(2026, 11, 23, 12);
@@ -38,6 +38,10 @@ test("made-up area codes in a preview read as words", () => {
   expect(previewRows(preview)).toEqual([{ boundary: "Administrative post 2", name: "Product name 1" }]);
 });
 
+test.each(["ONCE", "DAILY", "WEEKLY", "MONTHLY"])("a schedule of type %s is shown in words", (type) => {
+  expect(scheduleToJob({ id: "s", templateCode: "A", type }, {}, "en_IN", (code) => `<${code}>`).when).toBe(`<HCM_RA_${type}>`);
+});
+
 test("a schedule shows the file type it will make", () => {
   expect(scheduleToJob({ id: "s", templateCode: "A", type: "DAILY", spec: { format: "CSV" } }, {}).format).toBe("CSV");
   expect(scheduleToJob({ id: "s", templateCode: "A", type: "DAILY" }, {}).format).toBeUndefined();
@@ -63,4 +67,10 @@ test("the reason for no alert is given", () => {
   expect(alertOff(running, false, today)).toBe(RA.ALERT_OFF_COLUMN);
   expect(alertOff({ ...running, campaignEndDate: "2026-12-01" }, true, today)).toBe(RA.ALERT_OFF_ENDED);
   expect(alertOff({ ...running, features: [] }, true, today)).toBe(RA.ALERT_OFF_ROLE);
+});
+
+test("a report without its own explanation is described by its name in the user's language", () => {
+  const t = (code) => ({ TITLE: "Couverture" })[code] || code;
+  const template = { code: "A", titleCode: "TITLE", explainCode: "HCM_REPORT_A_LOGIC", filters: [], sheets: [{ columns: [] }] };
+  expect(toReport(t, template, []).description).toBe("Couverture");
 });
