@@ -40,7 +40,9 @@ const readTree = (post, hcm) => post(`/boundary-service/boundary-relationships/_
 export const fetchHcm = async (hcm = config.hcm) => {
   const post = await connect(hcm);
   const tree = await readTree(post, hcm);
-  const messages = await post(`/localization/messages/v1/_search?module=hcm-boundary-${encodeURIComponent(hcm.hierarchyType.toLowerCase())}&locale=en_IN&tenantId=${encodeURIComponent(hcm.tenantId)}`, {}).catch(() => ({}));
+  const readNames = () => post(`/localization/messages/v1/_search?module=hcm-boundary-${encodeURIComponent(hcm.hierarchyType.toLowerCase())}&locale=en_IN&tenantId=${encodeURIComponent(hcm.tenantId)}`, {});
+  // Without names a district has only its code. One more try, and after that the calendar keeps the names it knows
+  const messages = await readNames().catch(readNames).catch((e) => { console.error("HCM district names could not be read:", e.message); return {}; });
   const names = new Map((messages.messages || []).map((m) => [m.code, m.message]));
   const districts = [];
   const walk = (node, state, within) => {
