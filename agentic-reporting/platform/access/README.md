@@ -19,7 +19,7 @@ One file, [`policy.yaml`](policy.yaml), says who may do and see what. **It is th
 |---|---|
 | `hack-access` | the console, 8526. `/health` answers 200 only when the policy can be read |
 | `hack-data` | campaign data with the policy on, 8535. `/healthz`; `/readyz` answers 503 while the rules can't be used |
-| `hack-access-keep.timer` | every 5 minutes: carries people and roles from Keycloak into ClickHouse and Superset. Fails loudly if a Superset dataset without row rules is open to anyone but an administrator |
+| `hack-access-keep.timer` | not in this folder, set it up yourself: `./access keep` every 5 minutes. It carries people and roles from Keycloak into ClickHouse and Superset. Fails loudly if a Superset dataset without row rules is open to anyone but an administrator |
 
 The data service reads ClickHouse (`lib/source.mjs`); [`../warehouse`](../warehouse/README.md) loads it. If ClickHouse is away, it says so and comes back by itself. `lib/duck-source.mjs` is only for Superset, which still reads a copy of the DuckDB file.
 

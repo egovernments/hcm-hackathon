@@ -95,7 +95,7 @@ Every address is a setting that defaults to this machine: [docs/SETTINGS.md](doc
 
 What this leaves out, and why, is in [ci/README.md](ci/README.md).
 
-**Not tested from this copy:** the containers (Keycloak, Superset, ClickHouse, storage) with changed address settings, and every browser, sign-in, storage and gateway test that needs them running.
+**Not tested from this copy:** the containers (Keycloak, Superset, storage) with changed address settings, and every browser, sign-in, storage and gateway test that needs them running. ClickHouse's container was started on another port and loaded.
 
 Other tests ask the running services the same questions as each made-up person, or walk through the app in a browser. Each folder's README names them.
 

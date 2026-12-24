@@ -103,7 +103,7 @@ const shown = ({ next, ...x }) => x;
 const sameChange = (a, b) => a.after === b.after && a.wider === b.wider && JSON.stringify([a.gains, a.losses]) === JSON.stringify([b.gains, b.losses]);
 const expired = (P, c) => ["proposed", "approved"].includes(c.state) && Date.now() - Date.parse(c.approvedAt ?? c.at) > P.data.time_limits.approved_change_days * 864e5;
 
-/** Is the timer (hack-access-keep) still carrying Keycloak's people into the tools in time? null: yes. */
+/** Is the timer (hack-access-keep, see the README) still carrying Keycloak's people into the tools in time? null: yes. */
 function late(P) {
   const most = P.data.limits?.tools_follow_keycloak_minutes ?? 10; let k; try { k = JSON.parse(readFileSync(join(ROOT, "state/keep.json"), "utf8")); } catch { return "It isn't known when Keycloak's roles were last carried into ClickHouse and Superset."; }
   if (!k.lastGood || Date.now() - Date.parse(k.lastGood) > most * 60_000) return `Keycloak's roles were last carried into ClickHouse and Superset ${k.lastGood ? `at ${new Date(k.lastGood).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "at an unknown time"}. The policy allows ${most} minutes, so someone may still have an old role there.${k.why ? ` Reason: ${k.why}` : ""}`;

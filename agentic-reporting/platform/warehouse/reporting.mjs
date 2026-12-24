@@ -59,8 +59,9 @@ async function load(file) {
       const got = Number(await ch(`SELECT count() FROM ${DB}_next.${t}`)), want = Number((await all(`SELECT count(*) AS n FROM ${t}`))[0].n); if (got !== want) throw new Error(`${t}: ${got} rows arrived, not ${want}. The old data is still in place.`); total += got;
     }
     await ch(`CREATE TABLE ${DB}_next.loaded ENGINE = MergeTree ORDER BY tuple() AS SELECT toInt64(${Math.trunc(statSync(file).mtimeMs)}) AS stamp, '${sha(readFileSync(file))}' AS sha256`);
+    await accounts(); // before the data is in its place: a load that was broken off is then done again at the next start
     if (await has(DB)) { await ch(`DROP DATABASE IF EXISTS ${DB}_before`); await ch(`RENAME DATABASE ${DB} TO ${DB}_before`); }
-    await ch(`RENAME DATABASE ${DB}_next TO ${DB}`); await accounts(); console.log(`${Object.keys(tables).length} tables, ${total.toLocaleString("en")} rows are in place`);
+    await ch(`RENAME DATABASE ${DB}_next TO ${DB}`); console.log(`${Object.keys(tables).length} tables, ${total.toLocaleString("en")} rows are in place`);
   } finally { c.closeSync(); db.closeSync(); rmSync(dir, { recursive: true, force: true }); }
 }
 async function back() {
