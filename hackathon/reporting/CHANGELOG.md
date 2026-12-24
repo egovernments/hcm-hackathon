@@ -7,6 +7,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Chat: questions and next steps from the data
 - The starter questions follow the insights of the session: the findings after the first bring their question first, and the question the screen already asks about the first one is left out. At most three.
 - An answer offers one next step: look inside the area it named, or compare with the cycle before. Picking it needs no model call.
+- Fixed: the user performance and daily distribution reports listed a cycle filter that their data cannot serve, so choosing a cycle was refused. The filter is gone; dates still work.
 
 ### Pinned headers
 - The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
