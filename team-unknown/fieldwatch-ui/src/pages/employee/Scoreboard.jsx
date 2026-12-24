@@ -103,7 +103,7 @@ function ByArea({ rows }) {
             <th>Area</th>
             {named && <th>Supervisor</th>}
             <th>Open</th>
-            <th className="r">Escalated</th>
+            <th className="r">Reported</th>
             <th className="r">Closed</th>
             <th className="r">Dismissed</th>
             <th className="r">False alarms</th>
@@ -222,7 +222,7 @@ export default function Scoreboard() {
         <Kpi label="Still open" value={c.open ?? "–"} tone="open" sub="Not closed or dismissed yet." />
         <Kpi label="Closed" value={c.closed ?? "–"} tone="closed" sub="Followed up to the end." />
         <Kpi label="False alarms" value={formatPct(c.dismissalRate, 0)} tone="false" sub={rateSub(c)} />
-        <Kpi label="Escalated" value={c.escalated ?? "–"} tone={c.escalated ? "late" : ""} sub="Went up a level because nobody acted in time." />
+        <Kpi label="Reported" value={c.escalated ?? "–"} tone={c.escalated ? "late" : ""} sub="Nobody acted in time." />
       </div>
       <div className="fw-grid-2 fw-scores-grid">
         <Card aria-labelledby="rule-h">

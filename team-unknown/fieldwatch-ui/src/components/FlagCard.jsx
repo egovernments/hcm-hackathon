@@ -9,7 +9,8 @@ import { AiTag, Button, Notice, SeverityTag, StatusTag, useToast } from "./ui.js
 import { FlagComparison } from "./FlagComparison.jsx";
 import { noteText } from "./FlagParts.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
-import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, LEVELS, STATUS_ORDER, STATUS } from "../utils/constants.js";
+import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, STATUS_ORDER, STATUS } from "../utils/constants.js";
+import { isReported } from "../utils/rights.js";
 import { areaShort, formatDateTime, formatHappened, timerFor } from "../utils/format.js";
 import { useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, isCode } from "../services/errors.js";
@@ -50,7 +51,7 @@ export function FlagMeta({ flag, tz }) {
       <li className="fw-tags">
         <SeverityTag severity={flag.severity} />
         {FINAL_STATUSES.includes(flag.status) && <StatusTag status={flag.status} />}
-        {flag.level > 1 && <span className="fw-tag escalated">Escalated to {LEVELS[flag.level].toLowerCase()}</span>}
+        {isReported(flag) && <span className="fw-tag escalated">Reported</span>}
       </li>
       <li>Area <b title={flag.areaPath}>{flag.areaName || areaShort(flag.areaPath)}</b></li>
       <li>{flag.workerRef ? <>Worker <b title={flag.workerRef}>{flag.workerName || flag.workerRef}</b></> : <b>Whole area, no single worker</b>}</li>
@@ -90,7 +91,7 @@ function Recorded({ flag }) {
  * step. Buttons come only from allowedActions.
  *
  * With autoStart, a new flag the user may review starts by itself, once: the first
- * time autoStart is true decides. A flag that escalates to the user later, while
+ * time autoStart is true decides. A flag the user may start only later, while
  * the page is open, waits for the button. So does one that could not start.
  */
 export function NextStep({ flag, tz, now, autoStart = false }) {
@@ -120,9 +121,8 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
   const actions = ACTION_ORDER.filter((a) => (flag.allowedActions || []).includes(a));
   const action = actions[0]; // DISMISS is last in the order, so it leads only when it is all there is
   const final = FINAL_STATUSES.includes(flag.status);
-  // The engine sends no reason: an open flag without actions has not reached the user's level.
   const readOnly = final ? null : flag.readOnlyReason || (!actions.length
-    ? "This flag has not been escalated to your level. You can read it, and act on it once it is." : null);
+    ? "You can read this flag, but not change it." : null);
   const timer = timerFor(flag, now, tz);
   const late = timer?.tone === "overdue";
   const due = flag.status === "NEW" && flag.ackDueAt ? ["Start by", flag.ackDueAt] : ["Close by", flag.closeDueAt];
@@ -130,7 +130,7 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
 
   return (
     <div className={`fw-next ${final ? "done" : ""}`}>
-      <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : flag.passedOn ? "No longer yours to decide" : "Nothing for you to do yet"}</h2>
+      <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : isReported(flag) ? "Reported" : "Nothing for you to do yet"}</h2>
       {deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
       {action && <p className="help">{ACTIONS[action].askHelp}{action !== "DISMISS" && actions.includes("DISMISS") && " Dismiss it if there is an innocent reason."}</p>}
       {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}

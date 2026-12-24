@@ -1,35 +1,35 @@
-// Who may change a flag. The engine lets the levels below keep their rights after an escalation;
-// the dashboard does not: an escalated flag belongs to the level it was sent to.
+// Who may see and change a flag. A flag nobody handled in time is reported, by itself, to the district supervisor
+// and the campaign manager. From then on nobody can change it. The engine calls this an escalation and raises the
+// flag's level above 1; it still allows more than this, so the dashboard applies the rule.
 
-import { ACTION_FROM, ACTION_ORDER, LEVELS, FINAL_STATUSES, STATUS } from "./constants.js";
+import { ACTION_FROM, ACTION_ORDER, FINAL_STATUSES, STATUS } from "./constants.js";
 
-/** Flags go up to this level at most, so an account above it (level 4, the country) shares the flags that got there. */
-const TOP_LEVEL = Math.max(...Object.keys(LEVELS).map(Number));
+const OPEN_LEVEL = 1; // the field supervisor's own; above it the flag was reported
 
-const levelsOf = (flag, me) => (me?.assignments || []).filter((a) => flag.areaPath?.startsWith(a.areaPath)).map((a) => Math.min(a.level, TOP_LEVEL));
+export const isReported = (flag) => flag?.level > OPEN_LEVEL;
 
-/** True when the flag was escalated past the user: they had it, and a higher level has it now. */
-export function isPassedOn(flag, me) {
-  const mine = levelsOf(flag, me);
-  return !mine.includes(flag.level) && mine.some((level) => level < flag.level);
+/** True for district supervisors and campaign managers: they read the reported flags, and only those. */
+export const isReader = (me) => me?.assignments?.length > 0 && me.assignments.every((a) => a.level > OPEN_LEVEL);
+
+/** Whether the user may change the flag. Used where the engine's answer does not say. */
+export const mayAct = (flag, me) => !isReported(flag) && !isReader(me) && (flag.canAct ?? true);
+
+export const REPORTED_TEXT = "Nobody handled this flag in time, so it was reported to the district supervisor and the campaign manager. It can be read, but no longer changed.";
+
+/** A flag as this user may use it: no steps once it was reported. The engine reports in steps; the first one counts. */
+export function withRights(flag, me) {
+  if (!flag) return flag;
+  const first = flag.trail?.findIndex((t) => t.action === "ESCALATED");
+  const trail = flag.trail?.filter((t, i) => t.action !== "ESCALATED" || i === first);
+  if (isReported(flag)) return { ...flag, trail, canAct: false, allowedActions: [], readOnlyReason: FINAL_STATUSES.includes(flag.status) ? null : REPORTED_TEXT };
+  return isReader(me) ? { ...flag, canAct: false, allowedActions: [] } : flag;
 }
 
-/** Whether the user may change the flag: only at the level it is at now. Used where the answer does not say. */
-export const mayAct = (flag, me) => !isPassedOn(flag, me) && (flag.canAct ?? (!me?.assignments || levelsOf(flag, me).some((level) => level <= flag.level)));
-
-export const passedOnText = (level) => `Escalated to the ${LEVELS[level].toLowerCase()}. You can read it, but no longer change it.`;
-
-/** A flag as this user may use it: no steps once it was escalated past them. */
-export const withRights = (flag, me) =>
-  flag && !FINAL_STATUSES.includes(flag.status) && isPassedOn(flag, me)
-    ? { ...flag, canAct: false, allowedActions: [], passedOn: true, readOnlyReason: passedOnText(flag.level) }
-    : flag;
-
-/** A group with its flags, the same way. `known` are its flags with their level and area, which the group itself does not give. */
-export function groupWithRights(group, known, me) {
-  const passed = new Set(known.filter((f) => isPassedOn(f, me)).map((f) => f.id));
-  if (!passed.size) return group;
-  const flags = group.flags.map((f) => (passed.has(f.id) ? { ...f, canAct: false, passedOn: !FINAL_STATUSES.includes(f.status) } : f));
+/** A group without its reported flags' steps. `known` are its flags with their level, which the group itself does not give. */
+export function groupWithRights(group, known) {
+  const reported = new Set(known.filter(isReported).map((f) => f.id));
+  if (!reported.size) return group;
+  const flags = group.flags.map((f) => (reported.has(f.id) ? { ...f, canAct: false, reported: true } : f));
   // The steps of the earliest status among the flags that are left, as the engine picks them.
   const left = new Set(flags.filter((f) => f.canAct).map((f) => f.status));
   const status = Object.keys(STATUS).find((s) => left.has(s));

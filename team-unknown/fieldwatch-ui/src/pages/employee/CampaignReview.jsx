@@ -74,7 +74,7 @@ function Outcome({ c, groups, nameOf, asOf }) {
       { label: "Dismissed as false alarms", value: (g) => g.dismissed },
       { label: "False-alarm rate", value: (g) => formatPct(g.dismissalRate, 0) },
       { label: "Still open", value: (g) => g.open },
-      { label: "Escalated", value: (g) => g.escalated },
+      { label: "Reported", value: (g) => g.escalated },
     ], groups));
   return (
     <>
@@ -88,7 +88,7 @@ function Outcome({ c, groups, nameOf, asOf }) {
           sub={decided ? `${c.dismissed} of ${plural(decided, "checked flag")} dismissed.` : "No flag is confirmed or dismissed yet."}
         />
         <Kpi label="Still open" value={c.open ?? "–"} tone="open" sub="Carry these into the next round." />
-        <Kpi label="Escalated" value={c.escalated ?? "–"} tone={c.escalated ? "late" : ""} sub="Nobody acted in time." />
+        <Kpi label="Reported" value={c.escalated ?? "–"} tone={c.escalated ? "late" : ""} sub="Nobody acted in time." />
         {c.medianFlagToCloseMin != null && ( // the engine has no median for a few flags or a clock that stands still
           <Kpi label="Time to close" value={formatDuration(c.medianFlagToCloseMin)} sub={`The median over ${plural(c.closed, "closed flag")}.`} />
         )}
@@ -109,7 +109,7 @@ function Outcome({ c, groups, nameOf, asOf }) {
                   <th className="r">Still open</th>
                   <th className="r">Confirmed</th>
                   <th className="r">False alarms</th>
-                  <th className="r">Escalated</th>
+                  <th className="r">Reported</th>
                 </tr>
               </thead>
               <tbody>
@@ -253,7 +253,7 @@ function NextRound({ rows, nameOf, asOf }) {
       { label: "Confirmed problems", value: (r) => r.confirmed ?? 0 },
       { label: "Still open", value: (r) => r.open ?? 0 },
       { label: "Coverage gaps", value: (r) => r.coverageGaps ?? 0 },
-      { label: "Escalated", value: (r) => r.escalated ?? 0 },
+      { label: "Reported", value: (r) => r.escalated ?? 0 },
     ], list));
   return (
     <Card aria-labelledby="cr-next-h">
@@ -274,7 +274,7 @@ function NextRound({ rows, nameOf, asOf }) {
                 <th className="r">Confirmed problems</th>
                 <th className="r">Still open</th>
                 <th className="r">Coverage gaps</th>
-                <th className="r">Escalated</th>
+                <th className="r">Reported</th>
               </tr>
             </thead>
             <tbody>

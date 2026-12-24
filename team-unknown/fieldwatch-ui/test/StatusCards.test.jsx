@@ -20,7 +20,7 @@ test("each card's count is the list it opens, and one card is always on", async 
   const cards = within(await screen.findByRole("group", { name: "Show flags by status" }));
   await waitFor(() => expect(cards.queryAllByText("–")).toEqual([]));
   const buttons = cards.getAllByRole("button");
-  expect(buttons.map((b) => b.querySelector(".label").textContent)).toEqual(["All flags", "Open", "High severity", "Escalated", "Closed", "Dismissed"]);
+  expect(buttons.map((b) => b.querySelector(".label").textContent)).toEqual(["All flags", "Open", "High severity", "Reported", "Closed", "Dismissed"]);
   expect(buttons[1].getAttribute("aria-pressed")).toBe("true"); // the page opens on Open
   for (const button of buttons) {
     fireEvent.click(button);

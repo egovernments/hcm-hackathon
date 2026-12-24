@@ -26,7 +26,7 @@ function centreOf(feature) {
   return [lat, lng];
 }
 
-export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSelectArea, variant = "home", label = "Map of your areas" }) {
+export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSelectArea, variant = "home", label = "Map of your areas", word = "Open" }) {
   const el = useRef(null);
   const map = useRef(null);
   const layer = useRef(null);
@@ -93,7 +93,7 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
       const latlng = centreOf(f);
       bounds.push(latlng);
       if (f.geometry.type === "Polygon") f.geometry.coordinates[0].forEach((p) => bounds.push([p[1], p[0]]));
-      const counted = variant === "page" ? "" : `<br><b>${c.open}</b> open${c.high ? ` · <span class="hi">▲${c.high}</span>` : ""}`;
+      const counted = variant === "page" ? "" : `<br><b>${c.open}</b> ${word.toLowerCase()}${c.high ? ` · <span class="hi">▲${c.high}</span>` : ""}`;
       // No size or anchor: the label centres itself on the point (CSS translate).
       const icon = L.divIcon({ className: "", html: `<div class="fw-area-label">${escapeHtml(f.properties.name)}${counted}</div>`, iconSize: null });
       const marker = L.marker(latlng, { icon, keyboard: false, interactive: !!onSelectArea });
@@ -118,7 +118,7 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
         map.current.fitBounds(box, { padding: [12, 12], maxZoom: 15 });
       }
     }
-  }, [areas, byPath, selectedArea, highlightArea, onSelectArea, variant]);
+  }, [areas, byPath, selectedArea, highlightArea, onSelectArea, variant, word]);
 
   return (
     <div className="fw-map-wrap">
@@ -126,12 +126,12 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
       <div className="fw-map-legend">
         {variant !== "page" && (
           <>
-            <span>Open flags per area:</span>
+            <span>{word} flags per area:</span>
             <span className="ramp" aria-hidden="true">
               {RAMP.map((c) => <span key={c} style={{ background: c }} />)}
             </span>
             <span>0 → {RAMP.length - 1}+</span>
-            <span><span className="fw-sev high"><i aria-hidden="true">▲</i></span> high, open</span>
+            <span><span className="fw-sev high"><i aria-hidden="true">▲</i></span> high, {word.toLowerCase()}</span>
           </>
         )}
         <label className="fw-check">
@@ -144,20 +144,20 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
 }
 
 /** The same counts as the map, as a table that also filters the list. */
-export function AreaTable({ counts = [], selectedArea, onSelectArea }) {
+export function AreaTable({ counts = [], selectedArea, onSelectArea, word = "Open" }) {
   if (!counts.length) return null;
   // The engine's summary has no escalated count per area yet.
   const withEscalated = counts.some((a) => a.escalated !== undefined);
   return (
     <div className="fw-table-wrap">
       <table className="fw-table">
-        <caption className="fw-sr">Open flags per area</caption>
+        <caption className="fw-sr">{word} flags per area</caption>
         <thead>
           <tr>
             <th>Area</th>
-            <th className="r">Open</th>
+            <th className="r">{word}</th>
             <th className="r">High</th>
-            {withEscalated && <th className="r">Escalated</th>}
+            {withEscalated && <th className="r">Reported</th>}
           </tr>
         </thead>
         <tbody>

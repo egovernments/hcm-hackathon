@@ -60,7 +60,7 @@ export const TRAIL_ACTION = {
   CONTEXT_UPDATED: "Notes updated",
   EMAIL_SENT: "Email sent",
   EMAIL_FAILED: "Email failed",
-  ESCALATED: "Escalated",
+  ESCALATED: "Reported",
   START_REVIEW: "Review started",
   CONFIRM: "Validated",
   RECORD_ACTION: "Action recorded",
@@ -168,8 +168,8 @@ export const ROLES = {
 /** One line per role for the sign-in screen. */
 export const ROLE_SUMMARY = {
   FIELD_SUPERVISOR: "Reviews the flags in their wards and follows each one to closure.",
-  DISTRICT_SUPERVISOR: "Sees every ward in the district and gets flags nobody picked up in time.",
-  CAMPAIGN_MANAGER: "Sees the whole campaign, gets the last escalation level, and approves rule changes.",
+  DISTRICT_SUPERVISOR: "Reads the flags in the district that nobody handled in time.",
+  CAMPAIGN_MANAGER: "Reads the reported flags of the whole campaign, and approves rule changes.",
 };
 
 export const LEVELS = { 1: "Field supervisor", 2: "District supervisor", 3: "Campaign manager" };

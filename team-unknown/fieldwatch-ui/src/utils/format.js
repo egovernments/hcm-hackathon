@@ -69,7 +69,7 @@ export const formatNumber = (n) => (n == null ? "–" : Number(n).toLocaleString
  * Without a campaign clock (the engine has no replay yet) it shows the deadline itself.
  */
 export function timerFor(flag, now, tz = DEFAULT_TZ) {
-  if (!flag) return null;
+  if (!flag || flag.level > 1) return null; // a reported flag waits for nobody
   if (now == null) {
     if (flag.status === "NEW" && flag.ackDueAt) return { text: `Start review by ${formatDateTime(flag.ackDueAt, tz)}`, tone: "calm" };
     if (flag.closeDueAt && !["CLOSED", "DISMISSED"].includes(flag.status)) return { text: `Close by ${formatDateTime(flag.closeDueAt, tz)}`, tone: "calm" };

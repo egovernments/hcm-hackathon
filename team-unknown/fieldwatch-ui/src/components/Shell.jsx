@@ -7,6 +7,7 @@ import { API_MODE } from "../services/http.js";
 import { LEVELS, ROLES, SPEEDS } from "../utils/constants.js";
 import { formatDate, formatTime, initials } from "../utils/format.js";
 import { canReviewCampaign } from "../utils/campaignReview.js";
+import { isReader } from "../utils/rights.js";
 
 const SessionContext = createContext(null);
 
@@ -266,7 +267,7 @@ export function SignedInShell() {
   const location = useLocation();
   const live = useLiveUpdates(!!me);
   const topRef = useTopHeight(!!me);
-  const ask = useAsk(!!me);
+  const ask = useAsk(!!me && !isReader(me)); // its answers cover every flag, and readers see only reported ones
   // A new page opens at its top.
   useEffect(() => {
     window.scrollTo(0, 0);

@@ -27,7 +27,7 @@ import { decideGroup, formGroups, searchGroups } from "./groups.js";
 import { dayAdvice, decideLearned, newLearning, searchLearning, startLearning } from "./learning.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
 import { plural } from "../utils/format.js";
-import { passedOnText } from "../utils/rights.js";
+import { REPORTED_TEXT } from "../utils/rights.js";
 
 const ENGINE = import.meta.env.VITE_MOCK_PROFILE === "engine";
 const TENANT = "demo";
@@ -37,7 +37,7 @@ const HOUR = 60 * MIN;
 const LATENCY_MS = 120;
 const SESSION_KEY = "fw_mock_session";
 const WAIT = { high: 30 * MIN, medium: 4 * HOUR, low: null };
-const MAX_LEVEL = { high: 3, medium: 2, low: 1 };
+const MAX_LEVEL = { high: 2, medium: 2, low: 1 }; // reported once, to both levels above the field
 const SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
 const mostUrgent = (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || (a.ackDue ?? Infinity) - (b.ackDue ?? Infinity) || a.id - b.id;
 const isOverdue = (f) => !FINAL.has(f.status) && Boolean((f.ackDue && db.now > f.ackDue) || (f.closeDue && db.now > f.closeDue));
@@ -54,7 +54,6 @@ const FLAG_SHARE = 0.5;
 // The engine design asks for 5 dismissals before a suggestion. The demo day is
 // short, so the mock asks for 2; the real engine should keep 5.
 const SUGGESTION_MIN_DISMISSALS = 2;
-const LEVEL_ROLE = { 1: "field supervisor", 2: "district supervisor", 3: "campaign manager" };
 const RULE_ACTIONS = { ACTIVATE: ["DRAFT", "PAUSED"], PAUSE: ["ACTIVE"], REJECT: ["DRAFT"] };
 
 const MOVES = {
@@ -260,9 +259,8 @@ function release(f) {
 
 function escalate(f, time, why) {
   f.level += 1;
-  const role = LEVEL_ROLE[f.level];
-  f.trail.push({ at: time, actor: "engine", action: "ESCALATED", comments: `${why}. Sent to the ${role}, who decides now; the level below can only read it.` });
-  if (!ENGINE) f.trail.push({ at: time, actor: "dispatcher", action: "EMAIL_SENT", comments: `Emailed the ${role}.` });
+  f.trail.push({ at: time, actor: "engine", action: "ESCALATED", comments: `${why}. Reported to the district supervisor and the campaign manager.` });
+  if (!ENGINE) f.trail.push({ at: time, actor: "dispatcher", action: "EMAIL_SENT", comments: "Emailed the district supervisor and the campaign manager." });
   markChanged(f, "escalated");
 }
 
@@ -319,7 +317,7 @@ function requireManager(user) {
 }
 const inAreas = (user, areaPath) => user.areas.some((p) => areaPath.startsWith(p));
 const canSee = (user, f) => f.released && inAreas(user, f.areaPath);
-const canAct = (user, f) => canSee(user, f) && f.level === user.level; // stricter than the engine: see utils/rights.js
+const canAct = (user, f) => canSee(user, f) && user.level === 1 && f.level === 1; // stricter than the engine: see utils/rights.js
 function visibleFlag(user, id) {
   const f = db.flags.get(Number(id));
   if (!f || !canSee(user, f)) notFound();
@@ -450,9 +448,7 @@ function validCommentCheck(c, action) {
 }
 
 function readOnlyReason(user, f) {
-  if (f && f.level > user.level) return passedOnText(f.level);
-  if (user.level === 2) return "Not escalated to you yet. The field supervisor is responsible for this flag; you can act once it is escalated.";
-  if (user.level === 3) return "Not escalated to the campaign manager yet. You can read it; the supervisors are responsible.";
+  if (f && f.level > 1) return REPORTED_TEXT;
   return f && FINAL.has(f.status) ? "This flag is final." : "You can read this flag but not change it.";
 }
 

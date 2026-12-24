@@ -88,14 +88,18 @@ test("a step that one flag refuses is undone for the others", async () => {
   expect((await group(g.id)).flags.every((f) => f.status === "IN_REVIEW")).toBe(true);
 });
 
-test("a campaign manager acts only on the flags that reached them", async () => {
+test("a reported flag stays as it is, and those above the field decide on none", async () => {
   as("cm-samuel");
-  const g = await find((c) => c.kind === "WORKER" && c.escalated);
-  expect(g.flags.filter((f) => f.canAct)).toHaveLength(1);
-  const result = await decide(g, { action: "START_REVIEW" });
-  expect(result.Decided).toHaveLength(1);
-  expect(result.Skipped).toEqual([expect.objectContaining({ reason: "NOT_ESCALATED" })]);
-  expect(await find(sync)).toMatchObject({ canAct: false, allowedActions: [] });
+  const id = (await find((c) => c.kind === "WORKER" && c.escalated)).id;
+  expect(await group(id)).toMatchObject({ canAct: false, allowedActions: [] });
+  for (const user of ["sup-aisha", "sup-ravi"]) {
+    as(user);
+    const g = await group(id);
+    if (!g) continue;
+    const result = await decide(g, { action: "START_REVIEW" });
+    expect(result.Skipped).toEqual([expect.objectContaining({ reason: "NOT_ESCALATED" })]);
+    expect(result.Decided).toHaveLength(g.flags.length - 1);
+  }
 });
 
 test("an empty or foreign decision is refused", async () => {

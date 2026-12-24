@@ -3,7 +3,7 @@
 // Left: what happened. Right, always in view: the next step and the history.
 
 import { Link, useLocation, useParams } from "react-router-dom";
-import { Card, ErrorState, Loader, StatusTag } from "../../components/ui.jsx";
+import { Card, ErrorState, Loader, Notice, StatusTag } from "../../components/ui.jsx";
 import { FlagMeta, FlagSummary, NextStep, StepTrack } from "../../components/FlagCard.jsx";
 import { compareFlag } from "../../utils/compare.js";
 import { ActivityChart, Evidence, Trail } from "../../components/FlagParts.jsx";
@@ -12,6 +12,7 @@ import { AreaMap } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import { useActivity, useAreas, useCampaignNow, useFlag, useFlagsInFull, useRuleVersions } from "../../hooks/fieldwatch/index.js";
 import { CHECKS, REASONS, RULE_INFO } from "../../utils/constants.js";
+import { isReader, isReported } from "../../utils/rights.js";
 import { areaShort, formatDateTime, formatHappened, formatTime, isWholeDay, paramList, paramValue, ruleSentence } from "../../utils/format.js";
 
 /** How many of a worker's other flags are read in full when the engine sends only their ids. */
@@ -54,13 +55,14 @@ export default function FlagDetails() {
   const { id } = useParams();
   // A flag opened from its group is only being looked at: the group's one decision covers it.
   const fromGroup = useLocation().state?.group != null;
-  const { tz } = useSession();
+  const { me, tz } = useSession();
+  const reader = isReader(me); // sees reported flags only, among the worker's other flags too
   const now = useCampaignNow();
   const flag = useFlag(id);
   const activity = useActivity(flag.data ? id : null);
   const areas = useAreas();
   // An older engine sends only the ids of the worker's other flags, so read the first ones.
-  const bare = activity.data && !activity.data.otherFlags ? (activity.data.otherFlagIds || []).slice(0, OTHERS).map((o) => ({ id: o })) : [];
+  const bare = activity.data && (reader || !activity.data.otherFlags) ? (activity.data.otherFlagIds || []).slice(0, reader ? 200 : OTHERS).map((o) => ({ id: o })) : [];
   const known = new Map(useFlagsInFull(bare).data?.map((o) => [o.id, o]));
 
   if (flag.isLoading) return <Loader label="Loading flag" />;
@@ -71,8 +73,11 @@ export default function FlagDetails() {
   }
   const f = flag.data;
   const focusHour = isWholeDay(f.eventAt, tz) ? null : Number(formatTime(f.eventAt, tz).slice(0, 2));
-  const others = activity.data?.otherFlagIds || [];
-  const history = activity.data?.otherFlags || others.map((o) => {
+  if (reader && !isReported(f)) {
+    return <Notice tone="info" title="This flag was not reported">The field supervisor still has time to handle it. You see a flag once it is reported. <Link to="/">Go to the reported flags</Link></Notice>;
+  }
+  const others = (activity.data?.otherFlagIds || []).filter((o) => !reader || isReported(known.get(o)));
+  const history = (!reader && activity.data?.otherFlags) || others.map((o) => {
     const { title, status, eventAt, trail = [] } = known.get(o) || {};
     return { id: o, title, status, eventAt, reasonCode: status === "DISMISSED" ? trail.findLast((t) => t.action === "DISMISS")?.reasonCode : null };
   });

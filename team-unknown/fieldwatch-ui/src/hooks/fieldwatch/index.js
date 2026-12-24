@@ -9,7 +9,7 @@ import { CHANGED_CODES, isCode, isStatus, notBuilt } from "../../services/errors
 import { USE_MOCK, apiBase } from "../../services/http.js";
 import { areaShort, isoDay } from "../../utils/format.js";
 import { FINAL_STATUSES, PAGE_SIZE } from "../../utils/constants.js";
-import { groupWithRights, withRights } from "../../utils/rights.js";
+import { groupWithRights, isReported, withRights } from "../../utils/rights.js";
 
 export const keys = {
   me: ["me"],
@@ -169,21 +169,25 @@ export function useFlag(id) {
 export const useActivity = (id) => useQuery({ queryKey: keys.activity(id), queryFn: () => S.activity(id), enabled: id != null });
 /** Flags with this status, closed ones too: the engine's summary counts only open flags. */
 export const useFlagCount = (status) => useQuery({ queryKey: keys.flagCount(status), queryFn: () => S.countFlags({ status: [status] }) });
+/** A single flag that was reported cannot be reviewed from the groups either. */
+const lockReported = (page) => page && { ...page, Cases: page.Cases.map((c) => (c.escalated && c.flagId ? { ...c, canAct: false } : c)) };
 /** Open flags in groups. null when the engine has no grouping. */
 export const useGroups = (area, enabled) =>
-  useQuery({ queryKey: keys.groups(area), queryFn: optional(() => S.groups(area)), enabled, ...missingStays });
+  useQuery({ queryKey: keys.groups(area), queryFn: optional(() => S.groups(area)), enabled, select: lockReported, ...missingStays });
+/** Every reported flag in the user's areas: all that district supervisors and campaign managers see. */
+export const useReported = (enabled) =>
+  useQuery({ queryKey: keys.flags("reported"), queryFn: async () => (await S.allFlags({ escalated: true })).Flags.filter(isReported), enabled });
 export function useGroup(id) {
-  const qc = useQueryClient();
   return useQuery({
     queryKey: keys.group(id),
     queryFn: async () => {
       const group = await S.group(id);
       if (!group?.escalated || !group.flags) return group;
-      // The group does not say which of its flags went up, so read their levels.
+      // The group does not say which of its flags were reported, so read their levels.
       const ids = group.flags.filter((f) => !FINAL_STATUSES.includes(f.status)).map((f) => f.id);
       const known = [];
       for (let i = 0; i < ids.length; i += 50) known.push(...(await S.flagsInFull(ids.slice(i, i + 50))));
-      return groupWithRights(group, known, qc.getQueryData(keys.me));
+      return groupWithRights(group, known);
     },
   });
 }

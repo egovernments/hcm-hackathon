@@ -331,7 +331,7 @@ fieldset.fw-field { border: 0; padding: 0; margin: 0 0 14px; }
 
 /* ------------------------------------------------------------- home */
 .fw-overview { display: grid; gap: 12px; margin-bottom: 16px; justify-items: start; }
-.fw-counters { width: 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.fw-counters { width: 100%; display: grid; grid-template-columns: repeat(var(--cards, 6), minmax(0, 1fr)); gap: 12px; }
 .fw-counter { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; padding: 10px 14px; border: 0; border-top: 4px solid var(--fw-header); border-radius: var(--fw-radius-card); background: var(--fw-surface); box-shadow: var(--fw-shadow); text-align: left; }
 .fw-counter .label { flex-basis: 100%; font-size: 15px; font-weight: 700; line-height: 20px; }
 .fw-counter b { font-size: 28px; line-height: 36px; color: var(--fw-header); }
@@ -339,8 +339,8 @@ fieldset.fw-field { border: 0; padding: 0; margin: 0 0 14px; }
 .fw-counter small.late { color: var(--fw-error); font-weight: 700; }
 .fw-counter.high { border-top-color: var(--fw-error); }
 .fw-counter.high b { color: var(--fw-error); }
-.fw-counter.escalated { border-top-color: var(--fw-warn-line); }
-.fw-counter.escalated b { color: var(--fw-warn-ink); }
+.fw-counter.escalated, .fw-counter.reported { border-top-color: var(--fw-warn-line); }
+.fw-counter.escalated b, .fw-counter.reported b { color: var(--fw-warn-ink); }
 .fw-counter.closed { border-top-color: var(--fw-success); }
 .fw-counter.closed b { color: var(--fw-success); }
 .fw-counter.dismissed, .fw-counter.all { border-top-color: var(--fw-sev-low); }
@@ -801,7 +801,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 
 /* ----------------------------------------------------- responsiveness */
 @media (max-width: 1240px) {
-  .fw-counters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fw-counters { grid-template-columns: repeat(var(--cards-mid, 3), minmax(0, 1fr)); }
   .fw-table.fw-queue th, .fw-table.fw-queue td { padding-left: 10px; padding-right: 10px; }
   .fw-queue .issue { min-width: 180px; }
 }

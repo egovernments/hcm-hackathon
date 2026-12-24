@@ -23,7 +23,7 @@ const show = (flag) =>
 
 test("an open flag with no allowed actions says why, and has no buttons", () => {
   show({});
-  expect(screen.getByText(/not been escalated to your level/)).toBeTruthy();
+  expect(screen.getByText(/You can read this flag, but not change it/)).toBeTruthy();
   expect(screen.queryAllByRole("button")).toEqual([]);
 });
 
@@ -186,7 +186,7 @@ test("history is newest first, names each step once, and folds the older part", 
   const items = () => screen.getAllByRole("listitem").map((li) => li.textContent);
   expect(items()).toHaveLength(2);
   expect(items()[0]).toMatch(/^Review started .*by u$/);
-  expect(items()[1]).toContain("Escalated");
+  expect(items()[1]).toContain("Reported");
   expect(items()[1]).not.toContain("Raised → Raised");
   fireEvent.click(screen.getByRole("button", { name: "Show 1 earlier" }));
   expect(items()[2]).toContain("Raised");

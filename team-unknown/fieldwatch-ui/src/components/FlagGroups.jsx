@@ -15,7 +15,7 @@ import "../styles/groups.css";
 export const lastView = {};
 
 const LANES = {
-  DO_NOW: { label: "Do now", hint: "Due soon, escalated, far above the limit, or often confirmed before" },
+  DO_NOW: { label: "Do now", hint: "Due soon, reported, far above the limit, or often confirmed before" },
   QUICK_CHECK: { label: "Quick check", hint: "Flags like these were often dismissed before" },
   CAN_WAIT: { label: "Can wait", hint: "Not urgent, and past decisions on flags like these show no clear pattern" },
 };

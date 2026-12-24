@@ -3,12 +3,12 @@ import { SeverityTag, StatusTag, Loader, ErrorState } from "./ui.jsx";
 import { EmptyFlags } from "./EmptyFlags.jsx";
 import { Pager } from "./Pager.jsx";
 import { areaShort, formatDateTime, formatHappened, plural, timerFor } from "../utils/format.js";
-import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO, SEVERITY, STATUS, rowLabel } from "../utils/constants.js";
-import { isPassedOn, mayAct, passedOnText } from "../utils/rights.js";
+import { BECAUSE, OPEN_STATUSES, RULE_INFO, SEVERITY, STATUS, rowLabel } from "../utils/constants.js";
+import { REPORTED_TEXT, isReader, isReported, mayAct } from "../utils/rights.js";
 import "../styles/agent.css";
 
 /** The statuses behind each card above the list. */
-const VIEWS = { open: OPEN_STATUSES, closed: ["CLOSED"], dismissed: ["DISMISSED"], all: [] };
+const VIEWS = { open: OPEN_STATUSES, closed: ["CLOSED"], dismissed: ["DISMISSED"], all: [], reported: [], unstarted: ["NEW"], unfinished: OPEN_STATUSES.slice(1) };
 
 /**
  * "28 deliveries in 10 min" / "64% of deliveries far from …", and the limit in
@@ -135,13 +135,13 @@ function FlagRow({ item, now, tz, me, nameOf }) {
       <td data-label="Status">
         <span className="fw-tags">
           <StatusTag status={item.status} />
-          {item.level > 1 && <span className="fw-tag escalated" title={`Escalated to ${LEVELS[item.level].toLowerCase()}`}>Escalated</span>}
-          {!canAct && OPEN_STATUSES.includes(item.status) && <span className="fw-tag readonly" title={isPassedOn(item, me) ? passedOnText(item.level) : "You can read this flag but not change it"}>Read only</span>}
+          {isReported(item) && <span className="fw-tag escalated" title="Reported to the district supervisor and the campaign manager">Reported</span>}
+          {!canAct && !isReader(me) && OPEN_STATUSES.includes(item.status) && <span className="fw-tag readonly" title={isReported(item) ? REPORTED_TEXT : "You can read this flag but not change it"}>Read only</span>}
         </span>
       </td>
       <td data-label="Area">{item.areaName || nameOf(item.areaPath)}</td>
       <td data-label="Worker" title={item.workerRef || undefined}>{item.workerName || item.workerRef || "Whole area"}</td>
-      <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : OPEN_STATUSES.includes(item.status) ? <span className="fw-small fw-muted">No deadline</span> : "–"}</td>
+      <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : OPEN_STATUSES.includes(item.status) && !isReported(item) ? <span className="fw-small fw-muted">No deadline</span> : "–"}</td>
       <td className="act">
         <Link className="fw-btn small" to={`/flags/${item.id}`} aria-label={`${label}: flag #${item.id}`}>
           {label}
