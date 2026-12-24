@@ -17,6 +17,7 @@ import { NO_DEMO, passOn } from "./access.mjs";
 import { NoOne, callData, whoAsks } from "./lens.mjs";
 import { askJson, asksOf } from "./ask-report.mjs";
 import { NotThis, closerMark, lookCloser } from "./drill.mjs";
+import { oneValue } from "./onevalue.mjs";
 import { aboutCycle, untimed } from "../src/untimed.mjs";
 import { lowActivityOf, withRecords, withoutZeros } from "./missing.mjs";
 import { whereStarted } from "../src/read/started.mjs";
@@ -396,7 +397,7 @@ async function readPage(id, rest, r, u) {
   report.files = await may; const all = root.outside === undefined && root.target && report.sections.some((s) => [s.query?.measure, ...(s.query?.measures ?? [])].includes(F.K.share)) ? root.treated / root.target : null;
   if (report.spec && all !== null && pct(all) !== pct(F.counted(root).share)) report.fileNote = `It also counts places with no target, so its share is ${pct(all)}.`;
   const { seen, res, w } = await partsOf(report, r, root, source.data.upTo);
-  const notes = report.notes.slice(0, 3).concat(seen.length < report.sections.length ? ["Some parts hold figures from outside your area, so they are left out."] : []);
+  const notes = report.notes.slice(0, 3).concat(seen.filter((s) => !s.added).length < report.sections.length ? ["Some parts hold figures from outside your area, so they are left out."] : []);
   return { title: [F.answer(p), report.title].join(" "), stale, link, ask: askBox(report), body: closerMark(F, p, base) + reportPage({ F, p, base, here: link, order, report, lead: leadOf(seen, res, F, p), parts: partList(seen, res, { ...w, partner: F.partner }), also: (await also)?.card, cover: await coverOf(F, p, report.campaign, r), notes, source, sent, was }) };
 }
 /** Coverage of the whole target and coverage where the campaign has started, over the whole campaign and in the last cycle: only when some of it hasn't started.
@@ -450,7 +451,9 @@ async function byCommunity(sections, now, r) {
 async function partsOf(report, r, p, upTo) {
   const now = new Date(Date.parse(periodsOf(report.campaign.name).at(-1)?.to ?? upTo) + DAYS).toISOString(), reach = { id: r.me.id, role: r.me.role, code: r.area.replaceAll("/", "|") || null };
   // Figures another tool brought were read with someone's own access. They show only to people whose area holds that person's.
-  const w = await labels(r), seen0 = fit(report.sections.filter((s) => !s.data || mayRead(reach, r.list.find((x) => x.id === s.data.readBy), s.data.readBy, false)), { dates: report.dates, places: report.places ?? [], byCycle: report.byCycle }, report.campaign.name, p, w.keys.has("facility")).map(withDay), seen = await byCommunity(seen0, now, r), said = seen.filter((s) => s.sentence?.reasonQuery), got = await results([...seen, ...said.map((s) => ({ query: { ...s.sentence.reasonQuery, filters: [...(s.sentence.reasonQuery.filters ?? []), ...(s.query.filters ?? [])], ...(s.query.time ? { time: s.query.time } : {}) } }))], now, r);
+  const w = await labels(r), open0 = report.sections.filter((s) => !s.data || mayRead(reach, r.list.find((x) => x.id === s.data.readBy), s.data.readBy, false));
+  const whole = [{ dimension: "campaign", op: "eq", value: report.campaign.name }, ...(report.places ?? [])], single = async (measure) => { const a = (await questions({ a: { kind: "value", measure, filters: whole } }, now, r.key)).a; return a?.ok ? a.data.rows[0]?.value ?? 0 : null; };
+  const seen0 = fit(await oneValue(open0, { has: w.keys, label: (k) => w.labels.get(k) ?? k, partner: r.me.role === "partner" || report.spec?.audience === "partner", ask: single }), { dates: report.dates, places: report.places ?? [], byCycle: report.byCycle }, report.campaign.name, p, w.keys.has("facility")).map(withDay), seen = await byCommunity(seen0, now, r), said = seen.filter((s) => s.sentence?.reasonQuery), got = await results([...seen, ...said.map((s) => ({ query: { ...s.sentence.reasonQuery, filters: [...(s.sentence.reasonQuery.filters ?? []), ...(s.query.filters ?? [])], ...(s.query.time ? { time: s.query.time } : {}) } }))], now, r);
   const res = seen.map((s, i) => s.sentence && got[i]?.ok ? { ...got[i], reasons: got[seen.length + said.indexOf(s)]?.data?.rows ?? [] } : got[i]);
   const good = r.me.role === "partner" ? [] : seen.map((s, i) => res[i]?.ok && !res[i].data?.rows?.length ? { i, ...rightly(s.query, (w.labels.get(s.query.dimension) ?? "place").toLowerCase()) } : null).filter((x) => x?.ask), full = good.length ? await results(good.map((x) => ({ query: x.ask })), now, r) : [];
   good.forEach((x, k) => { if (full[k]?.ok && some(full[k].data?.rows)) res[x.i] = { ...res[x.i], none: x.say }; });
