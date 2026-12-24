@@ -1,7 +1,6 @@
 // A person proposes an action by hand: the same rules, permission and log as for an agent's proposal, and nobody says yes to their own.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { emailFrom } from "../api.mjs";
 import { BELOZU, PLUARAMBO, TRIAVIZU, asked, people, world } from "./world.mjs";
 
@@ -111,8 +110,8 @@ test("a typed text never goes out by email: said before, and not offered; the di
   const done = w.all("action.done").find((e) => e.data.action_id === r.action_id); assert.equal(done.data.connector, "whatsapp"); assert.equal(done.data.also[0].result, "failed"); assert.match(done.data.also[0].reason, /A person typed this text/); assert.equal(emailFrom({}), undefined);
 });
 test("the policy is asked again at the yes, for whoever proposed it", async () => {
-  const { mkdtempSync, cpSync, chmodSync, readFileSync, writeFileSync, realpathSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { POLICY_FILE } = await import("../../../access/lib/policy.mjs");
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "gate-byhand-"))), file = join(dir, "policy.yaml"); cpSync(realpathSync(POLICY_FILE), file); assert.equal(realpathSync(file), file); chmodSync(file, 0o600);
+  const { readFileSync, writeFileSync } = await import("node:fs"), { ownRules } = await import("./ownrules.mjs");
+  const file = ownRules();
   const w = quiet({ policyFile: file }), r = hand(w, "district", stock()), text = readFileSync(file, "utf8"), less = text.replace(/(share_by_message:\n.*\n\s+who: \[national, state), district(.*\n\s+only: \{) district: "[^"]*",/, "$1$2"); assert.notEqual(less, text);
   writeFileSync(file, less); const no = w.yes(stand(w, r.action_id), people.state); assert.equal(no.type, "action.refused"); assert.match(no.data.reason, /no longer allowed/); await w.rest(); assert.equal(w.sent.length, 0);
 });

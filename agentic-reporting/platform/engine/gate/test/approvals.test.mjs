@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { POLICY_FILE } from "../../../access/lib/policy.mjs";
+import { ownRules } from "./ownrules.mjs";
 import { CHECKED, asked, people, world } from "./world.mjs";
 
 const code = (e) => { assert.equal(e.type, "answer.refused"); return e.data.code; };
@@ -55,7 +56,7 @@ test("a yes to an unsure action works although the figure is missing, and not on
   assert.ok(v.gate.waiting(people.district).items.some((x) => x.action.id === "stock.request"), "the rule was checked afresh");
 });
 test("rights that were taken away between asking and acting", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "gate-policy-")), file = join(dir, "policy.yaml"); cpSync(POLICY_FILE, file); chmodSync(file, 0o600);
+  const file = ownRules();
   const w = await asked({ policyFile: file }), r = w.request(), text = readFileSync(file, "utf8");
   writeFileSync(file, text.replace(/(share_by_message:\n\s+label: [^\n]+\n\s+who: )\[national, state, district, analyst\]\n\s+only: [^\n]+/, "$1[national, state]")); assert.notEqual(readFileSync(file, "utf8"), text);
   assert.equal(code(w.yes(r)), "role"); assert.equal(w.gate.status().policy_problem, null); writeFileSync(file, readFileSync(POLICY_FILE, "utf8").replace(/^version: 1/m, "version: 2")); assert.match(w.gate.status().policy_problem, /restarted/); assert.equal(code(w.yes(r)), "role");

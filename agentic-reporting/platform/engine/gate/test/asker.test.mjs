@@ -1,10 +1,10 @@
 // Whoever asks by hand has the answer on their own list until they have seen it, whoever else reads it and whatever is judged about it (CONTRACT.md, 57).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, copyFileSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { standIn } from "../../agents/standin.mjs";
+import { ownRules } from "./ownrules.mjs";
 import { BELOZU, people, world } from "./world.mjs";
 
 const RULES = ["../rules", "../rules-demo"].map((d) => join(import.meta.dirname, d)), ODD = "I do not like how he looks", CLEAR = "the child is vomiting now";
@@ -52,7 +52,7 @@ test("whoever asked and has lost the place, the role or the campaign gets nothin
   }
 });
 test("with rules that can't be read, whoever asked gets nothing", async () => {
-  const file = join(mkdtempSync(join(tmpdir(), "gate-asker-")), "policy.yaml"); copyFileSync(join(import.meta.dirname, "../../../access/policy.yaml"), file); assert.ok(realpathSync(file).startsWith(realpathSync(tmpdir()))); chmodSync(file, 0o600);
+  const file = ownRules();
   const w = world({ judge, policyFile: file }), e = await answer(w, await ask(w, "national")); assert.equal(entry(w, "national", e).length, 1); const next = world({ judge, policyFile: file, core: Object.assign(Object.create(w.core), { subscribe() {} }), sent: w.sent, mode: null }); assert.equal(entry(next, "national", e).length, 1);
   writeFileSync(file, "roles: ["); const broken = () => { try { return entry(next, "national", e); } catch { return []; } }; for (let i = 0; i < 3 && broken().length; i++) await new Promise((r) => setTimeout(r, 1100)); assert.deepEqual(broken(), []);
 });
