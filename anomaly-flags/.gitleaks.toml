@@ -1,0 +1,9 @@
+# Gitleaks' own rules, minus two made-up values. The tests plant them to prove that no secret reaches a log or an error message.
+# Only a finding that contains one of them is ignored; any other secret in the same files is still reported.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "fabricated markers in data-platform/tests"
+regexTarget = "secret"
+regexes = ['''zqx-secret-marker-4471''', '''ZQXKEYBODY''']

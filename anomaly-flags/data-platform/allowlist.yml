@@ -1,0 +1,148 @@
+# Version-controlled allow-list for the Niramaya snapshot extraction. Anything not listed here is NEVER read.
+# Rules enforced in code (extract/allowlist.py), not just by convention:
+#   - source schema is the constant "kb"; this file must agree with it
+#   - no SELECT *, no raw JSONB columns (JSONB only through the typed "json" filter below)
+#   - forbidden tables/columns (personal data) are rejected at load time
+#   - worker identifiers (createdby, clientcreatedby, staffid, staff-type stock parties) leave the source as raw ids
+#     ONLY inside the in-memory stream and are replaced by HMAC-SHA-256 pseudonyms before anything is stored.
+#   - beneficiary identifiers (beneficiaryid) are pseudonymised the same way but with their OWN HMAC domain (pseudonym_beneficiary),
+#     so a worker and a beneficiary can never share a pseudonym. Only equality survives (needed by DUPLICATE_BENEFICIARY).
+#     beneficiaryclientreferenceid is not extracted at all (nothing needs it).
+#   - NO residential location leaves the source: the `address` table, project_task.addressid and every latitude/longitude key of
+#     additionaldetails are excluded, and the validator in extract/allowlist.py refuses to load a list that adds them back.
+version: 1
+source_schema: kb
+
+tables:
+  project_task:
+    scope: project_time          # projectid in scope AND createdtime in [from, to)
+    pk: id
+    columns:
+      - {name: id,                   type: text}
+      - {name: clientreferenceid,    type: text}
+      - {name: tenantid,             type: text}
+      - {name: projectid,            type: text}
+      - {name: projectbeneficiaryid, type: text}
+      - {name: status,               type: text}
+      - {name: createdby,            type: text, as: createdby_pseudo,       transform: pseudonym_worker}
+      - {name: createdtime,          type: bigint}
+      - {name: lastmodifiedtime,     type: bigint}
+      - {name: clientcreatedtime,    type: bigint}
+      - {name: clientcreatedby,      type: text, as: clientcreatedby_pseudo, transform: pseudonym_worker}
+      - {name: isdeleted,            type: boolean}
+    json:
+      - column: additionaldetails
+        as: details
+        keys:
+          - {name: cycleIndex,            type: integer}
+          - {name: doseIndex,             type: integer}
+          - {name: deliveryStrategy,      type: token}
+          - {name: deliveryType,          type: token}
+          - {name: taskStatus,            type: token}
+          - {name: dateOfAdministration,  type: date_like}
+          - {name: dateOfDelivery,        type: date_like}
+          - {name: dateOfVerification,    type: date_like}
+          - {name: reAdministered,        type: boolean}
+
+  task_resource:
+    scope: via_task              # rows whose taskid belongs to an in-scope project_task
+    pk: id
+    columns:
+      - {name: id,               type: text}
+      - {name: taskid,           type: text}
+      - {name: productvariantid, type: text}
+      - {name: quantity,         type: bigint}
+      - {name: isdelivered,      type: boolean}
+      - {name: createdtime,      type: bigint}
+      - {name: lastmodifiedtime, type: bigint}
+      - {name: isdeleted,        type: boolean}
+
+  project:
+    scope: project_ids
+    pk: id
+    columns:
+      - {name: id,              type: text}
+      - {name: tenantid,        type: text}
+      - {name: projecttypeid,   type: text}
+      - {name: projecttype,     type: text}
+      - {name: projectsubtype,  type: text}
+      - {name: projectnumber,   type: text}
+      - {name: referenceid,     type: text}
+      - {name: parent,          type: text}
+      - {name: projecthierarchy, type: text}
+      - {name: startdate,       type: bigint}
+      - {name: enddate,         type: bigint}
+      - {name: istaskenabled,   type: boolean}
+      - {name: isdeleted,       type: boolean}
+
+  project_address:
+    scope: by_project
+    pk: id
+    columns:
+      - {name: id,           type: text}
+      - {name: projectid,    type: text}
+      - {name: boundary,     type: text}
+      - {name: boundarytype, type: text}
+
+  project_target:
+    scope: by_project
+    pk: id
+    columns:
+      - {name: id,              type: text}
+      - {name: projectid,       type: text}
+      - {name: beneficiarytype, type: text}
+      - {name: totalno,         type: bigint}
+      - {name: targetno,        type: bigint}
+      - {name: isdeleted,       type: boolean}
+
+  project_staff:
+    scope: by_project
+    pk: id
+    columns:
+      - {name: id,        type: text}
+      - {name: projectid, type: text}
+      - {name: staffid,   type: text, as: staff_pseudo, transform: pseudonym_worker}
+      - {name: startdate, type: bigint}
+      - {name: enddate,   type: bigint}
+      - {name: isdeleted, type: boolean}
+
+  project_beneficiary:
+    scope: by_project
+    pk: id
+    columns:
+      - {name: id,                           type: text}
+      - {name: tenantid,                     type: text}
+      - {name: projectid,                    type: text}
+      - {name: beneficiaryid,                type: text, as: beneficiary_pseudo, transform: pseudonym_beneficiary}
+      - {name: dateofregistration,           type: bigint}
+      - {name: createdby,                    type: text, as: createdby_pseudo, transform: pseudonym_worker}
+      - {name: createdtime,                  type: bigint}
+      - {name: isdeleted,                    type: boolean}
+
+  stock:
+    scope: stock_project_ref     # referenceidtype = 'PROJECT' AND referenceid in scope AND createdtime in [from, to)
+    pk: id
+    columns:
+      - {name: id,                type: text}
+      - {name: tenantid,          type: text}
+      - {name: facilityid,        type: text}
+      - {name: productvariantid,  type: text}
+      - {name: quantity,          type: bigint}
+      - {name: referenceid,       type: text}
+      - {name: referenceidtype,   type: text}
+      - {name: transactiontype,   type: text}
+      - {name: transactionreason, type: text}
+      # FAIL CLOSED: only STAFF (pseudonymised as a worker) and WAREHOUSE (facility, kept raw) are accepted. Any other or
+      # missing party type quarantines the whole row (aggregate counts only); it is never stored or guessed at.
+      - {name: senderid,          type: text, as: sender_ref,   transform: party_by_type, type_column: sendertype}
+      - {name: sendertype,        type: text}
+      - {name: receiverid,        type: text, as: receiver_ref, transform: party_by_type, type_column: receivertype}
+      - {name: receivertype,      type: text}
+      - {name: dateofentry,       type: bigint}
+      - {name: campaignnumber,    type: text}
+      - {name: createdby,         type: text, as: createdby_pseudo,       transform: pseudonym_worker}
+      - {name: createdtime,       type: bigint}
+      - {name: lastmodifiedtime,  type: bigint}
+      - {name: clientcreatedtime, type: bigint}
+      - {name: clientcreatedby,   type: text, as: clientcreatedby_pseudo, transform: pseudonym_worker}
+      - {name: isdeleted,         type: boolean}
