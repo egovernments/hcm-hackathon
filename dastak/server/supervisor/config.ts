@@ -131,6 +131,8 @@ export interface SupervisorConfig {
   passed: Record<PassedLine, string>;
   /** By worker id. A phone is personal data: set it on the server, never commit one. */
   workers: Record<string, { phone?: string }>;
+  /** The whole label for a visit with no worker id. Unset: the page says none was recorded. */
+  unnamedWorker?: string;
   map: MapConfig;
 }
 
@@ -213,6 +215,10 @@ export function validateSupervisorConfig(raw: unknown): SupervisorConfig {
   for (const line of PASSED_LINES) {
     const value = config.passed?.[line];
     if (typeof value !== 'string' || !value.trim()) fail(`passed.${line} is empty`);
+  }
+
+  if (config.unnamedWorker !== undefined && typeof config.unnamedWorker !== 'string') {
+    fail('unnamedWorker must be text');
   }
 
   if (typeof config.workers !== 'object' || config.workers === null) fail('workers must be an object');
