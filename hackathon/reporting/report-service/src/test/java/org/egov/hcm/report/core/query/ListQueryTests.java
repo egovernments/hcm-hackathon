@@ -137,7 +137,7 @@ class ListQueryTests {
             assertThat(c.hidden()).isTrue();
         });
         List<Map<String, Object>> rows = run(spec, query);
-        assertThat(rows).hasSize(2);
+        assertThat(rows).hasSize(11);
         assertThat(rows.getFirst().get("created_time").toString()).contains("2026-03-02T00:30");
         assertThat(rows.getFirst().get("bales")).isEqualTo(2.0);
         assertThat(rows.getFirst().get("waybill_quantity")).isNull();

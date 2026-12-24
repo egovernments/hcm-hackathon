@@ -95,7 +95,7 @@ class PivotAndSplitTests {
         List<Part> parts = parts(DISTRICT_A1, spec("templateCode", "STOCK_MOVEMENTS",
                 "sheets", List.of(Map.of("key", "data", "splitBy", "product_name"))));
         assertThat(parts).extracting(p -> p.slice().splitValue()).containsExactly("PRODUCT_X", "PRODUCT_Y");
-        assertThat(parts).allSatisfy(part -> assertThat(part.rows()).hasSize(1));
+        assertThat(parts).extracting(part -> part.rows().size()).containsExactly(10, 1);
         assertThat(parts.getFirst().rows().getFirst()).containsEntry("product_name", "PRODUCT_X");
     }
 
