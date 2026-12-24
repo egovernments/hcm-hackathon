@@ -110,6 +110,7 @@ QUEUED ──> RUNNING ──> COMPLETED
 | Types | `NOW`, `ONCE`, `DAILY`, `WEEKLY`, `MONTHLY`; offer only those in `scheduleTypes` |
 | End | A repeating schedule stops at the campaign end date |
 | Earlier end | The user may send `endDate`, earlier than the campaign end, never later |
+| Campaign already ended | Every type works. A repeating one must send `endDate`, at most 30 days ahead (server setting); a refusal gives the limit in `params.latestEndDate` |
 | What to show | `effectiveEndDate` and `endReason` (`CAMPAIGN_END` or `USER`) |
 | Campaign extended | The server picks it up; `effectiveEndDate` moves by itself |
 | Recipients | User ids, never emails or phone numbers |

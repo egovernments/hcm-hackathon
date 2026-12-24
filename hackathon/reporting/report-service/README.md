@@ -283,8 +283,8 @@ The service starts, reads and stops asynchronous runs through `WorkflowPort`. `A
 - Spring-forward: a local time that does not exist runs at the same instant shifted by the length of the gap (02:30 in a one-hour gap runs at 03:30 local). That day is neither skipped nor run twice.
 - Fall-back: a local time that occurs twice runs once, at the first occurrence.
 - `MONTHLY` with a day past the end of the month runs on the last day of that month (29 in a common February, 30 and 31 in 30-day months). Each month is computed from the configured day, so it returns to day 31 in the next long month.
-- `effectiveEnd(userEndDate, campaignEndDate)` is the earlier date with `USER` or `CAMPAIGN_END`; on a tie it is `USER`. It never refuses: a campaign shortened below a stored user date takes over.
-- `checkUserEndDate` refuses a user `endDate` after the campaign end (`INVALID_REQUEST`, `field` and `campaignEndDate` in `params`); it is for create time.
+- `effectiveEnd(userEndDate, campaignEndDate, createdOn)` is the earlier date with `USER` or `CAMPAIGN_END`; on a tie it is `USER`. It never refuses: a campaign shortened below a stored user date takes over. For a schedule made after the campaign ended (`createdOn` is later than the campaign end) it is the user date.
+- `checkUserEndDate` refuses a user `endDate` after the campaign end (`INVALID_REQUEST`, `field` and `campaignEndDate` in `params`); it is for create time. When the campaign has ended, in the schedule's timezone, a repeating schedule needs an `endDate` at most `report.schedule.after-end-days` ahead (`REPORT_SCHEDULE_AFTER_END_DAYS`, default 30); a refusal carries `campaignEndDate` and `latestEndDate`. The data of such a run is not limited by date.
 - `pastEnd(run, end, zone)` is true when the run's date in the schedule's timezone is after the end date. The end date is inclusive: a run on the end date, in that timezone, is allowed. The end applies to repeating schedules only; the caller decides which.
 
 ## Schedules
