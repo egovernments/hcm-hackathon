@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Browser pop-ups
+- Every dashboard page offers to turn on notifications until the user answers; "Not now" is remembered in the browser. A desktop message now has an icon and stays until it is clicked, closed or dealt with on the page.
+
 ### The chosen campaign stays after a reload
 - Fixed: reloading the Report Assistant went back to another campaign. The choice is now kept in the page address.
 

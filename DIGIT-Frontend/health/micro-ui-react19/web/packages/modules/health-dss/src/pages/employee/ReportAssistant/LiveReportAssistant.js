@@ -13,7 +13,6 @@ import { newKey } from "../../../components/ReportAssistant/live/ReportPane";
 import RerunForm from "../../../components/ReportAssistant/live/RerunForm";
 import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
 import TemplateList from "../../../components/ReportAssistant/live/TemplateList";
-import DesktopAsk from "../../../components/ReportAssistant/DesktopAsk";
 import NotificationBell from "../../../components/ReportAssistant/NotificationBell";
 import ReportsTable from "../../../components/ReportAssistant/ReportsTable";
 import Select from "../../../components/ReportAssistant/Select";
@@ -202,10 +201,9 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
         />
       </section>
       {notice && (
-        <div className="ra-notice">
-          <p role="status">{notice}</p>
-          {[t(RA.CREATED_NOTICE), t(RA.SCHEDULED_NOTICE)].includes(notice) && <DesktopAsk permission={desktop.permission} onAsk={desktop.ask} />}
-        </div>
+        <p className="ra-notice" role="status">
+          {notice}
+        </p>
       )}
       <ErrorNote error={failure} />
       <InsightsPanel
