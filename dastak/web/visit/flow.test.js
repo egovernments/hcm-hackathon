@@ -816,6 +816,23 @@ test('a filed visit is reported for the test log, a cancelled one is not', async
   assert.equal(filed[0].duplicateCheck, 'no answer');
 });
 
+test('the test log names the phone voice each spoken line was said in (#455)', async (t) => {
+  const good = result();
+  const s = await shift(t, { '/api/visit/analyse': [[200, good]], '/api/visit/confirm': [SAVED] });
+  // The real engine passes on the voice browser.ts reports; the stub reports none.
+  const emit = s.voice.emit.bind(s.voice);
+  s.voice.emit = (name, value) =>
+    emit(name, name === 'said' ? { ...value, voice: 'English India' } : value);
+  const filed = [];
+  s.flow.deps.log = { start() {}, dropped() {}, filed: (log) => filed.push(log) };
+
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+  assert.deepEqual(filed[0].voices, [
+    { line: SAY.checking, voice: 'English India' },
+    { line: good.summarySpoken, voice: 'English India' },
+  ]);
+});
+
 test('after a failed "done", confirm does not file the earlier all clear', async (t) => {
   const good = result();
   const s = await shift(t, {

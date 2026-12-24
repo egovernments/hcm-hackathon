@@ -47,7 +47,8 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
 - "Dastak confirm" is refused if the latest "Dastak done" did not produce a
   result.
 - Opened as `/?log` or `/?log=D1`, the page uploads each saved or skipped visit to
-  the test log (see `web/evidence/NOTES.md`).
+  the test log (see `web/evidence/NOTES.md`). Its `voices` list gives the phone
+  voice each spoken line was said in, `{ line, voice }` (#455).
 - The duplicate check never stalls a door: no answer within 3 s counts as
   clear. With no GPS fix within 5 s the visit starts anyway, and the check runs
   when the fix comes (#300). A late match asks "revisit or new house" at once

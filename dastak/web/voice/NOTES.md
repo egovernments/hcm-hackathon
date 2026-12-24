@@ -78,11 +78,15 @@ sentence is watched (`sayWatched`):
   Android can leave speech stuck, or paused after another stream takes audio
   focus; `cancel()` alone does not undo a pause.
 - Not started in 2 s (`START_MS`) or not ended in 15 s (`END_MS`, longer for a
-  very long sentence): cancelled and tried again. The retry uses the default
-  voice, in case the Indian English voice object went stale.
-- Two failed tries: the rest of the message is dropped and the `unheard` tone
+  very long sentence): cancelled and tried again. The retry uses the chosen
+  voice again, picked afresh from the voice list in case the old voice object
+  went stale. Only after the chosen voice has failed twice is there a third try
+  in the phone's default voice (#455). With no chosen voice there are two tries,
+  both in the default voice, as before.
+- All tries failed: the rest of the message is dropped and the `unheard` tone
   (low, falling) plays. The visit page shows the line marked "Not heard".
-- Every message is reported on the `said` event, `{ text, heard }`.
+- Every message is reported on the `said` event, `{ text, heard, voice }`;
+  `voice` is the phone voice's name (`phone default` when none was set).
 - The console gets `speech: <outcome> <codes>` (`no-start`, `no-end`,
   `error:<code>`), never the words.
 
@@ -127,8 +131,11 @@ server restart and a page reload.
 - Best installed voice: exact tag (`en_IN` counts), else a longer tag or the
   tag in the voice's name; offline voices first.
 - None: the phone's default voice, with `utterance.lang` still set.
-- The voice is picked at each line, so a list that Android loads late is used
-  once it arrives. The test page shows the choice.
+- `VoiceChooser` keeps listening for `voiceschanged` and keeps the last list,
+  as Android can answer `getVoices()` with nothing before the list loads and
+  while its speech engine restarts. The first line waits for the list once, up
+  to 3 s (`VOICES_WAIT_MS`); later lines never wait (#455). The test page shows
+  the choice.
 - Until the server answers, `en-IN` is assumed.
 
 ## Speech service
