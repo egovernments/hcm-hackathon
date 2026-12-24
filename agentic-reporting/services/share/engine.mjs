@@ -11,6 +11,7 @@ import * as M from "./message.mjs";
 import { mustKnowCampaign } from "./lens.mjs";
 import { mustAllow } from "./mail.mjs";
 import { sheetRows } from "./sheets.mjs";
+import { fileSpec } from "./for-file.mjs";
 import { forFiles, mustHaveAsked } from "./wording.mjs";
 
 const { Refusal } = P;
@@ -22,17 +23,7 @@ export const FORMATS = { pdf: ["pdf", "application/pdf"], xlsx: ["xlsx", "applic
 /** CSV of a report with several parts comes as a zip, so the name follows what was really sent. */
 export const fileName = (title, format, type) => `${title.normalize("NFKD").replace(/[^\w -]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "report"}.${/zip/.test(type ?? "") && format === "csv" ? "zip" : FORMATS[format][0]}`;
 /** For the file only: name the limits as report filters too, so the first page shows them. */
-export function forFile(scoped, reach, who) {
-  const asked = scoped.spec.sections.filter((s) => s.query?.kind).map((s) => s.query.filters ?? []), key = (f) => JSON.stringify([f.dimension, f.op ?? "eq", f.value]), had = new Set(scoped.limits.map(key));
-  const shared = (asked[0] ?? []).filter((f) => !had.has(key(f)) && asked.every((l) => l.some((g) => key(g) === key(f)))), some = [...scoped.limits, ...shared].filter((f) => f.op === "in" && P.LEVELS.includes(f.dimension)).at(-1); // a limit that every part has is the report's own: "only these two districts"
-  const lines = [scoped.spec.subtitle.replace(/\.$/, ""), some ? `Only ${namesOf(some.value)}` : reach === "*" ? "" : `Area: ${P.placeLabel(reach)}`, scoped.covers ? `Covers the ${scoped.covers.text}` : ""].filter(Boolean);
-  // The words in a partner's version are settled here, so the file keeps them: page, message and file then say the same. A part with
-  // its own figures never gets this far for a partner; should one ever, its mark keeps it out of the file as well.
-  const sections = scoped.forPartner ? scoped.spec.sections.map((s) => s.data ? { ...s, internalOnly: true } : s.query?.kind ? { ...s, internalOnly: false } : s) : scoped.spec.sections;
-  // Only those who may share with partners make files for them (the access policy says who). One of our own people who got a partner version has an internal file, with their own figures.
-  const audience = scoped.spec.audience === "partner" && who && who.role !== "partner" && !P.can(who, "share.partner") ? "internal" : scoped.spec.audience;
-  return forFiles({ ...scoped.spec, audience, sections, filters: [...scoped.limits, ...shared], subtitle: lines.reduce((a, x) => a ? `${a}${/[?!]$/.test(a) ? "" : "."} ${x}` : x, "") }, reach, Boolean(scoped.forPartner));
-}
+export const forFile = (scoped, reach, who) => forFiles(fileSpec(scoped, reach, who, Boolean(who) && P.can(who, "share.partner")), reach, Boolean(scoped.forPartner));
 const CHANNELS = ["email", "sms", "whatsapp"];
 /** What each channel can carry. "link" is an email without a file: the link asks who is reading and shows only what they may see. */
 /** Several files in one email: these formats, up to this size together and this many rows in Excel. */

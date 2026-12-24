@@ -6,6 +6,7 @@ import { NOT_FIGURES, holdsFigure, line, partnersRead } from "./said.mjs";
 export { holdsFigure };
 import { PARTNER_AREA, SETTINGS } from "./config.mjs";
 import { DEMO, roleKeys, rulesOf, setting } from "./rules.mjs";
+import { LEVELS, placeLabel } from "./for-file.mjs";
 import { holdsLink } from "./said.mjs";
 
 export const SIMULATION =
@@ -217,14 +218,8 @@ export const reaches = (who, area) => inside(area, who.area);
 /** The area both people may see: the smaller one. undefined = nothing in common. */
 export function meet(a, b) { if (a.tenant && b.tenant && a.tenant !== b.tenant) return undefined; return inside(a.area, b.area) ? a.area : inside(b.area, a.area) ? b.area : undefined; }
 
-export const LEVELS = ["state", "lga", "ward", "facility", "community"];
+export { LEVELS, placeLabel };
 export const LEVEL_NAMES = ["State or county", "LGA or district", "Ward", "Health facility", "Community"];
-export function placeLabel(path) {
-  if (path === "*") return "All areas";
-  if (!path) return "No area";
-  const p = path.split("|"), last = p.at(-1);
-  return p.length === 1 ? last : p.length === 2 ? last : `${last}${p.length === 3 ? " ward" : ""}, ${p[p.length === 3 ? 1 : 2]}${p.length > 3 ? " ward" : ""}`;
-}
 
 // ---- partner content -------------------------------------------------------------------------------------------
 // Two marks are needed: the catalogue says `partnerSafe: true`, and the access policy opens the key to partners. Unmarked means

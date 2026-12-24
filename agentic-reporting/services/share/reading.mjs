@@ -4,6 +4,7 @@ import { KINDS, REASONS, makeFacts, n, pct } from "../../ui/app/src/read/facts.m
 import { whereStarted } from "../../ui/app/src/read/started.mjs";
 import { STATES, placeState } from "../../app/catalogue/place-state.mjs";
 import * as P from "./policy.mjs";
+import { nameOf, namesOf } from "./for-file.mjs";
 import { rangeText } from "./ranges.mjs";
 
 const LATER = "2100-01-01T00:00:00Z", LEVELS = ["state", "lga", "ward", "facility"], KEEP = 60000;
@@ -67,9 +68,8 @@ async function readForPartner(ask, { id, type }) {
   return { campaign: id, type, upTo: null, places: all, unknown, notes: { none: [] } };
 }
 
-export const nameOf = (code) => code === "*" ? "all areas" : code.split("|").at(-1);
 /** "Dovavimi and Kelodor", "A, B and 3 more" */
-export const namesOf = (codes) => { const l = codes.map(nameOf); return l.length < 2 ? l.join("") : l.length < 5 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : `${l.slice(0, 3).join(", ")} and ${l.length - 3} more`; };
+export { nameOf, namesOf };
 /** Filters for one area, or for several of the same level. */
 const areaOf = (reach, among) => among ? [{ dimension: LEVELS[among[0].split("|").length - 1], op: "in", value: among.map(nameOf) }] : reach === "*" ? [] : reach.split("|").map((value, i) => ({ dimension: LEVELS[i], op: "eq", value }));
 const next = (d) => new Date(Date.parse(`${d}T00:00:00Z`) + 864e5).toISOString().slice(0, 10), before = (d) => new Date(Date.parse(`${d}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);

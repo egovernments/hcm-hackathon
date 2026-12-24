@@ -71,12 +71,12 @@ class Shelf {
   delete(k) { this.#m.delete(k); }
 }
 
-export function createSignIn({ client, baseUrl, path = "/auth", audience = client.client, ...options }) {
+export function createSignIn({ client, baseUrl, path = "/auth", audience = client.client, cookieName, home = "/", ...options }) {
   const base = new URL(baseUrl), secure = base.protocol === "https:", redirectUri = new URL(`${path}/callback`, base).href;
   const verify = createVerifier({ issuers: client.issuers, audience, ...options });
   const byTenant = new Map(client.issuers.map((i) => [i.tenant, i]));
   // Browsers share cookies between ports of one host, so the name carries the tool and the port.
-  const name = `hcm_${client.client}_${base.port || (secure ? 443 : 80)}`;
+  const name = `${cookieName ?? `hcm_${client.client}`}_${base.port || (secure ? 443 : 80)}`; // two apps of one client on one name: each its own cookieName, or they sign each other out
   const pending = new Shelf(10 * MINUTE, 5000), sessions = new Shelf(600 * MINUTE, 5000);
   const cookie = (n, v, age) => `${n}=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure ? "; Secure" : ""}`;
 
@@ -184,7 +184,7 @@ export function createSignIn({ client, baseUrl, path = "/auth", audience = clien
     sessions.delete(key);
     // After a restart this tool has forgotten them, but Keycloak has not. Then Keycloak ends the sign-in itself, after a question.
     const tenant = s?.now.tenant ?? (byTenant.has(cookies(req).hcm_tenant) ? cookies(req).hcm_tenant : null);
-    const to = tenant ? oidc.buildEndSessionUrl(await config(byTenant.get(tenant)), { ...(s ? { id_token_hint: s.now.idToken } : {}), post_logout_redirect_uri: base.href }).href : "/";
+    const to = tenant ? oidc.buildEndSessionUrl(await config(byTenant.get(tenant)), { ...(s ? { id_token_hint: s.now.idToken } : {}), post_logout_redirect_uri: new URL(home, base).href }).href : "/";
     return send(res, 302, "", { location: to, "set-cookie": [cookie(name, "", 0), cookie("hcm_tenant", "", 0)] });
   }
 
