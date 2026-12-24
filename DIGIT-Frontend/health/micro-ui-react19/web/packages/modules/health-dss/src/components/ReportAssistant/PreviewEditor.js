@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button, CheckBox, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
 import { sampleRows } from "../../services/reportAssistant/mockData";
+import SampleTable from "./SampleTable";
 
 /** A preview with made-up rows: rename, show or hide columns, reorder them, or save as a template. */
 const PreviewEditor = ({ report, title, columns, rows, onTitle, onColumns, onSaveTemplate, canSaveForTeam }) => {
@@ -42,34 +43,18 @@ const PreviewEditor = ({ report, title, columns, rows, onTitle, onColumns, onSav
           <CheckBox key={key} label={labelOf(key)} checked={columns.includes(key)} onChange={() => toggle(key)} />
         ))}
       </fieldset>
-      <div className="ra-scroll">
-        <table className="ra-table">
-          <thead>
-            <tr>
-              {columns.map((key, index) => (
-                <th key={key} scope="col">
-                  {index > 0 && (
-                    <button type="button" className="ra-move" aria-label={`${t(RA.MOVE_LEFT)}: ${labelOf(key)}`} onClick={() => moveLeft(index)}>
-                      ←
-                    </button>
-                  )}
-                  {labelOf(key)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {(rows || sampleRows(report, 4)).map((row, index) => (
-              // The sample rows never change order, so their position identifies them.
-              <tr key={index}>
-                {columns.map((key) => (
-                  <td key={key}>{row[key]}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <SampleTable
+        columns={columns}
+        rows={rows || sampleRows(report, 4)}
+        nameOf={labelOf}
+        before={(key, index) =>
+          index > 0 && (
+            <button type="button" className="ra-move" aria-label={`${t(RA.MOVE_LEFT)}: ${labelOf(key)}`} onClick={() => moveLeft(index)}>
+              ←
+            </button>
+          )
+        }
+      />
       <p className="ra-note">{t(RA.SAMPLE_ROWS_NOTE)}</p>
       {canSaveForTeam && (
         <fieldset className="ra-row">

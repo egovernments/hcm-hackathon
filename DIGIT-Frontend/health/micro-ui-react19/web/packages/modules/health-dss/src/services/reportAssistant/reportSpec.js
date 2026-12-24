@@ -1,5 +1,5 @@
 /** What a report request is made of, and how the screen words the service's codes. */
-import { RA } from "../../configs/reportAssistant/keys";
+import { RA, TEMPLATE_DESCRIPTIONS } from "../../configs/reportAssistant/keys";
 
 export const ACTIVE_STATUSES = ["QUEUED", "RUNNING"];
 
@@ -105,3 +105,10 @@ export const labelOf = (t, code, fallback) => {
 };
 
 export const templateName = (t, template) => template.name || labelOf(t, template.titleCode || template.code);
+
+/** What a report holds. HCM's message wins; until it has one, our own line says it. */
+export const templateDescription = (t, template) => {
+  const code = template.extends || template.code;
+  if (template.descriptionCode && t(template.descriptionCode) !== template.descriptionCode) return t(template.descriptionCode);
+  return TEMPLATE_DESCRIPTIONS[code] ? t(TEMPLATE_DESCRIPTIONS[code]) : labelOf(t, template.descriptionCode || code, templateName(t, template));
+};

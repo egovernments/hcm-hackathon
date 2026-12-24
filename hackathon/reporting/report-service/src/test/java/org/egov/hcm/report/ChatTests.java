@@ -3,6 +3,7 @@ package org.egov.hcm.report;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,6 +20,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.egov.hcm.report.core.chat.Grounding;
+import org.egov.hcm.report.core.scope.ScopeResolver;
+import org.egov.hcm.report.error.ReportException;
+import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.port.LlmPort;
 import org.egov.hcm.report.port.LlmPort.LlmException;
 import org.egov.hcm.report.port.LlmPort.Reply;
@@ -36,6 +40,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
@@ -69,6 +74,9 @@ class ChatTests {
 
     @MockitoBean
     WorkflowPort workflow;
+
+    @MockitoSpyBean
+    ScopeResolver resolver;
 
     final String national = UUID.randomUUID().toString();
     final String district = UUID.randomUUID().toString();
@@ -171,7 +179,17 @@ class ChatTests {
         JsonNode opened = body(call("chat/sessions/_create", national, Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north",
                 "contextId", "n0")).andExpect(status().isOk()));
         assertThat(opened.at("/insights/0/boundaryCode").asString()).isEqualTo("N_P1");
-        assertThat(opened.get("suggestedQuestions").findValuesAsString("text")).contains("Which area has the lowest coverage?");
+        assertThat(opened.get("suggestedQuestions").findValuesAsString("text")).doesNotContain("Which area has the lowest coverage?");
+
+        jdbc.sql("""
+                INSERT INTO insight (id, tenant_id, context_id, boundary_code, rule, template_code, priority, score, text, figures, stale, computed_at)
+                VALUES (gen_random_uuid(), 'north', 'n0', 'N_P1', 'STOCK_RISK', 'STOCK_RECONCILIATION', 0, 1, 'Made-up card.', '{}',
+                    false, '2026-01-20T05:00:00Z')""").update();
+        opened = body(call("chat/sessions/_create", national, Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north",
+                "contextId", "n0")).andExpect(status().isOk()));
+        jdbc.sql("DELETE FROM insight").update();
+        assertThat(opened.get("suggestedQuestions").findValuesAsString("text")).hasSizeLessThanOrEqualTo(3)
+                .startsWith("Which area has the lowest coverage?").doesNotContain("Show the stock balance of each facility.");
     }
 
     @Test
@@ -368,6 +386,59 @@ class ChatTests {
                         .at("/preview/spec/filters/boundary_level/values/0").asString()).isEqualTo("DISTRICT");
             }
         }
+    }
+
+    JsonNode pick(String user, String session, JsonNode message) throws Exception {
+        return body(send(user, session, Map.of("reply", Map.of("actionId", message.at("/actions/1/id").asString(),
+                "optionCodes", List.of(message.at("/actions/1/options/0/code").asString())))).andExpect(status().isOk())).get("message");
+    }
+
+    @Test
+    void anAnswerOffersOneNextStepThatNeedsNoModel() throws Exception {
+        String session = open(national);
+        model("answer_question", coverage("column", "coverage_pct", "ask", "HIGHEST"));
+        JsonNode highest = say(national, session, "Which area has the highest coverage?");
+        assertThat(highest.at("/actions/1/options").size()).isEqualTo(1);
+        assertThat(highest.at("/actions/1/options/0/text").asString()).isEqualTo("Coverage %: which area inside River District is highest?");
+        JsonNode inside = pick(national, session, highest);
+        assertThat(inside.get("type").asString()).isEqualTo("answer");
+        assertThat(inside.get("text").asString()).containsPattern("is highest in (?!River District).+: \\d");
+        assertThat(inside.at("/actions/0/action").asString()).isEqualTo("GENERATE_REPORT");
+        assertThat(inside.at("/actions/1/options/0/text").asString()).isEqualTo("Compare with cycle 1");
+        JsonNode before = pick(national, session, inside);
+        assertThat(before.get("text").asString()).contains("in cycle 1 ");
+        assertThat(before.get("actions").size()).isEqualTo(1);
+
+        model("answer_question", coverage("column", "coverage_pct", "ask", "OVERALL"));
+        JsonNode overall = say(national, session, "How is the campaign going?");
+        assertThat(pick(national, session, overall).get("text").asString()).startsWith("Coverage % overall in cycle 1: ");
+        assertThat(sent).hasSize(2);
+    }
+
+    @Test
+    void theQuestionsOfTheScreensInsightsHaveAWorkingReply() throws Exception {
+        String session = open(national);
+        model("answer_question", coverage("area_codes", List.of("N_P1"), "column", "coverage_pct", "ask", "LOWEST"));
+        assertThat(say(national, session, "Which areas in First Province have the lowest coverage?").get("type").asString()).isEqualTo("answer");
+        model("propose_report", coverage("area_codes", List.of("N_P1"), "sheets", List.of(Map.of("key", "coverage", "columns",
+                List.of("boundary", "cycle", "target", "reached", "gap"), "sort", List.of(Map.of("key", "gap", "dir", "desc")))), "format", null));
+        JsonNode gap = say(national, session, "How far is each area in First Province from its target?");
+        assertThat(gap.get("type").asString()).isEqualTo("preview");
+        assertThat(gap.at("/preview/estimate/rows").asInt()).isPositive();
+        model("propose_report", coverage("template_code", "STOCK_RECONCILIATION", "area_codes", List.of("N_P1"), "sheets", List.of(), "format", null));
+        JsonNode stock = say(national, session, "Show the stock balance of each facility in First Province.");
+        assertThat(stock.get("type").asString()).isEqualTo("preview");
+        assertThat(stock.at("/preview/columns").findValuesAsString("code")).contains("holder_name", "in_hand");
+    }
+
+    @Test
+    void aFailedLookupDropsTheNextStepAndNotTheAnswer() throws Exception {
+        String session = open(national);
+        doThrow(new ReportException(ErrorCode.SCOPE_SOURCE_UNAVAILABLE, "Down.", "Down.", Map.of())).when(resolver).narrow(any(), eq(List.of("N_D1")));
+        model("answer_question", coverage("column", "coverage_pct", "ask", "HIGHEST"));
+        JsonNode answer = say(national, session, "Which area has the highest coverage?");
+        assertThat(answer.get("text").asString()).contains("River District");
+        assertThat(answer.at("/actions/1/options/0/text").asString()).isEqualTo("Compare with cycle 1");
     }
 
     static Map<String, Object> filter(String key, List<String> values) {

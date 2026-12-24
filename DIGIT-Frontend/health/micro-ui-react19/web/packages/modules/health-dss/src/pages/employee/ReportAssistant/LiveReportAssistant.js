@@ -347,6 +347,7 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
           context={context}
           spec={rerunning.run.spec}
           weekly={rerunning.weekly}
+          earlier
           title={t(rerunning.weekly ? RA.SCHEDULE : RA.ACTION_RUN_AGAIN)}
           name={rerunning.name}
           locale={locale}

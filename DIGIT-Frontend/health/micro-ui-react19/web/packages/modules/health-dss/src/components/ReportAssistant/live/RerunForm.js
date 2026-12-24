@@ -5,49 +5,40 @@ import { CheckBox } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
-import { previewFacts } from "../../../services/reportAssistant/chat";
 import { isOver } from "../../../services/reportAssistant/liveData";
+import { missingChoices, requestOf, startingChoices, wrongChoice } from "../../../services/reportAssistant/required";
 import { rerunSpec, rowLimitOf, templateName } from "../../../services/reportAssistant/reportSpec";
 import DeliveryPanel from "../DeliveryPanel";
-import Select from "../Select";
 import ErrorNote from "./ErrorNote";
 import PreviewPopup from "./PreviewPopup";
-
-const SAME = "";
-const ALL = "*";
+import ReportChoices from "./ReportChoices";
+import ReportContents from "./ReportContents";
 
 /** The choices of a report, to change before it runs. */
-const Choices = ({ client, context, spec, template, areas, weekly, onCreate, onSchedule }) => {
+const Choices = ({ client, context, spec, template, areas, weekly, earlier, onCreate, onSchedule }) => {
   const { t } = useTranslation();
-  const last = spec.filters?.date_range;
-  const cycles = spec.filters?.cycle?.values || [];
-  const [area, setArea] = useState(SAME);
-  const [dates, setDates] = useState({ from: last?.from || "", to: last?.to || "" });
-  // One box cannot show several cycles: they stay as they are until it is used.
-  const [cycle, setCycle] = useState(cycles.length > 1 ? undefined : String(cycles[0] ?? ""));
-  const [badCycle, setBadCycle] = useState(false);
+  const [value, setValue] = useState(() => startingChoices({ template, spec, context, asking: !earlier }));
   const [accepted, setAccepted] = useState(null);
   const [failure, setFailure] = useState(null);
   const [busy, setBusy] = useState(false);
   const formats = template.formats.filter((item) => context.formats.includes(item));
-  const { from, to } = dates;
-  const badDates = Boolean(from && to && from > to);
-  const narrowed = Boolean(spec.boundaryCodes?.length);
-  const areaNames = previewFacts({ columns: [], spec }, areas, t).areas;
-  const sameAreas = areaNames ? `${t(RA.RERUN_SAME_AREAS)} (${areaNames.join(", ")})` : t(RA.RERUN_SAME_AREAS);
-  const has = (filter) => template.filters.includes(filter);
+  // The file type is chosen and asked for beside the buttons.
+  const missing = missingChoices(template, value).filter(({ id }) => id !== "format");
+  const wrong = Boolean(wrongChoice(value));
 
-  const specFor = useCallback(
-    (format) => rerunSpec(spec, { format, areaCode: area === ALL ? null : area || undefined, cycle, from, to }),
-    [spec, area, cycle, from, to]
-  );
+  const specFor = useCallback((format) => rerunSpec(spec, { format, ...requestOf(value) }), [spec, value]);
   const [first] = formats;
   const preview = useLoad(
-    useMemo(() => (badDates || badCycle ? null : () => client.preview(specFor(first))), [client, specFor, badDates, badCycle, first])
+    useMemo(() => (wrong ? null : () => client.preview(specFor(first))), [client, specFor, wrong, first])
   );
   const shown = preview.data?.preview;
+  // While a changed choice is looked up, the last answer still names the columns.
+  const [known, setKnown] = useState(null);
+  if (shown && shown !== known) setKnown(shown);
+  // Before every choice is made the figures are for more than the user will get.
+  const rows = missing.length ? undefined : shown?.estimate?.rows;
   const advisory = shown?.advisory;
-  const empty = shown?.estimate?.rows === 0;
+  const empty = rows === 0;
   // Agreeing to a large report counts only for the figures it was given for.
   const agreed = Boolean(shown) && accepted === shown;
   const blocked = !shown || (Boolean(advisory) && (!advisory.continueAllowed || !agreed));
@@ -69,69 +60,13 @@ const Choices = ({ client, context, spec, template, areas, weekly, onCreate, onS
 
   return (
     <>
+      <ReportContents template={template} preview={known || undefined} spec={specFor(first)} areas={areas} missing={missing} rows={rows} />
       <p>{t(RA.RERUN_HINT)}</p>
-      <div className="ra-row">
-        {has("boundary") && (
-          <Select
-            label={t(RA.A_AREA)}
-            options={[
-              { value: SAME, label: narrowed ? sameAreas : t(RA.ALL_AREAS) },
-              ...(narrowed ? [{ value: ALL, label: t(RA.ALL_AREAS) }] : []),
-              ...areas.map(({ code, label }) => ({ value: code, label })),
-            ]}
-            value={area}
-            onChange={setArea}
-          />
-        )}
-        {has("cycle") && (
-          <label className="ra-field">
-            {t(RA.CYCLE)}
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={cycle ?? ""}
-              aria-invalid={badCycle}
-              aria-describedby="rerun-cycle"
-              // Not onChange: text that is no number leaves the value empty, which React takes for no change.
-              onInput={({ target }) => {
-                setCycle(target.value);
-                setBadCycle(!target.validity.valid);
-              }}
-            />
-          </label>
-        )}
-        {has("date_range") &&
-          ["from", "to"].map((end) => (
-            <label key={end} className="ra-field">
-              {t(end === "from" ? RA.FROM : RA.TO)}
-              <input
-                type="date"
-                min={context.campaignStartDate}
-                max={context.campaignEndDate}
-                value={dates[end]}
-                aria-describedby="rerun-dates"
-                onChange={(event) => setDates({ ...dates, [end]: event.target.value })}
-              />
-            </label>
-          ))}
-      </div>
-      {has("cycle") && (
-        <p id="rerun-cycle" className="ra-note">
-          {cycle === undefined ? `${t(RA.CYCLE)}: ${cycles.join(", ")}` : t(RA.RERUN_ALL_CYCLES)}
-        </p>
-      )}
-      {has("date_range") && (
-        <p id="rerun-dates" className="ra-note">
-          {t(RA.RERUN_ALL_DATES)}
-        </p>
-      )}
-      {badDates && <p role="alert">{t(RA.BAD_END)}</p>}
-      {badCycle && <p role="alert">{t(RA.BAD_CYCLE)}</p>}
+      <ReportChoices template={template} context={context} spec={spec} areas={areas} value={value} onChange={setValue} />
       {preview.loading && <p role="status">{t(RA.LOADING)}</p>}
       <ErrorNote error={preview.error} onRetry={preview.reload} />
       {empty && <p role="status">{t(RA.NO_ROWS)}</p>}
-      {advisory && (
+      {advisory && !missing.length && (
         <div className="ra-notice" role="status">
           <p>{t(RA.LARGE_WARNING)}</p>
           {advisory.continueAllowed && <CheckBox label={t(RA.LARGE_CONTINUE)} checked={agreed} onChange={() => setAccepted(agreed ? null : shown)} />}
@@ -140,14 +75,16 @@ const Choices = ({ client, context, spec, template, areas, weekly, onCreate, onS
       <ErrorNote error={failure} />
       <DeliveryPanel
         disabled={busy || blocked}
+        template={template}
+        choices={value}
         empty={empty}
-        rows={shown?.estimate?.rows}
+        rows={rows}
         formats={formats.map((item) => item.toLowerCase())}
         downloadLabel={RA.RUN_NOW}
         pdfLimit={rowLimitOf(context, "PDF")}
         canSchedule={context.features.includes("SCHEDULE")}
         ended={ended}
-        initialFormat={weekly ? spec.format?.toLowerCase() : undefined}
+        initialFormat={earlier ? spec.format?.toLowerCase() : undefined}
         initialSchedule={everyWeek || undefined}
         latestEnd={failure?.params?.latestEndDate}
         onDownload={(format) => act(() => onCreate(specFor(format.toUpperCase()), agreed))}
@@ -160,7 +97,8 @@ const Choices = ({ client, context, spec, template, areas, weekly, onCreate, onS
 /**
  * The area, cycle and dates of a report to check or change, with its file type and when to run it, before anything runs.
  * The report is a run's `spec`, or one the service holds under its `specRef`. Its name is its template's unless given.
- * `weekly` opens the schedule form with every week chosen.
+ * `weekly` opens the schedule form with every week chosen. `earlier` fills in the choices of the report as it was made
+ * before; without it the user makes every choice the report does not carry.
  */
 const RerunForm = ({ title, name, onClose, locale, spec, ...props }) => {
   const { client, context } = props;
@@ -192,6 +130,7 @@ const shared = {
   context: PropTypes.object.isRequired,
   spec: PropTypes.object.isRequired,
   weekly: PropTypes.bool,
+  earlier: PropTypes.bool,
   onCreate: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,
 };
