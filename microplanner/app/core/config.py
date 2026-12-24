@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     min_share_on_map: float = Field(default=0.7, ge=0, le=1)
     source_gap_percent: float = Field(default=15, gt=0)  # a larger difference becomes an issue
     max_household_rows: int = Field(default=500_000, gt=0)
+    # A village with fewer registered households has no number and no position from them: a sum over
+    # two families is almost a record about each of them.
+    min_households: int = Field(default=5, ge=1)
 
     # --- Collecting data with forms (Ch 14) ---
     # A person in the field sees a note when their number is further from the last campaign than this.

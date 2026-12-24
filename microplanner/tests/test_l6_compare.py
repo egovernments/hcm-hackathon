@@ -43,6 +43,12 @@ def households(*rows: tuple[Any, ...]) -> bytes:
     return "\n".join(lines).encode()
 
 
+@pytest.fixture(autouse=True)
+def one_household_is_enough(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Here one row of a file stands for a whole village."""
+    monkeypatch.setattr(get_settings(), "min_households", 1)
+
+
 @pytest.fixture
 def plan(client: TestClient, plan_id: str) -> Plan:
     """The story, built."""
@@ -164,7 +170,8 @@ def test_loaded_before_the_plan_is_built(client: TestClient, plan_id: str, world
     assert plan.open_issues() >= {VILLAGE_GAP, MISSING, AREA_GAP}
     [entry] = [e for e in plan.log() if e["command"] == "compare_sources"]
     assert entry["payload"] == {
-        "golden_set_villages": 6, "households_not_in_a_village": 0, "worldpop_areas": 3,
+        "golden_set_villages": 6, "households_not_in_a_village": 0, "villages_too_small_to_show": 0,
+        "worldpop_areas": 3,
     }  # fmt: skip
 
 
@@ -397,6 +404,19 @@ def test_households_that_are_in_no_village(plan: Plan) -> None:
     assert plan.datasets()["hcm_golden_set"]["skipped"] == {"not_in_the_area_of_the_plan": 1}
     assert plan.gaps("hcm_golden_set") == {"Dembé": (590, -1.7)}
     assert plan.log()[-1]["payload"]["households_not_in_a_village"] == 1
+
+
+def test_a_village_with_few_households_shows_nothing(plan: Plan, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Four families are almost a record about each of them: no number, no position and no question."""
+    monkeypatch.setattr(get_settings(), "min_households", 5)
+    four, five = [("Tikem Sud", 6, 10.3, 15.0)] * 4, [("Dembe", 118, 10.08, 15.24)] * 5
+    plan.golden(households(*four, *five, *[("Kalgoa 1", 3, 10.1, 15.2)] * 4))
+    assert plan.gaps("hcm_golden_set") == {"Dembé": (590, -1.7)}
+    assert open_ones(plan, MISSING) == []
+    assert plan.place("Dembe")["point_source"] == "golden_set"
+    assert plan.place("Kalgoa 1")["latitude"] is None
+    payload = plan.log()[-1]["payload"]
+    assert (payload["villages_too_small_to_show"], payload["households_not_in_a_village"]) == (2, 0)
 
 
 @pytest.mark.parametrize("status", [MicroplanStatus.FINAL, MicroplanStatus.ENGINE_RUNNING])

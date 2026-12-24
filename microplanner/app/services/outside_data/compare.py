@@ -86,14 +86,18 @@ def refresh_values(session: Session, plan: Microplan, outside: Outside) -> None:
     if golden is not None:
         if outside.area is None:
             raise ConflictError("outside data was loaded a moment ago; try again")
-        rows, not_in_a_village = _registered(session, golden, outside.area)
+        rows, not_in_a_village, too_small = _registered(session, golden, outside.area)
         _replace_values(session, golden, rows)
         villages = {
             r["boundary_code"]: _Village(r["at"], r["parent_code"], r["detail"]["health_area"])
             for r in rows
             if r["at"]
         }
-        counts = {"golden_set_villages": len(rows), "households_not_in_a_village": not_in_a_village}
+        counts = {
+            "golden_set_villages": len(rows),
+            "households_not_in_a_village": not_in_a_village,
+            "villages_too_small_to_show": too_small,
+        }
 
     drop_wrong_positions(session, plan.id)
     old = find_dataset(session, plan.id, ReferenceSource.WORLDPOP)
@@ -116,8 +120,13 @@ def refresh_values(session: Session, plan: Microplan, outside: Outside) -> None:
 
 
 # ---------------------------------------------------------------- golden set
-def _registered(session: Session, golden: ReferenceDataset, area: Area) -> tuple[list[dict[str, Any]], int]:
-    """One row per HCM village, also for those the plan does not have. And who is in none of them."""
+def _registered(
+    session: Session, golden: ReferenceDataset, area: Area
+) -> tuple[list[dict[str, Any]], int, int]:
+    """One row per HCM village, also for those the plan does not have.
+
+    And how many households are in none of them, and how many villages have too few households to show.
+    """
     of_dataset = ReferencePoint.reference_dataset_id == golden.id
     codes = session.scalars(select(ReferencePoint.boundary_code).where(of_dataset).distinct())
     village_of = {code: node for code in codes if (node := area.lift(code, SETTLEMENT))}
@@ -143,10 +152,14 @@ def _registered(session: Session, golden: ReferenceDataset, area: Area) -> tuple
         .order_by(pairs.c.village)
     )
     names = {node.code: node.name for node in village_of.values()}
-    rows, counted = [], 0
+    least = get_settings().min_households
+    rows, counted, too_small = [], 0, 0
     for code, households, people, latitude, longitude in session.execute(stmt):
-        parent = area.lift(code, HEALTH_AREA)
         counted += households
+        if households < least:
+            too_small += 1
+            continue
+        parent = area.lift(code, HEALTH_AREA)
         rows.append(
             {
                 "boundary_code": code,
@@ -158,7 +171,7 @@ def _registered(session: Session, golden: ReferenceDataset, area: Area) -> tuple
                 "at": None if latitude is None else (latitude, longitude),
             }
         )
-    return rows, golden.record_count - counted
+    return rows, golden.record_count - counted, too_small
 
 
 # ---------------------------------------------------------------- WorldPop

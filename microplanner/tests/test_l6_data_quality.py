@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.adapters.geo import RasterGrid
+from app.core.config import get_settings
 from tests.plans import Json, Plan
 from tests.shapes import squares
 from tests.workbooks import Rows
@@ -23,6 +24,12 @@ def registered(**villages: tuple[float, float] | None) -> bytes:
     lines = ["boundary_code,latitude,longitude,people"]
     lines += [f"{code},{f'{at[0]},{at[1]}' if at else ','},10" for code, at in villages.items()]
     return "\n".join(lines).encode()
+
+
+@pytest.fixture(autouse=True)
+def one_household_is_enough(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Here one row of a file stands for a whole village."""
+    monkeypatch.setattr(get_settings(), "min_households", 1)
 
 
 @pytest.fixture

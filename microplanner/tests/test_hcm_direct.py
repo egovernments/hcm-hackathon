@@ -268,6 +268,22 @@ def test_no_households() -> None:
 
 
 # ---------------------------------------------------------------- collecting data
+def test_the_field_sees_no_number_of_a_few_households(
+    app_client: TestClient, connection: Connection, link_secret: None
+) -> None:
+    connection.execute(
+        text(
+            "UPDATE hcm.household SET isdeleted = true WHERE id IN (SELECT h.id FROM hcm.household h "
+            "JOIN hcm.address a ON a.id = h.addressid WHERE a.localitycode = 'TST_A_V1' OFFSET 4)"
+        )
+    )
+    collecting = Collecting.start(app_client).ready()
+    villages = {v["name"]: v["last_people"] for v in collecting.field("HA Alpha").open()["villages"]}
+    assert villages == {"Dembé": 590, "Kalgoa 1": None, "Kalgoa 2": 845}
+    facts = {f["boundary_code"]: f["last_people"] for f in collecting.call("GET", "collection/facts").json()}
+    assert facts["TST_HA_A"] == 590 + 845  # or the difference would tell
+
+
 def test_the_field_sees_last_campaign_and_the_planner_a_map(
     app_client: TestClient, connection: Connection, link_secret: None
 ) -> None:

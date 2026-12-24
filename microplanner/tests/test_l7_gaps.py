@@ -212,7 +212,7 @@ def test_villages_only_an_outline_knows(plan: Plan, client: TestClient) -> None:
         ({"TST_HA_B": (*MOUROUM, 4)}, None, "HA Beta: HCM has 1 village(s)"),
         (
             {},
-            b"boundary_code,people,latitude,longitude\nTST_B_V2,5,,",
+            b"boundary_code,people,latitude,longitude" + b"\nTST_B_V2,5,," * 5,
             "HA Beta: HCM has 1 village(s)",
         ),  # another village there
         ({}, None, "HCM has 1 village(s)"),  # nobody tells its name, and a code says nothing to a planner
