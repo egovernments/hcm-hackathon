@@ -460,6 +460,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-24 | The default rules of all four campaign types use easier, common words ("repeat dose" is now "double dose", "to date" is "since day 1", "team-days" is "extra time needed, in days of work for one team"). Limits and severities stay the same; the versions go up by 1. For bed nets it stays "recorded twice". | USER asked for easier words and gave "double dose"; the other words are CLAUDE, to be confirmed |
 | 2026-12-24 | A run can cover every health facility of the campaign, not only the areas listed in its file. | USER |
 | 2026-12-24 | How: a campaign file with an empty `boundaries` list takes its areas from the campaign's targets and visits in ClickHouse. A team without an area in the file gets the one with most of its visits so far, an estimate, so R11 (records in another team's carré) is weaker there. | CLAUDE |
+| 2026-12-24 | New rule names in the default rules: "Potentially missed children", "Children with potential double doses", "Community Drug Distributors deviating from target areas", "Late first dose of the day". The notes on what the sync rule and the coverage rule affect now say what a higher or lower limit does. | USER gave the texts; the versions for bed nets (households, "Late first net of the day"; "Households recorded twice" stays) and polio ("Late first vaccination of the day") are CLAUDE, to be confirmed |
+| 2026-12-24 | The four default rulesets were uploaded to the shared MDMS (`HCM.NBA_RULES`), and the new rule names were put in the saved rules of one test campaign. Other campaigns with their own saved rules keep the old texts. | USER |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
