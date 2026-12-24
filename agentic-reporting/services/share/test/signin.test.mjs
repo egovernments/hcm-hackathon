@@ -202,6 +202,23 @@ test("who opened what is noted, once an hour for each version, without figures; 
   assert.equal((await s.call(far, "GET", `/reports/${r.id}`)).status, 404); assert.equal(opens().length, 2);
   const no = s.app.db.get("SELECT * FROM audit WHERE tenant = 'HCMOTHER' AND outcome = 'refused'"); assert.equal(no.person, "HCMOTHER:HCMOTHER-national-sub"); assert.equal(no.action, `GET /reports/${r.id}`); assert.equal(no.item_title, null);
 });
+test("the audit trail can be asked for one account by name, and shows nobody more than before", async (t) => {
+  const { w, s } = await start(t), T = "HCMDEMO", tok = {}; for (const u of ["national", "analyst", "state", "district", "district-2", "partner"]) tok[u] = await w.token(u);
+  const far = await w.token("district", { tenant: "HCMOTHER" }), farNational = await w.token("national", { tenant: "HCMOTHER" });
+  for (const u of [tok.national, tok.state, tok.district, tok["district-2"], tok.partner, far]) await s.make(u);
+  const ask = async (who, q = "") => { const r = await s.call(who, "GET", `/audit${q}`); assert.equal(r.status, 200); return r.body.entries; }, ids = (l) => l.map((e) => e.id), id = (u, tenant = T) => `${tenant}:${tenant}-${u}-sub`;
+  for (const u of ["national", "state", "district", "district-2", "partner"]) { const l = await ask(tok.national, `?person=${T}.${u}`); assert.ok(l.length, u); assert.ok(l.every((e) => e.person.id === id(u)), u); assert.deepEqual(ids(l), ids(await ask(tok.national, `?person=${id(u)}`)), `${u}: the same as by id`); }
+  // Nobody by that name, half a name, other letters, another tenant, or nothing after the dot: no entries, and never the whole list
+  for (const q of [`${T}.nobody`, `${T}.dist`, `${T}.District`, `${T}.`, `${T}.%25`, `${T}.${id("district")}`, "HCMOTHER.district", "district"]) assert.deepEqual(await ask(tok.national, `?person=${q}`), [], q);
+  assert.deepEqual(await ask(farNational, `?person=${T}.district`), []); assert.ok((await ask(farNational, "?person=HCMOTHER.district")).every((e) => e.person.id === id("district", "HCMOTHER")));
+  // Whoever asks, a name gives exactly the lines of that person already in their own list
+  for (const u of ["national", "analyst", "state", "district", "partner"]) { const all = await ask(tok[u], "?limit=500"); for (const v of ["national", "state", "district", "district-2", "partner"]) assert.deepEqual(ids(await ask(tok[u], `?person=${T}.${v}&limit=500`)), ids(all.filter((e) => e.person.id === id(v))), `${u} asks for ${v}`); }
+  assert.ok((await ask(tok.state, `?person=${T}.district`)).length); assert.deepEqual(await ask(tok.state, `?person=${T}.national`), []); assert.deepEqual(await ask(tok.district, `?person=${T}.state`), []);
+  // An account outside their view stays unnamed, even on a report of their own that it opened
+  const r = await s.make(tok.state); await s.call(tok.state, "PUT", `/reports/${r.id}/access`, { level: "everyone" }); await s.call(tok.national, "GET", `/reports/${r.id}`);
+  assert.ok((await ask(tok.state, `?reportId=${r.id}`)).some((e) => e.person.id === id("national"))); assert.deepEqual(await ask(tok.state, `?person=${T}.national`), []);
+  assert.deepEqual(await ask("national", "?person=demo.district"), [], "the simulation has no accounts");
+});
 test("the service's log names each program that still uses a demo role, once, and never a signed-in one", async (t) => {
   const lines = [], { w, s, me } = await start(t, { log: (...x) => lines.push(x.join(" ")) }), seen = () => lines.filter((l) => l.startsWith("demo role used"));
   await me(await w.token("state")); assert.equal(seen().length, 0);

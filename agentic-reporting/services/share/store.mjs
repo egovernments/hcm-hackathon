@@ -507,9 +507,14 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
   function readAudit(p, f = {}) {
     const cond = [], args = [];
     const add = (sql, ...v) => { cond.push(sql); args.push(...v); };
-    const people = [p, ...P.everyone(p.tenant)].filter((o) => P.seesActivityOf(p, o)).map((o) => o.id);
+    const seen = [p, ...P.everyone(p.tenant)].filter((o) => P.seesActivityOf(p, o)), people = seen.map((o) => o.id), account = `${p.tenant}.`;
     add("tenant = ?", p.tenant);
     if (!P.can(p, "audit.all")) add(`(person IN (${people.map(() => "?").join(",")}) OR item_owner = ?)`, ...people, p.id);
+    // TENANT.accountname stands for that person's id, found only among those whose activity this person sees anyway. Nobody by that name: no entries, never everybody's.
+    if (p.signedIn && String(f.person ?? "").startsWith(account)) {
+      const one = seen.find((o) => o.username && account + o.username === f.person); if (!one) { P.mustKnowPeople(p); return []; }
+      f = { ...f, person: one.id };
+    }
     for (const [k, col] of [["person", "person"], ["role", "role"], ["outcome", "outcome"], ["reportId", "item_id"]]) if (f[k]) add(`${col} = ?`, String(f[k]));
     if (f.action) add("(action = ? OR action LIKE ? ESCAPE '\\')", String(f.action), `%${String(f.action).replace(/[\\%_]/g, "\\$&")}%`);
     if (f.from) add("at >= ?", String(f.from));
