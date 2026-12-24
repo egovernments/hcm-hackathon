@@ -56,6 +56,10 @@ class PlanFields:
     def unit(self, field: str) -> str | None:
         return self._units.get(field)
 
+    def is_counted(self, field: str) -> bool:
+        """People and nets are whole numbers, kilometres are not."""
+        return self.unit(field) in self._countable
+
     def check_field(self, level: LocationLevel, field: str) -> None:
         if field not in self.from_file(level) and field not in {f.output for f in self.formulas(level)}:
             raise InvalidInputError(f"a {level.value} has no {field!r}")
@@ -72,7 +76,7 @@ class PlanFields:
             raise InvalidInputError(f"{field} must be between 0 and {LARGEST}")
         if float(value).is_integer():
             return int(value)
-        if self.unit(field) in self._countable:
+        if self.is_counted(field):
             raise InvalidInputError(f"{field} must be a whole number")  # also catches "1.040" for 1,040
         return value
 
