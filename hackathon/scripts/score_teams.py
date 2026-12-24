@@ -174,7 +174,7 @@ def git_commits(slug):
 
     Returns the shape the API returns, so nothing downstream changes.
     """
-    raw = git("log", "--format=%aI%x1f%an%x1f%B%x1e", f"{BASE}..origin/{slug}")
+    raw = git("log", "--format=%H%x1f%aI%x1f%an%x1f%B%x1e", f"{BASE}..origin/{slug}")
     if raw is None:
         return None
     out = []
@@ -183,14 +183,15 @@ def git_commits(slug):
         if not rec:
             continue
         parts = rec.split("\x1f")
-        if len(parts) < 3:
+        if len(parts) < 4:
             continue
-        when, who, msg = parts[0], parts[1], "\x1f".join(parts[2:])
+        sha, when, who, msg = parts[0], parts[1], parts[2], "\x1f".join(parts[3:])
         try:
             utc = datetime.fromisoformat(when).astimezone(timezone.utc)
         except ValueError:
             continue
-        out.append({"commit": {"message": msg.strip(),
+        out.append({"sha": sha,
+                    "commit": {"message": msg.strip(),
                                "author": {"date": utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                           "name": who}},
                     # git records no GitHub login. The bot accounts commit
@@ -198,6 +199,50 @@ def git_commits(slug):
                     # enough to filter them -- selfcheck.py does the same.
                     "author": {"login": who}})
     return out
+
+
+NOREPLY = re.compile(r"\d+\+([^@]+)@users\.noreply\.github\.com$")
+
+
+def team_branches(slug):
+    """Every branch this team works on, not only the one named after them.
+
+    Anish Sharma has 170 commits on the-outliers-campaign-calendar and none
+    on the-outliers. Counting participation from the scored branch alone
+    would have recorded him as having done nothing. Hygiene already matches
+    a team's pull requests with the same prefix rule.
+    """
+    out = git("branch", "-r", "--format=%(refname:short)") or ""
+    names = [b.strip() for b in out.splitlines() if b.strip() and "HEAD" not in b]
+    return [b for b in names
+            if b in (f"origin/{slug}",) or b.startswith(f"origin/{slug}-")
+            or b.startswith(f"origin/team/{slug}/")]
+
+
+def committer_ids(slug):
+    """Every identity that has committed on any of the team's branches.
+
+    git records no GitHub login, so this collects the three things that do
+    identify a person here -- the author name, the email local part, and the
+    login embedded in a GitHub noreply address -- and matches those against
+    the handles in teams.yml. Checked against the API's own author.login for
+    all nine teams: same answer on every one, and without 280 paginated
+    branch queries, which took nine minutes.
+    """
+    ids = set()
+    for br in team_branches(slug):
+        raw = git("log", "--format=%an%x1f%ae", f"{BASE}..{br}") or ""
+        for line in raw.splitlines():
+            if "\x1f" not in line:
+                continue
+            name, email = line.split("\x1f", 1)
+            email = email.strip().lower()
+            ids.add(name.strip().lower())
+            ids.add(email.split("@")[0])
+            m = NOREPLY.match(email)
+            if m:
+                ids.add(m.group(1))
+    return ids
 
 
 def trivy_secrets(slug, authored):
@@ -351,7 +396,7 @@ def added_lines(patch):
             if l.startswith("+") and not l.startswith("+++")]
 
 
-def score_team(slug, name, usecase):
+def score_team(slug, name, usecase, members=()):
     cmp = gh(f"repos/{REPO}/compare/{BASE}...{slug}")
     if cmp is None:
         return None
@@ -571,12 +616,50 @@ def score_team(slug, name, usecase):
     now_b = int((now - START).total_seconds() // 3600 // 3)
     available = max(1, now_b - first_b + 1)
     active = len({block_of(t) for t in stamps})
-    pr_pts = min(10, round(10 * active / available))
-    if pr_pts < 10:
+    # Seven points for keeping the work going, three for how much of the team
+    # was in it. Coverage alone could not tell one person working through the
+    # night from six people pacing themselves: Null Junction covered twelve of
+    # thirteen blocks and scored above teams of seven, with one member of four
+    # doing every commit.
+    #
+    # The denominator is everyone listed, not everyone with a handle. Using
+    # only the handles would turn an unfilled "github: null" into a perfect
+    # participation score -- Dastak would have gone to 1 of 1 -- which is
+    # backwards. Filling the handle in is the fix, and teams.yml already says
+    # it is the team's job.
+    ids = committer_ids(slug)
+    took_part, listed = None, len(members)
+    if listed:
+        took_part = 0
+        for m in members:
+            g = m.get("github")
+            g = (g if isinstance(g, list) else [g]) if g else []
+            cand = {str(x).lower() for x in g}
+            cand |= {m["name"].lower(), m["name"].lower().replace(" ", ".")}
+            if cand & ids:
+                took_part += 1
+
+    cover = 7 * active / available
+    if took_part is None:
+        # No login data: score coverage over the full ten rather than charge
+        # a team three points for an API that did not answer.
+        pr_pts = min(10, round(10 * active / available))
+        pnote = "participation not measured"
+    else:
+        pr_pts = min(10, round(cover + 3 * took_part / listed))
+        pnote = f"{took_part} of {listed} members committed"
+        if took_part < listed:
+            tips.append(("Get everyone on the team committing", 
+                         min(3, listed - took_part)))
+    if active < available:
         tips.append(("Keep committing through the event, not in one burst",
-                     10 - pr_pts))
+                     max(1, round(7 * (available - active) / available))))
     area("progress", 10, pr_pts,
-         f"active in {active} of {available} three-hour blocks since you started")
+         f"active in {active} of {available} three-hour blocks since you "
+         f"started; {pnote}")
+    areas["progress"]["blocks"] = [active, available]
+    if took_part is not None:
+        areas["progress"]["members"] = [took_part, listed]
 
     # Points earned out of the full 100, NOT rescaled to what each team
     # happens to have measurable. Rescaling put teams on different
@@ -617,7 +700,7 @@ def main():
              for u in yaml.safe_load((HACK / "usecases.yml").read_text())}
     out = []
     for t in teams:
-        r = score_team(t["slug"], t["name"], t.get("usecase"))
+        r = score_team(t["slug"], t["name"], t.get("usecase"), t.get("members") or [])
         if r:
             r["usecase_name"] = cases.get(r.get("usecase"))
             out.append(r)
