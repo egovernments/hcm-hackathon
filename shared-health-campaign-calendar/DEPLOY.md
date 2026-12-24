@@ -43,6 +43,7 @@ ASSISTANT_PROXIES=1
 HCM_TIME_ZONE=Asia/Kolkata
 USAGE_PAGE=on
 USAGE_KEY=<an access code for the usage page>
+USAGE_REPORT_URL=<optional: embed address of the Google Analytics report>
 ANTHROPIC_API_KEY=<the Claude key; without it only plain English questions are answered>
 ```
 

@@ -162,6 +162,7 @@ dialog { position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); max-width
   .groups { grid-template-columns: minmax(0, 1fr); gap: 20px; } .group { display: grid; gap: 4px; } .group h3 { margin: 0; } .group ul { min-height: 34px; } .grid tbody th { width: 124px; } .grid { min-width: 600px; }
   .row > summary, .row.campaigns > summary { grid-template-columns: 28px minmax(0, 1fr) 16px; padding: 12px; } .row:is(.organisations, .countries) > summary { grid-template-columns: minmax(0, 1fr) 16px; } .two-badges { flex-direction: column; } .row > summary .cell, .row > summary .cell:last-child { grid-column: 2; } .row:is(.organisations, .countries) > summary .cell, .row:is(.organisations, .countries) > summary .cell:last-child { grid-column: 1; } .detail { padding: 16px 12px 20px; }
 }
+.report { overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; } .report iframe { display: block; width: 100%; aspect-ratio: 1200 / 1530; border: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 @media (forced-colors: active) { .bar, .bars i, .whole i, .col i, .waits i, .heat, .all i { forced-color-adjust: none; } }
 @media print { .top form, .top .seg, .top button, .under-top, #chosen, #new { display: none !important; } section { break-inside: avoid; } }
