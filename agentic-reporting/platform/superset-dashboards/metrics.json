@@ -19,8 +19,15 @@
      "name": "target_achievement",
      "formula": "((CAST(SUM(cov_treated) AS DOUBLE PRECISION) / NULLIF(SUM(target), 0)) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
      "format": ".1%",
-     "label": "Coverage",
+     "label": "Target achievement",
      "description": "Treated / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%."
+    },
+    {
+     "name": "treated_in_coverage",
+     "formula": "(SUM(cov_treated) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
+     "format": ",d",
+     "label": "Treated, facilities with a target",
+     "description": "The top of a coverage percentage: only facilities that have a target in that cycle."
     },
     {
      "name": "treated",
@@ -35,6 +42,13 @@
      "format": ",d",
      "label": "Target",
      "description": "Children to treat (SMC) or households to serve (Bed nets), from the microplan. Over several cycles each child counts once per cycle."
+    },
+    {
+     "name": "treated_without_target",
+     "formula": "(SUM(treated) - SUM(cov_treated))",
+     "format": ",d",
+     "label": "Treated where there is no target",
+     "description": "Treated by facilities that have no target in that cycle. Not in any coverage percentage: show it beside one."
     },
     {
      "name": "target_gap",
@@ -86,8 +100,15 @@
      "name": "target_achievement",
      "formula": "((CAST(SUM(cov_treated) AS DOUBLE PRECISION) / NULLIF(SUM(target), 0)) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
      "format": ".1%",
-     "label": "Coverage",
+     "label": "Target achievement",
      "description": "Treated / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%."
+    },
+    {
+     "name": "treated_in_coverage",
+     "formula": "(SUM(cov_treated) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
+     "format": ",d",
+     "label": "Treated, facilities with a target",
+     "description": "The top of a coverage percentage: only facilities that have a target in that cycle."
     },
     {
      "name": "treated",
@@ -102,6 +123,13 @@
      "format": ",d",
      "label": "Target",
      "description": "Children to treat (SMC) or households to serve (Bed nets), from the microplan. Over several cycles each child counts once per cycle."
+    },
+    {
+     "name": "treated_without_target",
+     "formula": "(SUM(treated) - SUM(cov_treated))",
+     "format": ",d",
+     "label": "Treated where there is no target",
+     "description": "Treated by facilities that have no target in that cycle. Not in any coverage percentage: show it beside one."
     },
     {
      "name": "target_gap",
@@ -153,8 +181,15 @@
      "name": "target_achievement",
      "formula": "((CAST(SUM(cov_treated) AS DOUBLE PRECISION) / NULLIF(SUM(target), 0)) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
      "format": ".1%",
-     "label": "Coverage",
+     "label": "Target achievement",
      "description": "Treated / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%."
+    },
+    {
+     "name": "treated_in_coverage",
+     "formula": "(SUM(cov_treated) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
+     "format": ",d",
+     "label": "Treated, facilities with a target",
+     "description": "The top of a coverage percentage: only facilities that have a target in that cycle."
     },
     {
      "name": "treated",
@@ -162,6 +197,13 @@
      "format": ",d",
      "label": "Treated",
      "description": "SMC: treatments given; a child treated in every cycle counts three times. Bed nets: households given nets. Duplicates included, as in the field reports."
+    },
+    {
+     "name": "treated_without_target",
+     "formula": "(SUM(treated) - SUM(cov_treated))",
+     "format": ",d",
+     "label": "Treated where there is no target",
+     "description": "Treated by facilities that have no target in that cycle. Not in any coverage percentage: show it beside one."
     },
     {
      "name": "target_gap",
@@ -197,22 +239,22 @@
      "name": "target_achievement",
      "formula": "(CAST((CASE WHEN COUNT(*) = COUNT(cov_treated) THEN SUM(cov_treated) END) AS DOUBLE PRECISION) / NULLIF((CASE WHEN COUNT(*) = COUNT(target) THEN SUM(target) END), 0))",
      "format": ".1%",
-     "label": "Coverage",
-     "description": "Treated / target. Facilities without a target are left out of both; see Treated where there is no target."
+     "label": "Target achievement",
+     "description": "Treated ÷ target."
+    },
+    {
+     "name": "treated_in_coverage",
+     "formula": "(CASE WHEN COUNT(*) = COUNT(cov_treated) THEN SUM(cov_treated) END)",
+     "format": ",d",
+     "label": "Treated, counted in coverage",
+     "description": null
     },
     {
      "name": "treated",
      "formula": "(CASE WHEN COUNT(*) = COUNT(treated) THEN SUM(treated) END)",
      "format": ",d",
      "label": "Treated",
-     "description": "SMC: treatments given; a child treated in every cycle counts three times. Bed nets: households given nets. Duplicates included, as in the field reports."
-    },
-    {
-     "name": "target",
-     "formula": "(CASE WHEN COUNT(*) = COUNT(target) THEN SUM(target) END)",
-     "format": ",d",
-     "label": "Target",
-     "description": "Children to treat (SMC) or households to serve (Bed nets), from the microplan. Over several cycles each child counts once per cycle."
+     "description": null
     },
     {
      "name": "not_treated",
@@ -226,7 +268,14 @@
      "formula": "(CASE WHEN COUNT(*) = COUNT(records) THEN SUM(records) END)",
      "format": ",d",
      "label": "Visit records",
-     "description": "Every record, duplicates included."
+     "description": null
+    },
+    {
+     "name": "target",
+     "formula": "(CASE WHEN COUNT(*) = COUNT(target) THEN SUM(target) END)",
+     "format": ",d",
+     "label": "Target",
+     "description": null
     }
    ]
   }

@@ -104,7 +104,7 @@ Other tests ask the running services the same questions as each made-up person, 
 - The chat engine and the link between Superset and reports are not in this copy.
 - Rewriting a sentence that holds live figures is switched off. It needs a part of the file export that isn't in this copy.
 - **Superset reads a copy of the made-up data as a DuckDB file,** not ClickHouse. The app and its reports read ClickHouse.
-- **Superset dashboards add up campaigns** when no campaign is chosen, without a warning, for example after "Clear all". A seasonal malaria campaign counts children and a bed net campaign counts households, so that sum means nothing. Choose one campaign.
+- **Superset dashboards add up campaigns** when somebody empties the campaign filter, without a warning. "Clear all" is hidden for that reason. A seasonal malaria campaign counts children and a bed net campaign counts households, so that sum means nothing. Choose one campaign.
 - WhatsApp and SMS are not connected. Email reaches only a test inbox.
 - One role and one area for each person. Two roles means no access.
 - It follows DIGIT 3's public documentation, but has not been connected to a DIGIT 3 installation.

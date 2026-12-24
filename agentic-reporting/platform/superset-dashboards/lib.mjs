@@ -24,3 +24,8 @@ export function formula(pk, key, whole = false) {
   const f = { sum: `SUM(${x})`, count: `COUNT(${x})`, count_distinct: `COUNT(DISTINCT ${x})`, avg: `AVG(${x})`, min: `MIN(${x})`, max: `MAX(${x})` }[m.agg]; if (!f) throw new Error(`"${key}" can't be one Superset formula.`);
   return whole ? `(CASE WHEN COUNT(*) = COUNT(${x}) THEN ${f} END)` : f;
 }
+/** For dashboards with tabs. Superset 6.1 measures a table once, invisibly, before it shows it. If a filter was chosen while the table's tab was closed, it measures
+ *  nothing and stays invisible until the window changes its size. The measuring copy holds the whole table, so while it stands alone it is shown. */
+export const TAB_TABLES = `
+[data-test-chart-name] [role="table"] > div:only-child[style*="visibility: hidden"] { visibility: visible !important; }
+`;

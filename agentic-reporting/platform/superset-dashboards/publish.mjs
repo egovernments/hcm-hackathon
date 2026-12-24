@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Puts the dashboards in Superset, on the access owner's hcm_ datasets. Safe to run again: it updates the same things.
-//   SUPERSET_URL=… SUPERSET_USER=admin SUPERSET_PASSWORD_FILE=… node publish.mjs [--tenant HCMDEMO] [--check] [--export file.zip] [--only campaign-results]
+//   SUPERSET_URL=… SUPERSET_USER=admin SUPERSET_PASSWORD_FILE=… node publish.mjs [--tenant HCMDEMO] [--check] [--export file.zip] [--only campaign-results,my-area]
 // Run ./access apply first. This never changes a dataset's SQL, a role or a row rule. --check only says what is missing.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { DASHBOARDS, DAY_CHART, KEY, SILENT } from "./dashboards.mjs";
-import { ROOT, all, signIn, uuid } from "./lib.mjs";
+import { DASHBOARDS, DAY_CHART, KEY, SILENT, filterId } from "./dashboards.mjs";
+import { ROOT, TAB_TABLES, all, signIn, uuid } from "./lib.mjs";
 const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? null : process.argv[i + 1] ?? true; }, has = (k) => process.argv.includes(`--${k}`);
 const E = process.env, URL_ = E.SUPERSET_URL, file = E.SUPERSET_PASSWORD_FILE, tenant = arg("tenant") ?? "HCMDEMO";
 if (!URL_ || !file || !existsSync(file)) { console.error("Set SUPERSET_URL and SUPERSET_PASSWORD_FILE (and SUPERSET_USER, unless it is admin)."); process.exit(2); }
@@ -18,6 +18,9 @@ const EMPTY = `
 /* Coverage is empty where a place sent no records. Superset writes N/A. A place without a target has no target either (the last column), and keeps N/A. */
 [data-test-chart-name="${name}"] tr:has(> td:last-child:not(.dt-is-null)) > td.dt-is-null { font-size: 0; }
 [data-test-chart-name="${name}"] tr:has(> td:last-child:not(.dt-is-null)) > td.dt-is-null::after { content: "No records"; font-size: 12px; color: #363636; }
+`, HELD = `
+td.dt-is-null { font-size: 0; }
+td.dt-is-null::after { content: "Not shown to partners"; font-size: 12px; color: #363636; }
 `, PHONE = `
 /* On a phone the title needs the room. Refreshing is also in the menu. */
 @media (max-width: 600px) { .dashboard-header-container [data-test="metadata-bar"], .dashboard-header-container [data-test="fave-unfave-icon"], .dashboard-header-container [data-test="refresh-button"] { display: none; } }
@@ -34,9 +37,13 @@ async function cycleDays() {
   }
   return out.join(" ");
 }
+/** Superset's "Clear all" empties required filters too, at once and without a warning, and two campaigns are then added up. Each filter can still be emptied by itself. */
+const CLEAR = `
+[data-test="filter-bar__clear-button"] { display: none !important; }
+`;
 const days = await cycleDays();
 const put = (p, body) => call(p, { method: "PUT", body }), post = (p, body) => call(p, { method: "POST", body });
-const sets = await all(call, "/api/v1/dataset/"), rules = await all(call, "/api/v1/rowlevelsecurity/"), wanted = DASHBOARDS.filter((d) => !arg("only") || d.id === arg("only"));
+const sets = await all(call, "/api/v1/dataset/"), rules = await all(call, "/api/v1/rowlevelsecurity/"), wanted = DASHBOARDS.filter((d) => !arg("only") || arg("only").split(",").includes(d.id));
 const name = (d, t) => `hcm_${tenant.toLowerCase()}_${d.version}__${d.table ?? t}`;
 
 // 1. Every dataset must be there, and be closed to people without a place, before anything is written.
@@ -66,17 +73,19 @@ for (const d of wanted) {
     at.push({ ...c, u, chart: (await find("chart", u)).id });
   }
   const pos = { DASHBOARD_VERSION_KEY: "v2", ROOT_ID: { type: "ROOT", id: "ROOT_ID", children: ["GRID_ID"] }, GRID_ID: { type: "GRID", id: "GRID_ID", children: [], parents: ["ROOT_ID"] }, HEADER_ID: { type: "HEADER", id: "HEADER_ID", meta: { text: d.title } } };
-  const row = (id, kids) => { pos.GRID_ID.children.push(id); pos[id] = { type: "ROW", id, children: kids.map((k) => k.id), parents: ["ROOT_ID", "GRID_ID"], meta: { background: "BACKGROUND_TRANSPARENT" } }; for (const k of kids) pos[k.id] = { ...k, children: [], parents: ["ROOT_ID", "GRID_ID", id] }; };
+  let home = ["ROOT_ID", "GRID_ID"]; // where the next row goes: the page, or a tab of it
+  if (d.tabs) { pos.GRID_ID.children.push("TABS-main"); pos["TABS-main"] = { type: "TABS", id: "TABS-main", children: d.tabs.map((t) => `TAB-${t.id}`), parents: home, meta: {} }; for (const t of d.tabs) pos[`TAB-${t.id}`] = { type: "TAB", id: `TAB-${t.id}`, children: [], parents: [...home, "TABS-main"], meta: { text: t.name, defaultText: "Tab title", placeholder: "Tab title" } }; }
+  const row = (id, kids) => { pos[home.at(-1)].children.push(id); pos[id] = { type: "ROW", id, children: kids.map((k) => k.id), parents: home, meta: { background: "BACKGROUND_TRANSPARENT" } }; for (const k of kids) pos[k.id] = { ...k, children: [], parents: [...home, id] }; };
   let line = [], wide = 0, n = 0; let under = null;
   // `said` is a note in its own box under the row: Superset 6.1 never shows a chart's description on a dashboard.
-  const flush = () => { if (line.length) row(`ROW-${++n}`, line); line = []; wide = 0; if (under) row("ROW-note", [{ type: "MARKDOWN", id: "MARKDOWN-note", meta: { width: 12, height: d.phone ? 11 : 6, code: under } }]); under = null; };
-  for (const c of at) { if (c.id === "lowest") { flush(); row("ROW-key", [{ type: "MARKDOWN", id: "MARKDOWN-key", meta: { width: 12, height: d.phone ? 11 : 6, code: KEY } }]); } if (wide + c.width > 12) flush(); line.push({ type: "CHART", id: `CHART-${c.id}`, meta: { chartId: c.chart, uuid: c.u, width: c.width, height: c.height, sliceName: c.name } }); wide += c.width; under ??= c.said ?? null; } flush();
-  row("ROW-words", [{ type: "MARKDOWN", id: "MARKDOWN-words", meta: { width: 12, height: d.table ? 17 : d.phone ? 44 : 17, code: `**Made-up data for a demonstration.** ${d.words.replace("{days}", days)}` } }]);
+  const flush = () => { if (line.length) row(`ROW-${++n}`, line); line = []; wide = 0; if (under) row("ROW-note", [{ type: "MARKDOWN", id: "MARKDOWN-note", meta: { width: 12, height: d.phone ? 14 : 10, code: under } }]); under = null; };
+  const words = () => row("ROW-words", [{ type: "MARKDOWN", id: "MARKDOWN-words", meta: { width: 12, height: d.table ? 17 : d.phone ? 44 : 17, code: `${d.table ? "" : "### About this data\n"}**Made-up data for a demonstration.** ${d.words.replace("{days}", days)}` } }]);
+  for (const t of d.tabs ?? [null]) { if (t) home = ["ROOT_ID", "GRID_ID", "TABS-main", `TAB-${t.id}`]; for (const c of at.filter((x) => !t || t.charts.includes(x.id))) { if (c.id === "lowest") { flush(); row("ROW-key", [{ type: "MARKDOWN", id: "MARKDOWN-key", meta: { width: 12, height: d.phone ? 38 : 17, code: KEY(d.version === "partner") } }]); } if (wide + c.width > 12) flush(); line.push({ type: "CHART", id: `CHART-${c.id}`, meta: { chartId: c.chart, uuid: c.u, width: c.width, height: c.height, sliceName: c.name } }); wide += c.width; under ??= c.said ?? null; } flush(); if (!t || t === d.tabs[0]) words(); }
   if (d.table) pos.GRID_ID.children.unshift(pos.GRID_ID.children.pop()); // partners must read first what is missing here
-  const filters = d.filters.flatMap((x) => [...(x.line ? [{ id: `NATIVE_FILTER_DIVIDER-${d.id}-calendar`, type: "DIVIDER", title: "Any dates", description: x.line, scope: { rootPath: ["ROOT_ID"], excluded: [] } }] : []), { id: `NATIVE_FILTER-${d.id}-${x.name.toLowerCase().replace(/\W+/g, "-")}`, name: x.name, description: x.help ?? "", type: "NATIVE_FILTER", scope: { rootPath: ["ROOT_ID"], excluded: [] }, chartsInScope: at.map((c) => c.chart), tabsInScope: [], cascadeParentIds: (x.under ?? []).map((u) => `NATIVE_FILTER-${d.id}-${u.toLowerCase().replace(/\W+/g, "-")}`),
+  const filters = d.filters.flatMap((x) => [...(x.line ? [{ id: `NATIVE_FILTER_DIVIDER-${d.id}-calendar`, type: "DIVIDER", title: "Any dates", description: x.line, scope: { rootPath: ["ROOT_ID"], excluded: [] } }] : []), { id: filterId(d, x.name), name: x.name, description: x.help ?? "", type: "NATIVE_FILTER", scope: { rootPath: ["ROOT_ID"], excluded: [] }, chartsInScope: at.map((c) => c.chart), tabsInScope: [], cascadeParentIds: (x.under ?? []).map((u) => filterId(d, u)),
     ...(x.dates ? { filterType: "filter_time", targets: [{}], controlValues: {}, defaultDataMask: { extraFormData: {}, filterState: {}, ownState: {} } }
       : { filterType: "filter_select", targets: [{ datasetId: ds(x.table), column: { name: x.column } }], controlValues: { multiSelect: !x.one, enableEmptyFilter: !!x.one, defaultToFirstItem: false, inverseSelection: false, searchAllOptions: false }, defaultDataMask: x.one ? { extraFormData: { filters: [{ col: x.column, op: "IN", val: [x.one] }] }, filterState: { value: [x.one], label: x.one }, ownState: {} } : { extraFormData: {}, filterState: {}, ownState: {} } }) }]);
-  await put(`/api/v1/dashboard/${dash.id}`, { dashboard_title: d.title, slug, css: css + EMPTY + d.charts.filter((c) => c.said).map((c) => NONE(c.name)).join("") + (d.phone ? PHONE : ""), published: true, position_json: JSON.stringify(pos), json_metadata: JSON.stringify({ color_scheme: "digit", cross_filters_enabled: false, refresh_frequency: 0, filter_bar_orientation: d.phone ? "HORIZONTAL" : "VERTICAL", native_filter_configuration: filters, positions: pos }) });
+  await put(`/api/v1/dashboard/${dash.id}`, { dashboard_title: d.title, slug, css: css + (d.version === "partner" ? "" : EMPTY) + d.charts.filter((c) => c.said).map((c) => NONE(c.name)).join("") + (d.phone ? PHONE : "") + (d.tabs ? TAB_TABLES : "") + (d.version === "partner" ? HELD : "") + (d.filters.some((x) => x.one) ? CLEAR : ""), published: true, position_json: JSON.stringify(pos), json_metadata: JSON.stringify({ color_scheme: "digit", cross_filters_enabled: false, refresh_frequency: 0, filter_bar_orientation: d.phone ? "HORIZONTAL" : "VERTICAL", native_filter_configuration: filters, positions: pos }) });
   made.push(dash.id); console.log(`${d.title}: ${URL_.replace(/\/$/, "")}/superset/dashboard/${slug}/ (${at.length} charts, ${d.version})`);
 }
 if (arg("export")) {
