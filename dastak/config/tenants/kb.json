@@ -18,6 +18,11 @@
     "They are still overlaid at runtime by what HCM says; see config/NOTES.md."
   ],
   "tenantId": "kb",
+  "_speechVoiceComment": [
+    "Language and accent of the lines spoken in the earphone. The phone picks",
+    "an installed voice for it, else speaks in its default voice."
+  ],
+  "speechVoice": { "lang": "en-IN" },
   "projectName": "Dastak_Dec_2026",
   "projectId": "9dd5c232-2071-4edd-8307-bab285c0ef4d",
   "_boundaryComment": [

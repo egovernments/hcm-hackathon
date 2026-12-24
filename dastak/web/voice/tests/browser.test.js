@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DEFAULT_AUDIO, micConstraints, pickVoice, preferredMic, sentences } from '../browser.js';
+import { DEFAULT_AUDIO, micConstraints, preferredMic, sentences } from '../browser.js';
 import { StubVoiceEngine } from '../stub.js';
 
 const input = (deviceId, label) => ({ kind: 'audioinput', deviceId, label });
@@ -26,16 +26,6 @@ test('prefers the wired earphone over the phone, its earpiece and Bluetooth', ()
   assert.equal(preferredMic(android.slice(0, 4)), undefined);
   assert.equal(preferredMic([input('u', 'USB audio')]), 'u');
   assert.equal(preferredMic([{ kind: 'audiooutput', deviceId: 'x', label: 'Wired headphones' }]), undefined);
-});
-
-test('uses an en-IN voice, offline if there is one', () => {
-  const voices = [
-    { name: 'us', lang: 'en-US', localService: true },
-    { name: 'net', lang: 'en-IN', localService: false },
-    { name: 'local', lang: 'en_IN', localService: true },
-  ];
-  assert.equal(pickVoice(voices).name, 'local');
-  assert.equal(pickVoice(voices.slice(0, 1)), undefined);
 });
 
 test('long messages are said sentence by sentence without splitting numbers', () => {

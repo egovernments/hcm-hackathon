@@ -2,6 +2,13 @@ import type { Access, Mic, Socket, SocketHandlers, VoiceEnv } from './elevenlabs
 import type { ToneKind } from './engine.js';
 import { SAMPLE_RATE } from './scribe.js';
 import { sayWatched, type Spoken, type Synth } from './speaker.js';
+import {
+  FALLBACK_LANG,
+  describeChoice,
+  fetchSpeechLang,
+  loadedVoices,
+  pickVoice,
+} from './voices.js';
 
 export interface AudioSettings {
   noiseSuppression: boolean;
@@ -45,13 +52,6 @@ export function preferredMic(
 /** Sentence by sentence: Chrome cuts off long utterances. */
 export const sentences = (text: string): string[] =>
   (text.match(/[^.!?]+(?:[.!?]+(?!\s|$)[^.!?]*)*[.!?]*/g) ?? []).map((s) => s.trim()).filter(Boolean);
-
-export function pickVoice<V extends { lang: string; localService: boolean }>(
-  voices: readonly V[],
-): V | undefined {
-  const indian = voices.filter((voice) => voice.lang.replace('_', '-').toLowerCase() === 'en-in');
-  return indian.find((voice) => voice.localService) ?? indian[0];
-}
 
 const TONES: Record<ToneKind, readonly (readonly [hz: number, seconds: number])[]> = {
   start: [[660, 0.12], [990, 0.12]],
@@ -116,6 +116,21 @@ function openSocket(url: string, handlers: SocketHandlers): Socket {
   };
 }
 
+let speechLang: string | null = FALLBACK_LANG;
+
+/** Keeps the last answer if the server cannot be asked. */
+async function refreshSpeechLang(): Promise<string | null> {
+  const lang = await fetchSpeechLang((url, init) => fetch(url, init));
+  if (lang !== undefined) speechLang = lang;
+  return speechLang;
+}
+
+/** For the test page: the voice the lines will be spoken in. */
+export async function chosenVoice(): Promise<string> {
+  const [lang, voices] = await Promise.all([refreshSpeechLang(), loadedVoices(speechSynthesis)]);
+  return describeChoice(voices, lang);
+}
+
 export function browserEnv(audio: AudioSettings = DEFAULT_AUDIO): VoiceEnv {
   let context: AudioContext | undefined;
   let worklet: Promise<void> | undefined;
@@ -125,6 +140,10 @@ export function browserEnv(audio: AudioSettings = DEFAULT_AUDIO): VoiceEnv {
   let hushes = 0;
 
   const audioContext = () => (context ??= new AudioContext({ sampleRate: SAMPLE_RATE }));
+
+  // Asked now so both are in before the first line: Android lists its voices only after being asked.
+  void refreshSpeechLang();
+  globalThis.speechSynthesis?.getVoices();
 
   async function openStream(): Promise<MediaStream> {
     if (!navigator.mediaDevices) {
@@ -216,9 +235,13 @@ export function browserEnv(audio: AudioSettings = DEFAULT_AUDIO): VoiceEnv {
     },
     utter(sentence, attempt, events) {
       const utterance = new SpeechSynthesisUtterance(sentence);
-      utterance.lang = 'en-IN';
+      if (speechLang) utterance.lang = speechLang;
       // A retry uses the default voice: a voice object can go stale when Android restarts its speech engine.
-      const voice = attempt === 1 ? pickVoice(speechSynthesis.getVoices()) : undefined;
+      // Picked at each line, so voices that load late are used as soon as they are there.
+      const voice =
+        attempt === 1 && speechLang
+          ? pickVoice(speechSynthesis.getVoices(), speechLang)
+          : undefined;
       if (voice) utterance.voice = voice;
       utterance.onstart = () => events.start();
       utterance.onend = () => events.end();
@@ -291,6 +314,7 @@ export function browserEnv(audio: AudioSettings = DEFAULT_AUDIO): VoiceEnv {
     },
     unlock() {
       void audioContext().resume();
+      void refreshSpeechLang();
       speechSynthesis.getVoices();
       speechSynthesis.speak(new SpeechSynthesisUtterance(''));
       if (!keeper) {

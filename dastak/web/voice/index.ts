@@ -1,7 +1,8 @@
 import { DEFAULT_AUDIO, browserEnv, type AudioSettings } from './browser.js';
 import { ElevenLabsVoiceEngine, type Guards } from './elevenlabs.js';
 
-export { DEFAULT_AUDIO, type AudioSettings } from './browser.js';
+export { DEFAULT_AUDIO, chosenVoice, type AudioSettings } from './browser.js';
+export { pickVoice } from './voices.js';
 export {
   DEFAULT_GUARDS,
   ElevenLabsVoiceEngine,
