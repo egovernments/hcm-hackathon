@@ -1,6 +1,6 @@
 # Shared Health Campaign Calendar
 
-Team Exception Handlers. Use case 1. Branch: `exception-handlers`.
+Team Exception Handlers · Use case 1 · Branch `exception-handlers`
 
 One calendar for the health campaigns of every organisation, whichever tool they plan in. When two campaigns land in the same districts at nearly the same time, it says so, shows why, and lets the two teams agree what to do.
 
@@ -24,23 +24,10 @@ District health officers are the second reader. They never log in: the calendar 
 - **It offers a way out.** When new dates overlap, one click gives the nearest dates, before and after, on which the calendar finds no overlap, and puts them in the form.
 - **The two teams can talk at once.** From the overlap popup, a partner writes to the other campaign's owner. The owner's address stays hidden; the owner answers by replying, if they choose.
 - **Three questions before any sign-in.** Adding a campaign starts with its date, its disease and how long it runs. Google sign-in comes only for the last details.
+- **A chat assistant that only reads.** Kalenda answers questions about the calendar with Claude, drafts a message to the other team and links to the right form. It never adds, moves or deletes a campaign, so a wrong answer can't change the calendar.
 - **It never blocks anyone.** If the calendar is down, the campaign is still created in HCM.
 
-## Where each judging criterion is answered
-
-| # | Criterion | Section |
-|---|---|---|
-| 1 | Innovation | What is different |
-| 2 | Working solution | run, journey, and the test run in "The ten baseline items" |
-| 3 | User-centric design | What is different (three questions before sign-in), On a phone |
-| 4 | Real-world applicability | Messy data |
-| 5 | Platform thinking | How it fits HCM, and Another state or country |
-| 6 | Future readiness | Sample and mocked parts, Known gaps, What comes next |
-| 7 | Technical soundness | How it fits HCM |
-| 8 | Collaboration | The git history of this branch: commits from five team members |
-| 9 | Responsible data use | Data and privacy |
-
-## run
+## How to run it
 
 You need Git, Docker and a Bash shell (on Windows, Git Bash). No key or login. A first build took about 4 minutes on a laptop.
 
@@ -61,7 +48,7 @@ cd shared-health-campaign-calendar/Backend/campaign-calendar-service && docker c
 
 It starts the calendar service, its database, and a test mailbox at `http://localhost:8025` that catches every email. To stop it and clear its data: `docker compose down -v` in the same folder. Run the commands below in a second terminal, from that folder.
 
-## journey
+## The user journey
 
 ```journey
 1. Open http://localhost:8080/campaign-calendar/actuator/health. It shows "status":"UP".
@@ -110,7 +97,9 @@ curl -s -X POST http://localhost:8080/campaign-calendar/v1/subscriptions/_subscr
 
 **The website** is in `shared-health-campaign-calendar/frontend` and **the chat assistant** in `shared-health-campaign-calendar/assistant`. Each has its own README with the start commands.
 
-**On the sandbox** (open over HTTPS, no login to look around; it may run an older version than this branch, so some numbers can differ):
+## On the sandbox
+
+Open over HTTPS, with no login to look around. The sandbox may run an older version than this branch, so some numbers can differ.
 
 | Part | Host | Path |
 |---|---|---|
@@ -128,7 +117,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 
 ## The ten baseline items
 
-"Works" is used only for what was run between 22 and 24 December 2026. On 24 December, from a clean copy of this branch (commit eef23975):
+"Works" is used only for what was run between 22 and 24 December 2026. The full run, on 24 December from a clean copy of this branch (commit eef23975):
 - The service built, and its 386 unit tests passed.
 - Journey steps 1 to 7 gave the answers written above.
 - The 128 Postman requests (282 checks) passed.
@@ -137,7 +126,12 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 - The website's 663 tests passed, and its production build finished.
 - The assistant's 132 tests passed on Node 24.
 
-That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker start itself was last run on 23 December. Later on 24 December, at commit d08bece2, the website's tests were run again: 74 suites, 668 tests passed. After the master lists moved to the database, on 24 December: the service's 399 unit tests, the website's tests and its production build, and the 128 Postman requests (283 checks) passed; with the lists in the database the service showed India, Nigeria and Sierra Leone from them, and fell back to `CALENDAR_COUNTRIES` when they were switched off. At commit 4ed24319, which also stopped offering Spreadsheet as a platform, the service's 399 tests and the website's 75 suites, 676 tests passed again.
+That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker start itself was last run on 23 December.
+
+Later runs on 24 December:
+- At commit d08bece2: the website's 74 suites, 668 tests passed.
+- After the master lists moved to the database: the service's 399 unit tests, the website's tests and its production build, and the 128 Postman requests (283 checks) passed. With the lists in the database the service showed India, Nigeria and Sierra Leone from them, and fell back to `CALENDAR_COUNTRIES` when they were switched off.
+- At commit 4ed24319, which also stopped offering Spreadsheet as a platform: the service's 399 tests and the website's 75 suites, 676 tests passed.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
@@ -149,10 +143,17 @@ That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker st
 | 6 | Calendar file or feed | **Works** | Step 6 of the journey |
 | 7 | One notification | **Works** | With the test mailbox: when a flag starts, each owner gets one email about their campaign's best match. On the sandbox the service is set up with a real mail server |
 | 8 | Edit only your own campaigns | **Works** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). On the website, My Campaigns shows only your own, as cards or a list, each with Edit, Delete and a change log |
-| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM; a count from 1 to 4 is left out and named in `suppressed`. A usage page shows the same for the team, with a hidden count shown as 0 (see Known gaps). The website also sends visits and its own events (campaign viewed, filter applied, sign-in, campaign added and others) to Google Analytics 4 through Google Tag Manager (`GTM-W8NM265Q`, tag `G-H62L9W4QK7`); they are reported on a [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG) |
+| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM; a count from 1 to 4 is left out and named in `suppressed`. A usage page shows the same for the team, with a hidden count shown as 0 (see Scope of this version). The website also sends visits and its own events (campaign viewed, filter applied, sign-in, campaign added and others) to Google Analytics 4 through Google Tag Manager (`GTM-W8NM265Q`, tag `G-H62L9W4QK7`); they are reported on a [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG) |
 | 10 | Runnable and reusable | **Works** | README, a sample file and one start command. MIT licence in `shared-health-campaign-calendar/LICENSE`. Place names from OpenStreetMap stay under the ODbL |
 
-## On a phone
+## Designed for the people who use it
+
+- **Partners** answer three questions (the date, the disease and how long it runs) before any sign-in. They see an overlap before they save, and get the nearest free dates in one click.
+- **District health officers** never log in. Their district's campaigns reach them by email or in their own calendar app (journey steps 6 and 7).
+- **HCM users** stay in HCM Console. It asks whether to share a new campaign, and still creates the campaign in HCM if the calendar is down.
+- **The website** is in English, with French, Portuguese and Swahili drafts (see Sample and mocked parts).
+
+### On a phone
 
 Checked on 24 December on the sandbox, on a 360×740 screen:
 - No page scrolls sideways.
@@ -163,6 +164,8 @@ Checked on 24 December on the sandbox, on a 360×740 screen:
 - Adding a campaign on a phone was not timed.
 
 ## Messy data
+
+Real campaign lists arrive twice, half-finished, or with places the calendar does not know. This is what it does with each.
 
 | What comes in | What the calendar does |
 |---|---|
@@ -175,6 +178,8 @@ Checked on 24 December on the sandbox, on a 360×740 screen:
 | Coordinates | Campaigns carry boundary codes or place names, not GPS points. A country the world map does not know is still listed, but not on the globe |
 
 ## How it fits HCM
+
+The calendar runs next to HCM and speaks its language: HCM's campaign shape, its boundary codes and boundary file, and master data kept the DIGIT MDMS way.
 
 ```mermaid
 flowchart LR
@@ -190,15 +195,10 @@ flowchart LR
 |---|---|
 | A separate service with its own database | Partners who don't use HCM need it too, and it can't disturb HCM's data |
 | HCM's own campaign shape and area codes | HCM Console sends what it already has |
-| Fixed rules for the score | A planner can check the sum and explain it to the other team |
-| The assistant only reads | It answers questions, drafts a message to the other team and links to the right form. It never adds, moves or deletes a campaign, so a wrong answer can't change the calendar |
-| Weights, limits and the 14-day window as country settings | A new country changes settings, not code |
-| Java 17, Spring Boot, PostgreSQL | The same line as the HCM services, so an HCM team can take it over |
 | HCM's boundary codes and boundary file | HCM sends boundary codes. `POST /v1/areas/_upload` reads the boundary file HCM exports (83,000 rows in about 15 seconds). Where that file is not loaded, places come from OpenStreetMap |
 | Master data the DIGIT MDMS way | The 11 lists (campaign types, statuses, countries, languages, the countries shown, and the others in `shared-health-campaign-calendar/master-data`) are kept as DIGIT MDMS keeps them: one schema per list, one record per row, module `campaign-calendar`, tenant `kb`, in the calendar's own database (migration `V20261224120000`). The website reads them from `POST /campaign-calendar/v1/mdms/_search`, which is asked and answered like MDMS's `/mdms-v2/v1/_search`, and the service reads the countries it shows from them. If they cannot be read, the website uses the JSON files and the service its `CALENDAR_COUNTRIES` setting |
-| Secrets only in environment variables | No key or password is in the repo. `.env` is ignored by git, and the sandbox reads its own secrets file. Checked on 24 December |
-| Parameterised SQL | Every value from a request goes into SQL as a `?` placeholder. Checked on 24 December |
-| Paged reads | Every search takes `limit` (1 to 200) and `offset`, and the website pages through the results |
+| Weights, limits and the 14-day window as country settings | A new country changes settings, not code |
+| Java 17, Spring Boot, PostgreSQL | The same line as the HCM services, so an HCM team can take it over |
 
 ### Another state or country
 
@@ -206,6 +206,17 @@ A new district or state needs nothing new once it is in the area list. A new cou
 - its area list: HCM's boundary file, or `POST /v1/areas/_fetchOsm` for OpenStreetMap
 - a row in the `ShownCountries` master list (a new migration), or its name in `CALENDAR_COUNTRIES`
 - if it wants, its own weights, cut-offs and window (`POST /v1/settings/_update`)
+
+## Technical soundness
+
+| Choice | Why |
+|---|---|
+| Fixed rules for the score | A planner can check the sum and explain it to the other team |
+| The assistant only reads | It answers questions, drafts a message to the other team and links to the right form. It never adds, moves or deletes a campaign, so a wrong answer can't change the calendar |
+| Secrets only in environment variables | No key or password is in the repo. `.env` is ignored by git, and the sandbox reads its own secrets file. Checked on 24 December |
+| Parameterised SQL | Every value from a request goes into SQL as a `?` placeholder. Checked on 24 December |
+| Paged reads | Every search takes `limit` (1 to 200) and `offset`, and the website pages through the results |
+| Checks on every push | GitHub Actions runs on the team's branches: the service's build and unit tests (`mvn verify`), the website's lint, tests and production build, the HCM Console share step's lint and tests, and the assistant's tests. It also looks for keys and passwords with gitleaks, and checks the assistant's libraries for known security issues with OSV-Scanner |
 
 ## Data and privacy
 
@@ -217,9 +228,11 @@ A new district or state needs nothing new once it is in the area list. A new cou
 - The website's analytics send only the fields listed for each event, and drop any value that looks like an email.
 - Chat questions are kept with personal details removed. A message to the team is passed on, not kept.
 - The sample campaigns are made up and say "(sample)" in their organisation's name. No sandbox data was copied.
-- Small counts are hidden: in the usage summary a number from 1 to 4 is left out and named in `suppressed` (`smallCountsBelow: 5`), so it cannot point to one organisation (setting `CALENDAR_TELEMETRY_MIN_COUNT`). Added on 24 December after the run above; the service's 399 unit tests and the 128 Postman requests (283 checks) passed with it. Kalenda's usage page still shows a hidden count as 0, not as "fewer than 5" (see Known gaps).
+- Small counts are hidden: in the usage summary a number from 1 to 4 is left out and named in `suppressed` (`smallCountsBelow: 5`), so it cannot point to one organisation (setting `CALENDAR_TELEMETRY_MIN_COUNT`). Added on 24 December after the run above; the service's 399 unit tests and the 128 Postman requests (283 checks) passed with it. Kalenda's usage page still shows a hidden count as 0, not as "fewer than 5" (see Scope of this version).
 
-## Sample and mocked parts
+## Ready for what comes next
+
+### Sample and mocked parts
 
 - The 16 sample campaigns are made up.
 - On a laptop, emails go to a test mailbox (Mailpit). The sandbox uses a real mail server.
@@ -229,26 +242,28 @@ A new district or state needs nothing new once it is in the area list. A new cou
 - Country settings are changed with a shared admin key, not a login.
 - The website's French, Portuguese and Swahili text is a machine draft for a speaker to check.
 
-## Known gaps
+### Scope of this version
 
-- The whole period between first and last day counts as busy, even when teams work only some of those days.
-- A draft campaign can still be found by the service's search. It is never compared with others and raises no flag, and the website hides it.
-- Days are cut in one time zone for the whole service (`CALENDAR_TIMEZONE`, UTC unless set).
-- Rounds are seen as one series when they carry the same series id, or when their names end in "round 1", "round 2" and the organisation and type are the same. HCM does not send rounds as a series by itself.
-- The assistant uses Claude for most questions. After its daily budget it answers only short questions in English.
-- Calls from HCM Console are not checked for a sign-in, so anyone who can reach the service could change an HCM campaign.
-- Only the person who added a campaign can change it. There are no roles, and no sharing within an organisation.
-- The owner of an HCM campaign gets emails only when HCM Console sends `ownerEmail`.
-- Of the other platforms, only DHIS2 can be connected, and a DHIS2 campaign is not updated after it is published.
-- Kalenda's usage page shows a count that the service hides (1 to 4) as 0, not as "fewer than 5".
-- Future scope: accept campaign data from other organisations in the format they already use, and convert it into the calendar's format on our side. That is why the website does not offer a CSV or Excel upload today: a fixed template would make every organisation reshape its data to fit us first. For now, partners add campaigns through the form or from DHIS2. Files can still go to the service directly, as in command A.
-- Send a Message needs a signed-in partner, so the Postman collection has no request for it. It was run once on a laptop.
-- Found in a code review of the website on 24 December, not fixed yet:
+Each point says what this version does today, and where it grows next. Numbered steps are in "What comes next".
+
+- **Busy days.** A campaign holds its whole period, first day to last, so a possible overlap is flagged rather than missed, even when teams work only some of those days.
+- **Drafts.** A draft stays with its planner: it is never compared with other campaigns, raises no flag and is hidden on the website. The service's search can still return it.
+- **Time zone.** Days are cut in one time zone per deployment, set with `CALENDAR_TIMEZONE` (UTC unless set).
+- **Rounds.** Rounds are linked as one series when they carry the same series id, or when their names end in "round 1", "round 2" with the same organisation and type. HCM does not send rounds as a series, so linking them from HCM itself is step 3.
+- **Assistant.** The assistant answers most questions with Claude, inside a daily budget that keeps its cost fixed. Past that budget it still answers short questions in English.
+- **Calls from HCM Console.** These are accepted without checking HCM's sign-in, so anyone who can reach the service could change an HCM campaign. Checking HCM's token on these calls is step 4.
+- **Who can edit.** A campaign is changed only by the person who added it. Roles and shared editing within an organisation are not part of this version.
+- **Owner emails.** The owner of an HCM campaign gets emails when HCM Console sends `ownerEmail` with the campaign.
+- **Other platforms.** DHIS2 is connected today. A DHIS2 campaign is taken in when it is published and is not updated after that.
+- **Usage page.** Kalenda's usage page keeps small counts (1 to 4) hidden and shows them as 0, where "fewer than 5" would read more clearly.
+- **Files from partners, by design.** The website offers no CSV or Excel upload, because a fixed template would make every organisation reshape its data to fit us first. Partners add campaigns through the form or from DHIS2, and files can still go to the service directly, as in command A. Taking each organisation's data in the format it already uses is step 6.
+- **Send a Message.** It needs a signed-in partner, so the Postman collection has no request for it. It was run once on a laptop.
+- **From our own code review of the website on 24 December**, three items to fix next:
   - Changing the dates of a campaign that has activities is refused when the activities no longer fit the new dates.
-  - Follow fails for about 15 countries whose map name is short, such as DR Congo, Tanzania and the Central African Republic.
+  - Follow does not work for about 15 countries whose map name is short, such as DR Congo, Tanzania and the Central African Republic.
   - A place name that starts with `=` can run as a formula when the places file is opened in Excel.
 
-## What comes next
+### What comes next
 
 | Order | Step | Done when |
 |---|---|---|
@@ -258,6 +273,18 @@ A new district or state needs nothing new once it is in the area list. A new cou
 | 4 | Check HCM's sign-in on calls from HCM Console | A call without a valid HCM token is refused |
 | 5 | Master data from HCM's own MDMS | The same lists are read from HCM's `/mdms-v2` once teams may add records to their own schemas (small counts are already hidden) |
 | 6 | Take other organisations' campaign data as they keep it | A partner's own file or export, in its own columns, becomes calendar campaigns without the partner reshaping it first |
+
+## How the team worked
+
+Five people. The four who wrote code each worked on their own branch and merged into `exception-handlers`, so the git history shows who did what. Niharika's research and design are in `design-docs`.
+
+| Who | Part |
+|---|---|
+| Naveen (lead) | Hosting on the HCM sandbox: deploys, the console build that serves the website and Kalenda, and loading the area lists |
+| Ritik | The calendar service: overlap score, area lists, email, sign-in and audit log, and its CI |
+| Swathi | The website and its CI, and the share step in HCM Console |
+| Shivam | Kalenda, the chat assistant, and its usage page and CI |
+| Niharika | Research and design: the scope, user experience and competitor check in `design-docs`, and the overlap cases sheet the score follows |
 
 ## Where to look
 
