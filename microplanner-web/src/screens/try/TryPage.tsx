@@ -1,6 +1,6 @@
 // "Try it out" (L9, §6): other standard figures for this plan, and what they would give. Left, the figures; right,
-// the result, worked out by the server in memory at every change. Up to three scenarios stay in this tab. Nothing
-// is stored until Apply, which asks "Why?" and makes every tried figure a rate of the plan. Facts about places
+// the result, worked out by the server in memory at every change. Scenarios are kept with the plan (only their
+// figures); up to three are compared. The plan changes only on Apply or "Go ahead", which ask "Why?". Facts about places
 // (area type, access, positions) are not tried out here: they are corrected on the site cards.
 
 import { useMemo, useState } from "react";
@@ -8,7 +8,7 @@ import { api } from "../../api/client";
 import type { Microplan } from "../../api/types";
 import { ReasonForm } from "../../components/ReasonForm";
 import { ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
-import { changesOf, dropEdit, keepScenario, setEdit, type Edit, type Scenario } from "../../lib/tryOut";
+import { changesOf, comparedScenarios, dropEdit, editsOf, setEdit, togglePicked, type Edit } from "../../lib/tryOut";
 import { plural } from "../../labels";
 import { go, stepName, type Step } from "../../route";
 import { FigureList } from "./FigureList";
@@ -41,7 +41,7 @@ export function TryPage({
           <h1 className="big">Try it out</h1>
           <p className="lead flush">
             Change the plan&apos;s figures and see the result at once. Keep a few as scenarios, compare them, and go
-            ahead with one. <strong>Nothing is stored until you apply.</strong>
+            ahead with one. <strong>The plan changes only when you apply.</strong>
           </p>
           <p className="muted small flush">
             Area types, roads and places are facts about each place, not figures: correct them on the site cards.
@@ -73,7 +73,10 @@ export function TryPage({
 function Sandbox({ plan, onApplied }: { plan: Microplan; onApplied: () => Promise<void> }) {
   const figures = useLoad(() => loadFigures(plan.id), [plan.id]);
   const [edits, setEdits] = useState<Edit[]>([]);
-  const [scenarios, setScenarios] = useState<Scenario[]>([]);
+  const saved = useLoad(() => api.scenarios(plan.id), [plan.id]);
+  // null: the newest three are compared; else those the user ticked
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const keeping = useAction();
   // null: open by itself once there are two scenarios to compare; then as the user leaves it
   const [comparing, setComparing] = useState<boolean | null>(null);
   const [applying, setApplying] = useState(false);
@@ -86,6 +89,8 @@ function Sandbox({ plan, onApplied }: { plan: Microplan; onApplied: () => Promis
     return figures.error ? <ErrorNote error={figures.error} /> : <Spinner label="Loading the figures…" />;
   const { areas } = figures.data;
   const allRates = figures.data.rates;
+  const scenarios = saved.data ?? [];
+  const compared = comparedScenarios(scenarios, picked);
 
   const apply = async (reason: string) => {
     const done = await action.run(() => api.applyRates(plan.id, changes, reason));
@@ -96,26 +101,32 @@ function Sandbox({ plan, onApplied }: { plan: Microplan; onApplied: () => Promis
     <>
       <Scenarios
         scenarios={scenarios}
+        compared={compared.map((s) => s.id)}
         canKeep={changes.length > 0}
-        onKeep={(name) => {
-          const next = keepScenario(scenarios, { name, edits });
-          if (next) setScenarios(next);
-          return next !== null;
+        busy={keeping.busy}
+        error={keeping.error ?? saved.error}
+        onKeep={async (name) => {
+          const kept = await keeping.run(() => api.saveScenario(plan.id, name, changes));
+          if (kept) await saved.reload();
+          return kept !== undefined;
         }}
-        onLoad={(s) => setEdits(s.edits)}
-        onDelete={(s) => setScenarios(scenarios.filter((x) => x.name !== s.name))}
+        onLoad={(s) => setEdits(editsOf(s))}
+        onDelete={(s) => {
+          void keeping.run(() => api.deleteScenario(plan.id, s.id)).then(() => saved.reload());
+        }}
+        onToggleCompare={(s) => setPicked(togglePicked(scenarios, picked, s.id))}
       />
-      {scenarios.length > 0 && (
+      {compared.length > 0 && (
         <details
           className="c figure-group gap-above"
-          open={comparing ?? scenarios.length > 1}
+          open={comparing ?? compared.length > 1}
           onToggle={(e) => setComparing((e.currentTarget as HTMLDetailsElement).open)}
         >
           <summary>
-            <strong className="grow">Compare {plural(scenarios.length, "scenario")} side by side</strong>
+            <strong className="grow">Compare {plural(compared.length, "scenario")} side by side</strong>
             <span className="muted small">and go ahead with one</span>
           </summary>
-          <CompareScenarios planId={plan.id} rates={allRates} scenarios={scenarios} onApplied={onApplied} />
+          <CompareScenarios planId={plan.id} rates={allRates} scenarios={compared} onApplied={onApplied} />
         </details>
       )}
 

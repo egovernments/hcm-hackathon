@@ -212,7 +212,7 @@ How it works:
   arithmetic.
 * Facts and user values stay as they are: a number the user set by hand still wins.
 * Allowed while the plan is built and not final (as rate changes today).
-* No table: a scenario is never stored, so it can't go stale. The plan's history shows only what was applied.
+* Scenarios are kept (table `scenario`, Ch 9.12 of `database.md`): only their figures, never their results, so they can't go stale. Going ahead with one is an ordinary apply.
 
 ## 7. Where it sits in the flow
 

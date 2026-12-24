@@ -34,6 +34,7 @@ import type {
   Outline,
   Rate,
   RateChange,
+  SavedScenario,
   ReferenceSource,
   SetPosition,
   Rows,
@@ -292,6 +293,15 @@ export const api = {
   /** Every figure of a tried set becomes a plan rate, with one reason. */
   applyRates: (id: string, changes: RateChange[], reason: string) =>
     request<TotalChange[]>("POST", `${plan(id)}/rates/apply`, { changes, reason }),
+  /** Scenarios kept with the plan: only their figures. */
+  scenarios: (id: string) => request<SavedScenario[]>("GET", `${plan(id)}/scenarios`),
+  /** Keeps figures under a name; the same name again replaces them. */
+  saveScenario: (id: string, name: string, changes: RateChange[]) =>
+    request<SavedScenario>("POST", `${plan(id)}/scenarios`, { name, changes }),
+  deleteScenario: (id: string, scenarioId: string) => request<null>("DELETE", `${plan(id)}/scenarios/${scenarioId}`),
+  /** The scenario's figures become the plan's, with one reason. */
+  applyScenario: (id: string, scenarioId: string, reason: string) =>
+    request<TotalChange[]>("POST", `${plan(id)}/scenarios/${scenarioId}/apply`, { reason }),
   setRate: (id: string, key: string, value: number | null, locationId?: string | null, note?: string) =>
     request<Rate[]>("PATCH", `${plan(id)}/rates/${key}`, {
       value,

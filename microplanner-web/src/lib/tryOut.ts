@@ -1,7 +1,7 @@
-// "Try it out" (L9): figures the user tries for the plan or one health area, kept as named scenarios in the
-// browser only, and what the server says they would give. Nothing here is stored anywhere. No UI here.
+// "Try it out" (L9): figures the user tries for the plan or one health area, the scenarios kept with the plan
+// (only their figures), and what the server says they would give. No UI here.
 
-import type { AreaTried, Rate, RateChange, SiteTried, TotalChange, Tried } from "../api/types";
+import type { AreaTried, Rate, RateChange, SavedScenario, SiteTried, TotalChange, Tried } from "../api/types";
 import { COST_FIELDS, MONEY } from "./money";
 import { parseNumber } from "./parse";
 
@@ -14,13 +14,8 @@ export interface Edit {
   toDefault?: boolean;
 }
 
-export interface Scenario {
-  name: string;
-  edits: Edit[];
-}
-
-/** Up to three sets of figures are kept side by side. */
-export const MAX_SCENARIOS = 3;
+/** Up to three scenarios are compared side by side. */
+export const MAX_COMPARED = 3;
 
 export function sameEdit(a: { key: string; areaId: string | null }, b: { key: string; areaId: string | null }) {
   return a.key === b.key && a.areaId === b.areaId;
@@ -60,15 +55,26 @@ export function changesOf(edits: Edit[], rates: Rate[]): RateChange[] {
   });
 }
 
-/** Adds a scenario, or replaces one of the same name; refused (`null`) beyond the limit. */
-export function keepScenario(list: Scenario[], scenario: Scenario): Scenario[] | null {
-  const name = scenario.name.trim();
-  const edits = scenario.edits.filter((e) => e.toDefault || e.text.trim() !== "");
-  if (!name || !edits.length) return null;
-  const at = list.findIndex((s) => s.name === name);
-  if (at >= 0) return list.map((s, i) => (i === at ? { name, edits } : s));
-  if (list.length >= MAX_SCENARIOS) return null;
-  return [...list, { name, edits }];
+/** A kept scenario's figures, as edits on the left: a value, or back to the usual one. */
+export function editsOf(scenario: SavedScenario): Edit[] {
+  return scenario.changes.map((c) =>
+    c.value === null
+      ? { key: c.key, areaId: c.location_id, text: "", toDefault: true }
+      : { key: c.key, areaId: c.location_id, text: String(c.value) },
+  );
+}
+
+/** The scenarios compared: those picked, else the newest three. */
+export function comparedScenarios(saved: SavedScenario[], picked: string[] | null): SavedScenario[] {
+  if (picked) return saved.filter((s) => picked.includes(s.id));
+  return saved.slice(-MAX_COMPARED);
+}
+
+/** Picks a scenario to compare, or takes it out; never more than three. */
+export function togglePicked(saved: SavedScenario[], picked: string[] | null, id: string): string[] {
+  const now = comparedScenarios(saved, picked).map((s) => s.id);
+  if (now.includes(id)) return now.filter((x) => x !== id);
+  return now.length >= MAX_COMPARED ? now : [...now, id];
 }
 
 export interface CompareRow {

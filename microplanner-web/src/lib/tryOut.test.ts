@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Tried } from "../api/types";
-import { makeRate, makeTried } from "../test/fixtures";
+import { makeRate, makeScenario, makeTried } from "../test/fixtures";
 import {
   areasThatChangeMost,
   changesOf,
@@ -9,11 +9,12 @@ import {
   compareRows,
   currentValue,
   dropEdit,
-  keepScenario,
-  MAX_SCENARIOS,
+  comparedScenarios,
+  editsOf,
+  MAX_COMPARED,
+  togglePicked,
   setEdit,
   sitesThatChangeMost,
-  type Scenario,
 } from "./tryOut";
 
 const rates = [
@@ -54,8 +55,6 @@ describe("trying figures", () => {
       { key: "net_cost", location_id: null, value: null },
       { key: "agents_per_team", location_id: "loc_ha_b", value: null },
     ]);
-    const kept = keepScenario([], { name: "Usual nets", edits: [back[0]!] });
-    expect(kept?.[0]?.edits).toEqual([back[0]]);
   });
 
   it("replaces an edit in its place, and drops it only when asked", () => {
@@ -69,21 +68,29 @@ describe("trying figures", () => {
 });
 
 describe("scenarios", () => {
-  const edits = [{ key: "net_cost", areaId: null, text: "1500" }];
-  it("keeps up to three, by name, and replaces one of the same name", () => {
-    let list: Scenario[] = [];
-    for (const name of ["Rainy season", "Higher allowance", "Cheap nets"])
-      list = keepScenario(list, { name, edits }) ?? list;
-    expect(list.map((s) => s.name)).toEqual(["Rainy season", "Higher allowance", "Cheap nets"]);
-    expect(keepScenario(list, { name: "A fourth", edits })).toBeNull();
-    expect(list).toHaveLength(MAX_SCENARIOS);
-    const other = [{ key: "net_cost", areaId: null, text: "900" }];
-    expect(keepScenario(list, { name: "Cheap nets", edits: other })?.[2]?.edits).toEqual(other);
+  const four = ["a", "b", "c", "d"].map((id) => makeScenario({ id, name: `Scenario ${id}` }));
+
+  it("puts a kept scenario's figures back on the left, a value or back to the usual one", () => {
+    const kept = makeScenario({
+      changes: [
+        { key: "net_cost", location_id: null, value: 900 },
+        { key: "agent_day_cost", location_id: "loc_ha_b", value: null },
+      ],
+    });
+    expect(editsOf(kept)).toEqual([
+      { key: "net_cost", areaId: null, text: "900" },
+      { key: "agent_day_cost", areaId: "loc_ha_b", text: "", toDefault: true },
+    ]);
   });
 
-  it("needs a name and at least one figure", () => {
-    expect(keepScenario([], { name: " ", edits })).toBeNull();
-    expect(keepScenario([], { name: "Empty", edits: [{ key: "net_cost", areaId: null, text: "" }] })).toBeNull();
+  it("compares the newest three until the user picks, and never more than three", () => {
+    expect(comparedScenarios(four, null).map((s) => s.id)).toEqual(["b", "c", "d"]);
+    expect(MAX_COMPARED).toBe(3);
+    const picked = togglePicked(four, null, "c"); // untick c
+    expect(picked).toEqual(["b", "d"]);
+    expect(togglePicked(four, picked, "a")).toEqual(["b", "d", "a"]);
+    expect(togglePicked(four, ["b", "d", "a"], "c")).toEqual(["a", "b", "d"]); // full: unchanged, in their order
+    expect(comparedScenarios(four, ["a", "d"]).map((s) => s.id)).toEqual(["a", "d"]);
   });
 
   it("compares the totals now with each scenario, only those that move", () => {

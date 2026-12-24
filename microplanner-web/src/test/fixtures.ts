@@ -14,6 +14,7 @@ import type {
   PlanSummary,
   Preview,
   Rate,
+  SavedScenario,
   StoryEntry,
   Tried,
   VehicleOption,
@@ -321,4 +322,19 @@ export function makeVehicleOptions(): VehicleOption[] {
       is_current: false,
     },
   ];
+}
+
+/** A scenario kept with a plan: only its figures. */
+export function makeScenario(overrides: Partial<SavedScenario> = {}): SavedScenario {
+  return {
+    id: "sc_1",
+    name: "Cheap nets",
+    changes: [{ key: "net_cost", location_id: null, value: 900 }],
+    created_by: "u_test",
+    created_at: "2026-12-24T10:00:00Z",
+    updated_at: "2026-12-24T10:00:00Z",
+    applied_by: null,
+    applied_at: null,
+    ...overrides,
+  };
 }

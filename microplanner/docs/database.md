@@ -1826,6 +1826,35 @@ transport cost 15,600 instead of 46,800."* Its evidence lists the options. A tem
 the fewest trips and its old message.
 
 
+### 9.12 Scenarios: figures kept to compare and pick later (L9)
+
+**A scenario is a name and the figures it changes, nothing more.** What they give is worked out again with
+`POST /try` whenever it is opened or compared, so a scenario never goes stale when the plan changes.
+
+#### Table: `scenario`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | text PK | `sc_…` |
+| `microplan_id` | FK, cascade | its plan; it stays when a final plan is opened again (version 2) |
+| `name` | text | unique per plan; the same name again replaces its figures |
+| `changes` | jsonb | `[{"key": "net_cost", "location_id": null, "value": 1000}]`, as `/try` takes them |
+| `created_by`, `created_at`, `updated_at` | | who kept it, and when |
+| `applied_by`, `applied_at` | nullable, both or neither | the last time its figures became the plan's; new figures clear it |
+
+#### Commands
+
+| Route | What it does | History |
+|---|---|---|
+| `GET /microplans/{id}/scenarios` | the plan's scenarios, oldest first | — |
+| `POST /microplans/{id}/scenarios` `{name, changes}` | keep figures (checked like any rate change); at most 10 a plan; while the plan is reviewed | `save_scenario` |
+| `DELETE /microplans/{id}/scenarios/{sid}` | drop one; also of a final plan, it changes nothing in the plan | `delete_scenario` |
+| `POST /microplans/{id}/scenarios/{sid}/apply` `{reason}` | its figures become the plan's, as 9.11's apply: each rate logged with the reason, one recalculation | `set_assumption` rows, `recalculate`, `apply_scenario` |
+
+Example: "Cheap nets" keeps `net_cost` 1,000. Opened, `/try` gives nets 2,141,000 instead of 2,676,250. Going
+ahead with it, the plan's `net_cost` is 1,000 (source `user`, note = the reason) and the totals are exactly what
+`/try` showed.
+
 ---
 
 ## Chapter 10: Compare with outside data

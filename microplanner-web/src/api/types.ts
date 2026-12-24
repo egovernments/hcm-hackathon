@@ -654,6 +654,19 @@ export interface RateChange {
   value: number | null;
 }
 
+/** A scenario kept with the plan (Ch 9.12): only its figures; what they give comes from `/try` each time. */
+export interface SavedScenario {
+  id: string;
+  name: string;
+  changes: RateChange[];
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  /** The last time its figures became the plan's; new figures clear it. */
+  applied_by: string | null;
+  applied_at: string | null;
+}
+
 export interface AreaTried {
   location_id: string;
   name: string;

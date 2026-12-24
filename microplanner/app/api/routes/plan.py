@@ -18,6 +18,7 @@ from app.api.schemas import (
     AddSettlement,
     AddSite,
     ApplyRates,
+    ApplyScenario,
     ChangePreviewOut,
     ChangeValue,
     EarlierPlaceOut,
@@ -28,6 +29,8 @@ from app.api.schemas import (
     PreviewMove,
     PreviewValue,
     RateOut,
+    SaveScenario,
+    ScenarioOut,
     SetPosition,
     SetRate,
     TotalChangeOut,
@@ -55,12 +58,14 @@ from app.services.planning.places import (
     set_positions,
 )
 from app.services.planning.queries import list_places, list_rates, place_detail, plan_view
+from app.services.planning.scenarios import apply_scenario, delete_scenario, list_scenarios, save_scenario
 from app.services.planning.story import preview_change
 from app.services.planning.try_out import apply_changes, try_rates
 from app.services.planning.vehicles import site_vehicles
 
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["plan"])
 LocationId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
+ScenarioId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 LocationFilter = Annotated[str | None, Query(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 Name = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 
@@ -280,6 +285,34 @@ def try_out(plan: TenantPlan, body: TryRates, db: Db) -> TryOut:
     Stores nothing, logs nothing. Only while the plan is reviewed (409 otherwise).
     """
     return TryOut.model_validate(try_rates(db, plan, body.as_changes()))
+
+
+@router.get("/scenarios", response_model=list[ScenarioOut])
+def scenarios(plan: TenantPlan, db: Db) -> list[ScenarioOut]:
+    """The kept scenarios of the plan, oldest first. Only their figures: try them to see what they give."""
+    return [ScenarioOut.model_validate(s) for s in list_scenarios(db, plan.id)]
+
+
+@router.post("/scenarios", response_model=ScenarioOut, status_code=status.HTTP_201_CREATED)
+def keep_scenario(plan: TenantPlan, body: SaveScenario, db: Db, user: CurrentUser) -> ScenarioOut:
+    """Keep figures under a name, while the plan is reviewed. The same name again replaces its figures."""
+    row = save_scenario(db, plan.id, user, name=body.name, changes=body.as_changes())
+    db.refresh(row)  # timestamps of the server
+    return ScenarioOut.model_validate(row)
+
+
+@router.delete("/scenarios/{scenario_id}", status_code=status.HTTP_204_NO_CONTENT)
+def drop_scenario(plan: TenantPlan, scenario_id: ScenarioId, db: Db, user: CurrentUser) -> None:
+    delete_scenario(db, plan.id, user, scenario_id)
+
+
+@router.post("/scenarios/{scenario_id}/apply", response_model=list[TotalChangeOut])
+def go_ahead_with(
+    plan: TenantPlan, scenario_id: ScenarioId, body: ApplyScenario, db: Db, user: CurrentUser
+) -> list[TotalChangeOut]:
+    """Its figures become the plan's, logged with the reason; the totals before and after."""
+    totals = apply_scenario(db, plan, user, scenario_id, reason=body.reason)
+    return [TotalChangeOut.model_validate(t) for t in totals]
 
 
 @router.post("/rates/apply", response_model=list[TotalChangeOut])

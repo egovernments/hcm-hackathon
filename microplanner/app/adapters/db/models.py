@@ -515,6 +515,30 @@ class PlanAssumption(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class Scenario(Base):
+    """A named set of figures to try, kept so the planner can compare and pick later (Ch 9.12).
+
+    Only the figures are kept, never their results: those are worked out again whenever it is opened, so a
+    scenario can't go stale. ``changes``: ``[{"key", "location_id", "value"}]``, as ``POST /try`` takes them.
+    """
+
+    __tablename__ = "scenario"
+    __table_args__ = (
+        UniqueConstraint("microplan_id", "name"),
+        CheckConstraint("(applied_by IS NULL) = (applied_at IS NULL)", name="applied_who_and_when"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("sc"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    changes: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    created_by: Mapped[str] = mapped_column(Text)  # HCM user id
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+    applied_by: Mapped[str | None] = mapped_column(Text)  # the last time its figures became the plan's
+    applied_at: Mapped[datetime | None]
+
+
 # ---------------------------------------------------------------- Ch 10
 class ReferenceDataset(Base):
     """One outside source of one plan. Loading it again replaces it."""

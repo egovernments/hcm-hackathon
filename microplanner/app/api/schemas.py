@@ -758,6 +758,41 @@ class ApplyRates(TryRates):
     reason: Reason = Field(examples=["Rainy season: motorbikes cost more"])
 
 
+class SaveScenario(BaseModel):
+    """A name and the figures to keep; the same name again replaces its figures."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=60, examples=["Rainy season"])
+    changes: list[RateChangeIn] = Field(min_length=1, max_length=MAX_TRIED)
+
+    def as_changes(self) -> list[RateChange]:
+        return [c.as_change() for c in self.changes]
+
+
+class ApplyScenario(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: Reason = Field(examples=["The programme confirmed the new allowance"])
+
+
+class ScenarioChangeOut(BaseModel):
+    key: str
+    location_id: str | None
+    value: float | None
+
+
+class ScenarioOut(_FromRow):
+    """Only its figures: what they give is worked out with ``POST /try`` when it is opened (Ch 9.12)."""
+
+    id: str
+    name: str
+    changes: list[ScenarioChangeOut]
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+    applied_by: str | None
+    applied_at: datetime | None
+
+
 class AreaChangeOut(_FromRow):
     location_id: str
     name: str
