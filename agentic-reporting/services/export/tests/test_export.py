@@ -1284,7 +1284,7 @@ class DateRanges(unittest.TestCase):
         self.assertEqual(said(early, {"day": None, "hour": None, "from": None, "to": None}), "")
         self.assertEqual(said(early, Unavailable("down")), "30 August 2026, 11 am to 12 pm")
 
-    """Chosen dates: the summary says what the parts say, for the same dates, by the shared rules in app/catalogue/ranges.mjs."""
+    """Chosen dates: the summary says what the parts say, for the same dates, by the rules in catalogue/ranges.mjs."""
     A, B = "2026-07-03", "2026-07-05"
     C = [{"dimension": "campaign", "op": "eq", "value": "SMC 2026"}]
 
@@ -1313,7 +1313,7 @@ class DateRanges(unittest.TestCase):
             self.assertEqual(ranges.apply_range(q, r, (d["from"], d["to"]), cat["periods"], n) or None, want or None)
 
     def test_page_one_in_every_format_says_what_the_parts_say(self):
-        """Every figure on page 1 is in the report's parts for these dates, or is one of their figures taken from another."""
+        """Every figure on page 1 is in the report's parts for these dates, or is one of them less another."""
         rep_ = next(r for r in policy.catalogue()["reports"] if r["key"] == "final-coverage")
         spec = {**self.spec(), "basedOn": "final-coverage", "sections": [s for s in rep_["sections"] if s["query"].get("kind") in ("value", "breakdown") and not s.get("needs") and "ITN" not in (s.get("campaignTypes") or ["SMC"])][:7]}; qs = {}
         self.assertFalse(self.build(spec)["parts_first"])
@@ -1451,7 +1451,7 @@ class DateRanges(unittest.TestCase):
             self.assertTrue("whole campaign" not in s["title"] and (q["kind"] != "points" or "one cycle at a time: here Cycle 3" in s["note"]), (s["title"], s["note"]))
 
     def test_days_before_the_first_cycle_are_said_beside_the_campaign_s_dates(self):
-        """Households are registered before the first cycle, so the cycles' dates alone are not the dates of the figures."""
+        """Households are registered before the first cycle, so the cycles' dates alone aren't the figures' dates."""
         r = next(r for r in policy.catalogue()["reports"] if r["key"] == "registration")
         spec = {"title": r["title"], "basedOn": r["key"], "campaign": "SMC 2026", "filters": self.C, "sections": [s for s in r["sections"] if not s.get("needs")]}
         d = self.build(spec, "district", "docx"); s = next(s for s in d["sections"] if s["query"]["kind"] == "series")
@@ -1558,7 +1558,7 @@ class BuiltAndEmpty(unittest.TestCase):
                 self.assertIn("no records for 12 to 14 July 2026 in Belepim", t); self.assertRegex(t, r"The last data is from 31 August 2026, \d+ to \d+ pm"); self.assertNotIn("Nothing to show", t)
 
     def test_a_failed_request_fails_the_download(self):
-        import http.server, threading
+        import http.server, threading, unittest.mock as mock
         from exporter.lens import Unavailable
         bad = {"word": b"", "code": 500}
         class Fake(http.server.BaseHTTPRequestHandler):
@@ -1573,8 +1573,8 @@ class BuiltAndEmpty(unittest.TestCase):
             def do_GET(self): self.go()
             def do_POST(self): self.go(self.rfile.read(int(self.headers["Content-Length"])))
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fake); threading.Thread(target=srv.serve_forever, daemon=True).start()
-        os.environ["EXPORT_MADE_UP_DATA"] = f"http://127.0.0.1:{srv.server_port}"  # it passes on the made-up data
-        self.addCleanup(os.environ.pop, "EXPORT_MADE_UP_DATA", None)
+        given = mock.patch.dict(os.environ, {"EXPORT_MADE_UP_DATA": f"http://127.0.0.1:{srv.server_port}"}); given.start()  # it passes on the made-up data
+        self.addCleanup(given.stop)  # back to what was given: taken away, every later test of a partner version on trial data was refused
         try:
             for who, word in (("district", b"population_coverage"), ("district", b'"facility"'), ("partner", b"target_achievement"), ("partner", b"pack"), ("district", b"tasks|data_up_to")):  # the last: both ways to the last data
                 with self.subTest(who=who, word=word):

@@ -729,7 +729,7 @@ def build(spec, role, lens, fmt, now=None):
             raise Denied(403, policy.NO_PARTNER_VERSION)  # before anything is asked
         if isinstance(spec, dict) and any(isinstance(x, dict) and isinstance(x.get("query"), dict) and "_given" in x["query"] for x in spec.get("sections") or []):
             raise Denied(403, "Figures handed over by another service can't go into a partner version. Make it from the report itself")  # nobody can tell which address they came from
-        lens.for_partners()
+        policy.must_be_open(); lens.for_partners()
     if isinstance(lens, Lens):
         check_spec(spec, policy.config()["limits"])
         try:

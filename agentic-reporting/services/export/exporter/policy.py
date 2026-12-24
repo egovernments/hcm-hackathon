@@ -1,5 +1,5 @@
 """Settings and shared paths. Read at call time, so config edits need no code change."""
-import json, os, re, threading
+import json, os, re, sys, threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -45,22 +45,67 @@ def made_up(base):
     return isinstance(base, str) and base.removesuffix("/").removesuffix("/api").rstrip("/") in known
 
 
+class NoSettings(Exception):
+    """A settings file that decides dates is missing or can't be read."""
+
+
+def check():
+    """At the start: a release without its settings stops here with one line, before anyone gets a file with other dates."""
+    try:
+        lens_config(); catalogue(); config()
+    except (NoSettings, OSError, ValueError) as e:
+        raise SystemExit(f"hack-export does not start: {e}. Looked for {LENS_CONFIG}, {CATALOGUE} and {ROOT / 'config.json'}")
+
+
 def lens_config():
-    """The pack's fixed "now" and tenant, from the data server's own config."""
+    """The pack's fixed "now" and tenant, from the data server's own config. Without a date there is no file: it would quietly count from today. Only EXPORT_LENS_CONFIG=/dev/null says on purpose that the data has no fixed date."""
+    if str(LENS_CONFIG) == os.devnull:
+        return {"now": None, "tenant": None}
     try:
         d = read_yaml(LENS_CONFIG.read_text())
-        p = next((p for p in d.get("packs", []) if PACK in str(p.get("pack", ""))), (d.get("packs") or [{}])[0])
-        return {"now": str(p["now"]) if p.get("now") else None, "tenant": p.get("tenant")}
-    except Exception:
-        return {"now": None, "tenant": None}
+        p = next((p for p in d["packs"] if PACK in str(p.get("pack", ""))), d["packs"][0])
+        if not p.get("now"):
+            raise ValueError("no date")
+        return {"now": str(p["now"]), "tenant": p.get("tenant")}
+    except Exception as e:
+        raise NoSettings(f"no file can be made, because {LENS_CONFIG.name}, which holds the date of the data, {'is missing' if isinstance(e, FileNotFoundError) else 'can not be read or has no date'}") from e
+
+
+_last, _closed = {}, {}  # the last whole catalogue, and while the file is missing or broken the same with every partner mark closed
+
+
+def shut(book):
+    """Set to false, not taken away: a missing mark could be read as open."""
+    off = lambda rows: [{**x, "partnerSafe": False} for x in rows or []]
+    return {**book, "measures": off(book["measures"]), "entities": [{**e, "partnerSafe": False, "fields": off(e.get("fields"))} for e in book["entities"]],
+            "reports": [{**r, "sections": off(r.get("sections"))} for r in book["reports"]]}
 
 
 def catalogue():
-    """The plain-language layer. Missing or half-written: the pack's own labels are used."""
+    """The plain-language layer: also when each campaign and cycle was, so without it dates and words would change. While it is missing or broken, the last whole one
+    does for our own roles, and everything it opens to partners is closed."""
     try:
-        return json.loads(CATALOGUE.read_text())
-    except Exception:
-        return {}
+        book = json.loads(CATALOGUE.read_text())
+        if not isinstance(book, dict) or not all(isinstance(book.get(k), list) for k in ("measures", "entities", "reports")):
+            raise ValueError("not a catalogue")
+    except Exception as e:
+        if CATALOGUE not in _last:
+            raise NoSettings(f"no file can be made, because {CATALOGUE.name}, which holds the campaigns' dates and the reports, {'is missing' if isinstance(e, FileNotFoundError) else 'can not be read'}") from e
+        if CATALOGUE not in _closed:
+            _closed[CATALOGUE] = shut(_last[CATALOGUE])
+            print(f"SETTINGS MISSING: {CATALOGUE} is missing or can't be read. The last whole one stays in use for our own roles; what it opens to partners is closed.", file=sys.stderr, flush=True)
+        return _closed[CATALOGUE]
+    _last[CATALOGUE] = book
+    if _closed.pop(CATALOGUE, None) is not None:
+        print(f"{CATALOGUE} is whole again and back in use.", file=sys.stderr, flush=True)
+    return book
+
+
+def must_be_open():
+    """Nothing for partners while nobody can say what is open to them."""
+    catalogue()
+    if CATALOGUE in _closed:
+        raise NoSettings("nothing can be made for partners just now, because the list of what is open to them can not be read. Try again in a few minutes")
 
 
 @lru_cache(maxsize=8)

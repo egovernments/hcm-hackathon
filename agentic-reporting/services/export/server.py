@@ -109,6 +109,8 @@ def make_finished(body, role=None):
         raise Problem(e.status, "no_partner_version", str(e))
     except model.BadSpec as e:
         raise Problem(400, "bad_document", str(e))
+    except policy.NoSettings as e:
+        raise Problem(503, "settings_missing", str(e)[:1].upper() + str(e)[1:])
     with turn() as (tmp, deadline, waited):
         t = time.monotonic()
         data, ext = draw("finished", tmp, doc, deadline)
@@ -154,6 +156,9 @@ def make(body, who, words=False, page=False):
         raise Problem(400, "bad_spec", str(e))
     except Denied as e:
         raise Problem(e.status, "not_allowed", str(e))
+    except policy.NoSettings as e:
+        print(f"SETTINGS MISSING: {e}", file=sys.stderr, flush=True)
+        raise Problem(503, "settings_missing", str(e)[:1].upper() + str(e)[1:])
     except Unavailable as e:
         raise Problem(503, "data_unavailable", str(e)[:1].upper() + str(e)[1:])
 
@@ -239,6 +244,7 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    policy.check()
     ThreadingHTTPServer.daemon_threads, ThreadingHTTPServer.request_queue_size = True, 32
     service = ThreadingHTTPServer((HOST, PORT), H)  # first the port: a second copy started by mistake stops here and empties nothing
     own_folder(TMP)

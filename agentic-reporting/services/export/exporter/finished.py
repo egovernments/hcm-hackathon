@@ -133,6 +133,8 @@ def check(doc, lim, role=None):
         bad("header", "must say what the file is: at least one line")
     # For partners only from made-up data, and the header has to say so: real data is labelled as anonymised there, and in doubt it is refused.
     partner = role == "partner" or bool(re.search(r"(?i)partner|partenaire", " ".join([out["title"] or "", out["subtitle"] or "", out["kind"] or "", *out["header"]])))
+    if partner:
+        policy.must_be_open()
     if partner and not any(re.search(policy.config()["made_up_line"], h) for h in out["header"]):
         raise Denied(403, policy.NO_PARTNER_VERSION)
     sw = obj({} if d.get("status_words") is None else d["status_words"], "status_words")
