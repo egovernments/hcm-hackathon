@@ -517,9 +517,12 @@ however many places are compared: a pair keeps counts, and the cells for a pictu
 are made again.
 
 **On the page.** The section "Which villages are the same?" shows this call on `three-maps`:
-tick the maps to compare with the administrative one, and each village gets a card with the
-two shapes on one grid, the arithmetic behind the confidence, its band, shares and distance,
-the split village as two weak partners, and the `villages` block ready to copy. Which maps
+tick the maps to compare with the administrative one. A diagram shows each map as a column
+of houses, a row per village, with a line to each partner that carries the confidence. Below
+it "What the numbers mean" explains each figure once, and each village has a card with the
+confidence, its label, the two shares and the distance; "Show the working" opens the two
+shapes on one grid and the arithmetic. The split village shows as two weak partners, and the
+`villages` block is ready to copy. Which maps
 it offers is in `seed/demo/examples.json`, not in the page.
 
 **Handing `villages` to project-factory.** `fixtures/match-three-maps-villages.json` is the

@@ -5,7 +5,7 @@
 import { Problem, call } from "./api.js";
 import { byId, clear, el, svg } from "./dom.js";
 import { problem } from "./logic.js";
-import { headline, leftOver, matchBody, matchCards, villagesText } from "./match-logic.js";
+import { headline, leftOver, matchBody, matchCards, matchDiagram, meanings, villagesText } from "./match-logic.js";
 import { reuse } from "./results.js";
 
 const LEGEND = [
@@ -40,12 +40,71 @@ function picture(drawn, text) {
   return frame;
 }
 
+// A house: a roof and a wall, centred on its spot.
+function house(cx, cy, kind) {
+  return svg("path", { d: `M${cx - 15} ${cy - 2}L${cx} ${cy - 17}L${cx + 15} ${cy - 2}ZM${cx - 11} ${cy - 2}h22v13h-22Z`, class: `map-house map-house-${kind}` });
+}
+
+// The villages of each map as houses, a row per village of the reference map, and a line to
+// each partner with the confidence on it. The line's dash says the label too, so colour is
+// never the only sign.
+function diagramCard(answer) {
+  const view = matchDiagram(answer, config);
+  if (!view.houses.length) return null;
+  const frame = svg("svg", { class: view.columns.length > 2 ? "match-diagram three" : "match-diagram", viewBox: `-8 0 ${view.width + 16} ${view.height}`, role: "img", "aria-label": view.text, focusable: "false" });
+  view.columns.forEach((column) => {
+    const title = svg("text", { x: column.x, y: 22, class: column.reference ? "map-title reference" : "map-title" });
+    title.textContent = column.name;
+    frame.append(svg("rect", { x: column.x - 75, y: 34, width: 150, height: view.height - 38, rx: 8, class: column.reference ? "map-ground reference" : "map-ground" }), title);
+  });
+  if (view.divider !== null) frame.append(svg("line", { x1: 0, y1: view.divider, x2: view.width, y2: view.divider, class: "map-divider" }));
+  view.links.forEach((link) => {
+    const towards = link.x2 > link.x1 ? 1 : -1;
+    frame.append(svg("line", { x1: link.x1 + towards * 24, y1: link.y1, x2: link.x2 - towards * 24, y2: link.y2, class: `map-link map-link-${link.band}` }));
+  });
+  view.houses.forEach((item) => {
+    const name = svg("text", { x: item.x, y: item.y + 27, class: `map-code map-code-${item.kind}` });
+    name.textContent = item.note ? `${item.code} · ${item.note}` : item.code;
+    frame.append(house(item.x, item.y, item.kind), name);
+  });
+  view.links.forEach((link) => {
+    const [mx, my] = [(link.x1 + link.x2) / 2, (link.y1 + link.y2) / 2];
+    const wide = link.label.length > 4 ? 64 : 48;
+    const score = svg("text", { x: mx, y: my + 5, class: "map-score" });
+    score.textContent = link.label;
+    frame.append(svg("rect", { x: mx - wide / 2, y: my - 13, width: wide, height: 26, rx: 13, class: `map-score-back map-score-back-${link.band}` }), score);
+  });
+  const key = el("ul", { className: "match-legend", attributes: { "aria-label": "How the lines are drawn" } }, [
+    ["same", "Same: a solid line"],
+    ["close", "Close: a dashed line"],
+    ["weak", "Weak: a dotted line"],
+    ...(view.links.some((link) => link.band === "none") ? [["none", "No overlap to measure: a faint line with the distance"]] : []),
+  ].map(([band, words]) => el("li", {}, [svg("svg", { class: "map-key", viewBox: "0 0 44 10", width: 44, height: 10, "aria-hidden": "true", focusable: "false" }, [svg("line", { x1: 2, y1: 5, x2: 42, y2: 5, class: `map-link map-link-${band}` })]), el("span", { text: words })])));
+  return el("div", { className: "card maps-card" }, [
+    el("h3", { text: "The same villages on each map" }),
+    el("p", { className: "muted", text: "A house is a village. A line joins a village to its partner on another map, with the confidence on it." }),
+    el("div", { className: "diagram-scroll", attributes: { tabindex: "0", role: "group", "aria-label": "The diagram. Scroll sideways on a narrow screen." } }, [frame]),
+    key,
+  ]);
+}
+
+function meaningsCard(answer) {
+  const list = el("dl", { className: "meanings" });
+  meanings(answer).forEach((item) => list.append(el("dt", { text: item.term }), el("dd", { text: item.meaning })));
+  return el("div", { className: "card" }, [el("h3", { text: "What the numbers mean" }), list]);
+}
+
+// One partner: its code and label, then the figures. How they were counted is one click away.
 function partnerBlock(partner) {
-  const chip = partner.band ? el("span", { className: `match-band match-band-${partner.band.key}` }, [el("strong", { text: partner.band.label }), document.createTextNode(` · ${partner.band.meaning}`)]) : null;
+  const chip = partner.band ? el("span", { className: `match-band match-band-${partner.band.key}` }, [el("strong", { text: partner.band.label })]) : null;
   const head = el("p", { className: "partner-head" }, [el("span", { className: "partner-code", text: partner.code }), chip]);
-  const lines = [partner.arithmetic, partner.shares, partner.note, partner.distance].filter(Boolean);
-  const words = el("div", { className: "partner-words" }, [head, ...lines.map((line, index) => el("p", { className: index === 0 && partner.arithmetic ? "sum" : "", text: line }))]);
-  return el("li", { className: "partner" }, [partner.picture ? picture(partner.picture, partner.pictureText) : null, words]);
+  const rows = el("dl", { className: "figures" });
+  partner.figures.forEach((figure) => rows.append(el("dt", { text: figure.label }), el("dd", { text: figure.value })));
+  const note = partner.note ? el("p", { className: "partner-note", text: partner.note }) : null;
+  const working = partner.picture
+    ? el("details", { className: "working" }, [el("summary", { text: "Show the working" }), picture(partner.picture, partner.pictureText), el("p", { className: "sum", text: partner.arithmetic }), legend()])
+    : null;
+  return el("li", { className: "partner" }, [head, partner.figures.length ? rows : null, note, working]);
 }
 
 function villageCard(card) {
@@ -57,7 +116,7 @@ function villageCard(card) {
     if (map.split) parts.push(el("p", { className: "split", text: map.split }));
     if (map.partners.length) parts.push(el("ul", { className: map.partners.length > 1 ? "partners side-by-side" : "partners" }, map.partners.map(partnerBlock)));
   });
-  if (card.group) parts.push(el("p", { className: "group-line", text: card.group }));
+  if (card.group) parts.push(el("p", { className: "group-line", text: card.group, attributes: card.groupWorking ? { title: card.groupWorking } : {} }));
   return el("li", { className: "card village-card" }, parts);
 }
 
@@ -118,7 +177,8 @@ async function ask() {
   const rest = leftOver(answer, config);
   clear(body()).append(
     summaryCard(answer),
-    cards.length ? legend() : el("div", { className: "card empty" }, [el("p", { text: "No village of these maps could be compared." })]),
+    diagramCard(answer),
+    cards.length ? meaningsCard(answer) : el("div", { className: "card empty" }, [el("p", { text: "No village of these maps could be compared." })]),
     el("ul", { className: "village-cards" }, cards.map(villageCard)),
     rest.length ? el("div", { className: "card" }, [el("h3", { text: "On the other maps, with no partner" }), el("ul", { className: "plain" }, rest.map((line) => el("li", { text: line })))]) : null,
     villagesBox(answer),

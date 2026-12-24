@@ -69,8 +69,30 @@ export function pictureText(row) {
   return `${a} and ${b} drawn over each other on one grid. ${arithmetic(row)}. ${sharesLine(row)}`;
 }
 
+// What each figure on a card means, said once above the cards. The levels are the answer's.
+export function meanings(answer) {
+  return [
+    { term: "Confidence", meaning: "How much the two shapes overlap, from 0 (not at all) to 1 (the same shape)." },
+    { term: "Same, Close, Weak", meaning: `Labels for the confidence: ${answer.sameFrom} or above, ${answer.reviewFrom} up to ${answer.sameFrom}, and below ${answer.reviewFrom}. They are advice. A person decides.` },
+    { term: "Inside each other", meaning: "How much of each village lies inside the other. A half of a village is wholly inside it, yet holds only half of it." },
+    { term: "Centres apart", meaning: "The distance between the middles of the two shapes." },
+  ];
+}
+
+// The figures of one pair, short: the confidence, the two shares and the distance.
+export function figures(row) {
+  const shown = [];
+  if (row.confidence !== null && row.confidence !== undefined) shown.push({ label: "Confidence", value: row.confidence.toFixed(2) });
+  if (row.basis === "shape overlap" && row.cellsInEither) {
+    shown.push({ label: "Inside each other", value: `${percent(row.shareOfFirstInSecond)} of ${row.boundaryCode}, ${percent(row.shareOfSecondInFirst)} of ${row.similarBoundaryCode}` });
+  }
+  const metres = row.distanceMetres;
+  if (metres !== null && metres !== undefined && Math.round(metres) > 0) shown.push({ label: "Centres apart", value: far(metres) });
+  return shown;
+}
+
 function partner(row, answer) {
-  const base = { code: row.similarBoundaryCode, basis: row.basis, distance: distanceLine(row) };
+  const base = { code: row.similarBoundaryCode, basis: row.basis, distance: distanceLine(row), figures: figures(row) };
   if (row.basis === "distance only") {
     return { ...base, note: `${row.note}.` };
   }
@@ -89,7 +111,13 @@ function groupLine(group, maps) {
   const on = group.members.length;
   if (on < maps) return `On ${on} of the ${maps} maps only, so there is no figure across all of them.`;
   if (group.cellsInAny === null) return `Across all ${maps} maps: the same boundary on each.`;
-  return `Across all ${maps} maps: ${count(group.cellsInAll)} cells in all ÷ ${count(group.cellsInAny)} in any = ${group.confidence.toFixed(2)} (${BANDS[group.band].label.toLowerCase()}).`;
+  return `Across all ${maps} maps: ${group.confidence.toFixed(2)} (${BANDS[group.band].label.toLowerCase()}).`;
+}
+
+// How that figure across all maps was counted, for whoever opens the working.
+function groupWorking(group, maps) {
+  if (!group || maps < 3 || group.members.length < maps || group.cellsInAny === null) return "";
+  return `${count(group.cellsInAll)} cells in all ${maps} ÷ ${count(group.cellsInAny)} in any = ${group.confidence.toFixed(2)}`;
 }
 
 // One card per place of the reference map: its partners on each other map, in map order.
@@ -108,8 +136,58 @@ export function matchCards(answer, config) {
     const reason = unmeasured.get(code);
     const why = reason ? `${code} could not be measured: ${REASONS[reason] || reason}.` : "";
     const group = answer.groups.find((item) => item.boundaryCode === code);
-    return { code, map: mapName(config, reference.hierarchyType), maps: why ? [] : maps, why, group: groupLine(group, answer.sides.length) };
+    return { code, map: mapName(config, reference.hierarchyType), maps: why ? [] : maps, why, group: groupLine(group, answer.sides.length), groupWorking: groupWorking(group, answer.sides.length) };
   });
+}
+
+// ---------- the villages of each map, side by side ----------
+
+const COLUMN = 150; // the width a map's houses stand in
+const BETWEEN = 190; // room between two maps for a line and its score
+const HEAD = 44; // room above for the maps' names
+const ROW = 62; // the height one house takes
+
+// The reference map stands between the other two when there are three, so no line crosses a map.
+function columnOrder(sides) {
+  return sides.length === 3 ? [sides[1], sides[0], sides[2]] : sides;
+}
+
+// A column of houses for each map and a row for each village of the reference map, with a
+// line to each of its partners that carries the confidence. Houses with no partner stand
+// below, in their own map's column. It is a diagram of which is which, not of where.
+export function matchDiagram(answer, config) {
+  const order = columnOrder(answer.sides);
+  const centre = new Map(order.map((side, index) => [side.side, COLUMN / 2 + index * (COLUMN + BETWEEN)]));
+  const columns = order.map((side) => ({ name: mapName(config, side.hierarchyType), reference: side.side === 0, x: centre.get(side.side) }));
+  const houses = [];
+  const links = [];
+  let top = HEAD;
+  matchCards(answer, config).forEach((card) => {
+    const rows = answer.sides.slice(1).map((side) => answer.pairs.filter((row) => row.side === side.side && row.boundaryCode === card.code));
+    const height = Math.max(1, ...rows.map((found) => found.length)) * ROW;
+    const middle = top + height / 2;
+    houses.push({ x: centre.get(0), y: middle, code: card.code, kind: card.why ? "unmeasured" : "reference", note: card.why ? "no shape drawn" : "" });
+    rows.forEach((found, index) => {
+      const side = answer.sides[index + 1];
+      found.forEach((row, n) => {
+        const y = middle + (n - (found.length - 1) / 2) * ROW;
+        const scored = row.confidence !== null && row.confidence !== undefined;
+        const band = scored ? row.band : "none";
+        const label = scored ? row.confidence.toFixed(2) : far(row.distanceMetres);
+        const words = scored ? `${label}, ${BANDS[row.band].label.toLowerCase()}` : `no overlap to measure, ${label} apart`;
+        houses.push({ x: centre.get(side.side), y, code: row.similarBoundaryCode, kind: "other", note: "" });
+        links.push({ x1: centre.get(0), y1: middle, x2: centre.get(side.side), y2: y, band, label, text: `${row.boundaryCode} and ${row.similarBoundaryCode}: ${words}` });
+      });
+    });
+    top += height;
+  });
+  const alone = answer.sides.slice(1).map((side) => [...side.unmatched, ...side.notMeasured.map((item) => item.boundaryCode)].map((code) => ({ side: side.side, code })));
+  const most = Math.max(0, ...alone.map((found) => found.length));
+  const divider = most ? top + 14 : null;
+  alone.forEach((found) => found.forEach((item, n) => houses.push({ x: centre.get(item.side), y: top + 44 + n * ROW + ROW / 2, code: item.code, kind: "alone", note: "no partner" })));
+  const height = top + (most ? 44 + most * ROW : 0) + 10;
+  const said = [...links.map((link) => link.text), ...houses.filter((house) => house.note).map((house) => `${house.code}: ${house.note}`)];
+  return { width: (order.length - 1) * (COLUMN + BETWEEN) + COLUMN, height, columns, houses, links, divider, text: `The villages of the ${columns.map((column) => column.name).join(", the ")}, each joined to its partner. ${said.join(". ")}.` };
 }
 
 // Places of the other maps that are in no pair, so that nothing on a map goes unmentioned.

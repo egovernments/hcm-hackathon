@@ -94,8 +94,10 @@ test("a place with nothing to measure says why in plain words", () => {
 });
 
 test("with three maps each village says how far all three agree, or that it is on two only", () => {
-  assert.equal(card("A01").group, "Across all 3 maps: 1,929 cells in all ÷ 1,929 in any = 1.00 (same).");
-  assert.match(card("A02").group, /^Across all 3 maps: [\d,]+ cells in all ÷ [\d,]+ in any = 0\.78 \(close\)\.$/);
+  assert.equal(card("A01").group, "Across all 3 maps: 1.00 (same).");
+  assert.equal(card("A02").group, "Across all 3 maps: 0.78 (close).");
+  assert.match(card("A02").groupWorking, /^[\d,]+ cells in all 3 ÷ [\d,]+ in any = 0\.78$/);
+  assert.equal(card("A03").groupWorking, "");
   assert.equal(card("A03").group, "On 2 of the 3 maps only, so there is no figure across all of them.");
   const two = { ...ANSWER, sides: ANSWER.sides.slice(0, 2), pairs: ANSWER.pairs.filter((pair) => pair.side === 1) };
   assert.ok(match.matchCards(two, CONFIG).every((item) => item.group === "" && item.maps.length <= 1));
@@ -170,4 +172,76 @@ test("a map's code becomes its name only where it stands alone as a word", () =>
 test("a summary with no partner sentence still has a headline", () => {
   const few = { sides: ANSWER.sides, summary: "A02 and H02 overlap at 0.89 and their centres are 79 m apart. Done.", measures: { bestPartners: [] } };
   assert.deepEqual(match.headline(few, CONFIG), { lead: ["A02 and H02 overlap at 0.89 and their centres are 79 m apart."], more: ["Done."] });
+});
+
+test("a pair's figures are short: the confidence, the two shares and the distance", () => {
+  assert.deepEqual(match.figures(row("A02", "H02")), [
+    { label: "Confidence", value: "0.89" },
+    { label: "Inside each other", value: "94% of A02, 94% of H02" },
+    { label: "Centres apart", value: "79 m" },
+  ]);
+  assert.deepEqual(match.figures(row("A01", "H01")).map((figure) => figure.label), ["Confidence", "Inside each other"]); // 0 m is left out
+  assert.deepEqual(match.figures(row("A03", "C07")), [{ label: "Centres apart", value: "222 m" }]); // a point: no confidence
+  assert.deepEqual(match.figures(row("A04", "C04N"))[1], { label: "Inside each other", value: "48% of A04, 100% of C04N" });
+  assert.deepEqual(card("A02").maps[0].partners[0].figures, match.figures(row("A02", "H02")));
+  assert.ok(card("A02").maps[0].partners[0].arithmetic); // the working is still there to open
+});
+
+test("each figure is explained once, in the answer's own levels", () => {
+  const said = match.meanings(ANSWER);
+  assert.deepEqual(said.map((item) => item.term), ["Confidence", "Same, Close, Weak", "Inside each other", "Centres apart"]);
+  assert.ok(said[1].meaning.includes("0.8 or above, 0.5 up to 0.8, and below 0.5"));
+  assert.ok(said.every((item) => item.meaning.length < 140 && !/cells|grid|union/.test(item.meaning)));
+  assert.ok(match.meanings({ sameFrom: 0.9, reviewFrom: 0.7 })[1].meaning.includes("0.9 or above, 0.7 up to 0.9"));
+});
+
+test("each map is a column of houses, with the reference map between the other two", () => {
+  const view = match.matchDiagram(ANSWER, CONFIG);
+  assert.deepEqual(view.columns.map((column) => [column.name, column.reference]), [["Health map", false], ["Administrative map", true], ["Census map", false]]);
+  assert.ok(view.columns[0].x < view.columns[1].x && view.columns[1].x < view.columns[2].x);
+  const reference = view.houses.filter((house) => house.kind === "reference" || house.kind === "unmeasured");
+  assert.deepEqual(reference.map((house) => house.code), ["A01", "A02", "A03", "A04", "A05", "A06"]);
+  assert.ok(reference.every((house) => house.x === view.columns[1].x));
+  assert.ok(reference.every((house, n) => n === 0 || house.y > reference[n - 1].y)); // one row each, top to bottom
+  assert.deepEqual(reference[5], { x: view.columns[1].x, y: reference[5].y, code: "A06", kind: "unmeasured", note: "no shape drawn" });
+});
+
+test("a line joins a village to each partner, with the confidence and the band on it", () => {
+  const view = match.matchDiagram(ANSWER, CONFIG);
+  assert.equal(view.links.length, 11); // every pair of the answer
+  const link = (text) => view.links.find((item) => item.text.startsWith(text));
+  assert.deepEqual([link("A02 and H02").label, link("A02 and H02").band], ["0.89", "same"]);
+  assert.deepEqual([link("A03 and H03").label, link("A03 and H03").band], ["0.68", "close"]);
+  assert.ok(link("A02 and H02").x2 < link("A02 and H02").x1 && link("A02 and C02").x2 > link("A02 and C02").x1); // one each way
+  assert.equal(link("A02 and H02").y1, link("A02 and H02").y2); // a single partner stands level with its village
+  assert.deepEqual([link("A03 and C07").label, link("A03 and C07").band], ["222 m", "none"]); // a point: distance only
+  assert.equal(link("A03 and C07").text, "A03 and C07: no overlap to measure, 222 m apart");
+});
+
+test("a village that is two on another map has two houses there, one above the other", () => {
+  const view = match.matchDiagram(ANSWER, CONFIG);
+  const halves = view.links.filter((link) => link.text.startsWith("A04 and C04"));
+  assert.deepEqual(halves.map((link) => [link.label, link.band]), [["0.48", "weak"], ["0.47", "weak"]]);
+  assert.ok(halves[0].y2 < halves[0].y1 && halves[1].y2 > halves[1].y1); // either side of the village's own row
+  const y = (code) => view.houses.find((house) => house.code === code).y;
+  assert.ok(y("A04") - y("A03") > y("A03") - y("A02")); // its row is taller, so nothing overlaps
+  assert.ok(Math.abs(y("C04N") - y("C04S")) >= 60);
+});
+
+test("houses with no partner stand below, in their own map's column, and are said in words", () => {
+  const view = match.matchDiagram(ANSWER, CONFIG);
+  const alone = view.houses.filter((house) => house.kind === "alone");
+  assert.deepEqual(alone.map((house) => [house.code, house.x === view.columns[0].x ? "Health" : "Census"]), [["H06", "Health"], ["H07", "Health"], ["C09", "Census"]]);
+  assert.ok(alone.every((house) => house.y > view.divider && house.note === "no partner"));
+  assert.ok(view.text.includes("A02 and H02: 0.89, same") && view.text.includes("C09: no partner") && view.text.includes("A06: no shape drawn"));
+  assert.ok(view.houses.every((house) => house.y < view.height && house.x <= view.width));
+});
+
+test("two maps make two columns, and with every place paired there is nothing below", () => {
+  const two = { ...ANSWER, sides: ANSWER.sides.slice(0, 2).map((side) => ({ ...side, unmatched: [], notMeasured: side.side ? [] : side.notMeasured })), pairs: ANSWER.pairs.filter((pair) => pair.side === 1) };
+  const view = match.matchDiagram(two, CONFIG);
+  assert.deepEqual(view.columns.map((column) => column.name), ["Administrative map", "Health map"]);
+  assert.equal(view.divider, null);
+  assert.equal(view.links.length, 5);
+  assert.ok(view.width < match.matchDiagram(ANSWER, CONFIG).width);
 });
