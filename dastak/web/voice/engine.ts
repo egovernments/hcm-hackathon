@@ -18,6 +18,8 @@ export interface SaidLine {
   text: string;
   /** False when the phone could not speak it, even after a retry. */
   heard: boolean;
+  /** The phone voice that spoke it, when known (#455). For the test log. */
+  voice?: string;
 }
 
 export type VoiceStatus = 'connecting' | 'listening' | 'reconnecting' | 'stopped';

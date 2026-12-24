@@ -2,7 +2,7 @@ import { DEFAULT_AUDIO, browserEnv, type AudioSettings } from './browser.js';
 import { ElevenLabsVoiceEngine, type Guards } from './elevenlabs.js';
 
 export { DEFAULT_AUDIO, chosenVoice, type AudioSettings } from './browser.js';
-export { pickVoice } from './voices.js';
+export { DEFAULT_VOICE_NAME, VoiceChooser, pickVoice } from './voices.js';
 export {
   DEFAULT_GUARDS,
   ElevenLabsVoiceEngine,
@@ -37,7 +37,7 @@ export {
   type SoundKind,
   type SoundSettings,
 } from './sounds.js';
-export { ATTEMPTS, END_MS, START_MS, SpeechQueue, sayWatched, type Spoken } from './speaker.js';
+export { ATTEMPTS, END_MS, START_MS, SpeechQueue, sayWatched, type Said, type Spoken } from './speaker.js';
 export { DEFAULT_GATE, VoiceGate, type GateSettings } from './gate.js';
 export { findCommands, parseSegment, settledCommands, stripCommands } from './matcher.js';
 export { StubVoiceEngine, STUB_SCRIPT, type StubStep } from './stub.js';

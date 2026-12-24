@@ -1,7 +1,7 @@
 import { VoiceEngine, type Command, type ToneKind, type VoiceStatus } from './engine.js';
 import { findCommands, parseSegment, partsAfter, settledCommands, type Part } from './matcher.js';
 import { audioMessage, readMessage, scribeUrl } from './scribe.js';
-import { SpeechQueue, type Spoken } from './speaker.js';
+import { SpeechQueue, type Said, type Spoken } from './speaker.js';
 import { SOUND_GAP_MS, Ticker, type SoundKind } from './sounds.js';
 import { VoiceGate } from './gate.js';
 import { trustCommitted, trustUncommitted, type ScoredWord } from './trust.js';
@@ -35,8 +35,11 @@ export interface VoiceEnv {
   openSocket(url: string, handlers: SocketHandlers): Socket;
   /** `onAudio` receives 16 kHz mono PCM. */
   openMic(onAudio: (pcm: Int16Array) => void, onLost: () => void): Promise<Mic>;
-  /** Resolves `failed` when the phone could not say it, even after retrying. */
-  say(text: string): Promise<Spoken | void>;
+  /**
+   * Resolves `failed` when the phone could not say it, even after retrying; as
+   * a `Said`, also the voice that spoke it (#455).
+   */
+  say(text: string): Promise<Spoken | Said | void>;
   hush(): void;
   tone(kind: ToneKind): void;
   /** Starts a sound (#445) and returns how many milliseconds it lasts. */
@@ -164,11 +167,11 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
           this.quietSince = Date.now();
         }
       },
-      (text, spoken) => {
+      (text, spoken, voice) => {
         if (spoken === 'hushed') return;
         // Played while the mic is still muted, so the tone is not sent as speech.
         if (spoken === 'failed') env.tone('unheard');
-        this.emit('said', { text, heard: spoken === 'spoken' });
+        this.emit('said', { text, heard: spoken === 'spoken', ...(voice ? { voice } : {}) });
       },
       () => this.soundUntil + SOUND_GAP_MS - Date.now(),
     );

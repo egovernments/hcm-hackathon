@@ -26,17 +26,18 @@ export class SpeechQueue {
         if (!text.trim())
             return this.tail;
         return this.enqueue(async (live) => {
-            let spoken;
+            let said;
             try {
-                spoken = (await this.say(text)) ?? 'spoken';
+                const answer = (await this.say(text)) ?? 'spoken';
+                said = typeof answer === 'string' ? { spoken: answer } : answer;
             }
             catch (error) {
                 // A message that cannot be said must not block the ones behind it.
                 console.error('speech failed:', error);
-                spoken = 'failed';
+                said = { spoken: 'failed' };
             }
             if (live())
-                this.onSaid(text, spoken);
+                this.onSaid(text, said.spoken, said.voice);
         });
     }
     /** A sound, in turn with the lines. `sound` resolves once it has finished playing. */
@@ -81,17 +82,17 @@ export const START_MS = 2000;
 export const END_MS = 15_000;
 /** Milliseconds allowed per character, for sentences too long for END_MS. */
 export const MS_PER_CHAR = 90;
-/** Tries per sentence before giving up on it. */
+/** Tries per sentence before giving up on it, unless the caller allows more (#455). */
 export const ATTEMPTS = 2;
 /**
  * Says one sentence, watching it. Before each try the synth is reset (cancel,
  * resume). A try that does not start within START_MS, or end within END_MS,
- * or reports an error, is cancelled and tried again, up to ATTEMPTS times.
+ * or reports an error, is cancelled and tried again, up to `attempts` times.
  * `hushed` is checked between tries, so a deliberate stop is never retried.
  */
-export async function sayWatched(synth, sentence, hushed) {
+export async function sayWatched(synth, sentence, hushed, attempts = ATTEMPTS) {
     const problems = [];
-    for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    for (let attempt = 1; attempt <= attempts; attempt++) {
         if (hushed())
             return { spoken: 'hushed', problems };
         const problem = await tryOnce(synth, sentence, attempt);

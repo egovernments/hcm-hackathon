@@ -1,14 +1,15 @@
 import type { Access, Mic, Socket, SocketHandlers, VoiceEnv } from './elevenlabs.js';
 import type { ToneKind } from './engine.js';
 import { SAMPLE_RATE } from './scribe.js';
-import { sayWatched, type Spoken, type Synth } from './speaker.js';
+import { ATTEMPTS, sayWatched, type Said, type Synth } from './speaker.js';
 import { NOTE_GAP_S, SOUND_SHAPES, soundMs } from './sounds.js';
 import {
   FALLBACK_LANG,
+  VoiceChooser,
   describeChoice,
   fetchSpeechLang,
   loadedVoices,
-  pickVoice,
+  voiceName,
 } from './voices.js';
 
 export interface AudioSettings {
@@ -167,7 +168,11 @@ export function browserEnv(audio: AudioSettings = DEFAULT_AUDIO): VoiceEnv {
 
   // Asked now so both are in before the first line: Android lists its voices only after being asked.
   void refreshSpeechLang();
-  globalThis.speechSynthesis?.getVoices();
+  const chooser = globalThis.speechSynthesis
+    ? new VoiceChooser(speechSynthesis, () => speechLang)
+    : undefined;
+  // The voice the current try was given, for the test log.
+  let tryVoice: SpeechSynthesisVoice | undefined;
 
   async function openStream(): Promise<MediaStream> {
     if (!navigator.mediaDevices) {
@@ -260,13 +265,11 @@ export function browserEnv(audio: AudioSettings = DEFAULT_AUDIO): VoiceEnv {
     utter(sentence, attempt, events) {
       const utterance = new SpeechSynthesisUtterance(sentence);
       if (speechLang) utterance.lang = speechLang;
-      // A retry uses the default voice: a voice object can go stale when Android restarts its speech engine.
-      // Picked at each line, so voices that load late are used as soon as they are there.
-      const voice =
-        attempt === 1 && speechLang
-          ? pickVoice(speechSynthesis.getVoices(), speechLang)
-          : undefined;
-      if (voice) utterance.voice = voice;
+      // The chosen voice for the first tries, picked afresh each time (a voice object can
+      // go stale when Android restarts its speech engine); the default voice only after
+      // the chosen one has failed twice (#455).
+      tryVoice = chooser?.forAttempt(attempt);
+      if (tryVoice) utterance.voice = tryVoice;
       utterance.onstart = () => events.start();
       utterance.onend = () => events.end();
       utterance.onerror = (event) => events.error(event.error);
@@ -284,16 +287,25 @@ export function browserEnv(audio: AudioSettings = DEFAULT_AUDIO): VoiceEnv {
     fetchToken,
     openSocket,
     openMic,
-    async say(text): Promise<Spoken> {
+    async say(text): Promise<Said> {
       const before = hushes;
       const hushed = () => hushes !== before;
+      // The first line waits (once, up to VOICES_WAIT_MS) for Android to list its voices,
+      // so it is not said in the default voice for want of the list (#455).
+      await chooser?.ready();
+      const voices: string[] = [];
+      const said = (spoken: Said['spoken']): Said =>
+        voices.length ? { spoken, voice: voices.join(', ') } : { spoken };
       for (const sentence of sentences(text)) {
-        const { spoken, problems } = await sayWatched(synth, sentence, hushed);
+        const attempts = chooser?.attempts(ATTEMPTS) ?? ATTEMPTS;
+        const { spoken, problems } = await sayWatched(synth, sentence, hushed, attempts);
         // Codes only: the sentence may carry a name.
         if (problems.length) console.warn('speech:', spoken, problems.join(' '));
-        if (spoken !== 'spoken') return spoken;
+        if (spoken !== 'spoken') return said(spoken);
+        const name = voiceName(tryVoice);
+        if (!voices.includes(name)) voices.push(name);
       }
-      return hushed() ? 'hushed' : 'spoken';
+      return said(hushed() ? 'hushed' : 'spoken');
     },
     hush() {
       hushes++;
@@ -335,7 +347,7 @@ export function browserEnv(audio: AudioSettings = DEFAULT_AUDIO): VoiceEnv {
     unlock() {
       void audioContext().resume();
       void refreshSpeechLang();
-      speechSynthesis.getVoices();
+      chooser?.voices();
       speechSynthesis.speak(new SpeechSynthesisUtterance(''));
       if (!keeper) {
         keeper = new Audio(URL.createObjectURL(silentWav()));

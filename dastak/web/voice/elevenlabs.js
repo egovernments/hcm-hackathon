@@ -85,13 +85,13 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
                 this.mutedUntil = Date.now() + ECHO_TAIL_MS;
                 this.quietSince = Date.now();
             }
-        }, (text, spoken) => {
+        }, (text, spoken, voice) => {
             if (spoken === 'hushed')
                 return;
             // Played while the mic is still muted, so the tone is not sent as speech.
             if (spoken === 'failed')
                 env.tone('unheard');
-            this.emit('said', { text, heard: spoken === 'spoken' });
+            this.emit('said', { text, heard: spoken === 'spoken', ...(voice ? { voice } : {}) });
         }, () => this.soundUntil + SOUND_GAP_MS - Date.now());
         // A tick never falls on a line or sound, nor in the gap just after one.
         this.processing = new Ticker(() => this.sound('processing'), () => this.speaking || Date.now() < this.quietSince + SOUND_GAP_MS);
