@@ -26,11 +26,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Fixed: area names and headings fell back to codes when a report had many areas, because one label query was too long for the store. The default `REPORT_LOCALIZATION_BATCH_SIZE` is now 200.
 - Fixed: an area type with no wording headed its column with the code; it now reads as words.
 
-### Query test
-- A test checks that a preview's query holds no tenant, campaign, area code or filter value.
-
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.
+
+### Query test
+- A test checks that a preview's query holds no tenant, campaign, area code or filter value.
 
 ### Reporting marts by root project
 - Marts fill empty level codes from the project tree (views `rpt_src_*` in 15a).
