@@ -63,6 +63,7 @@ import org.egov.hcm.report.model.FormField;
 import org.egov.hcm.report.model.PreviewResult;
 import org.egov.hcm.report.model.RefusalReason;
 import org.egov.hcm.report.model.ReportFormat;
+import org.egov.hcm.report.model.ReportQuestion;
 import org.egov.hcm.report.model.ReportSpec;
 import org.egov.hcm.report.model.RunSearchRequestCriteria;
 import org.egov.hcm.report.model.RunStatus;
@@ -101,11 +102,14 @@ public class ChatService {
     private static final String DATES = "date_range";
     private static final String SENTENCE = "HCM_CHAT_";
 
-    private static final Map<String, String> QUESTIONS = Map.of("COVERAGE_BY_BOUNDARY", "SUGGEST_LOWEST_COVERAGE",
-            "STOCK_RECONCILIATION", "SUGGEST_STOCK", "UNSYNCED_DEVICES", "SUGGEST_SYNC");
-
     private record Starter(String template, String question) {
     }
+
+    private static final List<Starter> STARTERS = List.of(new Starter("COVERAGE_BY_BOUNDARY", "SUGGEST_LOWEST_COVERAGE"),
+            new Starter("STOCK_RECONCILIATION", "SUGGEST_STOCK"), new Starter("UNSYNCED_DEVICES", "SUGGEST_SYNC"),
+            new Starter("COVERAGE_BY_BOUNDARY", "SUGGEST_PROGRESS"), new Starter("USER_PERFORMANCE", "SUGGEST_TEAM"),
+            new Starter("STOCK_RECONCILIATION", "SUGGEST_LOW_STOCK"), new Starter("COVERAGE_BY_BOUNDARY", "SUGGEST_HIGHEST_COVERAGE"),
+            new Starter("DATA_QUALITY_EXCEPTIONS", "SUGGEST_FAST_REGISTRATION"), new Starter("COVERAGE_BY_BOUNDARY", "SUGGEST_COVERAGE_CHANGE"));
 
     private static final Map<String, Starter> INSIGHT_QUESTIONS = Map.of(
             InsightRuleCode.STOCK_RISK.name(), new Starter("STOCK_RECONCILIATION", "SUGGEST_LOW_STOCK"),
@@ -215,28 +219,67 @@ public class ChatService {
         }
     }
 
-    private List<SuggestedQuestion> questions(ResolvedScope scope, Session session) {
-        return tools.templates(scope).stream().map(Template::code).filter(QUESTIONS::containsKey).sorted().map(QUESTIONS::get)
-                .map(code -> new SuggestedQuestion(SENTENCE + code, words(session, code))).toList();
-    }
-
-    // The screen words the first insight as a question itself, so its question is not offered twice.
+    // The screen words the first insight as a question itself, so its question is not offered twice. What the insights raise comes first;
+    // the rest moves on with every chat this user opens, and starts over in other words when all have been shown.
     private List<SuggestedQuestion> starters(ResolvedScope scope, Session session, List<Card> cards) {
-        Set<String> runnable = tools.templates(scope).stream().map(Template::code).collect(Collectors.toSet());
+        int turn = turn(session);
         List<String> rules = cards.stream().map(Card::rule).distinct().toList();
         Set<String> asked = rules.isEmpty() ? Set.of() : ASKED_BY_THE_SCREEN.getOrDefault(rules.getFirst(), Set.of());
-        Stream<Starter> raised = rules.stream().skip(1).filter(INSIGHT_QUESTIONS::containsKey).map(INSIGHT_QUESTIONS::get);
-        Stream<Starter> others = QUESTIONS.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(q -> new Starter(q.getKey(), q.getValue()));
-        return Stream.concat(raised, others).filter(s -> runnable.contains(s.template()) && !asked.contains(s.question())).distinct()
-                .limit(MAX_STARTERS).map(s -> new SuggestedQuestion(SENTENCE + s.question(), words(session, s.question()))).toList();
+        List<Starter> open = runnable(scope).stream().filter(s -> !asked.contains(s.question())).toList();
+        List<Starter> raised = rules.stream().skip(1).filter(INSIGHT_QUESTIONS::containsKey).map(INSIGHT_QUESTIONS::get).filter(open::contains)
+                .distinct().limit(MAX_STARTERS).toList();
+        List<Starter> others = new ArrayList<>(open);
+        others.removeAll(raised);
+        List<SuggestedQuestion> shown = new ArrayList<>(raised.stream().map(s -> starter(session, s, turn)).toList());
+        int slots = MAX_STARTERS - raised.size();
+        for (int i = 0; i < Math.min(slots, others.size()); i++) {
+            int place = turn * slots + i;
+            shown.add(starter(session, others.get(place % others.size()), place / others.size()));
+        }
+        return shown;
     }
 
-    private List<Action> suggestions(ResolvedScope scope, Session session) {
-        return offer(questions(scope, session).stream().map(SuggestedQuestion::getText).toList());
+    private static SuggestedQuestion starter(Session session, Starter starter, int wording) {
+        String code = SENTENCE + starter.question();
+        return new SuggestedQuestion(code, Messages.varied(session.locale(), code, wording, Map.of()));
+    }
+
+    private List<Starter> runnable(ResolvedScope scope) {
+        Set<String> codes = tools.templates(scope).stream().map(Template::code).collect(Collectors.toSet());
+        return STARTERS.stream().filter(s -> codes.contains(s.template())).toList();
+    }
+
+    private int turn(Session session) {
+        return Math.max(0, chats.opened(session.tenantId(), session.owner()) - 1);
+    }
+
+    /** Questions this chat has not offered or been asked yet. */
+    private List<String> unasked(ResolvedScope scope, Session session, List<Turn> history) {
+        Set<String> seen = starters(scope, session, greeting(scope)).stream().map(SuggestedQuestion::getText).collect(Collectors.toSet());
+        history.forEach(t -> {
+            seen.add(t.user().getText());
+            offered(t).forEach(option -> seen.add(option.getText()));
+        });
+        return runnable(scope).stream().map(s -> SENTENCE + s.question())
+                .filter(code -> Messages.wordings(code).stream().noneMatch(w -> seen.contains(shortened(Messages.text(session.locale(), w, Map.of())))))
+                .limit(MAX_STARTERS).map(code -> Messages.varied(session.locale(), code, turn(session), Map.of())).toList();
+    }
+
+    private static String shortened(String text) {
+        return Grounding.plain(text, MAX_OPTION);
+    }
+
+    private static List<ChoiceOption> offered(Turn turn) {
+        return turn.assistant().getActions() == null ? List.of() : turn.assistant().getActions().stream()
+                .filter(ChoiceAction.class::isInstance).flatMap(action -> ((ChoiceAction) action).getOptions().stream()).toList();
+    }
+
+    private List<Action> suggestions(ResolvedScope scope, Session session, List<Turn> history) {
+        return offer(unasked(scope, session, history));
     }
 
     private static List<Action> offer(List<String> texts) {
-        List<String> shown = texts.stream().map(text -> Grounding.plain(text, MAX_OPTION)).distinct().limit(MAX_OPTIONS).toList();
+        List<String> shown = texts.stream().map(ChatService::shortened).distinct().limit(MAX_OPTIONS).toList();
         return shown.isEmpty() ? List.of() : List.of(choices(shown));
     }
 
@@ -277,7 +320,7 @@ public class ChatService {
         Outcome outcome;
         try {
             Optional<Step> step = typed ? Optional.empty() : step(request.getReply(), history);
-            outcome = step.map(s -> follow(identity, scope, session, s)).orElse(null);
+            outcome = step.map(s -> follow(identity, scope, session, history, s)).orElse(null);
             if (outcome == null) {
                 outcome = converse(identity, scope, session, history, onScreen, said, replies);
             }
@@ -362,11 +405,11 @@ public class ChatService {
                         return question(session, reply.input(), sent);
                     }
                     case ChatTools.REFUSE -> {
-                        return refusal(scope, session, RefusalReason.fromValue(reply.input().path("reason").asString()),
+                        return refusal(scope, session, history, RefusalReason.fromValue(reply.input().path("reason").asString()),
                                 reply.input().path("text").asString(), sent);
                     }
                     case ChatTools.PROPOSE -> {
-                        return preview(identity, scope, session, tools.spec(reply.input(), scope, session.locale(), session.timezone()));
+                        return preview(identity, scope, session, history, tools.spec(reply.input(), scope, session.locale(), session.timezone()));
                     }
                     case ChatTools.OPEN_SAVED -> {
                         String code = reply.input().path("code").asString();
@@ -374,20 +417,20 @@ public class ChatService {
                             return noneSaved(session, mine.isEmpty() && past.isEmpty());
                         }
                         return past.containsKey(code) ? openPast(scope, session, past.get(code))
-                                : openSaved(identity, scope, session, mine, code);
+                                : openSaved(identity, scope, session, history, mine, code);
                     }
                     case ChatTools.ANSWER -> {
-                        return answer(identity, scope, session, reply.input());
+                        return answer(identity, scope, session, history, reply.input());
                     }
                     default -> problems.add("There is no such tool.");
                 }
             } catch (ReportException e) {
                 switch (e.code()) {
                     case OUT_OF_SCOPE -> {
-                        return refusal(scope, session, RefusalReason.OUT_OF_SCOPE, null, sent);
+                        return refusal(scope, session, history, RefusalReason.OUT_OF_SCOPE, null, sent);
                     }
                     case FEATURE_NOT_ALLOWED -> {
-                        return refusal(scope, session, RefusalReason.FEATURE_NOT_ALLOWED, null, sent);
+                        return refusal(scope, session, history, RefusalReason.FEATURE_NOT_ALLOWED, null, sent);
                     }
                     case INVALID_SPEC, INVALID_REQUEST -> problems.add(e.description() + " " + e.params());
                     default -> throw e;
@@ -396,7 +439,7 @@ public class ChatService {
                 problems.add("The call had a value that is not allowed.");
             }
         }
-        return new Outcome(message(session, TypeEnum.QUESTION, words(session, "REWORD"), suggestions(scope, session)), null, null);
+        return new Outcome(message(session, TypeEnum.QUESTION, words(session, "REWORD"), suggestions(scope, session, history)), null, null);
     }
 
     private Map<String, Object> facts(ResolvedScope scope, Session session, List<Turn> history, ReportSpec onScreen, String said) {
@@ -460,9 +503,9 @@ public class ChatService {
         return new Outcome(message(session, TypeEnum.QUESTION, asked, actions), null, null);
     }
 
-    private Outcome refusal(ResolvedScope scope, Session session, RefusalReason reason, String text, String sent) {
+    private Outcome refusal(ResolvedScope scope, Session session, List<Turn> history, RefusalReason reason, String text, String sent) {
         String shown = Grounding.plain(text, MAX_TEXT);
-        List<Action> instead = suggestions(scope, session);
+        List<Action> instead = suggestions(scope, session, history);
         if (reason == RefusalReason.OUT_OF_SCOPE) {
             List<String> own = named(scope, session, scope.codes().stream().sorted().limit(MAX_OPTIONS).toList(), scope.boundaryType())
                     .stream().map(a -> a.get("name")).toList();
@@ -475,17 +518,18 @@ public class ChatService {
         return new Outcome(message(session, TypeEnum.REFUSAL, shown, instead).refusalReason(reason), null, null);
     }
 
-    private Outcome preview(Identity identity, ResolvedScope scope, Session session, ReportSpec spec) {
+    private Outcome preview(Identity identity, ResolvedScope scope, Session session, List<Turn> history, ReportSpec spec) {
         boolean undecided = spec.getFormat() == null;
         if (undecided) {
             spec.format(ReportFormat.fromValue(output(spec).formats().getFirst()));
         }
-        PreviewResult preview = previews.preview(identity, json.convertValue(spec, RunnableSpec.class), null);
+        PreviewResult preview = previews.preview(identity, json.convertValue(spec, RunnableSpec.class), null, asked(history, spec));
         boolean tooLargeForFormat = preview.getAdvisory() != null && !Boolean.TRUE.equals(preview.getAdvisory().getContinueAllowed());
         undecided |= tooLargeForFormat;
         List<ReportFormat> formats = undecided ? formats(spec, preview.getEstimate().getRows()) : List.of();
         if (undecided) {
             preview.getSpec().format(null);
+            preview.getQuestions().stream().flatMap(q -> q.getOptions().stream()).filter(o -> o.getSpec() != null).forEach(o -> o.getSpec().format(null));
         }
         int rows = preview.getEstimate().getRows();
         int parts = preview.getFilePlan().getParts();
@@ -493,7 +537,7 @@ public class ChatService {
                 "parts", String.valueOf(parts), "format", preview.getFilePlan().getFormat().getValue()));
         String ref = "chat-" + UUID.randomUUID();
         if (rows == 0) {
-            return new Outcome(message(session, TypeEnum.PREVIEW, words(session, "EMPTY"), offer(wider(identity, scope, session, spec, preview.getSpec())))
+            return new Outcome(message(session, TypeEnum.PREVIEW, words(session, "EMPTY"), offer(wider(identity, scope, session, history, spec, preview.getSpec())))
                     .preview(preview), preview.getSpec(), ref);
         }
         if (preview.getAdvisory() != null) {
@@ -505,6 +549,12 @@ public class ChatService {
                 scope.role().features().contains(Feature.SCHEDULE) ? button(ButtonActionCode.SCHEDULE, ref, "SCHEDULE").formats(formats)
                         : button(ButtonActionCode.SAVE_TEMPLATE, ref, "SAVE_TEMPLATE"));
         return new Outcome(message(session, TypeEnum.PREVIEW, text, actions).preview(preview), preview.getSpec(), ref);
+    }
+
+    private static Set<String> asked(List<Turn> history, ReportSpec spec) {
+        return history.stream().map(t -> t.assistant().getPreview()).filter(p -> p != null && p.getQuestions() != null
+                && spec.getTemplateCode().equals(p.getSpec().getTemplateCode())).flatMap(p -> p.getQuestions().stream())
+                .map(ReportQuestion::getKey).collect(Collectors.toSet());
     }
 
     static String large(String locale, int rows) {
@@ -524,7 +574,8 @@ public class ChatService {
         return options;
     }
 
-    private List<String> wider(Identity identity, ResolvedScope scope, Session session, ReportSpec spec, ReportSpec shown) {
+    private List<String> wider(Identity identity, ResolvedScope scope, Session session, List<Turn> history, ReportSpec spec,
+            ReportSpec shown) {
         List<String> options = new ArrayList<>();
         if (shown.getSheets().stream().anyMatch(sheet -> sheet.getRowFilter() != null)) {
             options.add(words(session, "TRY_ALL_ROWS"));
@@ -542,7 +593,7 @@ public class ChatService {
         if (spec.getBoundaryCodes() != null && !spec.getBoundaryCodes().isEmpty()) {
             options.add(words(session, "TRY_ALL_AREAS"));
         }
-        return options.isEmpty() ? questions(scope, session).stream().map(SuggestedQuestion::getText).toList() : options;
+        return options.isEmpty() ? unasked(scope, session, history) : options;
     }
 
     private Optional<String> filterOf(ReportSpec spec, FilterType type) {
@@ -648,44 +699,55 @@ public class ChatService {
                 List.of(choices(List.of(words(session, "MAKE_IT"))))), null, null);
     }
 
-    private Outcome openSaved(Identity identity, ResolvedScope scope, Session session, List<TemplateService.Found> mine, String code) {
+    private Outcome openSaved(Identity identity, ResolvedScope scope, Session session, List<Turn> history,
+            List<TemplateService.Found> mine, String code) {
         TemplateService.Found found = mine.stream().filter(f -> f.saved().code().equals(code)).findFirst()
                 .orElseThrow(() -> ReportException.invalidSpec("There is no such saved report.", Map.of("field", "code")));
         ReportSpec spec = json.convertValue(found.saved().spec(), ReportSpec.class)
                 .tenantId(scope.tenantId()).contextId(scope.contextId()).locale(session.locale()).timezone(session.timezone());
-        Outcome shown = preview(identity, scope, session, spec);
+        Outcome shown = preview(identity, scope, session, history, spec);
         shown.message().setText(Grounding.plain(Messages.text(session.locale(), SENTENCE + "SAVED",
                 Map.of("name", found.saved().name())) + " " + shown.message().getText(), MAX_TEXT));
         return shown;
     }
 
-    private Outcome answer(Identity identity, ResolvedScope scope, Session session, JsonNode input) {
-        return answer(identity, scope, session, tools.spec(input, scope, session.locale(), session.timezone()), input.path("column").asString(),
+    private Outcome answer(Identity identity, ResolvedScope scope, Session session, List<Turn> history, JsonNode input) {
+        return answer(identity, scope, session, history, tools.spec(input, scope, session.locale(), session.timezone()), input.path("column").asString(),
                 input.path("ask").asString());
     }
 
-    private Outcome answer(Identity identity, ResolvedScope scope, Session session, ReportSpec asked, String column, String ask) {
+    private Outcome answer(Identity identity, ResolvedScope scope, Session session, List<Turn> history, ReportSpec asked, String column,
+            String ask) {
         ResolvedScope narrowed = scopes.resolve(identity, session.contextId(), asked.getBoundaryCodes(), ObjectTypeEnum.CHAT_SESSION,
                 session.id().toString());
         Figure figure = figure(narrowed, session, asked, column, ask);
         String ref = "chat-" + UUID.randomUUID();
         ReportSpec held = figure.spec().toSpec();
         List<Action> actions = new ArrayList<>(List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE").formats(formats(asked, 0))));
-        nextStep(scope, session, held, figure.answer(), column, ask).ifPresent(actions::add);
+        nextStep(scope, session, history, held, figure.answer(), column, ask).ifPresent(actions::add);
         return new Outcome(message(session, TypeEnum.ANSWER, Grounding.plain(figure.answer().text(), MAX_TEXT), actions), held, ref);
     }
 
     // The server holds what each step means in the option's code, so picking one needs no model and always asks what was offered.
-    private Optional<Action> nextStep(ResolvedScope scope, Session session, ReportSpec held, Answer answer, String column, String ask) {
-        if (answer.area() != null && hasSeveralInside(scope, session, held, answer.area(), column, ask)) {
-            return Optional.of(step(Messages.text(session.locale(), SENTENCE + "STEP_" + ask, Map.of("measure", answer.measure(), "area", answer.place())),
-                    INSIDE, ask, column, answer.area()));
+    private Optional<Action> nextStep(ResolvedScope scope, Session session, List<Turn> history, ReportSpec held, Answer answer,
+            String column, String ask) {
+        Set<String> seen = history.stream().flatMap(t -> offered(t).stream()).map(ChoiceOption::getCode).collect(Collectors.toSet());
+        if (answer.area() != null && !seen.contains(code(INSIDE, ask, column, answer.area()))
+                && hasSeveralInside(scope, session, held, answer.area(), column, ask)) {
+            return Optional.of(step(Messages.varied(session.locale(), SENTENCE + "STEP_" + ask, turn(session),
+                    Map.of("measure", answer.measure(), "area", answer.place())), code(INSIDE, ask, column, answer.area())));
         }
         if (answer.earlierCycle() != null && filterOf(held, FilterType.CYCLE).isPresent()) {
             String cycle = answer.earlierCycle().toString();
-            return Optional.of(step(Messages.text(session.locale(), SENTENCE + "STEP_CYCLE", Map.of("cycle", cycle)), BEFORE, ask, column, cycle));
+            String code = code(BEFORE, ask, column, cycle);
+            return seen.contains(code) ? Optional.empty()
+                    : Optional.of(step(Messages.varied(session.locale(), SENTENCE + "STEP_CYCLE", turn(session), Map.of("cycle", cycle)), code));
         }
         return Optional.empty();
+    }
+
+    private static String code(String... parts) {
+        return String.join("|", parts);
     }
 
     private boolean hasSeveralInside(ResolvedScope scope, Session session, ReportSpec held, String area, String column, String ask) {
@@ -697,9 +759,9 @@ public class ChatService {
         }
     }
 
-    private static Action step(String text, String... parts) {
+    private static Action step(String text, String code) {
         return new ChoiceAction(ChoiceAction.KindEnum.CHOICE, "act-" + UUID.randomUUID(),
-                List.of(new ChoiceOption(String.join("|", parts), Grounding.plain(text, MAX_OPTION)))).multiple(false).labelCode("HCM_CHAT_PICK_ONE");
+                List.of(new ChoiceOption(code, shortened(text)))).multiple(false).labelCode("HCM_CHAT_PICK_ONE");
     }
 
     private static Optional<Step> step(ChatMessageCreateRequestReply reply, List<Turn> history) {
@@ -711,10 +773,10 @@ public class ChatService {
                 });
     }
 
-    private Outcome follow(Identity identity, ResolvedScope scope, Session session, Step step) {
+    private Outcome follow(Identity identity, ResolvedScope scope, Session session, List<Turn> history, Step step) {
         try {
             ReportSpec asked = step.kind().equals(INSIDE) ? inside(step.from(), step.value()) : inCycle(step.from(), Long.valueOf(step.value()));
-            return answer(identity, scope, session, asked, step.column(), step.ask());
+            return answer(identity, scope, session, history, asked, step.column(), step.ask());
         } catch (ReportException e) {
             return switch (e.code()) {
                 case INVALID_SPEC, INVALID_REQUEST, OUT_OF_SCOPE, FEATURE_NOT_ALLOWED -> null;

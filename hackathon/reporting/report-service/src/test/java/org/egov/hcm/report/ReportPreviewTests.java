@@ -121,6 +121,14 @@ class ReportPreviewTests extends ReportFixture {
     }
 
     @Test
+    void aPreviewCarriesQuestionsAndLeavesOutTheOnesAlreadyAsked() throws Exception {
+        List<String> keys = body(preview(DISTRICT, spec()).andExpect(status().isOk())).at("/preview/questions").findValuesAsString("key");
+        assertThat(keys).hasSize(3).startsWith("summary");
+        assertThat(body(call("_preview", OWNER, DISTRICT, Map.of("spec", spec(), "askedQuestions", keys)).andExpect(status().isOk()))
+                .at("/preview/questions").findValuesAsString("key")).doesNotContainAnyElementsOf(keys);
+    }
+
+    @Test
     void refusals() throws Exception {
         preview(DISTRICT, spec("boundaryCodes", List.of("BND_DISTRICT_A2"))).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.Errors[0].code").value("OUT_OF_SCOPE"));

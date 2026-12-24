@@ -141,6 +141,18 @@ paths:
                       synthetic: true
                       estimate: { rows: 12, exact: true }
                       filePlan: { format: XLSX, parts: 1, sheets: 1, zipped: false, approxSizeMb: 0.1 }
+                      questions:
+                        - key: rows_below
+                          kind: ROW_FILTER
+                          text: Only the areas that are behind?
+                          options:
+                            - code: below_80
+                              text: Only below 80%
+                              specPatch:
+                                sheets:
+                                  - key: coverage
+                                    columns: [boundary, cycle, reached, target, coverage_pct]
+                                    rowFilter: { column: coverage_pct, op: LT, value: 80 }
                 largeStockMovements:
                   summary: Large report with the LARGE_REPORT advisory and masked columns
                   value:
@@ -902,6 +914,27 @@ paths:
                       scheduleTypes: [NOW, ONCE, DAILY, WEEKLY, MONTHLY]
                       channels: [IN_APP, EMAIL, SMS]
                       explainCode: HCM_REPORT_COVERAGE_BY_BOUNDARY_LOGIC
+                districtTemplate:
+                  summary: A template that needs an area of one type
+                  value:
+                    ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-template-get-02, resMsgId: res-template-get-02, status: successful }
+                    template:
+                      code: ITN_HOUSEHOLD_DISTRIBUTION_BY_DISTRICT
+                      version: 1
+                      tenantId: demo
+                      visibility: SYSTEM
+                      extends: HOUSEHOLD_LIST
+                      titleCode: HCM_REPORT_ITN_HOUSEHOLD_DISTRIBUTION_BY_DISTRICT_TITLE
+                      dataset: household
+                      enabled: true
+                      filters: [campaign, boundary, date_range]
+                      filterRules:
+                        - { key: boundary, required: true, boundaryType: DISTRICT }
+                      sheets:
+                        - key: household_distribution
+                          layout: list
+                          columns: [registration_boundary, household_id, member_count]
+                      formats: [XLSX, CSV]
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2891,6 +2924,37 @@ components:
         filePlan: { $ref: '#/components/schemas/FilePlan' }
         advisory: { $ref: '#/components/schemas/LargeReportAdvisory' }
         query: { type: string, description: "The query behind the sheet shown, with placeholders where values are bound. It holds no values." }
+        questions:
+          type: array
+          description: |
+            What the user could still choose for this report, best first: grouping, filters, a limit on a value, or a summary instead of a list. Ask one at a time, at most three; each can be skipped.
+            Worked out from the template, the role, the areas and what `spec` already says. Preview again after each answer; the next list leaves out what is chosen. The report can be created at any time.
+          items: { $ref: '#/components/schemas/ReportQuestion' }
+    ReportQuestion:
+      type: object
+      required: [key, kind, text]
+      properties:
+        key: { type: string, maxLength: 64, description: "Stays the same however the question is worded. Send it in `askedQuestions` once asked." }
+        kind: { type: string, enum: [GROUP, FILTER, ROW_FILTER, SUMMARY] }
+        text: { type: string, maxLength: 200, description: "In the language of the spec. The wording may differ between calls." }
+        input: { type: string, enum: [OPTIONS, DATE_RANGE], default: OPTIONS, description: "`DATE_RANGE`: show a date picker and send the range as `filters.<key>`." }
+        options:
+          type: array
+          description: For `OPTIONS`. One can be picked.
+          maxItems: 20
+          items: { $ref: '#/components/schemas/ReportQuestionOption' }
+    ReportQuestionOption:
+      type: object
+      description: Holds either `specPatch` or `spec`.
+      required: [code, text]
+      properties:
+        code: { type: string }
+        text: { type: string, maxLength: 80 }
+        specPatch: { $ref: '#/components/schemas/SpecPatch' }
+        spec:
+          description: A different report to preview instead, such as the summary of a list. In the chat it has no `format` until the user picked one.
+          allOf:
+            - $ref: '#/components/schemas/ReportSpec'
     PreviewRequest:
       type: object
       required: [RequestInfo, spec]
@@ -2898,6 +2962,12 @@ components:
         RequestInfo: { $ref: '#/components/schemas/RequestInfo' }
         spec: { $ref: '#/components/schemas/RunnableSpec' }
         sheetKey: { type: string, description: "Sheet to sample. Defaults to the first sheet." }
+        askedQuestions:
+          type: array
+          description: Keys of the questions already asked or skipped for this report. They are not returned again.
+          maxItems: 50
+          uniqueItems: true
+          items: { type: string, maxLength: 64 }
     PreviewResponse:
       type: object
       required: [ResponseInfo, preview]
@@ -3130,6 +3200,10 @@ components:
           type: array
           maxItems: 200
           items: { type: string, maxLength: 128 }
+        filterRules:
+          type: array
+          description: Rules of the filters that have any, so a screen can ask for what the report needs before it runs. For a saved template, the rules of its base. A filter of `filters` without an entry is optional. The campaign has no entry, `contextId` sets it.
+          items: { $ref: '#/components/schemas/FilterRule' }
         sheets:
           type: array
           items: { $ref: '#/components/schemas/TemplateSheet' }
@@ -3145,6 +3219,17 @@ components:
         explainCode: { type: string, description: "Label code for the plain-language logic." }
         spec: { $ref: '#/components/schemas/ReportSpec' }
         createdAt: { type: string, format: date-time }
+    FilterRule:
+      type: object
+      required: [key, required]
+      properties:
+        key: { type: string, description: "A filter of the template. The rule of `boundary` is about `boundaryCodes`." }
+        required: { type: boolean, description: "The report is refused without a value." }
+        mustCoverAll: { type: boolean, description: "The report shows every value, such as every cycle." }
+        default: { description: "Used when no value is sent: a text or a whole number." }
+        role: { type: string, description: "Only users with this role." }
+        boundaryType: { type: string, description: "Areas must be of this type." }
+        minBoundaryType: { type: string, description: "Areas must be of this type or below." }
     TemplateCreateRequest:
       type: object
       required: [RequestInfo, idempotencyKey, template]

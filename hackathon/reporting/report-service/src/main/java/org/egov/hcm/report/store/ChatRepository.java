@@ -55,6 +55,12 @@ public class ChatRepository {
                 .param("id", id).param("tenant", tenantId).param("owner", owner).query(this::session).optional();
     }
 
+    /** How many chats this user has opened. */
+    public int opened(String tenantId, UUID owner) {
+        return jdbc.sql("SELECT count(*) FROM chat_session WHERE tenant_id = :tenant AND owner_uuid = :owner")
+                .param("tenant", tenantId).param("owner", owner).query(Integer.class).single();
+    }
+
     public boolean append(Turn t) {
         return jdbc.sql("""
                 INSERT INTO chat_turn (session_id, idempotency_key, request_hash, user_message, assistant_message, spec, tool, model,
