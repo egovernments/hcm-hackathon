@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { HttpError, readJson, sameOrigin, send, stream } from "../engine/core/http/answer.mjs";
 import { makeStatic } from "../engine/core/http/static.mjs";
 import { masked } from "../engine/core/event.mjs";
-import { makeCalls } from "./lib/calls.mjs";
+import { makeCalls, origin } from "./lib/calls.mjs";
 import { makeDepot } from "./lib/depot.mjs";
 import { AWAY, makeDoor } from "./lib/door.mjs";
 import { openEar } from "./lib/ear-flux.mjs";
@@ -168,5 +168,7 @@ server.on("upgrade", (req, socket, head) => {
   });
 });
 server.listen(PORT, HOST, () => log("listening", { address: `http://${HOST}:${PORT}`, line: voice.kind }));
+// An error nobody caught, in one call, ends that call alone. Anything else ends the program as before: systemd starts it again, and what was said stands in state/.
+for (const kind of ["uncaughtException", "unhandledRejection"]) process.on(kind, (e) => { if (calls.fault(e)) return; log("stopped_by_error", { name: e?.name, where: origin(e) }); process.exit(1); });
 let closing = false;
 for (const s of ["SIGTERM", "SIGINT"]) process.on(s, async () => { if (closing) return; closing = true; ring.close(); server.close(); await calls.close(); log("stopped"); process.exit(0); });

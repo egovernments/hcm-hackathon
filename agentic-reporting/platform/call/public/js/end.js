@@ -3,7 +3,7 @@ import { alertBox, h } from "/engine-ui/js/dom.js";
 import { depotEnd } from "./depot.js";
 import { conversation } from "./subtitles.js";
 
-const WHY = { caller: "You hung up.", lost: "The line dropped.", time: "The call reached its time limit.", no_line: "The line never connected.", done: "The desk hung up, because nothing more was said.", silent: "The desk hung up, because it heard nothing.", service: "The call service was restarted." };
+const WHY = { caller: "You hung up.", lost: "The line dropped.", time: "The call reached its time limit.", no_line: "The line never connected.", done: "The desk hung up, because nothing more was said.", silent: "The desk hung up, because it heard nothing.", service: "The call service was restarted.", fault: "A fault at the desk cut the call off." };
 const NOW = {
   normal: "The campaign system is looking at it now.", ask_first: "The campaign system is looking at it now.",
   log_only: "The campaign system is in test mode. It writes down what it would do, but sends nothing to anyone.",

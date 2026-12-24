@@ -1,8 +1,10 @@
 // The voice line: the caller's page sends its sound over a WebSocket to us, we have it recognised, and send the desk's voice back the same way.
 // To the page: {"play":n,"text":what it says}, sound, {"end":n}, {"hush":true}. From the page: sound, {"played":n}.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { quietStart } from "./fixed.mjs";
 import { SAY } from "./words.mjs";
 
+const bind = (f) => AsyncLocalStorage.bind(f); // so that an error in here is known to belong to its call (lib/calls.mjs)
 const BACK = 15_000, SLOW = 1200, FIRST = 1000;
 /** ms. "Is that right?" takes this long at least at the end of a sentence, in both voices (measured: 640 and 1020 with the silence after it). */
 const TAIL = 600;
@@ -49,7 +51,7 @@ export function makeVoice({ openEar, voices, ready = () => true, log = () => {},
         browser: { kind: "voice" },
         attach(socket) {
           if (over) return socket.close(); clearTimeout(gone); page?.close(); page = socket;
-          socket.on("message", (data, binary) => { if (over || page !== socket) return; if (binary) { if (data.length <= 32_000 && data.length % 2 === 0) { sound += data.length / 32; ear.audio(data); } return; } let m; try { m = JSON.parse(data); } catch { return; } if (Number.isInteger(m.played)) { note("played", { sound: ["running", "suspended", "interrupted"].includes(m.sound) ? m.sound : "unknown", level: Number.isInteger(m.level) ? m.level : null }); done(m.played); } else if (m.sound) note("page_sound", { sound: m.sound === "running" ? "running" : "blocked" }); if (Number.isInteger(m.lost_ms)) lost = m.lost_ms; });
+          socket.on("message", bind((data, binary) => { if (over || page !== socket) return; if (binary) { if (data.length <= 32_000 && data.length % 2 === 0) { sound += data.length / 32; ear.audio(data); } return; } let m; try { m = JSON.parse(data); } catch { return; } if (Number.isInteger(m.played)) { note("played", { sound: ["running", "suspended", "interrupted"].includes(m.sound) ? m.sound : "unknown", level: Number.isInteger(m.level) ? m.level : null }); done(m.played); } else if (m.sound) note("page_sound", { sound: m.sound === "running" ? "running" : "blocked" }); if (Number.isInteger(m.lost_ms)) lost = m.lost_ms; }));
           socket.on("close", () => { if (page !== socket || over) return; page = null; done(); gone = setTimeout(() => on.lost(), BACK); }); socket.on("error", () => {});
           if (!joined) { joined = true; on.joined(); }
         },

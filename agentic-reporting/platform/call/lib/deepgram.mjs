@@ -1,9 +1,11 @@
 // The two requests to Deepgram: listening (Flux, /v2/listen) and speaking (Aura on /v1/speak, Flux on /v2/speak). The key lives only in this closure.
 // Every request opts out of Deepgram's model improvement and hides the hint words from its usage records. Errors carry a status, never an answer's text.
+import { AsyncLocalStorage } from "node:async_hooks";
 import http from "node:http";
 import https from "node:https";
 import WebSocket from "ws";
 
+const bind = (f) => AsyncLocalStorage.bind(f); // so that an error in here is known to belong to its call (lib/calls.mjs)
 const HOST = "api.eu.deepgram.com"; // in the EU: nearer, and the sound is processed there
 /** voices: the desk's own, then the one that takes over (lib/line-voice.mjs).
  *  One entry per language that is built. French and Hindi would listen with flux-general-multi and a language_hint; neither voice family was checked for them (docs of 23 December 2026). */
@@ -28,7 +30,7 @@ export function makeDeepgram({ key, language = "en", test = null }) {
         const no = (code) => { if (!open) { open = true; ws.terminate(); reject(fail(code)); } };
         ws.on("unexpected-response", (_q, r) => no(`deepgram_${r.statusCode}`)); ws.on("error", () => no("deepgram_unreachable"));
         ws.on("open", () => { open = true; resolve({ send: (b) => { if (ws.readyState === WebSocket.OPEN) ws.send(b); }, end: () => { if (ws.readyState === WebSocket.OPEN) ws.send('{"type":"CloseStream"}'); }, cut: () => ws.terminate() }); });
-        ws.on("message", (data, binary) => { if (binary) return; let m; try { m = JSON.parse(data); } catch { return; } if (m.type === "TurnInfo") on.turn(m); else if (m.type === "Error" || m.type === "FatalError") ws.terminate(); });
+        ws.on("message", bind((data, binary) => { if (binary) return; let m; try { m = JSON.parse(data); } catch { return; } if (m.type === "TurnInfo") on.turn(m); else if (m.type === "Error" || m.type === "FatalError") ws.terminate(); }));
         ws.on("close", () => { if (open) on.closed(); });
       });
     },
