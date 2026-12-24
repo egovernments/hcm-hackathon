@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import type { Model } from "./model";
+// @ts-ignore plain JavaScript, shared with the catalogue
+import { percent } from "../../../../app/catalogue/figures.mjs";
 
 export const nf = new Intl.NumberFormat("en-GB");
 export function fmt(v: number | null, format: string) {
   if (v == null || Number.isNaN(v)) return "No value";
-  if (format === "percent") { const p = v * 100; return `${p > 0 && p < 10 ? p.toFixed(1) : Math.round(p)}%`; }
+  if (format === "percent") return percent(v, "No value");
   if (format === "duration") return `${v < 100 ? +v.toFixed(1) : nf.format(Math.round(v))} min`;
   return Number.isInteger(v) ? nf.format(v) : nf.format(+v.toFixed(v < 100 ? 1 : 0));
 }

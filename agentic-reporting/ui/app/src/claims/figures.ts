@@ -1,6 +1,8 @@
 /* Reads every figure a report shows, so written words can be checked against them. */
 import { dLabel, day, extrasFor, fmt, forAudience, human, isCoverage, mLabel, periodWords, ratioOf, runSection } from "../lib";
 import { parseIssues } from "../Blocks";
+// @ts-ignore plain JavaScript, shared with the catalogue
+import { percent as writtenShare } from "../../../../app/catalogue/figures.mjs";
 import type { Pack, Section, Spec } from "../types";
 import type { Facts, Figure } from "./claims.ts";
 
@@ -25,7 +27,7 @@ function one(pack: Pack, s: Section, cols: { key: string; role: string; label: s
     if (c.hidden && !(rt && (c.key === rt.top || c.key === rt.bottom))) return null;
     const percent = m?.format === "percent" || c.role === "share" || c.role === "change" || /percent|_rate$|_share$/.test(c.key); if (partner && !percent && v > 0 && v < 10) return null; // shown as "under 10"
     const p = q.kind === "value" ? "" : placeOf(r), own = c.role === "measure" || c.role === "previous";
-    return { part: s.id, partTitle: s.title || c.label, measure: s.replay && q.kind === "value" && c.role === "measure" ? `${c.key}|${s.replay}` : c.role === "count" ? "records" : m ? c.key : own ? q.measure ?? c.key : c.key, label: s.replay && q.kind === "value" && c.role === "measure" && s.title ? s.title : c.role === "count" ? "Records" : m ? mLabel(pack, c.key) : c.label, value: v, percent, shown: percent && !m ? `${+(v * 100).toFixed(1)}%` : fmt(v, m, c.role),
+    return { part: s.id, partTitle: s.title || c.label, measure: s.replay && q.kind === "value" && c.role === "measure" ? `${c.key}|${s.replay}` : c.role === "count" ? "records" : m ? c.key : own ? q.measure ?? c.key : c.key, label: s.replay && q.kind === "value" && c.role === "measure" && s.title ? s.title : c.role === "count" ? "Records" : m ? mLabel(pack, c.key) : c.label, value: v, percent, shown: percent && !m ? writtenShare(v) : fmt(v, m, c.role),
       place: byTime || byCycle ? "" : p, period: byTime && p ? day(p) : byCycle && p ? human(p) : limited, ofTarget: !!m && percent && isCoverage(pack, c.key), headline: q.kind === "value" && c.role === "measure" && !c.hidden };
   };
   const got = rows.map((r) => cols.map((_, i) => make(r, i)));

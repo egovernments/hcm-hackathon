@@ -3,7 +3,7 @@
 import { readerUrl } from "../access.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Flag, Place } from "./types.ts";
-import { areaFilter, areaLabel, askKey, askTitle, byChoices, campFor, cap, date, dim, dLabel, hasTarget, headline, isInside, lead, limits, measure, mLabel, newAsk, qText, show, timeDates, type Ctx, type Row } from "./ask.ts";
+import { areaFilter, areaLabel, askKey, askTitle, byChoices, campFor, cap, date, dim, dLabel, hasTarget, headline, isInside, lead, limits, measure, mLabel, newAsk, qText, share, show, timeDates, type Ctx, type Row } from "./ask.ts";
 import { Problem, Sheet, useAnswer } from "./parts.tsx";
 import { Band } from "./charts.tsx";
 import { match } from "./match.ts";
@@ -90,7 +90,7 @@ function AskField({ c, hint, children }: { c: Ctx; hint: string; children: preac
 /** One finding, beside the same number for the person's whole own area. Nobody below national is shown the whole campaign's.
     Where the finding came without its figure, the figure is worked out from the records. */
 function Found({ f, sp }: { f: Spot["flags"][number]; sp: Spot }) {
-  const c = ctx.value!, area = home.value, k = CHECK[f.f.check], x = k ? measure(c.m, k) : undefined, same = !!area && (area.value === sp.place.value || !isInside(c.m, sp.place, area)), part = (v?: number | null) => v == null ? null : k === "success_rate" ? 1 - v : v, pct = (v: number) => fill(c.s.answer.pct, { n: String(Math.round(v * 100)) });
+  const c = ctx.value!, area = home.value, k = CHECK[f.f.check], x = k ? measure(c.m, k) : undefined, same = !!area && (area.value === sp.place.value || !isInside(c.m, sp.place, area)), part = (v?: number | null) => v == null ? null : k === "success_rate" ? 1 - v : v, pct = (v: number) => share(c.s, c.lang, v);
   const ask = (at: Place | null) => newAsk(c, k, at, { by: "total", time: "all", compare: "none", campaign: sp.campaign }), known = f.p >= 0;
   const all = useAnswer(x && !same && (!area || areaFilter(c.m, x.dims, area)) ? ask(area) : null), one = useAnswer(x && !known && areaFilter(c.m, x.dims, sp.place) ? ask(sp.place) : null), p = known ? f.p : part(one.a?.value), ref = part(all.a?.value);
   if (p == null) return <p>{f.f.check}</p>;

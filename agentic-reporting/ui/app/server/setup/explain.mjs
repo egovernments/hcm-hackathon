@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { coverage, rangeOf, rangeText } from "../../../../services/share/ranges.mjs";
+import { percent } from "../../../../app/catalogue/figures.mjs";
 const ROOT = join(import.meta.dirname, "../../../.."), YAML = createRequire(join(ROOT, "platform/access/package.json"))("yaml"), FILE = join(ROOT, "app/packs/campaign/pack.yaml");
 let pack = null;
 export function thePack() {
@@ -15,7 +16,7 @@ export function thePack() {
 const KIND = { kpi: "Figure", table: "Table", bar: "Bar chart", line: "Line chart", map: "Map", text: "Words" };
 const COUNTS = new Set(["performance", "facility_cycles", "lga_days", "tasks", "children", "area_households", "resources", "procedure_workers", "procedure_days"]); // all worked out from visits
 const low = (s) => (/^[A-Z][A-Z]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
-const num = (v, f) => (v === null || v === undefined ? null : f === "percent" ? `${new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v * 100)}%` : new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(v));
+export const num = (v, f) => (v === null || v === undefined ? null : f === "percent" ? percent(v) : new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(v));
 
 /** "(a / b) * (c / c)" -> "a / b". A part divided by itself only keeps the figure empty where there are no records. */
 export const bare = (d) => { let s = d, was; do { was = s; s = s.replace(/\s*\*\s*\(\s*(\w+)\s*\/\s*\1\s*\)/g, ""); } while (s !== was); return s.trim().replace(/^\(([^()]*)\)$/, "$1"); };

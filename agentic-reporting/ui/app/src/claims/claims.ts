@@ -1,6 +1,6 @@
-/* The numbers in brackets below are the numbers of the rules. */
-/* Checks written words against a report's own numbers, by fixed rules. No AI, no page, no network: give it text and
-   the report's figures, get back what matched and what didn't. The editor uses it now; chat can use it later. */
+/* Checks written words against a report's own numbers, by fixed rules (the numbers in brackets). No AI, no network. */
+// @ts-ignore plain JavaScript, shared with the catalogue
+import { percent, percentValue } from "../../../../app/catalogue/figures.mjs";
 export type Figure = {
   part: string; partTitle: string; measure: string; label: string; value: number; percent: boolean; shown: string;
   /** The row it stands on ("Yarori"), empty for a figure about the whole report. */ place: string;
@@ -45,10 +45,11 @@ export function sentences(text: string): { start: number; end: number; t: string
 }
 const same = (n: Num, f: Figure) => {
   if (n.percent !== f.percent) return false;
-  if (n.percent) return round(f.value * 100, n.dec) === n.value;
+  // As the report writes it, 69.9% for 69.96%, or plainly rounded: 85% for 85.2%.
+  if (n.percent) return round(f.value * 100, n.dec) === n.value || (n.dec === 1 && percentValue(f.value) === n.value);
   return round(f.value, n.dec) === n.value;
 };
-const ends = (f: Figure, n: Num) => f.percent ? round(f.value * 100, n.dec).toFixed(n.dec) + "%" : f.shown;
+const ends = (f: Figure, n: Num) => f.percent ? (n.dec === 1 ? percent(f.value) : round(f.value * 100, n.dec).toFixed(n.dec) + "%") : f.shown;
 
 export type Result = "agrees" | "contradicts" | "unchecked" | "plain";
 /** One sentence and what the figures say about it. `loose` are the words nobody could tie to a figure. */
@@ -109,8 +110,8 @@ type Named = { at: number; end: number; key: string; whole?: boolean };
 /** Text between two numbers is cut where the second one's own words begin. */
 const CUTS = [/[,;(]|\b(?:and|but|while|whereas|against|compared|versus|vs)\b/i, /\b(?:to|with|then)\b/i];
 /**
- * Ties each number to one figure by everything the sentence says about it: its place, its time, its measure and its unit. It gives
- * back the figures each number can be. None means that nobody can say whose number it is, and the sentence is then "unchecked".
+ * Ties each number to one figure by all the sentence says about it: its place, time, measure and unit.
+ * Gives back the figures each number can be. None: nobody can say whose it is, and the sentence is "unchecked".
  */
 function whose(t: string, nums: (Num & { at: number; to: number })[], facts: Facts): Map<Num, Figure[]> {
   const F = facts.figures, out = new Map<Num, Figure[]>(), low = t.toLowerCase();

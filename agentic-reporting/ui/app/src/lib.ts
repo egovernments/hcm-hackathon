@@ -1,5 +1,5 @@
 // @ts-ignore plain JavaScript, shared with the catalogue
-import { percent } from "../../../app/catalogue/figures.mjs";
+import { percent, percentValue } from "../../../app/catalogue/figures.mjs";
 import { ask as net } from "./net";
 import { reasonName } from "./frame/words.mjs";
 import { createContext, useContext, useEffect, useState } from "react";
@@ -188,7 +188,7 @@ const nf = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 }), nf1 = n
 export function fmt(v: unknown, m?: Measure, role?: string): string {
   if (v === null || v === undefined || v === "") return "–";
   if (typeof v !== "number") return human(String(v));
-  if (role === "share" || role === "change") return `${role === "change" && v > 0 ? "+" : ""}${nf1.format(v * 100)}%`;
+  if (role === "share" || role === "change") return `${role === "change" && percentValue(v)! > 0 ? "+" : ""}${percent(v)}`;
   if (role === "count") return nf.format(v);
   if (m?.format === "percent") return percent(v);
   if (m?.format === "duration") return `${nf1.format(v)} min`;
@@ -312,7 +312,7 @@ export const silentLine = (names: string[], change = false, few: string[] = []) 
 export const blankWord = (d: Data, place: unknown, k: string) => ({ records: "No records", target: "No target" } as Record<string, string>)[d.blank?.[String(place ?? "")]?.[k] ?? ""];
 
 /* ---------- parts nobody has written yet ---------- */
-/** The catalogue marks a place for the team's own words with a sentence. It is no one's conclusion, so it counts as empty. */
+/** The catalogue marks a place for the team's own words with a sentence. Nobody wrote it, so it counts as empty. */
 export const written = (t?: string) => /^\s*Written by the team(\.| from the tables above)/.test(t ?? "") ? "" : t ?? "";
 /** A saved report from before this rule still has that sentence in it. */
 export const tidy = <T extends Spec | undefined>(spec: T): T => spec?.sections?.some((s) => s.text && !written(s.text)) ? { ...spec, sections: spec.sections.map((s) => ({ ...s, text: written(s.text) })) } : spec;
