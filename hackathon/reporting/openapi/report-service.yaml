@@ -2179,6 +2179,7 @@ paths:
         Called by the `schedule_dispatcher` workflow. Each schedule due before `dueBefore` becomes one run, unique per schedule and due time, so a repeated call creates nothing new.
         The campaign end date is read again for each due schedule. A schedule created after the campaign ended stops at its own `endDate`. A schedule past its effective end becomes `ENDED`. A schedule whose owner no longer has scope becomes `SUSPENDED`.
         When several due times were missed, one run is created, for the most recent of them, and the schedule moves to its first due time after `dueBefore`. A `NOW` or `ONCE` schedule becomes `ENDED` when its run is created.
+        After answering, the service also checks runs that have waited as `QUEUED` longer than a configured time, whoever created them, at most `limit` of them and apart from the due schedules. A run the workflow engine does not know is handed to it again under the same workflow run id; one whose workflow has ended becomes `FAILED`. They are not listed in the answer.
       security:
         - serviceCredential: []
       requestBody:
