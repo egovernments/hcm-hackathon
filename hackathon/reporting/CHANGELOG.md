@@ -92,6 +92,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
 - The Report Assistant's own tests now run in the pull request checks.
 
+### Chat: closing unused sessions
+- A chat nobody used for five minutes is closed: a new message answers `SESSION_CLOSED`, its messages stay readable. `REPORT_CHAT_IDLE_TIMEOUT` sets the time.
 ### Schedules after the campaign ended
 - Every schedule type works for a campaign that has ended. A repeating one needs an end date, at most `REPORT_SCHEDULE_AFTER_END_DAYS` (30) days ahead, and stops there. Alerts still stop at the campaign end.
 

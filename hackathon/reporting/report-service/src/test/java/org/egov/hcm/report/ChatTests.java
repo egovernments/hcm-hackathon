@@ -303,6 +303,33 @@ class ChatTests {
     }
 
     @Test
+    void anUnusedSessionClosesAndItsSpecCarriesOver() throws Exception {
+        String session = open(national);
+        model("propose_report", coverage("sheets", List.of(), "format", "CSV"));
+        Map<String, Object> asked = Map.of("text", "coverage report", "idempotencyKey", "same-message-2");
+        when(clock.instant()).thenReturn(Instant.parse("2026-01-20T06:04:00Z"));
+        JsonNode first = body(send(national, session, asked).andExpect(status().isOk())).get("message");
+        when(clock.instant()).thenReturn(Instant.parse("2026-01-20T06:08:59Z"));
+        JsonNode active = body(call("chat/sessions/_get", national, Map.of("tenantId", "north", "id", session)).andExpect(status().isOk()));
+        assertThat(active.at("/session/status").asString()).isEqualTo("ACTIVE");
+        assertThat(Instant.parse(active.at("/session/expiresAt").asString())).isEqualTo("2026-01-20T06:09:00Z");
+
+        when(clock.instant()).thenReturn(Instant.parse("2026-01-20T06:09:00Z"));
+        JsonNode refused = body(send(national, session, Map.of("text", "and now")).andExpect(status().isConflict()));
+        assertThat(refused.at("/Errors/0/code").asString()).isEqualTo("SESSION_CLOSED");
+        assertThat(sent).hasSize(1);
+        assertThat(body(send(national, session, asked).andExpect(status().isOk())).get("message")).isEqualTo(first);
+        JsonNode closed = body(call("chat/sessions/_get", national, Map.of("tenantId", "north", "id", session)).andExpect(status().isOk()));
+        assertThat(closed.at("/session/status").asString()).isEqualTo("CLOSED");
+        assertThat(closed.get("messages").size()).isEqualTo(2);
+
+        model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
+        send(national, open(national), Map.of("text", "and now", "spec", json.convertValue(first.at("/preview/spec"), Map.class)))
+                .andExpect(status().isOk());
+        assertThat(sent.getLast().at("/currentSpec/templateCode").asString()).isEqualTo("COVERAGE_BY_BOUNDARY");
+    }
+
+    @Test
     void aSessionBelongsToItsOwner() throws Exception {
         String session = open(national);
         model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));

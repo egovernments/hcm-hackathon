@@ -7,6 +7,7 @@ import org.egov.hcm.report.core.scope.Identity;
 import org.egov.hcm.report.model.ChatMessageCreateRequest;
 import org.egov.hcm.report.model.ChatMessageResponse;
 import org.egov.hcm.report.model.ChatSession;
+import org.egov.hcm.report.model.ChatSession.StatusEnum;
 import org.egov.hcm.report.model.ChatSessionCreateRequest;
 import org.egov.hcm.report.model.ChatSessionCreateResponse;
 import org.egov.hcm.report.model.ChatSessionGetRequest;
@@ -43,8 +44,9 @@ public class ChatController implements ChatApi {
         return ResponseEntity.ok(new ChatMessageResponse(Responses.ok(request.getRequestInfo()), chat.send(request)));
     }
 
-    private static ChatSession model(Session s) {
+    private ChatSession model(Session s) {
         return new ChatSession(s.id(), s.tenantId(), s.contextId(), s.owner(), s.createdAt().atOffset(ZoneOffset.UTC))
-                .scopeKey(s.scopeKey()).locale(s.locale()).timezone(s.timezone());
+                .scopeKey(s.scopeKey()).locale(s.locale()).timezone(s.timezone())
+                .expiresAt(chat.expiresAt(s).atOffset(ZoneOffset.UTC)).status(chat.closed(s) ? StatusEnum.CLOSED : StatusEnum.ACTIVE);
     }
 }
