@@ -37,4 +37,4 @@ The supervisor decides on penalties, payment exclusions and reassignment; the se
 
 ## Team
 
-Hari Prasad, Pradeep Kumar C M, Nikhil Mulinti
+Hari Prasad, Pradeep Kumar C M

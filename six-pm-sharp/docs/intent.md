@@ -1,6 +1,6 @@
 # Intent: Supervisor Next Best Action
 
-Team: Six PM Sharp (Hari Prasad, Pradeep Kumar C M, Nikhil Mulinti).
+Team: Six PM Sharp (Hari Prasad, Pradeep Kumar C M).
 
 Use case: 6, Supervisor Next Best Action ("03" in `hackathon/teams.yml`).
 

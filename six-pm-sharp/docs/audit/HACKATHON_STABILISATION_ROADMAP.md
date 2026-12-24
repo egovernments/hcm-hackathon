@@ -196,7 +196,7 @@ Decided earlier: D-1 (arrears spread and capped, built) and D-3 (practice page r
 - Completed features stay: a unit that removes or changes one needs its own approval.
 - No new feature unless it completes a journey that is already there.
 - Only the team branch; nothing to `main` without a pull request and approval.
-- Pradeep and Nikhil push to the same branch: fetch and rebase before every push. Their work on the demo script,
+- Pradeep pushes to the same branch: fetch and rebase before every push. Their work on the demo script,
   slides and video is not touched.
 - After the freeze, both demo days are reset and nothing else is deployed.
 
