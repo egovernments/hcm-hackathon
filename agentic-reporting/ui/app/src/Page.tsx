@@ -119,7 +119,7 @@ export function Page({ spec, scoped, covers, mode, scale = 1, selected, sheetGap
         {Array.from({ length: pages }, (_, i) => (
           <div key={i} className="sheet" style={phone ? { top: 0, bottom: 0 } : { top: i * (H + G), height: H }}>
             {i > 0 && <div className="run-head"><span>{spec.title}</span><span>{spec.audience === "partner" ? "Partner version" : "Internal version"}</span></div>}
-            <div className="run-foot"><span>{pack.dataLabel}. {pack.asOf.lastDay ? `Data up to ${day(pack.asOf.lastDay, true)}.` : ""}</span><span>{phone ? "" : `${i + 1} of ${plan.pages}`}</span></div>
+            <div className="run-foot"><span>{pack.dataLabel}. {pack.asOf.lastDay ? `Data up to ${day(pack.asOf.lastDay, true)}.` : "The last day of this data isn't known."}</span><span>{phone ? "" : `${i + 1} of ${plan.pages}`}</span></div>
           </div>))}
         <div className="flow" ref={flow} style={{ paddingTop: phone ? 26 : TOP }}>
           <header className="doc-head">

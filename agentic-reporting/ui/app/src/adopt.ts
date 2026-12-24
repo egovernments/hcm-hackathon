@@ -5,7 +5,7 @@ import type { Dates, Pack, Section, Spec } from "./types";
 
 type Line = { op: string };
 export function adopt(pack: Pack, was: Spec, next: Spec, changes: Line[]): Spec {
-  const old = new Map(was.sections.map((s) => [s.id, s])), of = (d?: Dates) => { if (!d) return ""; const { from, to } = span(pack, d); return `${from}|${to}`; }, time = (s?: Section) => of(s && datesIn(s.query));
+  const old = new Map(was.sections.map((s) => [s.id, s])), of = (d?: Dates) => { if (!d) return ""; const x = span(pack, d); return x ? `${x.from}|${x.to}` : JSON.stringify(d); }, time = (s?: Section) => of(s && datesIn(s.query));
   // A new part, or another one in its place, that came with days of its own keeps them, and says so.
   const keep = (s: Section, d?: Dates): Section => s.query.kind && !s.data && s.query.time && !ownDates(s) && time(s) !== of(d) ? { ...s, ownDates: true } : s;
   const fresh = (s: Section) => { const o = old.get(s.id); return !o || JSON.stringify([o.query.kind, o.query.measure, o.query.dimension]) !== JSON.stringify([s.query.kind, s.query.measure, s.query.dimension]); };

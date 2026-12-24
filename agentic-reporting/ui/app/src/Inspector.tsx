@@ -144,7 +144,7 @@ function Issues({ s, spec, onChange }: { s: Section; spec: Spec; onChange: (s: S
 }
 function Writer({ s, onChange }: { s: Section; spec: Spec; onChange: (s: Section, k?: string) => void }) {
   const pack = usePack(), cl = useClaims(), [none, setNone] = useState(false), had = !!s.text?.trim();
-  const write = () => { const d = cl?.facts ? draft(cl.facts) : ""; setNone(!d); if (d) onChange({ ...s, text: [(s.text ?? "").trim(), d, `*Figures as of ${pack.asOf.lastDay ? day(pack.asOf.lastDay, true) : "today"}. They don't update by themselves.*`].filter(Boolean).join("\n\n") }); };
+  const write = () => { const d = cl?.facts ? draft(cl.facts) : ""; setNone(!d); if (d) onChange({ ...s, text: [(s.text ?? "").trim(), d, `*${pack.asOf.lastDay ? `Figures as of ${day(pack.asOf.lastDay, true)}` : "The last day of these figures isn't known"}. They don't update by themselves.*`].filter(Boolean).join("\n\n") }); };
   const put = (text: string, k = "text") => onChange({ ...s, text }, k === "text" ? s.id + "text" : undefined);
   return <div className="writer">{!had && <button className="btn small primary" disabled={!cl?.facts} onClick={write}>{cl?.facts || cl?.failed ? "Write a first draft from this page" : "Reading the page…"}</button>}
     <label className="field">Words<CheckedBox s={s} placeholder={s.block === "conclusion" ? "What does this show? What should happen next, and which role does it?" : "Write here"} onText={put} /></label>

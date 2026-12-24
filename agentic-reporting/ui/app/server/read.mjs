@@ -20,7 +20,7 @@ import { laidOut } from "./from-template.mjs"; import { paperPage } from "../src
 import { NoOne, callData, whoAsks } from "./lens.mjs";
 import { askJson, asksOf } from "./ask-report.mjs";
 import { NotThis, closerMark, lookCloser } from "./drill.mjs";
-import { oneValue } from "./onevalue.mjs"; import { noFile } from "./no-file.mjs";
+import { oneValue } from "./onevalue.mjs"; import { catalogue } from "./settings.mjs"; import { noFile } from "./no-file.mjs";
 import { split } from "./ask-many.mjs";
 import { aboutCycle, untimed } from "../src/untimed.mjs";
 import { lowActivityOf, withRecords, withoutZeros } from "./missing.mjs";
@@ -40,10 +40,7 @@ import { anomalyCard, DAILY, askBox, campaignPicture, campaignsPage, day, firstF
 const here = path.dirname(fileURLToPath(import.meta.url)), own = path.resolve(here, "../src/read"), shared = path.resolve(here, "../../shared");
 const V1 = { "x-app": "v1" }; // the sharing service asks which app is calling
 const SHARE = process.env.SHARE ?? process.env.SHARE_URL ?? "http://127.0.0.1:8515", BRIDGE = process.env.BRIDGE ?? process.env.BRIDGE_URL ?? "http://127.0.0.1:8521";
-const CATALOGUE = path.resolve(here, "../../../app/catalogue/catalogue.json");
 const FRESH = Number(process.env.READ_FRESH ?? 5 * 60e3), EVERY = 2 * FRESH;
-let book = { t: 0 }; // the catalogue: what each measure does with dates, and when each campaign's cycles were
-function catalogue() { try { const t = statSync(CATALOGUE).mtimeMs; if (t !== book.t) book = { t, c: JSON.parse(readFileSync(CATALOGUE, "utf8")) }; } catch { /* the last one will do */ } return book.c ?? { measures: [], periods: [] }; }
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 class Say extends Error { constructor(status, title, text) { super(text); this.status = status; this.title = title; } }

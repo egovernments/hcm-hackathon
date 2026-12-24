@@ -5,6 +5,7 @@ import { createHash, createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { NO_DEMO, passOn } from "./access.mjs";
 import { ours } from "./ours.mjs";
+import { openToPartners } from "./settings.mjs";
 
 const SHARE = process.env.SHARE ?? process.env.SHARE_URL ?? "http://127.0.0.1:8515";
 export const DATA = process.env.DATA_URL ?? "http://127.0.0.1:8535";
@@ -100,6 +101,7 @@ export async function whoAsks(req) {
   }
   if (k.wait) await k.wait;
   if (!k.who) { known.delete(id); throw k.bad; }
+  if (k.who.role === "partner" && !openToPartners()) throw new NoOne(503, "BUSY", "Reports for partners can't be opened just now. Try again in a few minutes."); // nobody can say what is open to them
   return k.who;
 }
 export class NoOne extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }

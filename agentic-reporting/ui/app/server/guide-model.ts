@@ -7,6 +7,7 @@ import { join } from "node:path";
 // @ts-ignore plain JavaScript
 import { ours } from "./ours.mjs";
 import { withRecords, withoutZeros } from "./missing.mjs";
+import { catalogue, fixedNow } from "./settings.mjs";
 import { OWN_ACCOUNT, whatExists, callData, describe, placeList, placeNames, refused, partOf } from "./lens.mjs";
 import type { DimInfo, Flag, MeasureInfo, Model, PlaceInfo, Query } from "../src/types.ts";
 
@@ -17,9 +18,7 @@ const app = join(root, "../../app");
 const PACK = process.env.PACK ?? "campaign";
 
 /** The pack runs on its own clock, because its data is a finished campaign. Read it from the server's config. */
-export const NOW = process.env.LENS_NOW ?? (() => {
-  try { return readFileSync(join(app, "lenspack.yaml"), "utf8").match(/now:\s*"([^"]+)"/)?.[1]; } catch { return undefined; }
-})() ?? new Date().toISOString();
+export const NOW: string = fixedNow(join(app, "lenspack.yaml"));
 
 let model: Model | null = null;
 /** With its own account, this app may use the list only while the data service still confirms it, and never under another policy. */
@@ -109,8 +108,7 @@ function role(d: any): { role: DimInfo["role"]; level?: number } {
 }
 /** Columns that hold where a home is. Not offered, not listed, not answered. */
 export const WHERE_A_HOME_IS = /^(sop_coordinates|sop_spot)$/;
-const CAT = join(app, "catalogue/catalogue.json");
-const readCat = () => { try { return JSON.parse(readFileSync(CAT, "utf8")); } catch { return null; } };
+catalogue(); // not there at the start: the app stops
 
 async function build(raw: any, cat: any, version: string): Promise<Model> {
   const t0 = Date.now(), pc = raw.catalogue; board = raw.boards?.[0]?.id ?? "gaps";
@@ -283,7 +281,7 @@ async function refresh() {
   // Two readers see different lists; the description covers both, and each person is then sent only their own part.
   if (raw?.catalogue && more?.catalogue) for (const k of ["measures", "dimensions", "entities"]) { const have = new Set(raw.catalogue[k].map((x: any) => x.key)); raw.catalogue[k].push(...more.catalogue[k].filter((x: any) => !have.has(x.key))); }
   if (!raw?.catalogue) throw new Error("no pack");
-  const cat = readCat();
+  const cat = catalogue();
   // Data can be rebuilt under the same pack, so a few totals are part of the version.
   board = raw.boards?.[0]?.id ?? board; learn(raw.catalogue);
   const totals = await pool((raw.catalogue.measures as any[]).filter((m) => m.nature === "adds").filter((m) => /^(tasks|records|undelivered)$/.test(m.key)), async (m) => (await fresh({ kind: "value", measure: m.key }))?.mark, 1);
@@ -298,7 +296,7 @@ async function refresh() {
 }
 /** What is written down about each kind of record, for "What is recorded". Sent only when someone opens it. */
 export function things() {
-  const cat = readCat(), name = new Map<string, string>((cat?.entities ?? []).map((e: any) => [e.key, e.label]));
+  const cat = catalogue(), name = new Map<string, string>((cat?.entities ?? []).map((e: any) => [e.key, e.label]));
   return (cat?.entities ?? []).filter((e: any) => e.availability === "now").map((e: any) => ({ key: e.key, label: e.label, plain: e.plain, grain: e.grain, group: e.group,
     fields: (e.fields ?? []).filter((f: any) => f.availability === "now").map((f: any) => ({ key: f.key, label: f.label, plain: f.plain, sensitive: f.sensitive, safe: f.partnerSafe })),
     links: (cat.links ?? []).filter((l: any) => l.from === e.key || l.to === e.key).map((l: any) => ({ to: name.get(l.from === e.key ? l.to : l.from), plain: l.plain })).filter((l: any) => l.to) }));

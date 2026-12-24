@@ -20,9 +20,9 @@ export function choicesOf(ps: Period[]): { label: string; from: string; to: stri
   for (const p of ps) { if (many) add(p.cycle, p.from, p.to); if (p.mopUp) { add(many ? `${p.cycle}, main days` : "Main days", p.main.from, p.main.to); add(many ? `${p.cycle}, mop-up days` : "Mop-up days", p.mopUp.from, p.mopUp.to); } }
   const z = ps.at(-1); if (z) { const a = plus(z.to, -2); add("Last 3 days", a < z.from ? z.from : a, z.to); add("Last day", z.to, z.to); } return out;
 }
-/** The real first and last day. "The last 3 days" moves with the data. */
-export function span(pack: Pack, d: Dates): { from: string; to: string } {
-  if ("from" in d) return d; const end = pack.asOf.lastDay ?? new Date().toISOString().slice(0, 10); return { from: plus(end, 1 - d.last), to: end };
+/** The real first and last day. "The last 3 days" moves with the data. Null when the data's last day isn't known: today's date never stands in for it. */
+export function span(pack: Pack, d: Dates): { from: string; to: string } | null {
+  if ("from" in d) return d; const end = pack.asOf.lastDay; if (!end) return null; return { from: plus(end, 1 - d.last), to: end };
 }
 export const words = (from: string, to: string, year = true) => from === to ? day(from, year) : `${from.slice(0, 7) === to.slice(0, 7) ? String(+from.slice(8)) : day(from)} to ${day(to, year)}`;
 /** "Cycle 2, 30 Jul to 1 Aug 2026", with "days 1 to 3" beside it. */
@@ -38,7 +38,8 @@ function said(pack: Pack, spec: Pick<Spec, "campaign" | "filters" | "range"> & P
   const only = spec.range ? null : aboutCycle({ filters: spec.filters, sections: spec.sections ?? [] }), its = ps.length > 1 && ps.find((x) => x.cycle === only);
   if (its) return { main: `${its.cycle}, ${words(its.from, its.to)}`, hint: "" };
   if (!spec.range) return { main: "The whole campaign", hint: ps.length ? words(ps[0].from, ps.at(-1)!.to) : "" };
-  const { from, to } = span(pack, spec.range), hit = daysOf(ps).filter((d) => d.date >= from && d.date <= to), names = [...new Set(hit.map((d) => d.group))], n = (x?: CampDay) => x?.note.slice(4), a = hit[0], z = hit.at(-1), one = names.length === 1 ? ps.find((p) => p.cycle === names[0])! : null;
+  const known = span(pack, spec.range); if (!known) return { main: "last" in spec.range ? spec.range.last === 1 ? "The last day" : `The last ${spec.range.last} days` : "", hint: "the last day of the data isn't known" };
+  const { from, to } = known, hit = daysOf(ps).filter((d) => d.date >= from && d.date <= to), names = [...new Set(hit.map((d) => d.group))], n = (x?: CampDay) => x?.note.slice(4), a = hit[0], z = hit.at(-1), one = names.length === 1 ? ps.find((p) => p.cycle === names[0])! : null;
   const hint = !a ? "no work in these dates" : !one ? names.join(" and ") : one.from >= from && one.to <= to ? "every day of it" : a === z ? `day ${n(a)}` : `days ${n(a)} to ${n(z)}`;
   return { main: ("last" in spec.range ? `The last ${spec.range.last} days, now ` : one && ps.length > 1 ? one.cycle + ", " : "") + words(from, to), hint };
 }
@@ -56,7 +57,8 @@ function cut(pack: Pack, s: Section, camp: string, d: Dates | undefined): Sectio
   if (!s.query.kind || s.data || ownDates(s)) return s;
   const { covers: _c, dated: _d, ...rest } = s, { time: _t, compare, ...q } = s.query, ours = !!(s.replay || s.dated), kept = (q.filters ?? []).filter((f) => !ours || !CUT.includes(f.dimension)), { filters: _f, ...bare } = q, base = { ...bare, ...(kept.length ? { filters: kept } : {}) };
   if (!d) return { ...rest, query: base };
-  const { from, to } = span(pack, d), ps = periodsOf(pack, camp), rule = ruleOf(pack, s), p = periodOf(pack.periods, camp, to) as Period | undefined, touched = ps.filter((x) => x.from <= to && x.to >= from);
+  const real = span(pack, d); if (!real) return { ...rest, query: ruleOf(pack, s) === "none" ? base : { ...base, time: timeOf(d) } }; // the app's server says why it can't be shown
+  const { from, to } = real, ps = periodsOf(pack, camp), rule = ruleOf(pack, s), p = periodOf(pack.periods, camp, to) as Period | undefined, touched = ps.filter((x) => x.from <= to && x.to >= from);
   // One line for each campaign day: over more than one cycle "Day 01" would add up days weeks apart, so list the dates instead.
   const byDate = rule === "dates" && touched.length > 1 && base.kind === "breakdown" && base.dimension === "campaign_day" && !base.by, { dimension: _x, sort: _s, sortBy: _b, ...noDay } = base;
   const query = applyRange(byDate ? { ...noDay, kind: "series", grain: "day" } : base, rule, { from, to }, pack.periods, camp) as Section["query"], end = !p ? to : to > p.to ? p.to : to < p.from ? p.from : to;

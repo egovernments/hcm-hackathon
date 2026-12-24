@@ -45,7 +45,7 @@ export type Link = { from: string; to: string; plain: string; type: string };
 export type Thing = { key: string; label: string; plain?: string; group: string; icon?: string; source?: string };
 export type Report = { key: string; title: string; for: string[]; when: string; answers: string; sections: Section[]; campaignTypes: string[]; origin?: string; availability?: string; mine?: boolean; rank?: number; decision?: string; why?: string; rangeDefault?: Record<string, { from: string; to: string }> };
 export type Campaign = { name: string; type: string };
-export type AsOf = { now: string; lastDay: string | null; from: string | null };
+export type AsOf = { /** Null with lastDay: not known, and never today's date in its place. */ now: string | null; lastDay: string | null; from: string | null };
 export type Pack = {
   measures: Map<string, Measure>; dimensions: Map<string, Dimension>; entities: Map<string, Entity>;
   periods: Period[]; reports: Report[]; waiting: Report[]; campaigns: Campaign[]; links: Link[]; later: Thing[]; highLine: number; asOf: AsOf; catalogue: boolean; description: string; /** What to call this data on every page: from the server's setting. */ dataLabel?: string;

@@ -5,7 +5,6 @@
 import { explained } from "./explained.mjs";
 import { named } from "../src/names.mjs";
 import http from "node:http";
-import { promises as fs } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -17,6 +16,7 @@ import { door, passOn } from "./access.mjs";
 import { noPeople, onward, ours } from "./ours.mjs";
 import { atBase } from "./base.mjs";
 import { dataLabel } from "./label.mjs";
+import { NO_LAST_DAY, asOfFrom, catalogue, countsBack } from "./settings.mjs";
 import { DATA, NoOne, asked, callData, describe, forPerson, outside, partOf, placeList, refused, whoAsks } from "./lens.mjs";
 import { WHERE_A_HOME_IS, currentModel, findings, ownPlaces, ownValues, query as ask1, serviceStatus, startModel, things } from "./guide-model.ts";
 
@@ -81,7 +81,7 @@ const withLow = (r, names) => r?.ok && names.length ? { ...r, data: { ...r.data,
 async function run(who, jobs, now) {
   const sent = jobs.map((j) => withRecords(j.q)), low = jobs.map((j) => who.role === "partner" ? null : lowActivityOf(j.q));
   try {
-    const r = await callData(who, `/api/${PACK}/query`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ now, queries: Object.fromEntries([...sent.map((x, i) => ["q" + i, x.q]), ...low.map((q, i) => ["low" + i, q]).filter(([, q]) => q)]) }) });
+    const r = await callData(who, `/api/${PACK}/query`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ now: now ?? undefined, queries: Object.fromEntries([...sent.map((x, i) => ["q" + i, x.q]), ...low.map((q, i) => ["low" + i, q]).filter(([, q]) => q)]) }) });
     const d = await r.json().catch(() => ({}));
     jobs.forEach((j, i) => j.ok(d.results?.["q" + i] ? withLow(withoutZeros(j.q, sent[i].added, d.results["q" + i]), lowNames(d.results["low" + i])) : refused(r.status, d)));
   } catch (e) { jobs.forEach((j) => j.ok({ ok: false, kind: "unreachable", error: "The data service did not answer in time." })); }
@@ -106,9 +106,9 @@ function shape(q, d, meta, who) {
 }
 
 // ---- "today" for the data: the day after the last visit recorded, so "last 7 days" means the last 7 days of data
-let asOf = null, asOfWait = null;
+let asOf = null, asOfWait = null, unknown = { at: 0, v: null };
 async function getAsOf() {
-  if (asOf) return asOf;
+  if (asOf) return asOf; if (Date.now() - unknown.at < 3000) return unknown.v; // one page asks dozens of times
   asOfWait ??= (async () => {
     try {
       const m = (await (await describe(`/api/${PACK}`)).json());
@@ -120,8 +120,7 @@ async function getAsOf() {
         const [r] = await placeList(PACK, [{ kind: "series", measure: key, grain: "day" }], new Date(Date.now() + 864e5 * 366).toISOString());
         if (r) day = r.rows.filter((x) => x[1] > 0).map((x) => x[0]).filter((d) => /^\d{4}-\d\d-\d\d/.test(d)).sort().at(-1)?.slice(0, 10) ?? null;
       }
-      if (day) asOf = { now: new Date(Date.parse(day + "T00:00:00Z") + 864e5).toISOString(), lastDay: day, from: key };
-      return asOf ?? { now: new Date().toISOString(), lastDay: null, from: null };
+      const it = asOfFrom(day, key); if (day) asOf = it; else unknown = { at: Date.now(), v: it }; return it; // not known: asked again after three seconds
     } finally { asOfWait = null; }
   })();
   return asOfWait;
@@ -168,7 +167,7 @@ async function getData(who, q, urgent) {
   if (asksHome(q)) return NO_HOMES;
   const meta = await getMeta(who);
   if (outside(who, q, currentModel()?.places)) return OUTSIDE;
-  const { now } = await getAsOf();
+  const { now } = await getAsOf(); if (!now && countsBack(q)) return NO_LAST_DAY;
   const k = who.key + now + JSON.stringify(q);
   const hit = cache.get(k);
   if (hit && Date.now() - hit.at < TTL) return hit.v;
@@ -322,7 +321,7 @@ http.createServer(atBase(async (req, res) => {
       if (what === "explain") return send(res, 200, explained(who, await explain(who, get("q"))));
       if (what === "valid") return send(res, 200, await valid(who, get("q"), u.searchParams.get("slot")));
       if (what === "options") { const m = await getMeta(who); if (!m.keys.dimensions.has(u.searchParams.get("field"))) return send(res, 200, []); const r = await lens(who, `/${m.boards?.[0]?.id ?? "gaps"}/options?field=${encodeURIComponent(u.searchParams.get("field"))}`); return send(res, 200, r.ok ? await r.json() : []); }
-      if (what === "catalogue") { try { return send(res, 200, await fs.readFile(path.join(root, "app/catalogue/catalogue.json"), "utf8")); } catch { return send(res, 200, "null"); } }
+      if (what === "catalogue") return send(res, 200, catalogue());
       if (what === "services") {
         const [formats, roles] = await Promise.all([alive(up.export, "/formats"), alive(up.share, "/roles")]);
         return send(res, 200, { formats, roles: roles?.roles ? { ...roles, roles: noPeople(roles.roles) } : roles });

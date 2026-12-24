@@ -107,7 +107,7 @@ export function fetchData(q: Query, urgent = false): Promise<Result> {
   if (!p) {
     p = ask(k, urgent)
       .catch(() => ({ ok: false, code: "DOWN", error: "The server did not answer. Try again." }) as Refusal)
-      .then((v: Result) => { if (!v.ok && (v.code === "DOWN" || v.code === "BUSY")) results.delete(id); else settled.set(id, v); return v; });
+      .then((v: Result) => { if (!v.ok && (v.code === "DOWN" || v.code === "BUSY" || v.code === "NO_LAST_DAY")) results.delete(id); else settled.set(id, v); return v; });
     results.set(id, p);
   }
   return p;
@@ -208,8 +208,7 @@ export const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", 
 const shift = (iso: string, d: number) => new Date(Date.parse(iso) + d * 864e5).toISOString();
 export function periodDates(t: TimeRange | undefined, asOf: AsOf): string | null {
   if (!t) return null;
-  const end = shift(asOf.now, -1);
-  if ("last" in t) { const n = days(t.last); if (!n) return null; return n === 1 ? day(end, true) : `${day(shift(asOf.now, -n))} to ${day(end, true)}`; }
+  if ("last" in t) { if (!asOf.now) return null; const end = shift(asOf.now, -1), n = days(t.last); if (!n) return null; return n === 1 ? day(end, true) : `${day(shift(asOf.now, -n))} to ${day(end, true)}`; }
   if ("from" in t) return `${day(t.from)} to ${day(shift(t.to, -1), true)}`;
   return null;
 }
@@ -256,7 +255,7 @@ export function extrasFor(p: Pack, s: { show: string; query: Query; mapMeasure?:
   return [rec, ratioOf(p, cov)?.bottom].filter((k): k is string => !!k && !own.includes(k));
 }
 export const recordsIn = (d: Data, r: (string | number | null)[]) => { const i = firstOf(d.columns, (c) => c.key), n = d.columns.findIndex((c) => c.role === "count"); const k = i >= 0 ? i : n;
-  // Held back is not zero: with a share of the target beside it, something was counted. Infinity: enough, and never printed.
+  // Held back is not zero: with a share of the target beside it, something was counted. Infinity: never printed.
   return Number(r[k] ?? (d.columns.some((c, j) => j !== k && c.role === "measure" && /achievement|coverage/.test(c.key) && Number(r[j]) > 0) ? Infinity : 0)); };
 
 /* ---------- refusals in plain words, with a way out ---------- */
@@ -271,6 +270,7 @@ export function friendly(pack: Pack, r: Refusal, q: Query): Friendly {
   const out = (title: string, why: string, retry = false): Friendly => ({ title, why, measures, dimensions, retry });
   const A = cap(things), B = badThings;
   switch (r.code) {
+    case "NO_LAST_DAY": return out("The last day of this data isn't known just now.", "So the latest days can't be shown. Choose dates, or the whole campaign.", true);
     // Titles and wording follow docs/DESIGN.md, "When things go wrong".
     case "FANOUT_REFUSED": return out(`This would count some ${things} more than once.`, `${m} can't be split by ${low(bad?.label ?? "that")}: one of the ${things} can have many ${B}.`);
     case "NO_JOIN_PATH": case "NEEDS_JOIN": return out("These two cannot be combined.", `${A} and ${B} are recorded separately, with nothing that links them.`);
@@ -316,7 +316,7 @@ export const blankWord = (d: Data, place: unknown, k: string) => ({ records: "No
 export const written = (t?: string) => /^\s*Written by the team(\.| from the tables above)/.test(t ?? "") ? "" : t ?? "";
 /** A saved report from before this rule still has that sentence in it. */
 export const tidy = <T extends Spec | undefined>(spec: T): T => spec?.sections?.some((s) => s.text && !written(s.text)) ? { ...spec, sections: spec.sections.map((s) => ({ ...s, text: written(s.text) })) } : spec;
-/** A words part or issues log with nothing in it: a prompt for its author, so it stays out of print, previews and files. */
+/** A words part or issues log with nothing in it: a prompt for its author, kept out of print, previews and files. */
 export const unwritten = (s: Section) => s.show === "text" && !s.query?.kind && !s.needs && !written(s.text).trim();
 
 /* ---------- partner copy ---------- */
