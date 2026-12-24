@@ -5,7 +5,7 @@
   1. A campaign can deliver several tasks, with a subset and dates per boundary, through `additionalDetails.integratedCampaign`. Each project gets its boundary's tasks in `additionalDetails.integratedTasks`, and products are mapped only where they are delivered. Other campaigns are unchanged. See `INTEGRATED_CAMPAIGNS.md`.
   2. Existing campaigns of different types can be merged into one: name them in `additionalDetails.integratedCampaign.sourceCampaigns` and the rules, boundaries, dates and tasks per boundary are filled from them.
   3. Projects carry `additionalDetails.interventions`, the list the field app's integrated visit reads. Household and per-person tasks can be combined.
-  4. Campaigns of different boundary hierarchies can be merged when `integratedCampaign.villages` names the same villages (`similarVillage`, with a confidence of at least 0.8).
+  4. Campaigns of different boundary hierarchies can be merged when `integratedCampaign.villages` names the same villages (`similarVillage`, each with a confidence). A pair under 0.8 is merged and recorded in `integratedCampaign.notes`, not refused.
   5. Fixed: a facility batch that Kafka delivers again no longer creates facilities that already exist, and a failing one no longer marks them as failed.
 
 ## Unreleased - 2026-10-29

@@ -72,7 +72,9 @@ village's own parents. The rest is the ordinary merge, so A01 above gets both ta
 is not changed.
 
 - `confidence` is how far the two drawn shapes overlap (shared area divided by combined area): 1 for the same shape.
-  Below 0.8 the pair is refused.
+  A pair below 0.8 is merged like any other and recorded: each one a source was moved by adds a line to `notes`,
+  for example `CMP-N: H03 (HEALTH) is merged into A03 on a match of 0.68, under 0.8`. Nothing is refused for its
+  confidence, so read the notes before the campaign is created.
 - A place a source covers fully (`includeAllChildren`) may be matched at its own level, for example ward to
   health area; otherwise its villages are looked up and each needs a match.
 - Refused with a 400: a selected village without a match (it would silently lose its deliveries), a village
