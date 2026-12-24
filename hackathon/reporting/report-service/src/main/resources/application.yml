@@ -110,6 +110,7 @@ report:
     cards: ${REPORT_CHAT_CARDS:3}
     area-matches: ${REPORT_CHAT_AREA_MATCHES:20}
     idle-timeout: ${REPORT_CHAT_IDLE_TIMEOUT:PT5M}
+    past-reports: ${REPORT_CHAT_PAST_REPORTS:20}
   workflow:
     base-url: ${REPORT_WORKFLOW_BASE_URL}
     username: ${REPORT_WORKFLOW_USERNAME}
