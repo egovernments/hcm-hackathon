@@ -187,7 +187,7 @@ maps scroll sideways inside their frame.
 - Demo video, 3 minutes 56 seconds, narrated: `integrated-campaign-data/integrated-health-campaigns-demo.mp4`,
   with captions in `integrated-campaign-data/integrated-health-campaigns-demo.srt`. It follows match,
   merge and deliver in that order.
-- Slides (18): https://claude.ai/artifact/63z3U1t4vNTR7XJCLhZ7mY
+- Slides (9): https://docs.google.com/presentation/d/1TOKUO3Be0mnnpkBRik8x2hdTlGaRyYK5dshfCFIcpeM/edit
 - Field app recordings: `integrated-campaign-data/integrated-visit-demo.mp4`,
   `integrated-campaign-data/integrated-visit-demo-part2.mp4`, and
   `health-campaign-field-worker-app/apps/health_campaign_field_worker_app/test/integrated_campaign/recording/`.
