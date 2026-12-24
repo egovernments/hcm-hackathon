@@ -273,6 +273,24 @@ class ReportExecuteTests extends ReportFixture {
             assertThat(new PdfTextExtractor(pdf).getTextFromPage(1).replaceAll("\\s+", " ")).contains("Campaign: Synthetic: campaign / 1",
                     "Boundary: Province One", "Date range: 2026-03-01 – 2026-04-30", "Pct household distributed ≥ 50", "Created time: " + day, "(Africa/Maputo)");
         }
+        assertThat(summary(run, NATIONAL).at("/text").asString()).contains(" Period: 2026-03-01 to 2026-04-30 (61 days). Areas (1): Province One.");
+    }
+
+    @Test
+    void theSummarySaysTheWholeCampaignWithItsDatesWhenTheRangeIsMissingOrSpansIt() throws Exception {
+        doReturn(TestScopes.of("tenant.a", "CTX-A", config.role(NATIONAL).orElseThrow(), 2, java.time.LocalDate.of(2026, 3, 1),
+                java.time.LocalDate.of(2026, 4, 30), "BND_PROVINCE_A1")).when(scopes).resolve(any(), any());
+        doReturn(Map.of("BND_PROVINCE_A1", "Province One")).when(localization).labels(anyString(), any(), any());
+        List<Map<String, Object>> sheets = List.of(Map.of("key", "bednet_aggregation_results", "columns",
+                List.of("boundary", "household_distributed", "household_registered", "pct_household_distributed")));
+        String whole = " Period: the whole campaign, 2026-03-01 to 2026-04-30 (61 days). Areas (1): Province One.";
+        Run open = executed(NATIONAL, spec("templateCode", "ITN_DISTRIBUTION_COVERAGE_BY_SITE", "sheets", sheets));
+        assertThat(open.failureCode()).isNull();
+        assertThat(summary(open, NATIONAL).at("/text").asString()).contains(whole);
+        Run spanning = executed(NATIONAL, spec("templateCode", "ITN_DISTRIBUTION_COVERAGE_BY_SITE", "sheets", sheets,
+                "filters", Map.of("date_range", Map.of("from", "2026-03-01", "to", "2026-04-30"))));
+        assertThat(spanning.failureCode()).isNull();
+        assertThat(summary(spanning, NATIONAL).at("/text").asString()).contains(whole);
     }
 
     @Test
@@ -386,7 +404,7 @@ class ReportExecuteTests extends ReportFixture {
             return call.callRealMethod();
         }).when(runs).setStage(any(), any(), any(), any());
         JsonNode list = summary(executed(DISTRICT, spec()), DISTRICT);
-        assertThat(list.at("/text").asString()).isEqualTo("Rows in the report: 3.");
+        assertThat(list.at("/text").asString()).isEqualTo("Rows in the report: 3. Period: the whole campaign. Areas (1): District One.");
         assertThat(list.at("/source").asString()).isEqualTo("TEMPLATE");
         assertThat(stages).containsExactly("QUERYING", "WRITING", "UPLOADING", "SUMMARISING");
 
@@ -395,7 +413,8 @@ class ReportExecuteTests extends ReportFixture {
         long negative = new String(content(stock, 0), StandardCharsets.UTF_8).lines().skip(1)
                 .filter(line -> line.substring(line.lastIndexOf(',') + 1).startsWith("-")).count();
         assertThat(negative).isPositive();
-        assertThat(text).isEqualTo("Rows in the report: " + stock.writtenRows() + ". Rows with In hand below 0: "
+        assertThat(text).isEqualTo("Rows in the report: " + stock.writtenRows() + ". Period: the whole campaign. Areas (1): BND_COUNTRY_A."
+                + " Rows with In hand below 0: "
                 + negative + " of " + stock.writtenRows() + ".");
     }
 
@@ -413,7 +432,7 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(broken).isTrue();
         assertThat(run.status()).isEqualTo("COMPLETED");
         assertThat(summary(run, NATIONAL).at("/text").asString()).isEqualTo("Rows in the report: " + run.writtenRows()
-                + ". Rows with In hand below 0: 1 of " + run.writtenRows() + ".");
+                + ". Period: the whole campaign. Areas (1): BND_COUNTRY_A. Rows with In hand below 0: 1 of " + run.writtenRows() + ".");
     }
 
     @Test
@@ -428,7 +447,7 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(new String(content(run, 0), StandardCharsets.UTF_8).lines().skip(1))
                 .satisfiesExactlyInAnyOrder(line -> assertThat(line).contains("District One,1,1,100"),
                         line -> assertThat(line).contains("District Two,2,1,200"));
-        assertThat(summary(run, NATIONAL).at("/text").asString()).isEqualTo("Rows in the report: 2. Households reached is 150.00% overall. "
+        assertThat(summary(run, NATIONAL).at("/text").asString()).isEqualTo("Rows in the report: 2. Period: the whole campaign. Areas (1): BND_PROVINCE_A1. Households reached is 150.00% overall. "
                 + "Rows with Households reached below 80.00%: 0 of 2. Lowest is District One at 100.00%. Highest is District Two at 200.00%.");
     }
 }

@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -25,6 +26,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog.Column;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
@@ -64,6 +66,7 @@ import org.egov.hcm.report.port.AnalyticsStorePort;
 import org.egov.hcm.report.port.ConfigPort;
 import org.egov.hcm.report.port.FileStorePort;
 import org.egov.hcm.report.port.LocalizationPort;
+import org.egov.hcm.report.port.ScopePort.Campaign;
 import org.egov.hcm.report.port.UserDirectoryPort;
 import org.egov.hcm.report.store.RunRepository;
 import org.egov.hcm.report.store.RunRepository.Run;
@@ -71,11 +74,13 @@ import org.egov.hcm.report.store.RunRepository.StoredFile;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
+@EnableConfigurationProperties(SummarySettings.class)
 public class RunExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(RunExecutor.class);
@@ -110,6 +115,7 @@ public class RunExecutor {
     private final JsonMapper json;
     private final RunNotifier notifier;
     private final SummaryWording wording;
+    private final SummarySettings summary;
     private final Semaphore slots;
     private final ScheduledExecutorService heartbeats = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("run-heartbeat").factory());
@@ -118,8 +124,9 @@ public class RunExecutor {
             UserDirectoryPort directory, QueryBuilder builder, AnalyticsStorePort store, ReportWriters writers,
             ExportSettings export, ExportTemp temp, FileStorePort files, ConfigPort config,
             ObjectProvider<LocalizationPort> localization, ErrorCatalogue catalogue, RunSettings settings, JsonMapper json,
-            RunNotifier notifier, SummaryWording wording) {
+            RunNotifier notifier, SummaryWording wording, SummarySettings summary) {
         this.wording = wording;
+        this.summary = summary;
         this.notifier = notifier;
         this.runs = runs;
         this.planner = planner;
@@ -258,7 +265,7 @@ public class RunExecutor {
             }
             watch.stage(RunStage.SUMMARISING);
             completed = runs.complete(run.id(), run.tenantId(), watch.attempt, stored, rows,
-                    summarizer.summary(rows, labels).map(wording::reword).<JsonNode>map(json::valueToTree).orElse(null), Instant.now());
+                    summarizer.summary(rows, labels, () -> coverage(spec)).map(wording::reword).<JsonNode>map(json::valueToTree).orElse(null), Instant.now());
             log.info("run={} completed={} rows={} files={}", run.id(), completed, rows, stored.size());
         } finally {
             if (!completed) {
@@ -436,6 +443,23 @@ public class RunExecutor {
         notes.add(label(labels, CREATED) + ": " + LIST_TIME.format(run.createdAt().atZone(spec.timezone()))
                 + " (" + spec.timezone().getId() + ")");
         return notes;
+    }
+
+    /**
+     * The period and areas the summary names: the run's date range (from the request, the template or the campaign
+     * days), or the whole campaign when there is none or it spans exactly the campaign; and the scope's areas.
+     */
+    private RunSummarizer.Coverage coverage(ResolvedSpec spec) {
+        FilterSetting range = Stream.concat(spec.filters().values().stream(),
+                        spec.sheets().stream().flatMap(sheet -> sheet.filters().values().stream()))
+                .filter(f -> f.type() == FilterType.DATE_RANGE && (f.from() != null || f.to() != null))
+                .findFirst().orElse(null);
+        Campaign campaign = spec.scope().campaign();
+        LocalDate start = campaign == null ? null : campaign.startDate();
+        LocalDate end = campaign == null ? null : campaign.endDate();
+        boolean whole = range == null || start != null && end != null && start.equals(range.from()) && end.equals(range.to());
+        return new RunSummarizer.Coverage(range == null ? start : range.from(), range == null ? end : range.to(), whole,
+                spec.scope().codes(), summary.maxAreas());
     }
 
     private String filterLabel(String key, Map<String, String> labels) {

@@ -138,6 +138,8 @@ report:
     retry-delay: ${REPORT_RUN_RETRY_DELAY:PT5S}
     retry-multiplier: ${REPORT_RUN_RETRY_MULTIPLIER:2.0}
     leftover-age: ${REPORT_RUN_LEFTOVER_AGE:PT24H}
+  summary:
+    max-areas: ${REPORT_SUMMARY_MAX_AREAS:10}
   schedule:
     after-end-days: ${REPORT_SCHEDULE_AFTER_END_DAYS:30}
   filestore:

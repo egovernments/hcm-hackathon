@@ -5,6 +5,8 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -13,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog.AlertOp;
 import org.egov.hcm.report.core.config.TemplateCatalog.AlertRule;
@@ -46,6 +49,18 @@ final class RunSummarizer {
     }
 
     private record Extreme(BigDecimal value, String place, boolean tied) {
+    }
+
+    /**
+     * What a run covers, said after its first sentence: its dates, or the whole campaign, and the codes of its areas.
+     * At most {@code maxAreas} area names are listed; the rest are counted.
+     */
+    record Coverage(LocalDate from, LocalDate to, boolean wholeCampaign, List<String> areas, int maxAreas) {
+        static final Coverage NONE = new Coverage(null, null, false, List.of(), 0);
+
+        Coverage {
+            areas = areas == null ? List.of() : List.copyOf(areas);
+        }
     }
 
     private static final class Figures {
@@ -101,8 +116,17 @@ final class RunSummarizer {
     }
 
     Optional<RunSummary> summary(long rows, Map<String, String> labels) {
+        return summary(rows, labels, Coverage.NONE);
+    }
+
+    Optional<RunSummary> summary(long rows, Map<String, String> labels, Coverage coverage) {
+        return summary(rows, labels, () -> coverage);
+    }
+
+    /** The coverage is worked out inside the guard, so a failure there leaves the summary out instead of failing the run. */
+    Optional<RunSummary> summary(long rows, Map<String, String> labels, Supplier<Coverage> coverage) {
         RunSummary[] summary = new RunSummary[1];
-        guarded(() -> summary[0] = new RunSummary(text(rows, labels), SourceEnum.TEMPLATE));
+        guarded(() -> summary[0] = new RunSummary(text(rows, labels, coverage.get()), SourceEnum.TEMPLATE));
         return failed ? Optional.empty() : Optional.of(summary[0]);
     }
 
@@ -246,13 +270,15 @@ final class RunSummarizer {
         return !(value instanceof Number number) || !Double.isFinite(number.doubleValue()) ? null : new BigDecimal(value.toString());
     }
 
-    private String text(long rows, Map<String, String> labels) {
+    private String text(long rows, Map<String, String> labels, Coverage coverage) {
         StringBuilder text = new StringBuilder();
         if (rows == 0) {
             say(text, labels, "EMPTY", Map.of());
+            covering(text, labels, coverage);
             return text.toString();
         }
         say(text, labels, "ROWS", Map.of("rows", Long.toString(rows)));
+        covering(text, labels, coverage);
         if (cycles.isEmpty()) {
             return text.toString();
         }
@@ -288,6 +314,40 @@ final class RunSummarizer {
                     "last", format(overall, column), "lastCycle", format(cycles.lastKey(), reader.cycle())));
         }
         return text.toString();
+    }
+
+    private static void covering(StringBuilder text, Map<String, String> labels, Coverage coverage) {
+        period(text, labels, coverage);
+        areas(text, labels, coverage);
+    }
+
+    /** The dates the report covers. A range from the request or the template is given as it is; no range is the whole campaign. */
+    private static void period(StringBuilder text, Map<String, String> labels, Coverage coverage) {
+        LocalDate from = coverage.from();
+        LocalDate to = coverage.to();
+        if (from != null && to != null && !from.isAfter(to)) {
+            long days = ChronoUnit.DAYS.between(from, to) + 1;
+            String sentence = coverage.wholeCampaign() ? "CAMPAIGN" : days == 1 ? "PERIOD_DAY" : "PERIOD";
+            say(text, labels, sentence, Map.of("from", from.toString(), "to", to.toString(), "days", Long.toString(days)));
+        } else if (coverage.wholeCampaign()) {
+            say(text, labels, "CAMPAIGN_UNDATED", Map.of());
+        } else if (from != null && to == null) {
+            say(text, labels, "PERIOD_FROM", Map.of("from", from.toString()));
+        } else if (from == null && to != null) {
+            say(text, labels, "PERIOD_TO", Map.of("to", to.toString()));
+        }
+    }
+
+    /** The areas of the run's scope by name, in alphabetical order; an area without a label keeps its code. */
+    private static void areas(StringBuilder text, Map<String, String> labels, Coverage coverage) {
+        if (coverage.areas().isEmpty() || coverage.maxAreas() < 1) {
+            return;
+        }
+        List<String> names = coverage.areas().stream().distinct().map(code -> label(labels, code).orElse(code))
+                .sorted(String.CASE_INSENSITIVE_ORDER).toList();
+        int shown = Math.min(names.size(), coverage.maxAreas());
+        say(text, labels, shown < names.size() ? "AREAS_MORE" : "AREAS", Map.of("count", Integer.toString(names.size()),
+                "areas", String.join(", ", names.subList(0, shown)), "more", Integer.toString(names.size() - shown)));
     }
 
     private void extreme(StringBuilder text, Map<String, String> labels, String sentence, Extreme extreme) {

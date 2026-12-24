@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Period and areas in the report summary
+- The summary of a finished report now says the period it covers (its dates and number of days, or the whole campaign) and its areas by name, right after the row count.
+- At most 10 area names are listed and the rest are counted; `REPORT_SUMMARY_MAX_AREAS` changes the number. The French and Portuguese wording needs checking by a speaker.
+
 ### Your templates and team templates have their own sub-tabs
 - Create a report has three sub-tabs, each with its count: Default templates, Your templates and Team templates. A template of a kind the page does not know is shown with the default templates, so it is not lost.
 ### The chat suggests a grouping or a filter

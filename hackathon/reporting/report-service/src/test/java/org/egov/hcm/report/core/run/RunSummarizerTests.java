@@ -3,6 +3,7 @@ package org.egov.hcm.report.core.run;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -282,5 +283,71 @@ class RunSummarizerTests {
         summarizer.row(null);
         summarizer.row(row("BND_DISTRICT_A1", 10L, 5L, 50.0));
         assertThat(summarizer.summary(2, LABELS)).isEmpty();
+    }
+
+    static final RunSummarizer.Coverage TWO_WEEKS = new RunSummarizer.Coverage(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 14), false,
+            List.of("BND_DISTRICT_A2", "BND_DISTRICT_A1"), 10);
+
+    static String covering(RunSummarizer.Coverage coverage) {
+        return summarizer(null).summary(1, LABELS, coverage).orElseThrow().getText();
+    }
+
+    static RunSummarizer.Coverage dates(LocalDate from, LocalDate to, boolean wholeCampaign) {
+        return new RunSummarizer.Coverage(from, to, wholeCampaign, List.of(), 10);
+    }
+
+    @Test
+    void thePeriodAndTheAreasFollowTheFirstSentence() {
+        RunSummarizer summarizer = summarizer(template("coverage_pct", null));
+        long rows = feed(summarizer, coverage(BY_AREA), of("BND_DISTRICT_A1", 10L, 5L, 50.0), of("BND_DISTRICT_A2", 10L, 9L, 90.0));
+        assertThat(summarizer.summary(rows, LABELS, TWO_WEEKS).orElseThrow().getText()).isEqualTo("Rows in the report: 2. "
+                + "Period: 2026-01-01 to 2026-01-14 (14 days). Areas (2): District One, District Two. Coverage is 70.00% overall. "
+                + "Lowest is District One at 50.00%. Highest is District Two at 90.00%.");
+        assertThat(summarizer(null).summary(0, LABELS, TWO_WEEKS).orElseThrow().getText())
+                .isEqualTo("No data matched the report. Period: 2026-01-01 to 2026-01-14 (14 days). Areas (2): District One, District Two.");
+        assertThat(covering(RunSummarizer.Coverage.NONE)).isEqualTo("Rows in the report: 1.");
+    }
+
+    @Test
+    void noRangeIsTheWholeCampaignWithItsDatesWhenTheyAreKnown() {
+        assertThat(covering(dates(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), true)))
+                .isEqualTo("Rows in the report: 1. Period: the whole campaign, 2026-01-01 to 2026-01-31 (31 days).");
+        assertThat(covering(dates(null, null, true))).isEqualTo("Rows in the report: 1. Period: the whole campaign.");
+        assertThat(covering(dates(LocalDate.of(2026, 1, 31), LocalDate.of(2026, 1, 1), true))).isEqualTo("Rows in the report: 1. Period: the whole campaign.");
+    }
+
+    @Test
+    void aSingleDayAnOpenRangeOrAReversedOneIsSaidAsItIs() {
+        LocalDate day = LocalDate.of(2026, 1, 5);
+        assertThat(covering(dates(day, day, false))).isEqualTo("Rows in the report: 1. Period: 2026-01-05, a single day.");
+        assertThat(covering(dates(day, null, false))).isEqualTo("Rows in the report: 1. Period: from 2026-01-05.");
+        assertThat(covering(dates(null, day, false))).isEqualTo("Rows in the report: 1. Period: up to 2026-01-05.");
+        assertThat(covering(dates(day, day.minusDays(1), false))).isEqualTo("Rows in the report: 1.");
+    }
+
+    @Test
+    void areasPastTheLimitAreCountedAndAnAreaWithoutALabelKeepsItsCode() {
+        assertThat(covering(new RunSummarizer.Coverage(null, null, false,
+                List.of("BND_DISTRICT_A2", "BND_DISTRICT_A3", "BND_DISTRICT_A1", "BND_DISTRICT_A1"), 2)))
+                .isEqualTo("Rows in the report: 1. Areas (3): District One, District Three and 1 more.");
+        assertThat(covering(new RunSummarizer.Coverage(null, null, false, List.of("BND_DISTRICT_Z9"), 10)))
+                .isEqualTo("Rows in the report: 1. Areas (1): BND_DISTRICT_Z9.");
+        assertThat(covering(new RunSummarizer.Coverage(null, null, false, List.of("BND_DISTRICT_A1"), 0))).isEqualTo("Rows in the report: 1.");
+    }
+
+    @Test
+    void aFailureWorkingOutTheCoverageLeavesTheSummaryOut() {
+        assertThat(summarizer(null).summary(1, LABELS, () -> {
+            throw new IllegalStateException("test");
+        })).isEmpty();
+    }
+
+    @Test
+    void anAreaSentenceThatWouldPassTheLimitIsLeftOutAndTheRestStays() {
+        Map<String, String> labels = new HashMap<>(LABELS);
+        labels.put("BND_DISTRICT_A1", "A".repeat(RunSummarizer.MAX_LENGTH));
+        String text = summarizer(null).summary(1, labels, TWO_WEEKS).orElseThrow().getText();
+        assertThat(text).hasSizeLessThanOrEqualTo(RunSummarizer.MAX_LENGTH)
+                .isEqualTo("Rows in the report: 1. Period: 2026-01-01 to 2026-01-14 (14 days).");
     }
 }

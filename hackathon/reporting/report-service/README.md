@@ -457,11 +457,12 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 | `report.run.retry-multiplier` | `REPORT_RUN_RETRY_MULTIPLIER` | Growth of the wait between tries (2.0) |
 | `report.run.queued-check-after` | `REPORT_RUN_QUEUED_CHECK_AFTER` | Age at which a queued run is checked against the workflow, and the time between checks (PT1M) |
 | `report.run.leftover-age` | `REPORT_RUN_LEFTOVER_AGE` | Age at which files of an unfinished run are deleted at startup. Must be longer than the longest run (PT24H) |
+| `report.summary.max-areas` | `REPORT_SUMMARY_MAX_AREAS` | Area names the run summary lists before it counts the rest, at least 1 (10) |
 
 Run summary (`RunSummarizer`, `summary` of a completed run, `source` always `TEMPLATE`):
 
 - Figures are collected from the same rows that go to the file, in memory bounded by the number of cycles (at most `report.query.max-slices`). No extra analytics query is made. A new try starts with new figures.
-- Every summary gives the row count, or says that no data matched. The other sentences need the measure of the template's first `insights` entry as a column of an aggregate or pivot sheet; the first such sheet is used.
+- Every summary gives the row count, or says that no data matched, then the period and the areas the report covers (below). The other sentences need the measure of the template's first `insights` entry as a column of an aggregate or pivot sheet; the first such sheet is used.
 - Overall value: for a `ratio`, the sum of the numerators over the sum of the denominators, only when both component columns are in the sheet. It is left out when a row has components but no value (for example a target of 0). For a `sum`, the column total. A `diff` has no overall value, because its rows may mix products.
 - Rows past the threshold use the template's alert on the same measure. The lowest and highest place are named only when each row is one area, the value is not shared and the area has a label.
 - A sheet with a `rowFilter` holds only some rows, so its summary says so and leaves out the overall value, the threshold count, the outliers and the trend.
@@ -470,7 +471,9 @@ Run summary (`RunSummarizer`, `summary` of a completed run, `source` always `TEM
 - With a `cycle` column, cycles are never added together: the figures are for the last cycle, followed by the first and last cycle's overall values.
 - Personal-data columns are never read, for any role. Columns a dataset builder lists in `notAdditive()` make their measure unusable here.
 - Numbers use the column's `format`, or else the workbook defaults. The text has at most 1200 characters; a sentence that does not fit is left out.
-- Sentences are labels in the run's locale, with defaults in `messages/`: `HCM_REPORT_SUMMARY_` plus `EMPTY`, `ROWS`, `CYCLE`, `FILTERED`, `OVERALL`, `THRESHOLD`, `LOWEST`, `HIGHEST`, `GAP`, `OUTLIERS`, `TREND`, and the comparisons `LT`, `LE`, `GT`, `GE`, `EQ`. A translation keeps the `{placeholders}` of the default.
+- Sentences are labels in the run's locale, with defaults in `messages/`: `HCM_REPORT_SUMMARY_` plus `EMPTY`, `ROWS`, `PERIOD`, `PERIOD_DAY`, `PERIOD_FROM`, `PERIOD_TO`, `CAMPAIGN`, `CAMPAIGN_UNDATED`, `AREAS`, `AREAS_MORE`, `CYCLE`, `FILTERED`, `OVERALL`, `THRESHOLD`, `LOWEST`, `HIGHEST`, `GAP`, `OUTLIERS`, `TREND`, and the comparisons `LT`, `LE`, `GT`, `GE`, `EQ`. A translation keeps the `{placeholders}` of the default.
+- Period: the run's date range, from the request, the template or the campaign days, with its number of days counted inclusively. With no range, or a range that is exactly the campaign's start and end, it says the whole campaign, with those dates when the campaign has them. A range open at one end is said as from or up to; a reversed range is left out.
+- Areas: the codes of the run's scope after any narrowing, as labels in alphabetical order; a code without a label stays as it is. At most `report.summary.max-areas` names are listed and the rest are counted.
 - A failure is logged with the run id and cause class, and the run completes without a summary.
 - The summary is returned only while the run's scope key equals the caller's present one for that campaign, the same rule as for downloads. `_get` and `_search` with `contextId` check it; an owner whose scope changed still sees the run, without its summary. `_search` without `contextId` resolves no scope, so it never returns summaries; neither do `_create`, `_cancel` and `internal/runs/_execute`.
 
