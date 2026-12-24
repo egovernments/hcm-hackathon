@@ -23,6 +23,7 @@ import org.egov.hcm.report.core.Idempotency;
 import org.egov.hcm.report.core.audit.Audit;
 import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
+import org.egov.hcm.report.core.config.TemplateCatalog.Output;
 import org.egov.hcm.report.core.config.TemplateCatalog.Template;
 import org.egov.hcm.report.core.insight.InsightService;
 import org.egov.hcm.report.core.run.PreviewService;
@@ -405,21 +406,38 @@ public class ChatService {
     }
 
     private Outcome preview(Identity identity, ResolvedScope scope, Session session, ReportSpec spec) {
+        boolean undecided = spec.getFormat() == null;
+        if (undecided) {
+            spec.format(ReportFormat.fromValue(output(spec).formats().getFirst()));
+        }
         PreviewResult preview = previews.preview(identity, json.convertValue(spec, RunnableSpec.class), null);
+        List<ReportFormat> formats = undecided ? formats(spec, preview.getEstimate().getRows()) : List.of();
+        if (undecided) {
+            preview.getSpec().format(null);
+        }
         int rows = preview.getEstimate().getRows();
         int parts = preview.getFilePlan().getParts();
-        String text = "This report has " + rows + (rows == 1 ? " row" : " rows") + " in " + parts + " " + preview.getFilePlan().getFormat().getValue()
-                + (parts == 1 ? " file." : " files.");
+        String text = Messages.text(session.locale(), SENTENCE + (undecided ? "PREVIEW" : "PREVIEW_FORMAT"), Map.of("rows", String.valueOf(rows),
+                "parts", String.valueOf(parts), "format", preview.getFilePlan().getFormat().getValue()));
         if (preview.getAdvisory() != null) {
             text = narrowDown(rows, Boolean.TRUE.equals(preview.getAdvisory().getContinueAllowed()));
         }
         String ref = "chat-" + UUID.randomUUID();
-        List<Action> actions = new ArrayList<>(List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE"),
-                button(ButtonActionCode.SAVE_TEMPLATE, ref, "SAVE_TEMPLATE")));
-        if (scope.role().features().contains(Feature.SCHEDULE)) {
-            actions.add(button(ButtonActionCode.SCHEDULE, ref, "SCHEDULE"));
-        }
+        List<Action> actions = List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE").formats(formats),
+                scope.role().features().contains(Feature.SCHEDULE) ? button(ButtonActionCode.SCHEDULE, ref, "SCHEDULE").formats(formats)
+                        : button(ButtonActionCode.SAVE_TEMPLATE, ref, "SAVE_TEMPLATE"));
         return new Outcome(message(session, TypeEnum.PREVIEW, text, actions).preview(preview), preview.getSpec(), ref);
+    }
+
+    private Output output(ReportSpec spec) {
+        return config.template(spec.getTemplateCode()).map(Template::output)
+                .orElseThrow(() -> ReportException.invalidSpec("There is no such report.", Map.of("field", "templateCode")));
+    }
+
+    private List<ReportFormat> formats(ReportSpec spec, int rows) {
+        Output output = output(spec);
+        return output.formats().stream().map(ReportFormat::fromValue)
+                .filter(format -> format != ReportFormat.PDF || rows <= output.rowLimits().get(format.getValue()).rows()).toList();
     }
 
     private List<TemplateService.Found> savedReports(Identity identity, Session session) {
@@ -490,11 +508,9 @@ public class ChatService {
                 .orElseThrow(() -> ReportException.invalidSpec("There is no such saved report.", Map.of("field", "code")));
         ReportSpec spec = json.convertValue(found.saved().spec(), ReportSpec.class)
                 .tenantId(scope.tenantId()).contextId(scope.contextId()).locale(session.locale()).timezone(session.timezone());
-        if (spec.getFormat() == null) {
-            spec.format(ReportFormat.XLSX);
-        }
         Outcome shown = preview(identity, scope, session, spec);
-        shown.message().setText(Grounding.plain("Yes, \"" + found.saved().name() + "\" is saved. " + shown.message().getText(), MAX_TEXT));
+        shown.message().setText(Grounding.plain(Messages.text(session.locale(), SENTENCE + "SAVED",
+                Map.of("name", found.saved().name())) + " " + shown.message().getText(), MAX_TEXT));
         return shown;
     }
 
@@ -510,7 +526,7 @@ public class ChatService {
         String text = answers.answer(spec, input.path("column").asString(), input.path("ask").asString(), session.locale());
         String ref = "chat-" + UUID.randomUUID();
         return new Outcome(message(session, TypeEnum.ANSWER, Grounding.plain(text, MAX_TEXT),
-                List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE"))), spec.toSpec(), ref);
+                List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE").formats(formats(asked, 0)))), spec.toSpec(), ref);
     }
 
     private String said(ChatMessageCreateRequestReply reply, List<Turn> history) {
