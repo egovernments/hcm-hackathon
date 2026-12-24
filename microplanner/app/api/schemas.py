@@ -971,6 +971,12 @@ class CheckOut(_FromRow):
     ran_at: datetime
 
 
+class TimingOut(_FromRow):
+    started_at: datetime | None  # the first file, or the start of the collection
+    final_at: datetime | None  # the first time the plan was final
+    minutes: int | None  # between the two, breaks included; empty: not final yet
+
+
 class OutputOut(_FromRow):
     id: str
     version: int

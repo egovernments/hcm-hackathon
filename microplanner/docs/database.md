@@ -2590,6 +2590,8 @@ Both the decision and its undo stay visible, and the question can be answered ag
 
 **The story.** `GET /microplans/{id}/story` reads the log as the user knows it: one entry per decision and per change by hand, newest first, with what was done and which numbers changed. A decision that was taken back is not in it.
 
+**The time.** `GET /microplans/{id}/timing` reads from the same log how long the plan took: from the first file (`receive_files`) or the start of the collection (`set_collection`) to the first time it was `final`, breaks included.
+
 **The first plan.** The payload of the first `create_plan_from_ingest` holds the totals as the files gave them. `GET /plan` returns them as `first`, so the screens can show the first plan next to the plan of now.
 
 ### 12.7 What you can now answer
