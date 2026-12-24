@@ -45,6 +45,7 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 | `CALL_HOST`, `CALL_PORT`, `CALL_ENGINE` | Call page: its address, 18700 unless set, and the engine it reports to. All its settings: `platform/call/README.md` |
 | `CALLS_TENANT`, `CALLS_EVERY` | Table of calls (`platform/warehouse/calls.mjs`, with the path of the engine's log): organisation of the rows, `ng.state` unless set, and seconds between two looks, 15 unless set |
 | `GATE`, `STAND_IN`, `STATE`, `ORIGINS`, `SIGN_IN`, `START`, `APP_COPY` | Comments on the screens: see `platform/feedback/README.md` |
+| `APP`, `STATE`, `FROM`, `CHAT_SETTINGS`, `MORE`, `PORT` | Page about the AI chat: see `platform/chat-log/README.md` |
 | `CALL_LINE`, `DEEPGRAM_API_KEY` | `voice` speaks and listens through Deepgram, which costs money and needs your key; typed words unless set |
 | `ENGINE_THINK` | The engine's stand-in for a model: `stand-in` unless set, or `off` |
 | `ENGINE_EMAIL`, `ENGINE_EMAIL_KEY_FILE`, `ENGINE_EMAIL_AT` | `test-inbox` sends the engine's emails to the test inbox; off unless set. The file with its key for the share service, and that service's address on this machine, `http://127.0.0.1:8515` unless set |

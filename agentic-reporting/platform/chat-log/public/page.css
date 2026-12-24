@@ -1,0 +1,15 @@
+body{margin:0;font:16px/1.5 "Fira Sans",sans-serif;color:var(--ink,#1d2733);background:var(--paper,#fff)}
+header,main{max-width:1100px;margin:0 auto;padding:16px}
+header{padding-bottom:0}
+h1{margin:8px 0;font-size:26px;line-height:1.2}
+h2{margin:12px 0 4px;font-size:16px}
+p{margin:6px 0}
+.quiet{font-size:14px;opacity:.8}
+form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0}
+label{display:grid;font-size:14px}
+input,select,button{font:inherit;min-height:40px;padding:4px 10px}
+.wide{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #8886;vertical-align:top}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.open>td{padding:0 10px 16px 24px}
