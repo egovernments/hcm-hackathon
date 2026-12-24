@@ -72,7 +72,7 @@ It has been tested with a fake client only. No request has been made to the real
 | Rule | Severity | Default parameters | Fires when |
 |---|---|---|---|
 | `ODD_HOURS` | MEDIUM | `day_start` 07:00, `day_end` 19:00 | any delivery falls outside the window |
-| `RATE` | HIGH | `max_per_minute` 8 | that many or more deliveries fall in one calendar minute |
+| `RATE` | HIGH | `max_per_minute` 8 | that many or more deliveries fall within any 60 seconds |
 | `GEOFENCE` | MEDIUM | `radius_factor` 1.0, `min_events` 2 | enough deliveries in one hour lie outside the assigned circle |
 | `LOAD_MISMATCH` | HIGH | `tolerance_pct` 10 | issued differs from delivered plus returned by more than the tolerance |
 | `DUPLICATE_BENEFICIARY` | MEDIUM | `include_same_worker` true | one beneficiary has two or more successful deliveries in the same cycle |

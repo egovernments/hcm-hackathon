@@ -19,7 +19,7 @@ import time
 from . import config as C
 from .db import Db, jl
 from .geo import haversine_m
-from .records import has_position, unreadable_stock, usable_events
+from .records import has_position, unreadable_stock, usable_events, windows
 from .visibility import is_cross_team
 
 PACK_VERSION = 1
@@ -299,12 +299,7 @@ def build_rate(b: Builder):
            "events", [p["id"] for p in pings], f"worker={b.wid} kind=SYNC/GPS around burst", count=len(pings))
 
     def max_per_min(wid, exclude=()):
-        c = {}
-        for e in b.deliveries(wid):
-            if e["id"] in exclude:
-                continue
-            c[int(e["ts"] // 60)] = c.get(int(e["ts"] // 60), 0) + 1
-        return max(c.values()) if c else 0
+        return max((len(w) for w in windows([e for e in b.deliveries(wid) if e["id"] not in exclude], 60)), default=0)
     ids = {e["id"] for e in burst}
     peers = [max_per_min(m["id"]) for m in b.mates]
     b.fact("rate_baseline",
@@ -393,17 +388,19 @@ def build_load(b: Builder):
     for m in b.mates:
         _, i2, d2, r2 = _ledger(b, m["id"])
         if i2:
-            pe.append((m["id"], 100 * abs(i2 - d2 - r2) / i2, i2 / m["households_assigned"]))
+            pe.append((m["id"], 100 * abs(i2 - d2 - r2) / i2, i2 / m["households_assigned"] if m["households_assigned"] else None))
     if pe:
         b.fact("peer_ledgers",
                f"Teammates' unaccounted share ranges from {min(p[1] for p in pe):.1f}% to {max(p[1] for p in pe):.1f}% "
                f"(median {_med([p[1] for p in pe])}%).",
                {"peers_unaccounted_pct_min": round(min(p[1] for p in pe), 1), "peers_unaccounted_pct_median": _med([p[1] for p in pe]),
                 "peers_unaccounted_pct_max": round(max(p[1] for p in pe), 1)}, "events", [], f"team={b.w['team_id']} load events", count=len(pe))
-        mine = issued / b.w["households_assigned"]
-        b.fact("issued_per_household", f"Units issued per assigned household: {b.wid} {mine:.2f}, teammates' median "
-               f"{_med([p[2] for p in pe])}.", {"worker": round(mine, 2), "peers_median": _med([p[2] for p in pe])},
-               "events", [], "LOAD_ISSUED qty / households_assigned", count=len(pe))
+        per_hh = [p[2] for p in pe if p[2] is not None]
+        if per_hh and b.w["households_assigned"]:
+            mine = issued / b.w["households_assigned"]
+            b.fact("issued_per_household", f"Units issued per assigned household: {b.wid} {mine:.2f}, teammates' median "
+                   f"{_med(per_hh)}.", {"worker": round(mine, 2), "peers_median": _med(per_hh)},
+                   "events", [], "LOAD_ISSUED qty / households_assigned", count=len(per_hh))
     ret_ev = [e for e in ev if e["kind"] == "LOAD_RETURNED"]
     after = [e for e in ev if e["kind"] == "DELIVERY" and ret_ev and e["ts"] > ret_ev[0]["ts"]]
     if ret_ev:
@@ -551,7 +548,7 @@ def build_coverage(b: Builder):
         pace[f"{h:02d}:00" if h < int(cp[:2]) else cp] = _visited(b, b.wid, t)
     b.fact("pace", "Households visited so far, by time: " + ", ".join(f"{k}: {v}" for k, v in pace.items()) + ".",
            {"visited_by_time": pace}, "events", [], f"worker={b.wid} cumulative distinct households", count=len(pace))
-    peers = [(m["id"], 100 * _visited(b, m["id"], cts) / m["households_assigned"]) for m in b.mates]
+    peers = [(m["id"], 100 * _visited(b, m["id"], cts) / m["households_assigned"]) for m in b.mates if m["households_assigned"]]
     if peers:
         vals = [p[1] for p in peers]
         b.fact("peers_at_checkpoint",

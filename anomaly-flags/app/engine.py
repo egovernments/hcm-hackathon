@@ -7,7 +7,7 @@ from collections import defaultdict
 from . import config as C
 from .db import Db, jd, jl
 from .geo import haversine_m
-from .records import unreadable_stock, usable_events, valid_timestamp
+from .records import unreadable_stock, usable_events, valid_timestamp, windows
 
 log = logging.getLogger("anomaly.engine")
 ACTIVE = ("OPEN", "IN_REVIEW")
@@ -43,13 +43,18 @@ def check_odd_hours(db, p, now, ctx):
 
 
 def check_rate(db, p, now, ctx):
-    buckets = defaultdict(list)
+    by = defaultdict(list)
     for e in _events(db, ctx, "SELECT * FROM events WHERE kind='DELIVERY' ORDER BY ts"):
-        buckets[(e["worker_id"], int(e["ts"] // 60))].append(e)
+        by[e["worker_id"]].append(e)
     blocks = {}
-    for (w, minute), es in buckets.items():
-        if len(es) >= p["max_per_minute"]:
-            k = (w, int(es[0]["ts"] // 1800))
+    for w, all_es in by.items():
+        k = burst_end = None
+        for es in windows(all_es, 60):                    # any 60 seconds, not a clock minute: a burst can cross one
+            if len(es) < p["max_per_minute"]:
+                continue
+            if burst_end is None or es[0]["ts"] > burst_end:       # overlapping windows are one burst, known by where it starts
+                k = (w, int(es[0]["ts"] // 1800))
+            burst_end = es[-1]["ts"]
             if k not in blocks or len(es) > blocks[k][0]:
                 blocks[k] = (len(es), es)
     for (w, blk), (n, es) in blocks.items():
@@ -67,10 +72,20 @@ def check_geofence(db, p, now, ctx):
         a = ctx["workers"][e["worker_id"]]
         d = haversine_m(e["lat"], e["lon"], a["area_lat"], a["area_lon"])
         if d > a["area_radius_m"] * p["radius_factor"]:
-            by[(e["worker_id"], int(e["ts"] // 3600))].append((e, d))
-    for (w, blk), items in by.items():
-        if len(items) < p["min_events"]:
-            continue
+            by[e["worker_id"]].append((e, d))
+    groups = []
+    for w, far in by.items():
+        i = 0
+        while i < len(far):                               # the hour starts at the first far delivery, not on the clock
+            j = i
+            while j < len(far) and far[j][0]["ts"] - far[i][0]["ts"] < 3600:
+                j += 1
+            if j - i >= p["min_events"]:
+                groups.append((w, int(far[i][0]["ts"] // 3600), far[i:j]))
+                i = j
+            else:
+                i += 1
+    for w, blk, items in groups:
         a = ctx["workers"][w]
         mx = max(d for _, d in items)
         yield dict(key=f"GEO:{w}:{blk}", worker=w, event_ts=items[0][0]["ts"], lat=items[0][0]["lat"], lon=items[0][0]["lon"],
@@ -181,6 +196,8 @@ def check_coverage(db, p, now, ctx):
         if now < cts + grace:
             continue
         for w, a in ctx["workers"].items():
+            if not a["households_assigned"]:              # no target to be behind
+                continue
             # data is unreliable while the device is offline: don't call a coverage gap in that case
             if any(s <= cts + grace and (r is None or r > cts + grace) and cts + grace - s >= gs
                    for s, r in _sync_gaps(db, w, cts + grace, gs)):

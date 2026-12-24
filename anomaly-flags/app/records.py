@@ -47,3 +47,13 @@ def unreadable_stock(e):
         if e["status"] != "ADMINISTRATION_SUCCESS":
             return False
     return not (is_number(e["qty"]) and e["qty"] >= 0)
+
+
+def windows(events, seconds):
+    """For each event, the events from it up to (not including) `seconds` later. `events` must be sorted by ts."""
+    j = 0
+    for i, e in enumerate(events):
+        j = max(j, i)
+        while j < len(events) and events[j]["ts"] - e["ts"] < seconds:
+            j += 1
+        yield events[i:j]

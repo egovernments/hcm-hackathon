@@ -243,7 +243,7 @@ def worker_activity(u, now):
             "id": wid, "team_id": w["team_id"], "area": w["area_name"], "lat": w["area_lat"], "lon": w["area_lon"],
             "radius_m": w["area_radius_m"], "deliveries": d["n"], "first_delivery": d["first"], "last_delivery": d["last"],
             "per_hour": round(d["n"] / min(hours, 8.5), 1) if hours else 0, "households_visited": vis,
-            "households_assigned": w["households_assigned"], "coverage_pct": round(100 * vis / w["households_assigned"], 1),
+            "households_assigned": w["households_assigned"], "coverage_pct": round(100 * vis / w["households_assigned"], 1) if w["households_assigned"] else 0,
             "route_km": round(dist / 1000, 1), "last_gps": ({"lat": gps[-1]["lat"], "lon": gps[-1]["lon"], "ts": gps[-1]["ts"]} if gps else None),
             "last_sync": last_sync, "open_flags": open_flags,
         })
