@@ -6,7 +6,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Questions that fit the report
 - A template carries `filterRules`: which filters it needs, their defaults and the area types it takes, so a screen can ask before the report runs.
-- Contract only, for now: a preview carries `questions`, what the user could still choose for this report, and takes `askedQuestions` back.
+- A preview carries `questions`: at most three things the user could still choose for this report, best first, worked out from its own filters and groups, the role and the areas. No model call. Send the keys already asked back in `askedQuestions`.
+- Asked where they fit: dates, area type, cycle, listed statuses, product, role, hours without a sync, only the areas below 80%, one total per area, or a summary instead of a list. Every option is checked before it is offered. Users and facilities are never listed.
+- Settings: `REPORT_QUESTIONS_MAX`, `REPORT_QUESTIONS_MAX_OPTIONS` and `REPORT_QUESTIONS_BEHIND_PERCENT`.
+- Questions, starter questions and next steps have several wordings and move on with every new chat. A chat does not offer the same one twice. What the insights raise still comes first.
 
 ### Chat: questions and next steps from the data
 - The starter questions follow the insights of the session: the findings after the first bring their question first, and the question the screen already asks about the first one is left out. At most three.
