@@ -148,6 +148,11 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
    one of the seven rubric bars beside it. */
 .lb .stat{font-family:var(--mono);font-size:10.5px;font-weight:700;opacity:.62;
  margin-left:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* How far off the row above. Dimmed and narrow: it is a distance, not a
+   score, and the score is the number it sits beside. */
+.lb .gap{font-family:var(--mono);font-size:11px;font-weight:700;opacity:.55;
+ min-width:1.9em;text-align:right;font-variant-numeric:tabular-nums}
+body.tv .lb .gap{font-size:calc(1.05*var(--u));min-width:2.2em}
 .lb .flag{font-size:11px;font-weight:800;color:var(--hot);white-space:nowrap}
 /* A dark red vanished on the inverted rows: 1.06:1 on the new silver and
    2.29:1 on the lead. It was already unreadable on the old silver at
@@ -577,7 +582,25 @@ function renderBoard(){
   const repo = `https://github.com/${scores.repo}`;
   const base = scores.base || "main";
 
-  const rows = ranked.map(t => {
+  // Equal scores are a tie, not an order. The scorer hands out 1..9 from a
+  // stable sort, so teams on the same total were being separated by their
+  // position in teams.yml -- five of nine teams, ranked against each other by
+  // the order somebody typed them in. Share the first rank of the group and
+  // mark it, the way every other scoreboard does.
+  const sameScore = {};
+  ranked.forEach(t => (sameScore[t.total] = sameScore[t.total] || []).push(t));
+  const rankOf = t => Math.min(...sameScore[t.total].map(x => x.rank));
+  const tied = t => sameScore[t.total].length > 1;
+
+  const rows = ranked.map((t, i) => {
+    // What it would take to move up. With eight teams inside four points,
+    // "87" says nothing a team can act on and "one point behind" does.
+    const above = ranked.slice(0, i).reverse().find(x => x.total > t.total);
+    const gap = above
+      ? `<span class="gap" title="${esc(`${above.total - t.total} point`
+          + `${above.total - t.total === 1 ? "" : "s"} behind ${above.name}`)}"
+          >+${above.total - t.total}</span>`
+      : "";
     const bars = rubric.map(({key:k, label}) => {
       const a = t.areas[k] || {score:0,max:0};
       const pct = a.max ? Math.round(100*a.score/a.max) : 0;
@@ -590,7 +613,7 @@ function renderBoard(){
       ? `<span class="flag" title="${esc(t.flags.map(f=>f.what+" in "+f.file).join("; "))}">
            ⚑ ${t.flags.length} to review</span>` : "";
     return `<li class="lb${t.rank===1?" lead":t.rank===2?" podium silver":t.rank===3?" podium bronze":""}">
-      <span class="rk">${t.rank}${(() => {
+      <span class="rk">${tied(t) ? "=" : ""}${rankOf(t)}${(() => {
         const d = t.delta || 0;
         if (!d) return "";
         const since = scores.movement_since ? ago(scores.movement_since) : "earlier";
@@ -620,7 +643,7 @@ function renderBoard(){
           const n = (t.next||[]).find(x => !sharedSet.has(x.do)) || (t.next||[])[0];
           return n ? `<span class="next">↑ ${esc(n.do)} <b>+${n.worth}</b></span>` : "";
         })()}</span>${flag}
-      <span class="bars">${bars}</span>
+      <span class="bars">${bars}</span>${gap}
       <span class="tot" title="${esc(
         t.attainable < (t.rubric_max||100)
           ? `${t.rubric_max - t.attainable} points are not in play yet — Builds counts only once you have CI`
