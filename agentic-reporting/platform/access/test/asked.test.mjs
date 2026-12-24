@@ -17,7 +17,8 @@ test("whatever isn't known stays out of the line, and the statement with it", ()
   for (const [name, x] of Object.entries(bad)) { const q = { kind: "value", measure: "treated", ...x }; for (const r of ["answered", "UNKNOWN_FIELD"]) assert.ok(!JSON.stringify(questionLine(q, r, known)).includes("mark-471"), name); assert.equal(leavesOut(q, known), true, name); }
   for (const x of [null, "mark-471", 5]) { assert.ok(!JSON.stringify(questionLine(x, "answered", known)).includes("mark")); assert.equal(leavesOut(x, known), true); }
   assert.deepEqual(["query", undefined, M].map(pathOf), ["query", "catalogue", "not known"]);
-  assert.deepEqual(["chat", undefined, "", M, "chat mark-471", "constructor"].map(toolOf), ["chat", null, null, "not known", "not known", "not known"]);
+  assert.deepEqual(["v1", "export", "share", "chat", "engine", "bridge", "console", "writer", "tasks", "reading", "reconcile"].filter((x) => toolOf(x) !== x), [], "every program of ours keeps its name");
+  assert.deepEqual(["Writer", "chat", undefined, "", M, "chat mark-471", "constructor"].map(toolOf), ["not known", "chat", null, null, "not known", "not known", "not known"]);
   const trap = { kind: "value", get measure() { throw new Error("no"); } }; assert.equal(noStatement({ ok: true, role: "analyst", version: "full" }, { a: trap }, known, new Set()), true, "if it can't be worked out, nothing is written and nothing is thrown");
 });
 test("a typed word that isn't in the data is never written, though the question was answered", () => {

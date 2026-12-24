@@ -48,7 +48,7 @@ export function questionLine(q, result, known, hidden = new Set()) {
   return { kind: KINDS.has(q.kind) ? q.kind : "not known", ...(q.entity ? { entity: from(known.entities)(q.entity) } : {}), measures: [...p.measures.map(from(known.measures)), ...p.columns.map(from(known.columns))].slice(0, 30), splits: splits.slice(0, 30), filters, time, result };
 }
 /** The program that asked, by the name it gives in x-app. That text comes from outside, so only names we know are written; a new program of ours goes into this list. */
-const TOOLS = new Set(["v1", "export", "share", "chat", "engine", "bridge", "console", "reading", "reconcile", "warehouse-check", "access-gap-check", "pairs-test", "sharing-test", "askedcheck"]);
+const TOOLS = new Set(["v1", "export", "share", "chat", "engine", "bridge", "console", "writer", "tasks", "reading", "reconcile", "warehouse-check", "access-gap-check", "pairs-test", "sharing-test", "askedcheck"]);
 export const toolOf = (x) => (x === undefined || x === "" ? null : TOOLS.has(x) ? x : "not known");
 /** The part of the address that was asked, if it is one of ours. */
 const PATHS = new Set(["catalogue", "query", "explain", "export", "rows", "pack", "places", "lists"]);
