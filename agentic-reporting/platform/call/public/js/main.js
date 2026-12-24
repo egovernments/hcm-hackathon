@@ -1,6 +1,7 @@
 // The call page: before the call, during it, after it. What is said and decided comes from the server; this only shows it and hands presses on.
 import { alertBox, h, icon, say, set } from "/engine-ui/js/dom.js";
 import { ApiError, get, post } from "/engine-ui/js/api.js";
+import { follow } from "./follow.js";
 import { connect, MicError, microphone, ringing, wake } from "./voice.js";
 import { endScreen } from "./end.js";
 import { listenForCalls } from "./incoming.js";
@@ -98,10 +99,10 @@ async function call({ place, typing, desk }) {
   show("call", h("header", { class: "caller" }, face("small-face"), h("h1", { tabindex: "-1" }, DESK), state, time, h("p", { class: "small" }, place ? placeName(place) : "You say the place")), middle, subs.box, h("div", { class: "keys" }, mute, speaker, board, end), demo());
   quietRing = ringing(); const rung = new Promise((r) => setTimeout(r, spoken ? 2200 : 0)); // the sound needs a moment after the microphone opens, above all with Bluetooth
 
-  const source = new EventSource(`${path}/stream`), leave = () => navigator.sendBeacon(path, new Blob([JSON.stringify({ do: "hang_up" })], { type: "application/json" }));
+  let source = null; const leave = () => navigator.sendBeacon(path, new Blob([JSON.stringify({ do: "hang_up" })], { type: "application/json" }));
   addEventListener("pagehide", leave);
-  const finish = (view) => { over = true; subs.stop(); delete root.dataset.picked; quietRing(); clearInterval(clock); source.close(); voice?.close(); mic?.getTracks().forEach((t) => t.stop()); removeEventListener("pagehide", leave); return view; };
-  let was = "", seen = "", lostAt = null, tick = 0, speaking = false, view = null;
+  const finish = (view) => { over = true; subs.stop(); delete root.dataset.picked; quietRing(); clearInterval(clock); source?.close(); voice?.close(); mic?.getTracks().forEach((t) => t.stop()); removeEventListener("pagehide", leave); return view; };
+  let was = "", seen = "", lostAt = null, speaking = false, view = null;
   const word = () => { const v = view; if (!v || lostAt) return; say(state, end.disabled || v.phase === "ending" ? "Ending the call…" : v.phase === "calling" ? "Ringing…" : v.phase === "passing" ? "Passing it on…" : v.caller_talks ? "Listening to you" : speaking ? "The desk is speaking" : v.ask || v.phase === "confirming" ? "Your turn: please answer" : spoken ? "Picked up. Your turn: please speak" : "Picked up. Your turn: please type"); };
   const card = () => (!confirm.hidden ? confirm : !which.hidden ? which : null);
   function draw(v) {
@@ -121,15 +122,15 @@ async function call({ place, typing, desk }) {
       : [h("p", { class: "ask" }, "Which place?"), !ask.places.length && h("p", { class: "small" }, "Say its name, or press “Type” and write it."), h("div", { class: "answers places" }, ask.places.toReversed().map((p) => answer(p, "say", p)))]);
   }
   leaveCall = finish;
-  source.onmessage = (e) => { const v = JSON.parse(e.data); if (v.phase === "signed_out") { session = null; finish(); return before(OUT()); } if (lostAt) { lostAt = null; set(trouble); } if (v.phase === "over") { subs.stop(); document.title = "Call ended"; clearInterval(clock); quietRing(); voice?.close(); delete root.dataset.picked; if (!over) { over = true; mic?.getTracks().forEach((t) => t.stop()); removeEventListener("pagehide", leave); } return endScreen(v, { root, show, face, demo, place: placeName(v.place), engine: desk.engine, again: () => { finish(); before(); } }); } draw(v); };
-  source.onerror = () => { if (over) return; lostAt ??= Date.now(); say(state, "No connection. Trying again…"); };
+  const news = (v) => { if (v.phase === "signed_out") { session = null; finish(); return before(OUT()); } if (lostAt) { lostAt = null; set(trouble); } if (v.phase === "over") { source.close(); subs.stop(); document.title = "Call ended"; clearInterval(clock); quietRing(); voice?.close(); delete root.dataset.picked; if (!over) { over = true; mic?.getTracks().forEach((t) => t.stop()); removeEventListener("pagehide", leave); } return endScreen(v, { root, show, face, demo, place: placeName(v.place), engine: desk.engine, again: () => { finish(); before(); } }); } draw(v); };
   clock = setInterval(() => {
     if (from) { const s = Math.floor((Date.now() - from) / 1000); say(time, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`); }
     if (lostAt && Date.now() - lostAt > 25_000) { finish(); show("ended", face(), h("h1", { tabindex: "-1" }, "Connection lost"), problem("We don't know whether your words were passed on", h("p", null, "What our server heard is passed on, marked as not confirmed. This page can't check that now."), h("p", null, "If it is urgent, tell your supervisor yourself.")), h("button", { class: "dg-btn dg-btn-primary wide", type: "button", onclick: () => before() }, "Back"), demo()); }
-    if (lostAt && source.readyState === EventSource.CLOSED && ++tick % 3 === 0) { finish(); show("ended", face(), h("h1", { tabindex: "-1" }, "Call over"), problem("We don't know whether your words were passed on", h("p", null, "Look in Campaign live, or call again. If it is urgent, tell your supervisor yourself.")), h("button", { class: "dg-btn dg-btn-primary wide", type: "button", onclick: () => before() }, "Back"), demo()); }
   }, 1000);
+  source = follow(`${path}/now`, { data: news, lost() { if (over) return; lostAt ??= Date.now(); say(state, "No connection. Trying again…"); },
+    gone(status) { if (over) return; if (status === 401) return news({ phase: "signed_out" }); finish(); show("ended", face(), h("h1", { tabindex: "-1" }, "Call over"), problem("We don't know whether your words were passed on", h("p", null, "Look in Campaign live, or call again. If it is urgent, tell your supervisor yourself.")), h("button", { class: "dg-btn dg-btn-primary wide", type: "button", onclick: () => before() }, "Back"), demo()); } });
   if (typing || !spoken) board.click();
-  try { voice = await connect(started.line, { mic, from: rung, onSound: (s) => { speaking = s.speaking; help.state(s); word(); }, onLost: () => { if (!over) act("hang_up").catch(() => {}); } }); if (muted) voice.mute(true); if (!loud) voice.speaker(false); if (over) voice.close(); }
+  try { voice = await connect(started.line, { mic, from: rung, onSound: (s) => { speaking = s.speaking; if (speaking) quietRing(); help.state(s); word(); }, onLost: () => { if (!over) act("hang_up").catch(() => {}); } }); if (muted) voice.mute(true); if (!loud) voice.speaker(false); if (over) voice.close(); }
   catch { finish(); leave(); before(problem("The voice line can't be reached", h("p", null, "Check your connection and call again, or type your message."))); }
 }
 before();

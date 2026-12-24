@@ -2,6 +2,7 @@
 import { alertBox, h, icon, newKey, say, set } from "/engine-ui/js/dom.js";
 import { post } from "/engine-ui/js/api.js";
 import { connect, mayRing, microphone, ringing, wake } from "./voice.js";
+import { follow } from "./follow.js";
 import { soundHelp } from "./sound-help.js";
 import { conversation, log, lookAt, subtitles } from "./subtitles.js";
 
@@ -10,19 +11,22 @@ const ANSWER = { yes: ["Yes", "check"], no: ["No", "close"], understood: ["Under
 const campaignTime = (at) => (at ? h("p", { class: "small" }, `Campaign time of the first report: ${new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(at))}`) : null);
 const KINDS = { shortage: "Medicine running out", refusal: "People refusing", health: "Side effect or illness", data: "Phone or data problem", other: "Something else" };
 
+const HERE = { ready: "Ready: the desk can call you here. Keep this page open; otherwise its report goes to your inbox.", away: "Not connected, trying again. Until then the desk can't call you here.", off: "The desk doesn't call here at the moment. Its reports go to your inbox.", out: "Sign in again so the desk can call you." };
 /** Listens for calls to this person as long as the page is open. ui: { root, show, face, demo, placeName, desk, idle(), back(note), inCall(leave) }. -> { stop(), hint } */
 export function listenForCalls(ui) {
-  const source = new EventSource("/api/ring"), hint = h("div", { class: "ring-hint" }); let rings = null, ended = false;
-  const drawHint = (on) => set(hint, !on ? null : h("p", { class: "hint" }, "The desk can only call you while this page is open. Otherwise its report goes to your inbox."), !on || mayRing() ? null
-    : h("button", { class: "dg-btn wide", type: "button", onclick: () => { wake(); const stop = ringing(true); setTimeout(() => { stop(); drawHint(true); }, 900); } }, icon("info"), "Switch on the ringing"));
+  const hint = h("div", { class: "ring-hint", role: "status" }); let rings = null, ended = false, drawn = null;
+  // Always says whether the desk can ring here: a page that doesn't listen must not look ready.
+  const drawHint = (state, again) => { if (state === drawn && !again) return; drawn = state; hint.dataset.state = state; set(hint, h("p", { class: "hint" }, icon(state === "ready" ? "check" : state === "off" ? "info" : "warning"), h("span", null, HERE[state])), state !== "ready" || mayRing() ? null
+    : h("button", { class: "dg-btn wide", type: "button", onclick: () => { wake(); const stop = ringing(true); setTimeout(() => { stop(); drawHint("ready", true); }, 900); } }, icon("info"), "Switch on the ringing")); };
   const busyBar = document.createElement("p"); busyBar.className = "calling-you"; busyBar.setAttribute("role", "status");
-  source.onmessage = (e) => {
-    if (ended) return; const { on, busy, calls } = JSON.parse(e.data); drawHint(on);
+  const news = ({ state, busy, calls }) => {
+    if (ended) return; drawHint(state);
     if (rings && !calls.some((c) => c.id === rings.id)) return rings.gone();
     const c = calls[0]; busyBar.remove(); if (!c || rings) return;
     if (busy || !ui.idle()) { busyBar.textContent = "The desk is calling you, too. It rings again when you have hung up."; ui.root.prepend(busyBar); return; }
     rings = ring(ui, c, () => { rings = null; });
   };
+  drawHint("away"); const source = follow("/api/ring/now", { data: news, lost: () => drawHint("away"), gone: (status) => { drawHint(status === 401 ? "out" : "off"); rings?.gone(); } });
   return { hint, stop() { ended = true; source.close(); rings?.stop(); rings = null; busyBar.remove(); } };
 }
 
@@ -51,17 +55,17 @@ async function brief(ui, c, started, mic) {
   document.title = "Connected: campaign desk"; ui.show("call", h("header", { class: "caller" }, h("h1", { tabindex: "-1" }, "Campaign desk"), state, h("p", { class: "small" }, ui.placeName(c.place)), campaignTime(c.since)), middle, subs.box, h("div", { class: "keys two" }, once, end), ui.demo()); ui.root.dataset.picked = "true";
   const buttons = (v) => v.choices.map((x) => h("button", { class: "dg-btn answer", type: "button", "data-answer": x, onclick: async () => { for (const b of answers.querySelectorAll("button")) b.disabled = true; try { await act(x); } catch (e) { for (const b of answers.querySelectorAll("button")) b.disabled = false; set(trouble, alertBox("error", "That didn't get through", h("p", null, e.message))); } } }, icon(ANSWER[x][1]), ANSWER[x][0]));
   const status = () => { const v = last; if (!v) return; say(state, v.phase === "answering" ? "Passing on your answer…" : v.phase === "answered" ? (v.result.answer ? SAID[v.result.answer] : "This call is over") : v.phase === "ending" ? "Ending the call…" : v.caller_talks ? "Listening to you" : speaking || v.phase === "telling" ? "The desk is speaking" : v.phase === "asking" ? "Your turn: please answer" : "Connected"); };
-  const source = new EventSource(`${path}/stream`), leave = () => navigator.sendBeacon(path, new Blob([JSON.stringify({ do: "hang_up" })], { type: "application/json" })); addEventListener("pagehide", leave);
+  const leave = () => navigator.sendBeacon(path, new Blob([JSON.stringify({ do: "hang_up" })], { type: "application/json" })); addEventListener("pagehide", leave);
   const finish = () => { if (over) return; over = true; subs.stop(); source.close(); voice?.close(); for (const t of mic?.getTracks() ?? []) t.stop(); removeEventListener("pagehide", leave); delete ui.root.dataset.picked; };
   ui.inCall(finish);
-  source.onmessage = (e) => {
-    const v = JSON.parse(e.data), before = last; last = v; if (v.phase === "signed_out") { finish(); return ui.back(alertBox("error", "You were signed out", h("p", null, "Your sign-in has ended."))); }
+  const news = (v) => {
+    const before = last; last = v; if (v.phase === "signed_out") { finish(); return ui.back(alertBox("error", "You were signed out", h("p", null, "Your sign-in has ended."))); }
     if (v.phase === "over") { finish(); document.title = "Call ended"; return ended(ui, v); }
     if (!before) { set(answers, buttons(v)); if (v.step) set(trouble); const r = v.report?.items ?? v.report?.reports; if (Array.isArray(r)) set(list, h("h2", null, "The reports"), h("ul", null, r.map((x) => h("li", null, `${ui.placeName(x.place)}: ${KINDS[x.kind] ?? KINDS.other}${x.confirmed === false ? " (not confirmed)" : ""}`)))); }
     const more = talk.draw(v.said); subs.draw(v); answers.hidden = !["asking", "answering"].includes(v.phase); if (v.phase === "asking" && before?.phase === "answering") for (const b of answers.querySelectorAll("button")) b.disabled = false;
     if (v.error !== before?.error) set(trouble, v.error && alertBox("error", "Please press a button", h("p", null, v.error))); if (more || before?.phase !== v.phase) look(); status();
   };
-  source.onerror = () => { if (!over && source.readyState === EventSource.CLOSED) { finish(); ui.back(alertBox("warning", "Connection lost", h("p", null, "If you had not answered yet, the report stays open for you in Campaign live."))); } };
+  const source = follow(`${path}/now`, { data: news, gone(status) { if (over) return; if (status === 401) return news({ phase: "signed_out" }); finish(); ui.back(alertBox("warning", "Connection lost", h("p", null, "If you had not answered yet, the report stays open for you in Campaign live."))); } });
   try { voice = await connect(started.line, { mic, onLost: () => { if (!over) act("hang_up").catch(() => {}); }, onSound: (s) => { speaking = s.speaking; help.state(s); status(); } }); if (over) voice.close(); } catch { if (!over) set(trouble, alertBox("warning", "The sound doesn't work", h("p", null, "Please read the report here and press a button."))); }
 }
 

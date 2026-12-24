@@ -25,7 +25,7 @@ export async function engine({ mode, keycloak } = {}) {
   // The door: refuse = 503 for capture, lose = the engine takes it but the answer gets lost.
   const door = { refuse: false, lose: false, seen: [], answers: undefined }, q = await port(), front = createServer(async (req, res) => {
     const parts = []; for await (const b of req) parts.push(b); const body = Buffer.concat(parts), capture = req.url === "/api/capture";
-    if (req.url.startsWith("/api/calls") && !door.old) return door.ring.answer(req, res, body.length ? JSON.parse(body) : null);
+    if (req.url.startsWith("/api/calls") && !door.old) return door.ring.answer(req, res, body.length ? JSON.parse(body) : null).catch(() => res.destroy()); // the engine is off
     if (capture && door.outside && JSON.parse(body).text.includes(door.outside)) { res.writeHead(422, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: "outside_area", text: "Pluarambo isn't in your area. Please call about your own area." } })); }
     if (capture) door.seen.push(JSON.parse(body)); if (capture && door.refuse) { res.writeHead(503, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: "no_room", text: "This can't be stored right now. Nothing was received; please send it again later." } })); }
     const f = `http://127.0.0.1:${q}`, r = request(base + req.url, { method: req.method, headers: { ...req.headers, host: `127.0.0.1:${p}`, ...(req.headers.origin === f && { origin: base }) } }, (a) => {

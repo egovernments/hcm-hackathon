@@ -72,3 +72,12 @@ test("four calls at once; a place outside the area is refused aloud and not kept
 test("somebody with the whole country says the place", async () => {
   const p = await desk.client().as("national"), s = await p.post("/api/calls", { place: "", typing: true }); assert.equal(s.status, 201); const path = `/api/calls/${s.json.call}`; await until(async () => (await p.post(path, { do: "say", text: "Medicine has run out in Belozu" })).status === 200); await soon(100); await p.post(path, { do: "yes" }); await until(() => door.seen.some((b) => b.text === "Medicine has run out in Belozu")); assert.equal(door.seen.at(-1).place, "Zemebodor/Belepim/Belozu"); await p.post(path, { do: "hang_up" });
 });
+test("listening without a stream: complete answers, only for the person called, over a restart of the engine, and the log says who listens", async () => {
+  const c = await desk.client().as("district"), b = await desk.client().as("supervisor-3"), now = async (p, known = "") => (await p.get(`/api/ring/now?known=${known}`)).json;
+  const first = await now(c); assert.equal(first.now.state, "ready"); assert.deepEqual(first.now.calls, []); const wait = now(c, first.seen); assert.equal(await Promise.race([wait, soon(400).then(() => "waits")]), "waits");
+  const id = door.ring.start("district"), rang = await wait; assert.deepEqual(rang.now.calls.map((x) => x.id), [id]); assert.deepEqual((await now(b)).now.calls, []); assert.equal((await desk.client().get("/api/ring/now")).status, 401);
+  const s = await up(c, id); assert.equal(s.status, 201); const path = `/api/calls/${s.json.call}/now`, told = await now2(c, path); assert.ok(told.now.phase); assert.equal((await b.get(path)).status, 404); assert.equal((await desk.client().get(path)).status, 404); await c.post(`/api/calls/${s.json.call}`, { do: "hang_up" });
+  await door.off(); await soon(200); assert.notEqual((await c.get("/api/ring/now")).json?.now?.state, "ready"); await door.on(); const again = door.ring.start("district"); let got; await until(async () => (got = await now(c))?.now?.calls.some((x) => x.id === again)); assert.equal(got.now.state, "ready");
+  assert.match(desk.server.out, /"what":"listens","role":"[a-z_]+"/); assert.doesNotMatch(desk.server.out, /"what":"listens"[^}]*(person|name|cookie)/);
+});
+const now2 = async (p, path) => (await p.get(path)).json;

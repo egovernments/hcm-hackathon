@@ -94,7 +94,8 @@ async function answer(req, res) {
     await toldFirst(b.told, p.cookie);
     return send(res, 201, await calls.begin({ person: p.person, cookie: p.cookie, place: said ? null : b.place, places: p.places, typing: b.typing === true }));
   }
-  if (path === "/api/ring" && method === "GET") { const cookie = personCookie(req), p = await who(req); if (res.destroyed) return; stream(res); return ring.follow(cookie, p.person.id, { write: (d) => res.write(d), end: () => res.end(), on: (e, f) => res.on(e, f) }); }
+  if (path === "/api/ring" && method === "GET") { const cookie = personCookie(req), p = await who(req); if (res.destroyed) return; stream(res); return ring.follow(cookie, p.person.id, { write: (d) => res.write(d), end: () => res.end(), on: (e, f) => res.on(e, f) }, p.person.role); }
+  if (path === "/api/ring/now" && method === "GET") { const cookie = personCookie(req), p = await who(req); if (res.destroyed) return; return ring.follow(cookie, p.person.id, once(req, res), p.person.role); }
   if (what === "ring" && hold && rest === undefined && method === "POST") { // the page of the person who is called
     const b = await readJson(req), p = await who(req), id = decodeURIComponent(hold), key = String(b.key ?? ""); if (!["picked_up", "declined"].includes(b.do) || !/^[\w-]{8,100}$/.test(key)) fail(400, "form", '"do" is picked_up or declined, with a key.');
     if (b.do === "picked_up" && calls.inCall(p.person.id)) fail(409, "in_call", "You are in a call. It rings again when you have hung up.");
@@ -103,8 +104,19 @@ async function answer(req, res) {
     return send(res, b.do === "declined" ? 200 : 201, b.do === "declined" ? { ok: true } : await calls.begin({ person: p.person, cookie: p.cookie, place: now.place, typing: b.typing === true, incoming: { ...now, ...r.json?.call } }));
   }
   if (what === "calls" && hold && rest === "stream" && method === "GET") { return calls.follow(hold, personCookie(req), { write: (d) => { if (!res.headersSent) stream(res); res.write(d); }, end: () => res.end(), on: (e, f) => res.on(e, f), get gone() { return res.destroyed; } }); }
+  if (what === "calls" && hold && rest === "now" && method === "GET") return calls.follow(hold, personCookie(req), once(req, res));
   if (what === "calls" && hold && rest === undefined && method === "POST") { const b = await readJson(req); if (!["hang_up", "yes", "no", "say", "again", "understood"].includes(b.do)) fail(400, "form", '"do" is hang_up, yes, no, understood, again or say.'); await calls.act(hold, personCookie(req), b.do, b.text); return send(res, 200, { ok: true }); }
   fail(404, "not_found", "There is nothing here.");
+}
+/** One answer instead of a stream, for the page: some proxies hold a stream back until it ends. What the page knows already waits here for something new, at most 10 seconds. -> what ring.follow and calls.follow take as a page */
+function once(req, res) {
+  const known = new URL(req.url, "http://page").searchParams.get("known"); let last = null;
+  const out = () => { clearTimeout(clock); if (!res.headersSent && !res.destroyed) send(res, last ? 200 : 503, last ?? { error: { code: "engine", text: door.down } }); }, clock = setTimeout(out, 10_000);
+  res.on("close", () => clearTimeout(clock));
+  return { end: out, on: (e, f) => res.on(e, f), get gone() { return res.destroyed; }, write(d) {
+    if (!d.startsWith("data: ")) return; const now = JSON.parse(d.slice(6)), seen = createHash("sha256").update(JSON.stringify({ ...now, seconds: 0 })).digest("hex").slice(0, 16);
+    last = { seen, now }; if (seen !== known) out();
+  } };
 }
 function limits() { const s = lim.state(); return { free: s.free, idle: s.idle, minutes_left: Math.floor(s.seconds_left / 60) }; }
 const server = createServer((req, res) => {

@@ -61,3 +61,7 @@ A line is `open() → { browser, say, prepare, hush, finish }`: `lib/line-standi
 - **At most** 4 voice calls at once, 10 minutes a call, 60 minutes a day; listening then costs under 0.40 USD a day by Deepgram's list, the voice comes on top. Typing isn't limited.
 - **English only,** and the page says so. Voices for Hindi weren't checked. With ten made-up voices, 22 of 30 places were right at once and 27 after the question.
 - **Not built:** a real phone, and ringing somebody whose page is closed; their report goes to the inbox.
+
+**In a browser:** `PLAYWRIGHT=… CHROME=… node test/rings.mjs` checks that every open page rings, also behind a proxy that holds answers back.
+
+**Behind nginx:** the pages of the event log still use event streams, and a second web server further out may hold them back. `proxy_pass_header X-Accel-Buffering;` passes our wish for no buffering on to it.
