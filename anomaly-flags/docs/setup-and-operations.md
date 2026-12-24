@@ -164,14 +164,11 @@ Every compose command reads the file, so `stop` and `down` also need `DEMO_PIN` 
 
 The compose file passes only `DB_PATH`, `DEMO_PIN` and `NIRAMAYA_ALLOW_DEMO_RESET` into the container. `SHOW_LOGIN_USERS`,
 SMTP, webhook and the other variables set in your shell **do not reach it** unless the compose file is changed. The image runs
-as root and serves plain HTTP.
+as the user `app` and serves plain HTTP.
 
-### HCM sandbox (unverified)
+### HCM sandbox
 
-The documented sandbox command is `hack-deploy niramaya --port 8080`, run from this folder (the Dockerfile is used). It has
-not been run or checked while writing this. Open questions: does `hack-deploy`
-keep a volume at `/data` between deployments, how are environment variables such as `DEMO_PIN` set there, and is TLS
-terminated in front of the service?
+See [deploy.md](deploy.md).
 
 ## 7. Tests
 

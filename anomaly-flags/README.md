@@ -15,6 +15,7 @@ and follows every flag to a recorded closure.
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | components, data flow, rules, database, what is planned |
 | [docs/setup-and-operations.md](docs/setup-and-operations.md) | install, configure, run, Docker, data and reset, tests, troubleshooting |
+| [docs/deploy.md](docs/deploy.md) | the hackathon sandbox, and merging into `niramaya` |
 | [docs/api-reference.md](docs/api-reference.md) | every route, its access rule and its errors |
 | [docs/level-2-status.md](docs/level-2-status.md) | what is verified, partial, planned or blocked; known limitations |
 | [data-platform/README.md](data-platform/README.md) | PostgreSQL snapshot tooling (not used by the running app) |
@@ -87,8 +88,8 @@ The full list with evidence is in [docs/level-2-status.md](docs/level-2-status.m
 
 ## Not ready for real use
 
-Shared PIN, plain HTTP, in-memory sessions, single process, no database row security, publicly readable API schema, container
-runs as root, no security audit or load test. Two known data-safety gaps remain: the synthetic marker is database-wide, so the
+Shared PIN, plain HTTP, in-memory sessions, single process, no database row security, publicly readable API schema, no
+security audit or load test. Two known data-safety gaps remain: the synthetic marker is database-wide, so the
 reset would delete real rows that someone added to a database marked synthetic, and starting several processes on one database
 is not guarded. See [known limitations](docs/level-2-status.md#known-limitations).
 

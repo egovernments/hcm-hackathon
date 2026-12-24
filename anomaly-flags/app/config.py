@@ -75,6 +75,8 @@ ALLOW_DEMO_RESET = strict_flag(os.environ.get("NIRAMAYA_ALLOW_DEMO_RESET"))
 HCM_SNAPSHOT = os.environ.get("NIRAMAYA_HCM_SNAPSHOT", "data/hcm_campaigns.json")
 DEMO_PIN = os.environ.get("DEMO_PIN", "niramaya")  # demo login only; set your own
 DEMO_PIN_IS_DEFAULT = "DEMO_PIN" not in os.environ  # one shared PIN for every account: fine for a local demo, not for anything else
+# The hackathon sandbox always sets TEAM, and gives the service a public address.
+ON_SANDBOX = bool(os.environ.get("TEAM"))
 # Off by default: the sign-in page then asks for a user ID instead of listing every account to anonymous visitors.
 SHOW_LOGIN_USERS = os.environ.get("SHOW_LOGIN_USERS", "0") == "1"
 # Sessions and sign-in protection (all overridable by environment variable)

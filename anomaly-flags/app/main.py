@@ -34,6 +34,11 @@ campaign_advisor = CampaignAdvisor(campaign_totals, lambda: investigations.llm, 
 replay = Replay(db, on_flag_created=investigations.on_flag_created, on_reset=investigations.clear)
 DEFAULT_PARAMS = {r["id"]: r["params"] for r in DEFAULT_RULES}
 
+def require_a_pin_on_the_sandbox():
+    if C.ON_SANDBOX and (C.DEMO_PIN_IS_DEFAULT or len(C.DEMO_PIN.strip()) < 8):
+        raise RuntimeError("DEMO_PIN needs at least 8 characters of your own here: this address is public. See docs/deploy.md")
+
+
 def warn_insecure_defaults():
     if C.DEMO_PIN_IS_DEFAULT:
         log.warning("DEMO_PIN is not set: every account signs in with the built-in demo PIN. Set DEMO_PIN before exposing this service.")
@@ -41,6 +46,7 @@ def warn_insecure_defaults():
 
 @asynccontextmanager
 async def lifespan(_app):
+    require_a_pin_on_the_sandbox()
     warn_insecure_defaults()
     replay.prepare()               # seeds an EMPTY database once; otherwise keeps every record. Never resets.
     replay.start()

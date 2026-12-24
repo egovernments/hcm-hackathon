@@ -306,7 +306,7 @@ def test_the_image_keeps_its_database_on_a_volume_not_in_tmp():
     assert env and env.group(1) == "/data/niramaya.db"
     code = "\n".join(l for l in text.replace("\r", "").split("\n") if not l.lstrip().startswith("#"))   # comments may say "/tmp"
     assert "/tmp" not in code
-    assert re.search(r'^VOLUME \["/data"\]', text, re.M) and "mkdir -p /data" in text
+    assert re.search(r'^VOLUME \["/data"\]', text, re.M) and "install -d -o app /data" in text
 
 
 def test_compose_mounts_a_named_volume_and_keeps_the_reset_off_by_default():

@@ -126,3 +126,13 @@ jobs:
           docker run -d --name app -p 8080:8080 -e DEMO_PIN="$(openssl rand -hex 12)" anomaly-flags
           curl -sf --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8080/api/health || { docker logs app; exit 1; }
           test "$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/api/state)" = 401
+          test "$(docker exec app id -un)" = app
+      - name: It runs as on the hackathon sandbox, and not there without a PIN
+        run: |
+          printf 'DEMO_PIN=%s\nTRUST_PROXY=1\n' "$(openssl rand -hex 6)" > "$RUNNER_TEMP/flags.env"
+          docker run -d --name sandbox -p 3000:3000 -e PORT=3000 -e TEAM=niramaya -e DATABASE_URL=postgresql://unused -e HCM_URL=https://unused --env-file "$RUNNER_TEMP/flags.env" anomaly-flags
+          curl -sf --retry 20 --retry-delay 2 --retry-all-errors http://localhost:3000/api/health || { docker logs sandbox; exit 1; }
+          curl -sf http://localhost:3000/ | grep -q '<div id="root"'
+          docker exec sandbox python -c "import anthropic"
+          if timeout 60 docker run --name nopin -e TEAM=niramaya anomaly-flags; then echo "started without a PIN"; exit 1; fi
+          docker logs nopin 2>&1 | grep -q "DEMO_PIN needs"

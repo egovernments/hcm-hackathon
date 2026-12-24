@@ -146,7 +146,7 @@ two items, with grants that remove the engine's delete rights.
 
 - One shared PIN for all accounts.
 - Sessions, rate limits and the investigation queue are in memory. Run one process only.
-- No database row-level security, no TLS in the app, container runs as root, API schema is publicly readable.
+- No database row-level security, no TLS in the app, API schema is publicly readable.
 - No backup tool for the SQLite database.
 - No penetration test, dependency audit or load test.
 

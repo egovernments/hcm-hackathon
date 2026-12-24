@@ -2,5 +2,6 @@
 web/dist
 **/__pycache__
 data
-.env
+**/.env*
+**/*.env
 *.db
