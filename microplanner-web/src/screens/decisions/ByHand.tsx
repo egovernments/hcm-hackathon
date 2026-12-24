@@ -27,7 +27,11 @@ export function ByHand(props: ByHandProps) {
   const rows = placesToEnter(issue, places);
   const [shown, more] = useShown(6, issue.id);
   if (!rows.length) return null;
-  if (issue.rule === "default_value_used" || issue.rule === "distance_to_old_site")
+  if (
+    issue.rule === "default_value_used" ||
+    issue.rule === "depot_distance_zero" ||
+    issue.rule === "distance_to_old_site"
+  )
     return <Values {...props} rows={rows} />;
   return (
     <div className="by-hand">
@@ -77,7 +81,7 @@ function Values({ planId, issue, vehicles, reason, onChanged, rows }: ByHandProp
   const field = issue.field ?? (issue.rule === "default_value_used" ? "transport_mode" : "distance_to_site_km");
   const ask = ENTER[field] ?? { words: (name: string) => name };
   const choices = field === "access" ? ACCESS_CODES : vehicles;
-  const isSite = issue.rule === "default_value_used";
+  const isSite = issue.rule === "default_value_used" || issue.rule === "depot_distance_zero";
   const entered = rows.flatMap(({ key }) => {
     const text = values[key] ?? "";
     const value = ask.codes ? text || null : parseNumber(text);

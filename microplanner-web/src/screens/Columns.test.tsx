@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { ColumnMapping, Mapping, ValueMapping } from "../api/types";
 import { makePlan } from "../test/fixtures";
-import { Columns } from "./Columns";
+import { Columns, leftOutWords } from "./Columns";
 
 function makeValue(over: Partial<ValueMapping>): ValueMapping {
   return {
@@ -144,5 +144,14 @@ describe("A column the plan has no use for", () => {
     await show(withColumn(kept));
     await userEvent.click(screen.getByRole("button", { name: "Change the name" }));
     expect(screen.getByLabelText("Name in the plan")).toHaveValue("Storage");
+  });
+});
+
+describe("a sheet that is left out", () => {
+  it("says why in the words of this screen, and what to do", () => {
+    expect(leftOutWords("No column for settlement and population")).toBe(
+      "we found no column for the villages and their people. If they are here under another name, use this sheet and choose the columns.",
+    );
+    expect(leftOutWords("Not part of the plan")).toBe("Not part of the plan");
   });
 });

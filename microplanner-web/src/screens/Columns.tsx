@@ -122,7 +122,13 @@ export function Columns({ plan, onChange }: { plan: Microplan; onChange: () => P
         <button className="b" disabled={!m.ready || action.busy} onClick={() => void matchPlaces()}>
           {action.busy ? "Working…" : "Next: match places with HCM"}
         </button>
-        {!m.ready && <span className="muted">Confirm or leave out every sheet first.</span>}
+        {!m.ready && (
+          <span className="muted">
+            {m.sheets.length > 0 && m.sheets.every((s) => s.status === "ignored")
+              ? "Every sheet is left out, so there is nothing to plan with. Use the sheet with the villages and their people, or add another file."
+              : "Confirm or leave out every sheet first."}
+          </span>
+        )}
       </div>
     </>
   );
@@ -152,12 +158,18 @@ function SheetCard(props: {
         <div className="grow">
           <h3 className="flush">{props.fileName}</h3>
           <span className="muted small">
-            Sheet “{sheet.sheet_name}” · header on row {sheet.header_row_number ?? "?"}
+            Sheet “{sheet.sheet_name}” ·{" "}
+            {sheet.header_row_number === null ? "no header row found" : `header on row ${sheet.header_row_number}`}
             {sheet.rows_kept !== null && ` · ${sheet.rows_kept} rows used, ${sheet.rows_skipped} skipped`}
           </span>
         </div>
         {sheet.status === "used" && <Chip tone="green">Confirmed ✓</Chip>}
         {sheet.status === "ignored" && <Chip>Left out</Chip>}
+        {sheet.status === "ignored" && !open && (
+          <button className="s small" disabled={props.busy} onClick={() => void props.onHeaderRow(null)}>
+            Use this sheet
+          </button>
+        )}
         {sheet.status === "pending" &&
           (toCheck ? (
             <Chip tone="amber">{plural(toCheck, "column")} to check</Chip>
@@ -168,6 +180,10 @@ function SheetCard(props: {
           {open ? "Hide columns" : "See columns"}
         </button>
       </div>
+
+      {sheet.status === "ignored" && sheet.ignore_reason && (
+        <p className="muted small flush">Why it is left out: {leftOutWords(sheet.ignore_reason)}</p>
+      )}
 
       {sheet.open_points.length > 0 && (
         <div className="note" style={{ marginTop: 12 }}>
@@ -437,4 +453,12 @@ function ValuesCard({
       </div>
     </div>
   );
+}
+
+/** The server's reason, in the words of this screen. */
+export function leftOutWords(reason: string): string {
+  const missing = /^No column for (.+)$/i.exec(reason.trim());
+  if (!missing) return reason;
+  const fields = (missing[1] ?? "").replace("settlement", "the villages").replace("population", "their people");
+  return `we found no column for ${fields}. If they are here under another name, use this sheet and choose the columns.`;
 }

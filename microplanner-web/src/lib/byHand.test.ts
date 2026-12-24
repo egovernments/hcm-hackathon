@@ -50,3 +50,18 @@ describe("placesToEnter", () => {
     expect(names("village_not_in_plan", { villages: [null, {}] })).toEqual([]);
   });
 });
+
+describe("a site 0 km from its depot (L9)", () => {
+  it("asks the distance for each site the question names", () => {
+    const sites = [
+      makePlace({ id: "loc_s1", level: "site", name: "Site A", served_by_id: null }),
+      makePlace({ id: "loc_s2", level: "site", name: "Site B", served_by_id: null }),
+    ];
+    const issue = makeIssue({
+      rule: "depot_distance_zero",
+      field: "depot_distance_km",
+      evidence: { site_count: 1, location_ids: ["loc_s2"] },
+    });
+    expect(placesToEnter(issue, sites).map((r) => r.name)).toEqual(["Site B"]);
+  });
+});

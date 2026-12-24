@@ -53,6 +53,8 @@ TRANSPORT = "transport_suggestion"
 ASSUMED = "default_value_used"
 EMPTY_SITE = "site_without_villages"
 OLD_DISTANCE = "distance_to_old_site"
+ZERO_DEPOT = "depot_distance_zero"
+DEPOT = "depot_distance_km"
 # Raised once by a rebuild; only the user closes them.
 LOST = "user_numbers_lost"
 LOST_CHANGES = "user_changes_lost"
@@ -65,6 +67,7 @@ NUMBER_RULES = (
     ASSUMED,
     EMPTY_SITE,
     OLD_DISTANCE,
+    ZERO_DEPOT,
     *area_types.RULES,
 )
 
@@ -216,6 +219,7 @@ def check_numbers(session: Session, microplan_id: str, fields: PlanFields, rates
         *_not_calculated(session, microplan_id, fields),
         *(i for check in fields.profile.rate_checks for i in _file_rate(session, microplan_id, check, rates)),
         *_assumed(session, microplan_id, fields),
+        *_zero_depot(session, microplan_id),
         *area_types.area_type_issues(session, microplan_id, fields),
         *_transport(session, microplan_id, fields, rates),
         *_empty_sites(session, microplan_id),
@@ -399,6 +403,39 @@ def _file_rate(session: Session, microplan_id: str, check: RateCheck, rates: Rat
                 "in_plan": round(ours),
             },
             suggested_fix={"command": "set_assumption", "key": check.rate, "value": fits},
+        )
+    ]
+
+
+def _zero_depot(session: Session, microplan_id: str) -> list[NewIssue]:
+    """Sites that need trips but are 0 km from the depot: their transport would cost nothing. Often the file
+    has the real distance elsewhere (a total row) and 0 on the village rows. A user who sets 0 means it."""
+    depot, trips = aliased(LocationValue), aliased(LocationValue)
+    stmt = (
+        select(Location.id, Location.name)
+        .join(depot, and_(depot.location_id == Location.id, depot.field == DEPOT))
+        .join(trips, and_(trips.location_id == Location.id, trips.field == "trips"))
+        .where(
+            Location.microplan_id == microplan_id,
+            Location.level == LocationLevel.SITE,
+            depot.updated_by.is_(None),
+            as_number(depot.final_value) == 0,
+            as_number(trips.final_value) > 0,
+        )
+        .order_by(Location.name, Location.id)
+    )
+    sites = session.execute(stmt).all()
+    if not sites:
+        return []
+    return [
+        _warning(
+            ZERO_DEPOT,
+            f"{len(sites)} site(s) are 0 km from the depot, so bringing their stock costs nothing: "
+            f"{some(name for _, name in sites)}. Set the real distance for each, or keep 0 if the stock is "
+            "already at the site.",
+            (id_ for id_, _ in sites),
+            {"site_count": len(sites), "location_ids": [id_ for id_, _ in sites][:KEPT_IN_EVIDENCE]},
+            field=DEPOT,
         )
     ]
 

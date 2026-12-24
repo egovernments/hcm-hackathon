@@ -197,3 +197,38 @@ def test_settlements_at_any_depth_and_search(tmp_path: Path) -> None:
     assert search(SETTLEMENT, "new_hanagodu") == ["New Hanagodu"]
     assert search(SETTLEMENT, "Hanagudu")[0] == "Hanagodu"  # nothing contains it: the closest
     assert search(HEALTH_AREA, "hana") == []
+
+
+# ---------------------------------------------------------------- health centres and typos (the KRIM test)
+def _typo(name: str, *hcm: str, level: str = SETTLEMENT) -> tuple[str, str | None]:
+    """With the typo rule on, as the matching of a plan uses it."""
+    pool = Pool([BoundaryNode(code=f"C{i}", name=n, level="X") for i, n in enumerate(hcm)], level)
+    found = match_name(name, pool, auto=92, suggest=70, typo=88)
+    return found.status.value, found.candidates[0].node.name if found.candidates else None
+
+
+@pytest.mark.parametrize(
+    "written", ["CS BEMANGARA", "cs Bemangara", "Centre de santé Bemangara", "CSI BEMANGARA"]
+)
+def test_a_health_centre_is_its_health_area(written: str) -> None:
+    """ "CS" (centre de santé) says what kind of place it is, like PHC: it is not part of the name."""
+    assert _outcome(written, "BEMANGARA", "DADJILE", level=HEALTH_AREA) == ("matched", "BEMANGARA")
+
+
+def test_a_typo_is_matched_when_nothing_else_comes_close() -> None:
+    assert _outcome("Muavuu", "Muavu", "Kinsoko") == ("suggested", "Muavu")  # without the rule: asked
+    assert _typo("Muavuu", "Muavu", "Kinsoko") == ("matched", "Muavu")
+    assert _typo("BAOKRIM-KRIM", "BAeKRIM-KRIM", "DADJILE") == ("matched", "BAeKRIM-KRIM")
+
+
+@pytest.mark.parametrize(
+    ("name", "hcm"),
+    [
+        ("Kalgoa 11", ("Kalgoa 1", "Dembe")),  # another number: another village
+        ("New Mouroumba", ("Mouroumba", "Dembe")),  # a word more: another village
+        ("Kinskoo", ("Kinsoko", "Kinsoka")),  # two come close: the user chooses
+        ("Ntulaa", ("Ntuala", "Dembe")),  # 83%: too far for a typo
+    ],
+)
+def test_what_is_not_only_a_typo_is_still_asked(name: str, hcm: tuple[str, ...]) -> None:
+    assert _typo(name, *hcm)[0] != "matched"

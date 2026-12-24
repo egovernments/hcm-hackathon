@@ -35,6 +35,7 @@ export function placesToEnter(issue: Issue, places: Location[]): PlaceToEnter[] 
 
   switch (issue.rule) {
     case "default_value_used":
+    case "depot_distance_zero":
     case "distance_to_old_site":
       return ofPlan.map((p) => row(p));
     case "site_without_position":
