@@ -18,6 +18,7 @@ export const CAUSES = [
 ];
 const TIPS = new Map(CAUSES.map(([code, label, tip]) => [code, { label, tip }]));
 export const causeLabel = (code) => (code && code !== "none" ? TIPS.get(code)?.label : null) || null;
+export const tipFor = (code) => TIPS.get(code)?.tip || "";
 const percent = (r) => Math.round((100 * r.reached) / r.target);
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
