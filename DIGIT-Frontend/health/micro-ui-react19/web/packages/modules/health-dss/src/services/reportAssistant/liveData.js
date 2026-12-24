@@ -12,7 +12,7 @@ const MAX_AREAS = 40;
 export const toReport = (t, template, areas) => ({
   id: template.code,
   name: templateName(t, template),
-  description: template.explainCode ? labelOf(t, template.explainCode) : templateName(t, template),
+  description: template.explainCode ? labelOf(t, template.explainCode, templateName(t, template)) : templateName(t, template),
   prompts: [
     template.filters.includes("date_range") && { id: "period", label: RA.A_PERIOD, text: RA.Q_PERIOD, options: PERIODS },
     areas.length > 0 && {

@@ -6,6 +6,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Listed values in words
 - Fixed: report files, sheet names and preview rows showed codes such as `BENEFICIARY_REFUSED`. Values listed in the template file now read as words in the user's language. A code that is not listed stays as it is.
+### Report names and columns in the user's language
+- Fixed: the screen showed report names, column headings and "How this was calculated" in English words made from the codes. It now carries the service's English, French and Portuguese wording, and a test fails when the two differ. Wording from HCM still comes first.
+
 ### Browser pop-ups
 - Every dashboard page offers to turn on notifications until the user answers; "Not now" is remembered in the browser. A desktop message now has an icon and stays until it is clicked, closed or dealt with on the page.
 
