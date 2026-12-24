@@ -143,7 +143,7 @@ export function makeBrief({ line, item, answer, sorter = null, log = () => {}, e
   }
   function hangUp(why) {
     return closing ??= (async () => { still(); quiet(); judge?.drop(); over = why; if (phase !== "answered") phase = "ending"; const cut = partial; tell(); let last = null; try { last = await line.finish(); } catch { /* the line is gone anyway */ }
-      const rest = clean(last || cut || "").trim(); if (rest && !result && !waiting && !mostlyOwn(rest, all.join(" ")) && !maybeOwn(rest, own)) { said.push({ who: "caller", text: rest }); spoke = true; } // hung up in mid-sentence
+      const rest = clean(last?.text ?? cut ?? "").trim(); if (rest && !result && !waiting && !mostlyOwn(rest, all.join(" ")) && !maybeOwn(rest, own)) { said.push({ who: "caller", text: rest }); spoke = true; } // hung up in mid-sentence
       if (waiting) await waiting; if (!result) { const own = ownPart(said.filter((s) => s.who === "caller").map((s) => ({ text: s.text, typed: s.typed === true }))), r = await Promise.resolve(noAnswer(own && { words: own.words, typed: own.typed })).catch(() => null); if (own) kept = r?.kept === true ? (own.whole ? true : "partly") : false; } phase = "over"; tell(); })();
   }
   return {

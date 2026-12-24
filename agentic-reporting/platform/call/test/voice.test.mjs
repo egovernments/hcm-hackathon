@@ -59,3 +59,16 @@ test("the key: only at Deepgram. No words, tokens or key in the log, files or pa
   assert.ok(!/medicine|Belozu|Quebec|secret words/.test(s.server.out), "words in the log"); for (const w of ["heard", "passed_on", "call_ended"]) assert.ok(s.server.out.includes(`"${w}"`), w); assert.ok(!s.server.out.includes(c.started.call));
   assert.ok(dg.asked.length > 3); for (const a of dg.asked) { assert.equal(a.auth, `Token ${KEY}`); assert.match(a.url, /mip_opt_out=true/); if (a.url.startsWith("/v2/listen")) { assert.match(a.url, /redact_usage=true/); assert.match(a.url, /keyterm=Belozu/); } }
 });
+// Last in this file: a call to an officer sends no place names to the listening service, and the test of the key above wants them in every other call.
+test("a call to an officer ends with noise, an unfinished sentence, silence or a broken line: the answer stands once, and the desk keeps running", async () => {
+  const pid = s.server.child.pid, bintu = await phone([]); await bintu.phase("listening"); // somebody else's call goes on all the while
+  for (const [how, words, answer] of [["noise", [], true], ["noise", [], false], ["words", ["A second child has fainted and"], false], ["silence", [], true], ["broken", [], true]]) {
+    dg.words = [...words]; const id = door.ring.start("district", { step: false }), c = await client(s.base).as("district"), up = await c.post(`/api/ring/${id}`, { do: "picked_up", key: "tab-one-1234", told: "all" }); assert.equal(up.status, 201, JSON.stringify(up.json));
+    const path = `/api/calls/${up.json.call}`, ws = new WebSocket(s.base.replace("http", "ws") + up.json.line.path, { headers: { origin: s.base, cookie: c.cookie } }); let asked = false, shut = false; ws.on("message", (d, bin) => { if (bin) return; const m = JSON.parse(d); if (/say: understood/.test(m.text ?? "")) asked = true; if (m.end) ws.send(JSON.stringify({ played: m.end })); }); ws.on("close", () => { shut = true; }); ws.on("error", () => {});
+    await until(() => asked); await new Promise((r) => setTimeout(r, 300)); if (how === "noise") for (let i = 0; i < 20; i++) ws.send(loud()); if (how === "words") for (let i = 0; i < 3; i++) ws.send(loud()); await new Promise((r) => setTimeout(r, 200)); if (how === "broken") { dg.refuse = true; dg.drop(); }
+    try { await c.post(path, { do: answer ? "understood" : "hang_up" }); await until(() => shut, 15000, `${how}: the call didn't end; ${s.server.out.slice(-600)}`); } finally { dg.refuse = false; }
+    await until(() => door.ring.did.length >= 2); assert.equal(door.ring.did.filter((d) => d.startsWith("understood")).length, answer ? 1 : 0, how); if (how === "words") assert.equal(door.ring.words.at(-1)?.words, words[0]);
+    assert.equal(s.server.child.exitCode, null, how); assert.equal((await fetch(`${s.base}/health`)).status, 200);
+  }
+  assert.equal(s.server.child.pid, pid); assert.equal(bintu.view.phase, "listening"); await bintu.act("hang_up"); await bintu.phase("over");
+});
