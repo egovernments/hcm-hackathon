@@ -43,7 +43,7 @@ This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December ever
 6. On the card "Village 12 · Missed children" click "Revisit tomorrow · Team 4". In the plan on the right, Team 4 gains "+96 Village 12" and the line "Revisit Village 12 before 09:00".
 7. Click the step "Change the plan". In "Move work between teams" type 500, then click "Move". Team 1 shows "Not possible", Team 4 shows "Unusual change", and the confirm button reads "Fix 1 problem to confirm".
 8. In "Plan check" click "Remove the moves into Team 1". Click "Validate plan", then "Apply" on the "Better" line. Part of Team 4's work moves to Team 1.
-9. Click "Confirm plan and notify teams". The plan shows "Version 2 · confirmed".
+9. Click "Confirm plan and write the notices". The plan shows "Version 2 · confirmed".
 10. In the left menu click "Team plans for Day 3". There is one card for each team with "Confirmed" and "Notice written for the team lead". The menu of this page also shows "Morning meeting".
 11. In the left menu click "Day 2", then "Day summary": what went well, what went badly, and "What you did about it" with the two decisions.
 12. Click "Day 1". A note says "Day 1 is closed: view only".
@@ -125,7 +125,6 @@ This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December ever
 
 - **Sample figures** are made up (`service/sample.py`). On sample data the supervisor screen shows the figures and wording frozen in the page; decisions and the plan are still stored through the API. So the screen says "Version 2" and "Rules v3" where the service and "Team plans" say version 1 and rules version 4.
 - **The sample "Campaign summary"** is invented for Days 3 to 5 and says so. Its line about a list "handed over for mop-up" is not a feature.
-- **"Plan v2 saved · teams notified"** on the confirm button is old wording. A notice is written. Nothing is sent.
 - **"Waiting · check by 19:00"** is a label. There is no timer.
 - **The phone screens** (`/?prototype`) are pictures.
 - **The practice campaign** is simulated data inside our service.

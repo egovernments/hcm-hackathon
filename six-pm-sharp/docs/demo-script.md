@@ -46,7 +46,7 @@ One person speaks, one person clicks. The person who clicks does not speak.
 | **2:10** | On the Village 12 card click **Revisit tomorrow · Team 4** | "Decisions become tomorrow's plan at once. Team 4's target goes up by ninety-six, and its first instruction is the revisit." |
 | **2:25** | Click the step **Change the plan**. In **Move work between teams** type `500`, click **Move** | "Supervisors are tired at six. I meant 50 and typed 500. Team 1 shows 'Not possible', Team 4 is flagged as an unusual change, and the confirm button is blocked." |
 | **2:45** | Click **Remove the moves into Team 1**, then **Validate plan**, then **Apply** on the "Better" line | "The plan check names the problem and offers the fix. Then it goes one step further: Team 4 is still over what a team can do in a day, so it proposes a better split." |
-| **3:05** | Click **Confirm plan and notify teams** | "Confirmed, as a version. A notice is written for each team and kept in our service. It is not sent to a phone: the button's wording is older than that." |
+| **3:05** | Click **Confirm plan and write the notices** | "Confirmed, as a version. A notice is written for each team and kept in our service. It is not sent to a phone." |
 | **3:15** | In the left menu click **Team plans for Day 3** | "One card for each team: its target and what to do first. Tomorrow morning the supervisor briefs the teams from this page." |
 | **3:30** | Click **Day 2**, then **Day summary**, then **Campaign summary** | "The day ends with what went well, what went badly and what was done about it. On sample data the campaign summary is an invented result, and it says so." |
 | **3:45** | Switch to tab 2: the deployed address, **End of day** | "The same service, deployed, reading the shared database read-only: one ward of one campaign, six teams, counts only. Today comes from the campaign's dates. This campaign is over, so for a demonstration the day is moved by hand with the box in the left menu. Two of the nine rules, missed children and another team in the area, are not read on real data yet. The same screen is also a page inside the HCM Console." Read the risks on the screen. Then the one sentence from §1. |
@@ -101,7 +101,6 @@ Do not fix anything in front of the audience.
 |---|---|---|
 | Sample walk-through, real proof | The team decides otherwise | If the whole demo moves to real data, §3 must be rewritten: Team 5, Team 6, Village 12 and the 500 move are sample cases |
 | 1:50 "here I press the button" | The follow-up by the next run is built in the service. On the sample screen the button is still pressed by hand | If a second run on the screen reopens the risk in rehearsal: "The next run reopened it by itself", and start a run instead of pressing No reply |
-| 3:05 "the button's wording is older" | The confirm button on the sample screen stops saying "teams notified" | Drop the sentence |
 | 3:45 which day is "Today" on the deployed tab | The demonstration box is used, or `TODAY` is changed | Read the day the left menu marks "Today" |
 | 3:45 "two of the nine rules are not read" | Missed children or another team's area is read on real data | Read the risks that are on the screen |
 | Any figure | Any change to the read layer or the rules | Read what the screen shows. Recount the tests |
