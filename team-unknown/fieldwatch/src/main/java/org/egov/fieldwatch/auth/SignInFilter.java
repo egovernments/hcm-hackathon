@@ -15,7 +15,7 @@ import org.springframework.web.util.UrlPathHelper;
  * The user's areas are read from the assignment table on each call, so a changed assignment applies at once.
  */
 @Component
-class SignInFilter extends OncePerRequestFilter {
+public class SignInFilter extends OncePerRequestFilter {
     static final String LOGIN = "/api/login";
     private static final String BEARER = "Bearer ";
 
@@ -49,7 +49,7 @@ class SignInFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    static Optional<String> token(HttpServletRequest request) {
+    public static Optional<String> token(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
         if (header == null || !header.startsWith(BEARER)) return Optional.empty();
         String token = header.substring(BEARER.length()).trim();

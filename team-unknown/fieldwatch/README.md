@@ -25,6 +25,28 @@ new image: Spring reads `fieldwatch.tuning.stock.lookback-days` from `FIELDWATCH
 dots to underscores, dashes dropped). The rule thresholds are in `rules.yaml`; `FIELDWATCH_RULES_FILE=file:/path/rules.yaml`
 uses another file. What the rules measure is in the folder `signals`; `FIELDWATCH_SIGNAL_FILES=file:/path/signals/*.yaml` uses another one. The campaign's numbers that can be asked about are in the folder `figures` (see [AI.md](AI.md)). Passwords, the salt and hashes never go in that file: set them in the environment only.
 
+## Many campaigns and states in one service
+
+One service runs `FIELDWATCH_CAMPAIGN` and any number of others beside it, of the same state or of other states:
+
+```
+FIELDWATCH_CAMPAIGNS_MORE=bb:CMP-2026-01-10-000002:2026-01-15:Africa/Lagos,aa:CMP-2026-01-20-000003:2026-01-22
+```
+
+Each entry is `tenant:campaign:day`, with its time zone at the end when it differs from `FIELDWATCH_TIMEZONE`. Empty, nothing changes.
+
+- **Kept apart.** HCM gives each state its own schema (`MultiStateInstanceUtil`). We give each campaign one, such as `fieldwatch_bb_cmp_2026_01_10_000002`:
+  its own flags, rules, users, sign-ins, clock, timers and emails. Only the web server is shared, so no query can reach another state by mistake.
+- **The calls stay the same.** The token decides which campaign answers. A `tenantId` of another state is refused with `TENANT_ID_INVALID`, as before.
+- **Signing in.** It is the first campaign that has the user. When a name exists in more than one, type `cm@bb` (state) or
+  `cm@CMP-2026-01-10-000002` (campaign). HCM's own sign-in field `tenantId` works too.
+- **Our database.** The engine makes a missing schema when its login may. Otherwise an admin adds it first:
+  `CREATE SCHEMA fieldwatch_bb_cmp_2026_01_10_000002 AUTHORIZATION fieldwatch`. Until then that campaign is left out with an error in the log, and the others run.
+- **Cost.** Each one takes up to `FIELDWATCH_CAMPAIGNS_CONNECTIONS` (3) connections to our database and holds its campaign day in memory.
+- **Not yet.** All of them use the same rules file, limits, boundary levels and mail settings. A manager of two campaigns signs in to each.
+
+The code is in `campaigns`: `CampaignEngine` starts one with Spring settings of its own, and `CampaignRouter` hands it its calls.
+
 ## Sign-in and areas
 
 - `POST /api/login` with `{"user_id": "...", "password": "..."}` returns a token for 12 hours. Send it as
@@ -157,6 +179,7 @@ and in a comment on the pull request.
 | `api` | Padma | The `/api` calls, flag rules (`FlagService`), allowed moves (`Move`), context fields (`ContextRules`) |
 | `web` | Shivam | The calls in the style of the HCM services: models, controllers, and the checks and errors in `web.access` |
 | `checks` | Ramya, Shivam | `RuleRunner` runs every rule, `ConfiguredSignal` every signal file. The other signals in `checks.signals` are still Java |
+| `campaigns` | Shivam | More campaigns in the same service, of this state or others |
 | `engine`, `store`, `config` | Shivam | Reading HCM's database, campaign clock, run loop, flag store, settings |
 | `alerts` | Shivam | Decides which alert is due and hands it to HCM's mail service. Late flags are reported in `FindingStore` |
 | `resources/rules.yaml` | Ramya | The rules and limits a new flag store starts with |
@@ -243,7 +266,7 @@ One class, `ConfiguredSignal`, runs every file in `resources/signals`. A file ha
 The campaign records come from HCM's own Postgres tables, through the read-only `DATABASE_URL`. The flags are in our own
 schema (`FIELDWATCH_DB_URL`), with a login that may write there, because the `DATABASE_URL` login cannot.
 
-- `hcm.query(sql, row)` runs one SELECT in the schema of the state in `FIELDWATCH_TENANT`, so table names need no prefix.
+- `hcm.query(sql, row)` runs one SELECT in the schema of the campaign's state, so table names need no prefix.
   It can use `:tenant`, `:campaign`, `:salt`, `:day_start`, `:day_end` and `:replay_end`.
 - `hcm.areas()` gives the area path of every project in the campaign. Select `projectid` (or `referenceid` for stock), look it
   up there and skip rows it does not contain. Do not join `project` in SQL: Postgres misjudges that join and it takes minutes.

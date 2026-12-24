@@ -22,6 +22,10 @@ public class Viewers {
         return () -> find(token);
     }
 
+    public boolean isSignedIn(String token) {
+        return sessions.find(token).isPresent();
+    }
+
     /** The user this token belongs to, with the areas they have now. */
     public Optional<Viewer> find(String token) {
         return sessions.find(token).map(s -> new Viewer(s.userId(), assignments.of(s.userId())));
