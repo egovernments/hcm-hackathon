@@ -51,7 +51,9 @@ const lastDay = (event, first, timeZone) => {
  * like a meeting or a private event. Repeating events are left out, and so are this calendar's own.
  */
 export const readEvents = (text, { timeZone, districts, findDistrict }) => {
-  const letters = "\\p{L}\\p{N}", named = [...new Set(districts.map((d) => d.name))].filter((n) => typeof findDistrict(n) === "string").map((n) => [new RegExp(`(?<![${letters}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![${letters}])`, "iu"), findDistrict(n)]);
+  const letters = "\\p{L}\\p{N}", named = [...new Set(districts.map((d) => d.name))].filter((n) => typeof findDistrict(n) === "string").sort((a, b) => b.length - a.length).map((n) => [new RegExp(`(?<![${letters}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![${letters}])`, "giu"), findDistrict(n)]);
+  // The longest name first, and each word once, so that "Bellary North" is not also read as "Bellary"
+  const placesIn = (words) => [...new Set(named.flatMap(([re, code]) => { const left = words.replace(re, "\n"), isThere = left !== words; words = left; return isThere ? [code] : []; }))];
   const seen = new Set();
   return eventsIn(text).flatMap((event) => {
     const uid = event.UID?.value.trim() ?? "", first = readTime(event.DTSTART, timeZone);
@@ -59,7 +61,7 @@ export const readEvents = (text, { timeZone, districts, findDistrict }) => {
     seen.add(uid);
     const [title, place, about] = ["SUMMARY", "LOCATION", "DESCRIPTION"].map((k) => plain(event[k]?.value ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
     const start = first.day, end = lastDay(event, first, timeZone), days = daysBetween(start, end) + 1, category = typeIn(title, about);
-    const found = [...new Set(named.filter(([re]) => re.test(`${title}\n${place}\n${about}`)).map(([, code]) => code))];
+    const found = placesIn(`${title}\n${place}\n${about}`);
     return [{
       reference: `ics-${createHash("sha256").update(uid).digest("hex").slice(0, 32)}`, name: title.slice(0, 120) || "Untitled event", start, end, cancelled: /^cancelled$/i.test(event.STATUS?.value.trim() ?? ""),
       category, districts: found, note: [place, about].filter(Boolean).join(". ").slice(0, 200), likely: (!first.time || days > 1) && Boolean(category || found.length || days > 1),
