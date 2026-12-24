@@ -114,6 +114,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Chat: one step at a time
 - The chat no longer picks Excel by itself: until the user names a file type, its buttons carry the types to choose from (`formats`).
 - A chat opens with an insight about the areas below when there is none for the user's own area.
+- Fixed: "Which area has the lowest coverage?" named the user's whole area when only one area lies directly below the top. The next level with several areas is compared; the same holds for the highest.
 - A question about progress is answered with the overall coverage.
 - A report without rows, a very large report and a refusal each come with choices for what to do next. `REPORT_CHAT_LEVEL_TRIES` caps the search for an area type that has rows.
 - "Who has not synced their device?" is offered for the report of unsynced devices.

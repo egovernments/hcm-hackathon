@@ -344,6 +344,22 @@ class ChatTests {
         assertThat(say(national, session, "how many reached overall").get("text").asString()).matches("Reached overall in cycle \\d+: \\d+\\.");
     }
 
+    @Test
+    void lowestAndHighestCompareTheAreasBelowTheOnlyOneAtTheTop() throws Exception {
+        String session = open(national);
+        for (List<Object> filters : List.of(List.<Object>of(), List.<Object>of(filter("boundary_level", List.of("COUNTRY"))))) {
+            for (String ask : List.of("LOWEST", "HIGHEST")) {
+                model("answer_question", coverage("filters", filters, "column", "coverage_pct", "ask", ask));
+                JsonNode answer = say(national, session, "Which area has the " + ask + " coverage?");
+                assertThat(answer.get("text").asString()).containsPattern("(River District|N_D2): \\d");
+                Map<String, Object> held = Map.of("tenantId", "north", "contextId", "n0", "format", "CSV",
+                        "specRef", answer.at("/actions/0/ref").asString());
+                assertThat(body(call("reports/_preview", national, Map.of("spec", held)).andExpect(status().isOk()))
+                        .at("/preview/spec/filters/boundary_level/values/0").asString()).isEqualTo("DISTRICT");
+            }
+        }
+    }
+
     static Map<String, Object> filter(String key, List<String> values) {
         Map<String, Object> filter = new HashMap<>(Map.of("key", key, "values", values));
         filter.put("from", null);

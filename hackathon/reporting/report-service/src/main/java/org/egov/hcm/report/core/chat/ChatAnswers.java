@@ -27,6 +27,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class ChatAnswers {
 
+    /** The sentence, the number of areas it is about and their level. */
+    public record Answer(String text, long areas, int level) {
+    }
+
     private static final String CYCLE = "cycle";
     private static final String SENTENCE = "HCM_CHAT_ANSWER_";
     private static final Set<ColumnType> NUMERIC = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
@@ -41,7 +45,7 @@ public class ChatAnswers {
         this.labels = labels;
     }
 
-    public String answer(ResolvedSpec spec, String columnKey, String ask, String locale) {
+    public Answer answer(ResolvedSpec spec, String columnKey, String ask, String locale) {
         ResolvedSheet sheet = spec.sheets().stream().filter(s -> s.layout() == Layout.AGGREGATE && s.splitBy() == null)
                 .filter(s -> s.groupBy().contains(SpecResolver.BOUNDARY) && Set.of(SpecResolver.BOUNDARY, CYCLE).containsAll(s.groupBy()))
                 .filter(s -> s.column(columnKey).filter(c -> NUMERIC.contains(c.definition().type()) && c.repeatPer() == null
@@ -55,7 +59,7 @@ public class ChatAnswers {
             }
         });
         if (rows.isEmpty()) {
-            return Messages.text(locale, SENTENCE + "NONE", Map.of());
+            return new Answer(Messages.text(locale, SENTENCE + "NONE", Map.of()), 0, sheet.boundaryLevel());
         }
         BigDecimal cycle = !sheet.groupBy().contains(CYCLE) ? null
                 : rows.stream().map(r -> r.number(CYCLE)).filter(c -> c != null).max(BigDecimal::compareTo).orElse(null);
@@ -63,9 +67,10 @@ public class ChatAnswers {
         String inCycle = cycle == null ? "" : "_CYCLE";
         String cycleNumber = cycle == null ? "" : cycle.stripTrailingZeros().toPlainString();
         String measure = name(spec, locale, column.definition().labelCode(), columnKey.replace("_pct", " percentage").replace('_', ' '));
+        long areas = latest.stream().map(Row::path).distinct().count();
         if (ask.equals("OVERALL")) {
-            return Messages.text(locale, SENTENCE + "OVERALL" + inCycle,
-                    Map.of("measure", measure, "cycle", cycleNumber, "value", format(overall(spec, column, latest), column)));
+            return new Answer(Messages.text(locale, SENTENCE + "OVERALL" + inCycle,
+                    Map.of("measure", measure, "cycle", cycleNumber, "value", format(overall(spec, column, latest), column))), areas, sheet.boundaryLevel());
         }
         int direction = ask.equals("LOWEST") ? 1 : -1;
         BigDecimal best = latest.stream().map(r -> r.number(columnKey)).min((a, b) -> direction * a.compareTo(b)).orElseThrow();
@@ -74,8 +79,8 @@ public class ChatAnswers {
         String place = name(spec, locale, places.getFirst(), places.getFirst());
         String answer = Messages.text(locale, SENTENCE + (ask.equals("LOWEST") ? "LOWEST" : "HIGHEST") + inCycle,
                 Map.of("measure", measure, "cycle", cycleNumber, "place", place, "value", format(best, column)));
-        return places.size() == 1 ? answer
-                : answer + " " + Messages.text(locale, SENTENCE + "TIED", Map.of("count", Integer.toString(places.size() - 1)));
+        return new Answer(places.size() == 1 ? answer
+                : answer + " " + Messages.text(locale, SENTENCE + "TIED", Map.of("count", Integer.toString(places.size() - 1))), areas, sheet.boundaryLevel());
     }
 
     private BigDecimal overall(ResolvedSpec spec, SpecColumn column, List<Row> rows) {

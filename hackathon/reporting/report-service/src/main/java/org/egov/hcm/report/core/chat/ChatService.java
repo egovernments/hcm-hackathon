@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 import org.egov.hcm.report.adapter.projecttree.BoundaryChildren;
 import org.egov.hcm.report.core.Idempotency;
 import org.egov.hcm.report.core.audit.Audit;
+import org.egov.hcm.report.core.chat.ChatAnswers.Answer;
 import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterRef;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
@@ -622,11 +623,32 @@ public class ChatService {
 
     private Outcome answer(Identity identity, ResolvedScope scope, Session session, JsonNode input) {
         ReportSpec asked = tools.spec(input, scope, session.locale(), session.timezone());
-        ResolvedSpec spec = specs.resolve(asked, scopes.resolve(identity, session.contextId(), asked.getBoundaryCodes(),
-                ObjectTypeEnum.CHAT_SESSION, session.id().toString()));
-        String text = answers.answer(spec, input.path("column").asString(), input.path("ask").asString(), session.locale());
+        ResolvedScope narrowed = scopes.resolve(identity, session.contextId(), asked.getBoundaryCodes(), ObjectTypeEnum.CHAT_SESSION,
+                session.id().toString());
+        String column = input.path("column").asString();
+        String ask = input.path("ask").asString();
+        ResolvedSpec spec = specs.resolve(asked, narrowed);
+        Answer answer = answers.answer(spec, column, ask, session.locale());
+        String levelFilter = filterOf(asked, FilterType.BOUNDARY_LEVEL).orElse(null);
+        // One area is not lowest or highest of anything, and the top may have no target: compare the next level with several areas.
+        for (int level = answer.level() + 1; answer.areas() < 2 && !ask.equals("OVERALL") && levelFilter != null
+                && level <= config.boundaryTypes().size(); level++) {
+            Map<String, FilterValue> filters = new LinkedHashMap<>(asked.getFilters() == null ? Map.of() : asked.getFilters());
+            filters.put(levelFilter, new FilterValue().values(List.of(config.boundaryTypes().get(level - 1))));
+            ResolvedSpec deeper;
+            try {
+                deeper = specs.resolve(json.convertValue(asked, ReportSpec.class).filters(filters), narrowed);
+            } catch (ReportException e) {
+                break;
+            }
+            Answer compared = answers.answer(deeper, column, ask, session.locale());
+            if (compared.areas() > 1) {
+                spec = deeper;
+                answer = compared;
+            }
+        }
         String ref = "chat-" + UUID.randomUUID();
-        return new Outcome(message(session, TypeEnum.ANSWER, Grounding.plain(text, MAX_TEXT),
+        return new Outcome(message(session, TypeEnum.ANSWER, Grounding.plain(answer.text(), MAX_TEXT),
                 List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE").formats(formats(asked, 0)))), spec.toSpec(), ref);
     }
 
