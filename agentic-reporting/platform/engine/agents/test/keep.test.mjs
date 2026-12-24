@@ -21,7 +21,7 @@ function set({ paid = true, standBy = null } = {}) {
 }
 const SAYS = [["report.received", { channel: "sms" }], ["report.received", { channel: "call", kind: "other", confirmed: true }], ["stock.reported_out", { channel: "sms" }], ["refusal.reported", { channel: "sms", count: 12 }], ["side_effect.reported", { channel: "sms" }]];
 
-const CLEAR = ["We ran out of SPAQ and a child vomited", "A boy has fever"], DOUBTFUL = ["We ran out of SPAQ. Something strange happened at the second house", "The goats ate our lists", "Musa has the key"];
+const CLEAR = ["We ran out of SPAQ and a child vomited", "A boy has fever"], DOUBTFUL = ["We ran out of SPAQ. Something strange happened at the second house", "The goats ate our lists", "Ibrahim has the key"];
 const HEALTH = /may be about somebody's health|side effect was reported/, NOBODY = /Nobody has checked this message\. Please read it\./;
 test("a clear and a doubtful sentence, from every door: nothing is sent, and the boss gets the sentence that fits", async () => {
   for (const paid of [true, false]) for (const text of [...CLEAR, ...DOUBTFUL]) for (const [type, data] of SAYS) {
@@ -29,8 +29,8 @@ test("a clear and a doubtful sentence, from every door: nothing is sent, and the
     const name = `${type}: ${text}`, clear = CLEAR.includes(text) || type === "side_effect.reported", said = w.sent.map((m) => m.body), log = w.all();
     assert.deepEqual(asked, [], name); assert.equal(w.all("agent.called").length, 0, name);
     assert.equal(said.filter((x) => HEALTH.test(x)).length, clear ? 1 : 0, `${name}\n${said.join("\n")}`); assert.equal(said.filter((x) => NOBODY.test(x)).length, clear ? 0 : 1, `${name}\n${said.join("\n")}`);
-    assert.ok(said.every((x) => !/vomit|fever|purple|goats|Musa|illness/.test(x)), name);
-    for (const e of w.all("agent.failed")) { assert.deepEqual([e.data.result, e.data.model, e.data.last], ["kept_from_model", null, true]); assert.doesNotMatch(JSON.stringify(e.data), /vomit|fever|purple|goats|Musa/); }
+    assert.ok(said.every((x) => !/vomit|fever|purple|goats|Ibrahim|illness/.test(x)), name);
+    for (const e of w.all("agent.failed")) { assert.deepEqual([e.data.result, e.data.model, e.data.last], ["kept_from_model", null, true]); assert.doesNotMatch(JSON.stringify(e.data), /vomit|fever|purple|goats|Ibrahim/); }
     assert.equal(aboutHealth(log), clear ? "yes" : "unchecked", name);
   }
 });

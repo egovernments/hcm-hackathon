@@ -64,7 +64,8 @@ test("a typed yes is stored as typed, in the officer's own call and in the desk'
 test("a name, a number or anything else that was said never gets into the message", async (t) => {
   const { e } = await shown(t);
   const c = W.check(people.district, { place: BELOZU, medicine: "call Musa on 08031234567", quantity: "as many as you can", again: true }); assert.deepEqual(c.left_out, ["medicine", "quantity"]); assert.match(c.question, /^I can't pass on that name of a medicine\. I can't pass on that amount\./);
-  ask(people.district, { place: BELOZU, medicine: "call Musa on 08031234567", quantity: "as many as you can", again: true }); await e.rest(); assert.ok(!/Musa|0803|many/.test(JSON.stringify(requests(e).at(-1)) + JSON.stringify(core.read({ type: "warehouse.wanted" }))));
+  // Not only "0803": a hash in the log holds these four digits by chance about once in 140 runs.
+  ask(people.district, { place: BELOZU, medicine: "call Musa on 08031234567", quantity: "as many as you can", again: true }); await e.rest(); assert.ok(!/Musa|0803[ -]?123|many/.test(JSON.stringify(requests(e).at(-1)) + JSON.stringify(core.read({ type: "warehouse.wanted" }))));
 });
 
 test("nobody else has reported a shortage: the desk says before the yes that the state manager decides, and the officer can't say that yes", async (t) => {

@@ -140,7 +140,24 @@ const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, 
 const NUMBER = new RegExp(`^${NUM}$`), WAYS = SAID.map((s) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, "gu"));
 const EVERYDAY = /^(?:yes|yeah|yep|no|okay|ok|right|correct|please|sorry|well|actually|maybe|in|at|near|from|to|for|and|not|the|a|its|it|is|was|i|mean|meant|today|yesterday|tomorrow|now|since|this|last|morning|afternoon|evening|noon|night|week|day|days|ago|about|around|still|yet|again|only|just|here|there|OK|PLACE|NUM|monday|tuesday|wednesday|thursday|friday|saturday|sunday|oclock|am|pm|sure|exactly|thats|that|all|said|told|you)$/;
 
-function ordinary(part) {
+/** Somebody from our own lists, which names.mjs has already replaced by "[name]", says who is writing or who has a thing. Only as a whole part of a sentence; a name anywhere else is a person, and doubtful. */
+const HELLO = "(?:(?:hello|hi|good (?:morning|afternoon|evening)|yes|ok|okay)[ ,]+(?:desk[ ,]+)?)?", FROM = "(?: (?:from|in|at) (?:the )?(?:PLACE|office|warehouse|store|team|(?:field|health|community|first|second|third) team)(?: in PLACE)?)?";
+const WRITES = new RegExp(`^${HELLO}(?:(?:this is|it is|its|i am|im|my name is) PERSON|PERSON (?:here|speaking|writing|calling))${FROM}(?:$|,)`, "u");
+const HAS = new RegExp(`^PERSON (?:still )?(?:has|have|took|keeps) (?:(?:the|our|my|all|both) ){0,2}(?:keys?|lists?|forms?|papers?|registers?|phones?|chargers?|scanners?|cars?|motorbikes?|bikes?)(?: (?:of|to|for) (?:the )?(?:PLACE|store|storeroom|warehouse|school|office|gate|car))?$`, "u");
+/** Takes such a part away. What follows stands on its own and must say something by itself: "This is [name], since yesterday" says how somebody is. */
+function withoutWriter(part) {
+  const t = part.replace(/\s+/g, " ").trim(); if (HAS.test(t)) return "";
+  const said = WRITES.exec(t); if (!said) return part;
+  const rest = t.slice(said[0].length).trim(); return rest && rest.replace(/[^\p{L}\p{N}\s-]+/gu, " ").split(/\s+/).every((w) => !w || EVERYDAY.test(w) || SMALL.has(w)) ? "PERSON" : rest;
+}
+
+// Beside a known name everything else must name a thing: "no change" and "it is finished" can tell how that person is, also in the next sentence. A team and children are people, not things.
+const OUR_THINGS = /\b(?:medicines?|drugs|tablets|pills|spaq|sp|aq|doses?|packs?|packets?|box(?:es)?|cartons?|stocks?|suppl(?:y|ies)|gloves|soap|cups|spoons|chalk|forms?|cards?|registers?|bags?|vests|masks|fuel|petrol|diesel|airtime|vouchers?|nets?|deliver(?:y|ies)|orders?|requests?|warehouse|stores?|storeroom|phones?|devices?|scanners?|printer|app|network|internet|signal|sync|system|batter(?:y|ies)|chargers?|power|electricity|generator|fridge|freezer|coolbox|cars?|vehicles?|trucks?|motorbikes?|bikes?|boats?|password|login|data|lists?|roads?|bridges?|river|path|flood(?:s|ed)?|rains?|raining|keys?|locks?|posters?|leaflets?|reports?|visits?|training|meeting|school|market)\b/;
+const CHANGE = /\b(?:chang\w*|same|different|like (?:this|that|before|yesterday))\b/, COURTESY = /^(?:hello|hi|good (?:morning|afternoon|evening)|please|thanks|thank you|yes|ok|okay|sorry)(?: desk)?$/;
+const namesThings = (part) => withoutWriter(part).split(",").map((c) => c.replace(/[^\p{L}\p{N}\s-]+/gu, " ").replace(/\s+/g, " ").trim()).every((c) => !c || COURTESY.test(c) || (OUR_THINGS.test(c) && !CHANGE.test(c)));
+
+function ordinary(whole) {
+  const part = withoutWriter(whole);
   let t = ` ${part.replace(/[^\p{L}\p{N}\s-]+/gu, " ").replace(/\s+/g, " ").trim()} `;
   if (!t.trim()) return true;
   if (NEVER.some((n) => n.test(t.trim()))) return false;
@@ -153,7 +170,7 @@ function ordinary(part) {
 }
 const taken = (t) => { for (const w of WAYS) t = t.replace(w, " OK ").replace(/\s+/g, " "); return t; };
 
-/** healthOf(text, { places }) -> "health", "doubtful" or "ordinary". `places`: names that may stand in it. Never throws: a fault is doubtful. */
+/** healthOf(text, { places }) -> "health", "doubtful" or "ordinary". `places`: names that may stand in it. "[name]" is a known person (names.mjs). Never throws: a fault is doubtful. */
 export function healthOf(text, { places = [] } = {}) {
   try {
     if (typeof text !== "string" || !text.trim() || text.length > MAX) return "doubtful";
@@ -161,7 +178,8 @@ export function healthOf(text, { places = [] } = {}) {
     if (SIGNS.some((sign) => sign.test(t))) return "health";
     const names = [...places].filter((p) => typeof p === "string" && p.trim().length > 1).map((p) => escaped(plain(p.trim()))).sort((a, b) => b.length - a.length);
     if (names.length) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.join("|")})(?![\\p{L}\\p{N}])`, "gu"), "PLACE");
-    return t.split(/[.;:!?\n]+/).every(ordinary) ? "ordinary" : "doubtful";
+    const parts = t.replaceAll("[name]", "PERSON").split(/[.;:!?\n]+/);
+    return parts.every(ordinary) && (!t.includes("[name]") || (parts.every(namesThings) && parts.some((p) => HAS.test(p.trim()) || OUR_THINGS.test(withoutWriter(p))))) ? "ordinary" : "doubtful";
   } catch { return "doubtful"; }
 }
 /** True only if the text may go to a model. */

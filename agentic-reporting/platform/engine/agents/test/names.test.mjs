@@ -51,3 +51,12 @@ test("the name of whoever signed in is in no log, no file, not in /health and in
   } finally { Object.assign(console, real); }
   assert.ok(said.join("").includes("SPAQ is finished here"), "the log was looked at"); assert.doesNotMatch(said.join("\n"), /Yolisa|Quabena/i);
 });
+test("a known name in \"This is …\" no longer keeps a shortage from its request; illness beside it still does", async () => {
+  for (const [text, goes] of [["This is Musa from Belozu, SPAQ is finished", true], ["This is Musa, he has collapsed", false], ["Musa is not here any more. SPAQ is finished", false], ["This is Ibrahim, SPAQ is finished", false]]) {
+    const core = createCore({ at: "2026-07-14T09:00:00Z", say() {} }), asked = [];
+    const provider = { name: "scripted", paid: true, budgetElsewhere: true, async ask(q) { asked.push(q.content); return { json: q.purpose === "judge" ? { answer: /somebody's health/.test(q.content.split("\n")[0]) ? "no" : "yes" } : (await standIn().ask(q)).json, use: { tokens_in: 1, tokens_out: 1, usd: 0 } }; } };
+    const all = makeAgents({ core, agents: loadAgents(), think: makeThink({ provider, spend: null, mode: () => "normal" }) }), w = world({ core, handle: all.handle, judge: all.judge, agents: all.agents() });
+    w.balance(12); w.add("report.received", { channel: "sms", text }, person); await w.rest();
+    assert.equal(asked.length > 0, goes, text); assert.ok(asked.every((q) => !/Musa/.test(q)), text); assert.equal(Boolean(w.request()), goes, text); assert.ok(w.sent.length > 0, text);
+  }
+});

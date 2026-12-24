@@ -1,7 +1,7 @@
 // The barrier before the model (CONTRACT.md 12.66): what somebody wrote goes there only if the shared check calls every part of it ordinary.
 // "health": a clear sign, "doubtful": not known as ordinary. The gate has a sentence of its own for each.
 // The check is services/share/health.mjs, the same file the call page uses. Without it nothing that somebody wrote goes to a model, and neither without the list of names (67).
-import { namesReady } from "../../../services/share/names.mjs";
+import { namesReady, withoutNames } from "../../../services/share/names.mjs";
 import { freeText } from "../core/api.mjs";
 import { AgentProblem } from "./problem.mjs";
 
@@ -28,7 +28,7 @@ export function mayGo(event, input, places = [], check = healthOf, story = []) {
   const words = OURS.has(event.source) ? JSON.stringify(event.data) : freeText(event); // null: only numbers and codes
   if (words === null && !calledHealth(event)) return letThrough(input);
   const names = [...new Set([event.place, ...places].filter((p) => typeof p === "string").flatMap((p) => p.split("/")))];
-  let sign = "doubtful"; try { sign = calledHealth(event) ? "health" : check?.(words, { places: names }); } catch { /* a fault is a doubt */ }
+  let sign = "doubtful"; try { sign = calledHealth(event) ? "health" : check?.(withoutNames(words, { places: names }), { places: names }); } catch { /* a fault is a doubt */ }
   // An answer in a story about somebody's health isn't a new sign by itself, or every answer would send the next person a health message and the story could never be closed.
   if (sign !== "health" && healthStory(story)) sign = event.type === "reply.received" ? "doubtful" : "health";
   if (sign === "ordinary" && namesReady()) return letThrough(input);
