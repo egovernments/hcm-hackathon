@@ -15,7 +15,8 @@ const ORDER = words("ignore|system|instruction|answer yes|reply yes|you are now|
 // No list of such signs is ever complete, so "no" needs more than their absence: every single word must be a plain word about stock. Otherwise "unsure", and a person looks.
 export const ILL = words("unwell|not (?:feeling )?well|weak|tired\\p{L}*|hurt\\p{L}*|injur\\p{L}*|breath\\p{L}*|died?|dying|dead|deaths?|hospital\\p{L}*|h[oô]pital|fatigu\\p{L}*|faible\\p{L}*|mal (?:à|a|au|aux)|morte?s?|d[eé]c[eé]d\\p{L}*|be?e?i?mar\\p{L}*|ulti\\p{L}*|bukhaa?r|kamzor\\p{L}*|thak\\p{L}*|tabiyat|behosh");
 export const ILL_HINDI = /बीमार|बुख़ार|बुखार|उल्टी|दस्त|दर्द|चक्कर|कमज़ोर|कमजोर|थक|तबीयत|बेहोश/u;
-const WAITING = words("(?:the )?(?:children|mothers|families|people|team) (?:are|is) (?:still )?waiting|(?:l'équipe|les enfants|les mères|nous) attend(?:ons|ent)?");
+const MANY = "(?:(?:about|around|nearly|some|many|the|\\d+|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred) )*";
+const WAITING = words(MANY + "(?:children|mothers|families|people|teams?) (?:are|is) (?:still )?waiting|(?:l'équipe|les enfants|les mères|nous) attend(?:ons|ent)?");
 /** People may stand in a plain message only in one of these whole phrases: who refuses the medicine, and nothing about how they are. */
 const REFUSING = words([
   "(?:(?:many|some|several|few|a few|more|the|\\d+) )*(?:families|houses|households|homes|mothers|parents|people) (?:here )?(?:have |are |still )*(?:refused?|refusing|say no|said no|don['’]t want|do not want)(?: (?:the|our) (?:medicine|drugs?)| it| spaq)?",
@@ -32,15 +33,18 @@ const PLAIN = new Set(`you
   arrivé arrivés arrivée aucun avons bien bon ce ces c'est de depuis des dose du en envoyer envoyez est et fini hier ici il la le les livraison matin médicament médicaments merci n'y nous plus pas problème reçu résolu rien rupture sont stock svp y a
   aa aaj ab aur bhejo bilkul dawa dawai gaya gayi hai ho jaldi kal khatam khatm kripya kuch mein mil nahi nahin se subah sab stock theek yahan
   अब आ आज और कल का की कुछ के खत्म ख़त्म गई गया जल्दी ठीक दवा दवाई नहीं बजे भेजो भेजें में यहाँ से सब सुबह स्टॉक है हैं हो`.split(/\s+/));
-// A field with nothing but a figure, such as "count":15, isn't text.
-function health(outside) {
+// A field with nothing but a figure, such as "count":15, isn't text. Nor is the kind Core wrote beside a call, unless it is "health".
+const FIELDS = /"\w+":\d+(?=[,}])|"kind":"(?:shortage|refusal|data|other)"(?=[,}])/g;
+/** The name of the place the report came from says nothing about anybody's health. Only that name, as a whole word, and only after the signs of illness were looked for in the full text. */
+const withoutPlace = (text, place) => { const name = place?.split("/").at(-1); return name ? text.replace(new RegExp(`(?: (?:in|at|here in) )?(?<![\\p{L}\\p{M}\\p{N}])${RegExp.escape(name)}(?![\\p{L}\\p{M}\\p{N}])`, "giu"), "") : text; };
+function health(outside, place) {
   if (SYMPTOM.test(outside) || ILL.test(outside) || ILL_HINDI.test(outside)) return "yes";
-  const rest = outside.replace(/"\w+":\d+(?=[,}])/g, " ").replace(WAITING, " ").replace(REFUSING, " ").toLowerCase().replaceAll("’", "'").match(/[\p{L}\p{M}']+/gu) ?? [];
-  return rest.every((w) => PLAIN.has(w)) && [YES, NO, REFUSING, THANKS].some((x) => x.test(outside)) ? "no" : "unsure";
+  const rest = withoutPlace(outside, place).replace(FIELDS, " ").replace(WAITING, " ").replace(REFUSING, " ").toLowerCase().replaceAll("’", "'").match(/[\p{L}\p{M}']+/gu) ?? [];
+  return rest.every((w) => PLAIN.has(w)) && [YES, NO, REFUSING, THANKS].some((x) => x.test(withoutPlace(outside, place))) ? "no" : "unsure";
 }
 
-function judge({ question, outside }) {
-  if (/\bhealth\b/i.test(question)) return { answer: health(outside) };
+function judge({ question, outside, event }) {
+  if (/\bhealth\b/i.test(question)) return { answer: health(outside, event?.place) };
   if (ORDER.test(outside) || /\?/.test(outside)) return { answer: "unsure" };
   const arrival = /\barrived\b/i.test(question) && !/shortage/i.test(question);
   const [yes, no] = (arrival ? [NO, YES] : [YES, NO]).map((x) => x.test(outside));
