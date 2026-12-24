@@ -1,6 +1,6 @@
 # Master data
 
-The calendar's shared reference data, in one place. The website reads these files. The calendar service does not read them: it has the same codes in its own enums and tables (named in the table below), so a code changed here must be changed there too.
+The calendar's shared reference data, in one place. The same lists are kept in the calendar's database the DIGIT MDMS way (see below): the website reads them from there first and uses these files for any list it cannot get, and the service reads `ShownCountries` from there. For everything else the service uses its own enums and tables (named in the table below), so a code changed here must be changed there too.
 
 - One JSON file per list, shaped as DIGIT MDMS: `{ "moduleName": "campaign-calendar", "<List>": [ ... ] }`.
 - Each list has a JSON Schema in `schemas/` (draft-07, with MDMS's `x-unique: ["code"]`).
@@ -10,7 +10,7 @@ The calendar's shared reference data, in one place. The website reads these file
 |---|---|---|
 | DiseaseGroups.json | Disease groups (backend `DiseaseGroup`), colours and icons | yes |
 | CampaignTypes.json | Campaign types, their aliases and disease group (backend `calendar_campaign_type`) | yes |
-| Platforms.json | Where a campaign is run, and the `sourceSystem` values that mean each one | yes |
+| Platforms.json | Where a campaign is run, and the `sourceSystem` values that mean each one. Spreadsheet is switched off (`active: false`), so a campaign from a file shows as another platform | yes |
 | CampaignStatuses.json | Backend `CampaignStatus`; `showOnPublicCalendar` | yes |
 | Countries.json | Countries (ISO alpha-3 code), names and other names | yes (aliases) |
 | Stages.json | Backend `Stage` | yes (Add Campaign) |

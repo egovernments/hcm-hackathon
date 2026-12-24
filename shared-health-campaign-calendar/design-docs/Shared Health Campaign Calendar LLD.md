@@ -12,7 +12,7 @@ This document describes how the Shared Health Campaign Calendar is built: the mo
 | Frontend: HCM Console share step | `DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager` | JavaScript, React 19 | `src/utils/campaignCalendar.js` |
 | Backend: calendar service | `shared-health-campaign-calendar/Backend/campaign-calendar-service` | Java 17, Spring Boot 3.2 | `org.egov.calendar` |
 | Chatbot: Kalenda | `shared-health-campaign-calendar/assistant` | JavaScript, Node 24 | `src/main.js`, `src/server.js` |
-| Shared master data | `shared-health-campaign-calendar/master-data` | JSON with JSON Schema | One file per list |
+| Shared master data | `shared-health-campaign-calendar/master-data` | JSON with JSON Schema | One file per list; the same lists are kept in the calendar database (`calendar_mdms_schema`, `calendar_mdms_data`) and served by `POST /v1/mdms/_search` |
 | Edge and builds | `shared-health-campaign-calendar/console` | nginx, shell | `nginx/default.conf.template` |
 
 The calendar service keeps its own reference next to the code: `README.md` (run, test, deploy, settings), `docs/API.md` (every endpoint with examples) and `docs/DESIGN.md` (its design, the ER diagram of its 18 tables and seven sequence diagrams). The whole calendar is under the MIT licence (`shared-health-campaign-calendar/LICENSE`); place names loaded from OpenStreetMap stay under the ODbL.
@@ -50,7 +50,7 @@ The website is one React 19 single-page app; each page is its own lazy chunk, so
 | Folder | Files | Responsibility |
 | --- | --- | --- |
 | `src/` | `index.js`, `App.js`, `index.css` | Start-up, DIGIT library set-up, query client, routes |
-| `src/config` | `appConfig.js`, `routes.js`, `masterData.js` | Runtime settings with defaults; route paths and path builders; bundled master data |
+| `src/config` | `appConfig.js`, `routes.js`, `masterData.js`, `masterDataLoader.js` | Runtime settings with defaults; route paths and path builders; master data (bundled, replaced at start by the calendar service’s lists when it gives them) |
 | `src/services` | `calendarApi.js`, `plainMessage.js`, `logo.js` | The only HTTP client for the calendar service; error messages in plain words; organisation logos (`logoProblem` checks a chosen file’s type and size, `readLogo` reads it as a data URL, `logoSrc` gives the address of one the service keeps) |
 | `src/components` | `PublicShell`, `Assistant`, `ButtonBar`, `ConsentBanner`, `useFit`, `previousPage` | Page frame with Kalenda on every page, Kalenda mount, the bar of a page’s own buttons that Kalenda never covers, consent banner, button-fitting hook |
 | `src/features/calendar-view` | `HomePage`, `Globe`, `CalendarPage`, `CalendarBoard`, `FilterPanel`, `PlaceFilter`, `DetailsPanel`, `HoverCard`, `OverlapList`, `SiteHeader`, `views/` (Year, Month, Week, Day, ItemCard), `useCalendarData`, `mapCalendarCampaign`, `overlaps`, `places`, `dates`, `following`, `countries`, `model` | Public calendar |
@@ -109,7 +109,7 @@ Each screen is built from DIGIT components where one fits, laid out by the featu
 | Setup (`SetupPage`, `SetupFrame`, steps 2 to 6) | Language, name, organisation, country, logo (optional; PNG, SVG or JPEG up to 512 KB, checked before sending, sent to the service with `updateMe`) | Button, Dropdown, HeaderBar, Loader, TextInput | `updateMe` |
 | Console frame (`ConsoleShell`) | Side navigation: Home, My campaigns, Profile; the DIGIT logo opens the partner’s Home; organisation name; updates bell; stacks above the page on phones | None | `getMe` |
 | Home (`ConsoleHome`) | Pick a country (searchable); campaigns others added, a colleague’s included, on the same days as the partner’s; others’ coming campaigns | Button, Dropdown, Loader | `searchCampaigns`, `listAreas` |
-| My campaigns (`MyCampaignsPage`) | The partner’s campaigns as cards (the default) or a list, running and coming ones first (soonest on top), then finished ones; platform logo (XLS for a file upload), status, overlaps; a campaign opens on its country’s calendar with its details; Edit, Remove, history; success toast after adding | AlertCard, Button, Loader, Toast, Toggle | `searchCampaigns` (`mine: true`), `updateCampaign`, `deleteCampaign`, `getCampaignHistory` |
+| My campaigns (`MyCampaignsPage`) | The partner’s campaigns as cards (the default) or a list, running and coming ones first (soonest on top), then finished ones; platform logo (a campaign from a file shows the other-platform mark), status, overlaps; a campaign opens on its country’s calendar with its details; Edit, Remove, history; success toast after adding | AlertCard, Button, Loader, Toast, Toggle | `searchCampaigns` (`mine: true`), `updateCampaign`, `deleteCampaign`, `getCampaignHistory` |
 | Reason and edit dialogs (`ReasonDialog`, `EditDialog`) | Ask why, then edit name, country, type, dates, places; errors move focus to the field | AlertCard, Button, Dropdown, Loader, TextInput | `getCampaign`, `getCampaignTypes`, `listAreas` |
 | Add: chooser (`AddCampaignPage`) | Choose by hand or from a platform (DHIS2, CommCare, Reveal, HCM). A campaign started before sign-in skips the chooser and opens the form where it was. The file option is not offered for now | Button | None |
 | Add: form (`ManualForm`, `AddLayout`, `AreaPicker`) | Four steps (Date, Campaign, Length, Details): new or ongoing and the start date; disease and type as cards; length in days, which gives the end date; then country and places, stage, an optional campaign name (at most 200 characters; left empty, the campaign is named after its type) and events. Back and Continue sit in the card (`ButtonBar`); “Your Campaign Summary” sits beside it; Publish | BreadCrumb, Button, Dropdown, MultiSelectDropdown, Stepper, TextInput, Toast | `listAreas`, `checkCampaign`, `addToCalendar`, `messageOwner` |
@@ -243,6 +243,8 @@ All text and all analytics code ship inside the bundle: nothing is read from the
 
 The `@master-data` alias (webpack and Jest) points at `shared-health-campaign-calendar/master-data`, so the lists are bundled and checked against their schemas by `masterData.test.js`.
 
+When the site starts, `index.js` awaits `loadMasterData()` (`masterDataLoader.js`) before it loads the app’s code: one `POST <CALENDAR_API_URL>/v1/mdms/_search` for module `campaign-calendar`, 4 seconds at most. Each list the service gives replaces the bundled one, in the bundled order with any new code after; a list it does not give, or any failure, leaves the bundled list. Nothing is written.
+
 ## HCM Console share step
 
 When a campaign is created in the HCM Console, the owner is asked whether to share it on the calendar. A calendar failure never undoes or blocks the HCM save; the owner can retry or skip.
@@ -308,7 +310,7 @@ The backend is one Spring Boot application, `campaign-calendar-service`, with pl
 | --- | --- |
 | Language and framework | Java 17, Spring Boot 3.2.2 (web, validation, mail, jdbc, actuator), Lombok |
 | Build | Maven (`pom.xml`) |
-| Data | PostgreSQL 15, JdbcTemplate (no JPA), Flyway (baseline on migrate, out of order allowed) |
+| Data | PostgreSQL (15 in local Docker, 16 on the sandbox’s `teamdb`), JdbcTemplate (no JPA), Flyway (baseline on migrate, out of order allowed) |
 | Tokens | `nimbus-jose-jwt` 10.9.1 (no Spring Security) |
 | AI | `anthropic-java` 3.24.0, model `calendar.ai.model` (default `claude-sonnet-5-5`), off unless `CALENDAR_AI_ENABLED`; used only to match place names written differently |
 | Outbound HTTP | `java.net.http.HttpClient` (DHIS2, OpenStreetMap, Google keys) |
@@ -320,11 +322,12 @@ The backend is one Spring Boot application, `campaign-calendar-service`, with pl
 
 | Package | Main classes | Responsibility |
 | --- | --- | --- |
-| `web.controllers` | 15 controllers, e.g. `CampaignController`, `CampaignImportController`, `ClashController`, `ClashMessageController`, `AreaController`, `ConnectorController`, `AuditController` | HTTP in and out only |
+| `web.controllers` | 16 controllers, e.g. `CampaignController`, `CampaignImportController`, `ClashController`, `ClashMessageController`, `AreaController`, `ConnectorController`, `AuditController`, `MasterListController` | HTTP in and out only |
 | `web.models` | `RequestInfo`, `ResponseInfo`, `ErrorRes`, request and response records | DIGIT-style envelopes |
 | `service` | `CampaignService`, `ClashService`, `SavedClashService`, `RecheckService`, `CalendarFileService`, `IcsWriter`, `CampaignFileReader`, `CampaignImportService`, `SettingsService`, `CampaignTypeService`, `TelemetryService` | Use cases |
 | `service.match` | `MatchEngine`, `PlaceResolver` | Scoring rules; place matching |
-| `service.area` | `OsmClient`, `OsmImportService`, `CountryAreaLoader`, `BoundaryFileReader`, `AreaNameMatcher`, `AreaNameAi`, `AreaMatchService` | Area lists and name matching |
+| `service.area` | `OsmClient`, `OsmImportService`, `CountryAreaLoader`, `BoundaryFileReader`, `AreaNameMatcher`, `AreaNameAi`, `AreaMatchService`, `ShownCountries` | Area lists and name matching; the countries shown (the `ShownCountries` list first, else `CALENDAR_COUNTRIES`) |
+| `service.mdms` | `MasterLists` | The master lists from the calendar database in MDMS’s shape, read only; an empty list when one cannot be read |
 | `service.auth` | `AuthService`, `GoogleTokenVerifier`, `SessionTokens`, `PartnerLogoService` | Sign-in and profile |
 | `service.notify` | Outbox, composer, sender, signed tokens, subscriptions, reminders, `OwnerMessageService` | Email, and partners’ messages to owners |
 | `service.connector` | `ConnectorService`, `Dhis2Client`, `ConnectorAddress` | DHIS2 import and address checks |
@@ -348,7 +351,7 @@ A request passes controller, validator, service, repository. Saving a campaign (
 
 ## Calendar service API
 
-The service exposes 48 endpoints under `/campaign-calendar`, in DIGIT style: `POST` with a JSON body for searches and changes, `RequestInfo` accepted but not checked. Access levels: **Public** (no sign-in), **Partner** (the calendar’s bearer token), **Partner (optional)** (works without one), **Admin** (`X-Admin-Key` header).
+The service exposes 49 endpoints under `/campaign-calendar`, in DIGIT style: `POST` with a JSON body for searches and changes, `RequestInfo` accepted but not checked. Access levels: **Public** (no sign-in), **Partner** (the calendar’s bearer token), **Partner (optional)** (works without one), **Admin** (`X-Admin-Key` header).
 
 ### Campaigns
 
@@ -420,7 +423,8 @@ An event whose dates the file format cannot hold is left out, so one bad date ne
 | `POST /v1/subscriptions/_subscribe` | Public | `{ Subscription{ email, area } }`; answers 202 and emails a confirmation link (5 at most per address a day) |
 | `GET\|POST /v1/subscriptions/_confirm?token=`, `_unsubscribe?s=&t=`, `_stopOwnerEmails?c=&t=` | Signed link | Small HTML pages opened from emails |
 | `POST /v1/notifications/_search`, `_sendReminders`, `_sendNow` | Admin | Email operations |
-| `POST /v1/telemetry/_summary` | Public | `{ country, fromDate, toDate }`, default the last 30 days |
+| `POST /v1/telemetry/_summary` | Public | `{ country, fromDate, toDate }`, default the last 30 days. A count from 1 to 4 is left out and named in `suppressed`, with `smallCountsBelow: 5` (`CALENDAR_TELEMETRY_MIN_COUNT`); zero is shown |
+| `POST /v1/mdms/_search` | Public | `{ MdmsCriteria{ tenantId?, moduleDetails[{ moduleName: "campaign-calendar", masterDetails[{ name }] }] } }` gives `{ MdmsRes{ "campaign-calendar": { <list>: [records] } } }`, like MDMS’s `/mdms-v2/v1/_search`. Read only; without `tenantId` the calendar’s own (`kb`); at most 20 lists; a list with no records is left out |
 | `POST /v1/audit/_search` | Public | `{ SearchCriteria{ entityType, entityId, actions, fromDate, toDate, limit, offset } }` gives `{ AuditEntries[], totalCount }` |
 | `GET /actuator/health`, `/actuator/info` | Public | Probes |
 
@@ -448,7 +452,7 @@ Every error answers `{ ResponseInfo: { status: "failed" }, Errors: [{ code, mess
 
 ## Database schema
 
-PostgreSQL 15 holds 18 tables, all created by Flyway migrations in `src/main/resources/db/migration/main`; demo seeds in `db/migration/seed` load only with the `demo` profile. Dates are `BIGINT` epoch milliseconds, normalised by `CampaignMapper.wholeDays` to whole days in `calendar.timezone` (default UTC): a start at 00:00:00.000 and an end at 23:59:59.999.
+PostgreSQL holds 20 tables, all created by Flyway migrations in `src/main/resources/db/migration/main`; demo seeds in `db/migration/seed` load only with the `demo` profile. Dates are `BIGINT` epoch milliseconds, normalised by `CampaignMapper.wholeDays` to whole days in `calendar.timezone` (default UTC): a start at 00:00:00.000 and an end at 23:59:59.999.
 
 ```mermaid
 erDiagram
@@ -465,7 +469,7 @@ erDiagram
     calendar_user |o--o{ calendar_campaign : "created_by"
 ```
 
-Solid lines are foreign keys; dotted lines are links by key with no foreign key. `calendar_clash_setting`, `calendar_campaign_type`, `calendar_area_import`, the email, telemetry and audit tables stand alone.
+Solid lines are foreign keys; dotted lines are links by key with no foreign key. `calendar_clash_setting`, `calendar_campaign_type`, `calendar_area_import`, the email, telemetry and audit tables stand alone, and so do the two master-list tables, which are linked only to each other.
 
 ### Campaigns
 
@@ -505,7 +509,16 @@ Solid lines are foreign keys; dotted lines are links by key with no foreign key.
 | `calendar_telemetry_event` | `id`, `tenant_id`, `event`, `campaign_id`, `clash_id`, `source_system`, `details` JSONB, `created_time` | Service-side events for the summary |
 | `calendar_audit_log` | `id`, `entity_type`, `entity_id`, `action`, `changes` JSONB, `actor_kind`, `actor_user_id`, `source_system`, `request_msg_id`, `scope`, `created_time` | Who changed what |
 
-Later migrations dropped `calendar_campaign_window`, `calendar_combinable_pair` and an `interventions` column; a Mozambique area list was added and later removed. `V20261223233000` added `calendar_email.reply_to`.
+Later migrations dropped `calendar_campaign_window`, `calendar_combinable_pair` and an `interventions` column; a Mozambique area list was added and later removed. `V20261223233000` added `calendar_email.reply_to`. `V20261224120000` added the master lists, and `V20261224140000` switched the Spreadsheet platform off (campaigns from a file show as another platform).
+
+### Master lists
+
+| Table | Columns | Notes |
+| --- | --- | --- |
+| `calendar_mdms_schema` | `tenant_id`, `code` (PK together), `description`, `definition` JSONB, `is_active`, `created_time` | One JSON Schema per list, such as `campaign-calendar.Platforms` |
+| `calendar_mdms_data` | `tenant_id`, `schema_code`, `unique_identifier` (PK together), `data` JSONB, `is_active`, `created_time` | One record per row; FK (`tenant_id`, `schema_code`) to the schema |
+
+The 11 lists match the files in `master-data`, tenant `kb`. Nothing in the service writes them: a change goes into the file and a new migration.
 
 ## Overlap detection
 
@@ -937,7 +950,7 @@ Names and meanings only; values live in `globalConfigs.js` for the website and i
 
 | Group | Variables |
 | --- | --- |
-| Database and server | `DB_URL`, `DB_USER`, `DB_PASSWORD` (secret), `SERVER_PORT` or `PORT`, `SPRING_PROFILES_ACTIVE` (`demo` loads seeds), `CALENDAR_TIMEZONE`, `CALENDAR_CORS_ORIGINS`, `CALENDAR_COUNTRIES` |
+| Database and server | `DB_URL`, `DB_USER`, `DB_PASSWORD` (secret), `SERVER_PORT` or `PORT`, `SPRING_PROFILES_ACTIVE` (`demo` loads seeds), `CALENDAR_TIMEZONE`, `CALENDAR_CORS_ORIGINS`, `CALENDAR_COUNTRIES` (used when the `ShownCountries` list has no records), `CALENDAR_MDMS_TENANT` (`kb`), `CALENDAR_TELEMETRY_MIN_COUNT` (5: usage counts from 1 to 4 are hidden) |
 | Admin | `CALENDAR_ADMIN_KEY` (secret) |
 | Sign-in | `GOOGLE_CLIENT_IDS`, `GOOGLE_JWKS_URL`, `CALENDAR_AUTH_TOKEN_SECRET` (secret), `CALENDAR_AUTH_TOKEN_HOURS` |
 | AI | `CALENDAR_AI_ENABLED`, `ANTHROPIC_API_KEY` (secret) |
@@ -983,10 +996,10 @@ Each part fails soft: the backend reports every problem with a code, the fronten
 
 | Part | Framework | Size | Covers |
 | --- | --- | --- | --- |
-| Frontend | Jest 29, Testing Library, jsdom; DIGIT stand-ins in `tests/__mocks__` | 74 suites, 668 tests, all passing on 24 Dec 2026 (commit d08bece2) | Pages, forms, the first questions before sign-in and the kept draft, overlap popup with Send a Message, logos, sign-in, Kalenda kept off the buttons (`ButtonBar`), header fitting (`useFit`), dates, localization key sets, telemetry filter, master-data schemas |
+| Frontend | Jest 29, Testing Library, jsdom; DIGIT stand-ins in `tests/__mocks__` | 75 suites, 676 tests, all passing on 24 Dec 2026 (commit 4ed24319) | Pages, forms, the first questions before sign-in and the kept draft, overlap popup with Send a Message, logos, sign-in, Kalenda kept off the buttons (`ButtonBar`), header fitting (`useFit`), dates, localization key sets, telemetry filter, master-data schemas, master lists from the service with the bundled fallback |
 | HCM share step | Jest, in the isolated folder campaign-manager/test with its own package.json | 2 files, 26 tests | Building the record, 409 answered with a sync, retry, the share and retry pop-ups |
-| Backend | JUnit 5, AssertJ, Mockito; ical4j for .ics | 64 classes, 379 test methods (386 runs), 13 of them `@WebMvcTest` controller slices, all passing on 24 Dec 2026 | Match engine, flag service, decision rules, validators, area matching, OpenStreetMap, tokens, email, partner messages, connectors, import, .ics output, audit |
-| Backend API | Postman collection (`postman/campaign-calendar.postman_collection.json`) | 128 requests, 282 checks, all passing on 24 Dec 2026; none for `_message`, which needs a signed-in partner | End-to-end calls against a running service and database |
+| Backend | JUnit 5, AssertJ, Mockito; ical4j for .ics | 67 classes, 392 test methods (399 runs), 14 of them `@WebMvcTest` controller slices, all passing on 24 Dec 2026 (commit 4ed24319) | Match engine, flag service, decision rules, validators, area matching, OpenStreetMap, tokens, email, partner messages, connectors, import, .ics output, audit, master lists, hidden small usage counts |
+| Backend API | Postman collection (`postman/campaign-calendar.postman_collection.json`) | 128 requests, 283 checks, all passing on 24 Dec 2026; none for `_message`, which needs a signed-in partner | End-to-end calls against a running service and database |
 | Kalenda | `node:test` with a Claude stand-in; `evals/questions.json` with `evals/run.js` | 15 test files, 132 tests on Node 24; 29 real-Claude cases, capped at `EVAL_MOST_USD` (0.25) a run | Tools, guard, fact check, streaming, usage, voice listening |
 | Deploy tooling | Bash (`tests/build_shared_calendar_test.sh`, `tests/deploy_test.sh`) | 2 scripts | Build paths, source maps dropped, config swap, deploy commands |
 
@@ -1023,3 +1036,7 @@ These are defects or gaps found in the code as of 24 Dec 2026, each with where i
 | Backend | `POST /v1/clash/_message` has no Postman request, because it needs a signed-in partner | `postman/` | A request with a test partner’s token |
 | Frontend | French, Portuguese and Swahili are machine drafts | `src/localization` | Native review |
 | Kalenda | Its SQLite file is lost on every sandbox redeploy | `data/assistant.db` | A persistent volume |
+| Kalenda | The usage page shows a count the service hides (1 to 4) as 0, not as “fewer than 5” | `assistant/src/usage/overview.js` | Read `suppressed` and show “fewer than 5” |
+| Frontend | Follow sends the world map’s short country name (for example “Dem. Rep. Congo”), which the service refuses for about 15 countries | `DetailsPanel` (`countryName`) | Send the service’s own country name |
+| Frontend | The places file does not escape a value that starts with `=`, `+`, `-` or `@`, so Excel can run it as a formula | calendar-view/model.js (`boundariesCsv`) | Escape such values |
+| Frontend | Changing the dates of a campaign with activities sends the old activities unchanged, so the service refuses when they no longer fit | console/campaignEdit.js | Move or trim the activities with the dates |

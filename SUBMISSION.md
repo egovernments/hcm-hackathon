@@ -137,7 +137,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 - The website's 663 tests passed, and its production build finished.
 - The assistant's 132 tests passed on Node 24.
 
-That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker start itself was last run on 23 December. Later on 24 December, at commit d08bece2, the website's tests were run again: 74 suites, 668 tests passed. After the master lists moved to the database, on 24 December: the service's 399 unit tests, the website's 675 tests and its production build, and the 128 Postman requests (283 checks) passed; with the lists in the database the service showed India, Nigeria and Sierra Leone from them, and fell back to `CALENDAR_COUNTRIES` when they were switched off.
+That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker start itself was last run on 23 December. Later on 24 December, at commit d08bece2, the website's tests were run again: 74 suites, 668 tests passed. After the master lists moved to the database, on 24 December: the service's 399 unit tests, the website's tests and its production build, and the 128 Postman requests (283 checks) passed; with the lists in the database the service showed India, Nigeria and Sierra Leone from them, and fell back to `CALENDAR_COUNTRIES` when they were switched off. At commit 4ed24319, which also stopped offering Spreadsheet as a platform, the service's 399 tests and the website's 75 suites, 676 tests passed again.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
@@ -149,7 +149,7 @@ That run used Java 17 and a local PostgreSQL 16 instead of Docker. The Docker st
 | 6 | Calendar file or feed | **Works** | Step 6 of the journey |
 | 7 | One notification | **Works** | With the test mailbox: when a flag starts, each owner gets one email about their campaign's best match. On the sandbox the service is set up with a real mail server |
 | 8 | Edit only your own campaigns | **Works** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). On the website, My Campaigns shows only your own, as cards or a list, each with Edit, Delete and a change log |
-| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM. A usage page shows the same for the team. The website also sends visits and its own events (campaign viewed, filter applied, sign-in, campaign added and others) to Google Analytics 4 through Google Tag Manager (`GTM-W8NM265Q`, tag `G-H62L9W4QK7`); they are reported on a [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG) |
+| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM; a count from 1 to 4 is left out and named in `suppressed`. A usage page shows the same for the team, with a hidden count shown as 0 (see Known gaps). The website also sends visits and its own events (campaign viewed, filter applied, sign-in, campaign added and others) to Google Analytics 4 through Google Tag Manager (`GTM-W8NM265Q`, tag `G-H62L9W4QK7`); they are reported on a [Looker Studio dashboard](https://datastudio.google.com/reporting/29806636-4357-41df-96b0-4cfe18615645/page/hz0FG) |
 | 10 | Runnable and reusable | **Works** | README, a sample file and one start command. MIT licence in `shared-health-campaign-calendar/LICENSE`. Place names from OpenStreetMap stay under the ODbL |
 
 ## On a phone
@@ -217,7 +217,7 @@ A new district or state needs nothing new once it is in the area list. A new cou
 - The website's analytics send only the fields listed for each event, and drop any value that looks like an email.
 - Chat questions are kept with personal details removed. A message to the team is passed on, not kept.
 - The sample campaigns are made up and say "(sample)" in their organisation's name. No sandbox data was copied.
-- Small counts are hidden: in the usage summary a number from 1 to 4 is left out and named in `suppressed` (`smallCountsBelow: 5`), so it cannot point to one organisation (setting `CALENDAR_TELEMETRY_MIN_COUNT`). Added on 24 December after the run above; the service's 378 unit tests and the 128 Postman requests (283 checks) passed with it.
+- Small counts are hidden: in the usage summary a number from 1 to 4 is left out and named in `suppressed` (`smallCountsBelow: 5`), so it cannot point to one organisation (setting `CALENDAR_TELEMETRY_MIN_COUNT`). Added on 24 December after the run above; the service's 399 unit tests and the 128 Postman requests (283 checks) passed with it. Kalenda's usage page still shows a hidden count as 0, not as "fewer than 5" (see Known gaps).
 
 ## Sample and mocked parts
 
@@ -240,6 +240,7 @@ A new district or state needs nothing new once it is in the area list. A new cou
 - Only the person who added a campaign can change it. There are no roles, and no sharing within an organisation.
 - The owner of an HCM campaign gets emails only when HCM Console sends `ownerEmail`.
 - Of the other platforms, only DHIS2 can be connected, and a DHIS2 campaign is not updated after it is published.
+- Kalenda's usage page shows a count that the service hides (1 to 4) as 0, not as "fewer than 5".
 - Future scope: accept campaign data from other organisations in the format they already use, and convert it into the calendar's format on our side. That is why the website does not offer a CSV or Excel upload today: a fixed template would make every organisation reshape its data to fit us first. For now, partners add campaigns through the form or from DHIS2. Files can still go to the service directly, as in command A.
 - Send a Message needs a signed-in partner, so the Postman collection has no request for it. It was run once on a laptop.
 - Found in a code review of the website on 24 December, not fixed yet:

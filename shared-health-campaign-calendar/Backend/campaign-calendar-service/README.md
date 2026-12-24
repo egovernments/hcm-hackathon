@@ -59,7 +59,7 @@ out again (after a settings change or an area list upload), call `POST /v1/clash
 ## Test it
 
 ```bash
-mvn clean verify                                    # 386 tests (379 methods in 64 classes)
+mvn clean verify                                    # 399 tests (392 methods in 67 classes)
 npx newman run postman/campaign-calendar.postman_collection.json --working-dir postman \
   --env-var baseUrl=http://localhost:8080/campaign-calendar --env-var adminKey=<CALENDAR_ADMIN_KEY>
 ```
