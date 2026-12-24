@@ -48,6 +48,18 @@
         "locale": "en_IN"
     },
     {
+        "code": "HCM_CALENDAR_SHARE_EDIT_FAILED_HEADING",
+        "message": "Changes saved, but the calendar was not updated",
+        "module": "hcm-campaignmanager",
+        "locale": "en_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_EDIT_FAILED_MESSAGE",
+        "message": "Your changes are saved in HCM, but updating the shared calendar didn't work. Try again, or continue without the calendar.",
+        "module": "hcm-campaignmanager",
+        "locale": "en_IN"
+    },
+    {
         "code": "HCM_CALENDAR_SHARE_HEADING",
         "message": "Partilhar esta campanha no calendário partilhado?",
         "module": "hcm-campaignmanager",
@@ -96,6 +108,18 @@
         "locale": "pt_IN"
     },
     {
+        "code": "HCM_CALENDAR_SHARE_EDIT_FAILED_HEADING",
+        "message": "Alterações guardadas, mas o calendário não foi atualizado",
+        "module": "hcm-campaignmanager",
+        "locale": "pt_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_EDIT_FAILED_MESSAGE",
+        "message": "As suas alterações foram guardadas no HCM, mas não foi possível atualizar o calendário partilhado. Tente novamente ou continue sem o calendário.",
+        "module": "hcm-campaignmanager",
+        "locale": "pt_IN"
+    },
+    {
         "code": "HCM_CALENDAR_SHARE_HEADING",
         "message": "Partager cette campagne dans le calendrier partagé ?",
         "module": "hcm-campaignmanager",
@@ -140,6 +164,18 @@
     {
         "code": "HCM_CALENDAR_SHARE_SKIP",
         "message": "Continuer sans le calendrier",
+        "module": "hcm-campaignmanager",
+        "locale": "fr_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_EDIT_FAILED_HEADING",
+        "message": "Modifications enregistrées, mais le calendrier n'a pas été mis à jour",
+        "module": "hcm-campaignmanager",
+        "locale": "fr_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_EDIT_FAILED_MESSAGE",
+        "message": "Vos modifications sont enregistrées dans HCM, mais la mise à jour du calendrier partagé a échoué. Réessayez ou continuez sans le calendrier.",
         "module": "hcm-campaignmanager",
         "locale": "fr_IN"
     }

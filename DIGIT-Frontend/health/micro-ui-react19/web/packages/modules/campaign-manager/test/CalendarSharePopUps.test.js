@@ -79,3 +79,34 @@ describe("CalendarShareRetryPopUp", () => {
     expect(handlers.onRetry).not.toHaveBeenCalled();
   });
 });
+
+describe("CalendarShareRetryPopUp after an edit", () => {
+  const setup = () => {
+    const handlers = { onRetry: jest.fn(), onSkip: jest.fn() };
+    render(<CalendarShareRetryPopUp {...handlers} variant="edit" />);
+    return handlers;
+  };
+
+  it("says the changes are saved, not that the campaign was created", () => {
+    setup();
+    expect(screen.getByText("HCM_CALENDAR_SHARE_EDIT_FAILED_HEADING")).toBeTruthy();
+    expect(screen.getByText("HCM_CALENDAR_SHARE_EDIT_FAILED_MESSAGE")).toBeTruthy();
+    expect(screen.queryByText("HCM_CALENDAR_SHARE_FAILED_HEADING")).toBeNull();
+    expect(screen.getByText("HCM_CALENDAR_SHARE_RETRY")).toBeTruthy();
+    expect(screen.getByText("HCM_CALENDAR_SHARE_SKIP")).toBeTruthy();
+  });
+
+  it("has its own button ids", () => {
+    const handlers = setup();
+    click("campaign-edit-calendar-sync-retry");
+    click("campaign-edit-calendar-sync-skip");
+    expect(handlers.onRetry).toHaveBeenCalledTimes(1);
+    expect(handlers.onSkip).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("campaign-details-calendar-share-retry")).toBeNull();
+  });
+
+  it("falls back to the create wording for an unknown variant", () => {
+    render(<CalendarShareRetryPopUp onRetry={jest.fn()} onSkip={jest.fn()} variant="other" />);
+    expect(screen.getByText("HCM_CALENDAR_SHARE_FAILED_HEADING")).toBeTruthy();
+  });
+});

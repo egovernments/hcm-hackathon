@@ -1,6 +1,8 @@
 import {
   addCampaignToCalendar,
   buildCalendarCampaignDetails,
+  isSharedWithCalendar,
+  syncCampaignEditToCalendar,
   syncCampaignToCalendar,
 } from "../src/utils/campaignCalendar";
 
@@ -182,5 +184,225 @@ describe("calendar calls", () => {
     getResponse.mockResolvedValue({});
     await syncCampaignToCalendar(details);
     expect(jest.getTimerCount()).toBe(0);
+  });
+});
+
+describe("isSharedWithCalendar", () => {
+  it("counts only a yes", () => {
+    expect(isSharedWithCalendar({ additionalDetails: { shareToCalendar: true } })).toBe(true);
+    expect(isSharedWithCalendar({ additionalDetails: { shareToCalendar: false } })).toBe(false);
+    expect(isSharedWithCalendar({ additionalDetails: { shareToCalendar: "true" } })).toBe(false);
+    expect(isSharedWithCalendar({ additionalDetails: {} })).toBe(false);
+    expect(isSharedWithCalendar(undefined)).toBe(false);
+  });
+});
+
+describe("syncCampaignEditToCalendar", () => {
+  const SEARCH_URL = "/project-factory/v1/project-type/search";
+  const SYNC_URL = "/campaign-calendar/v1/campaign/syncToCalendar";
+  const shared = { additionalDetails: { shareToCalendar: true } };
+  const campaign = {
+    id: "c1",
+    campaignNumber: "CMP-1",
+    tenantId: "mz",
+    campaignName: "Bednet round 1",
+    projectType: "LLIN-mz",
+    hierarchyType: "MICROPLAN",
+    startDate: 100,
+    endDate: 200,
+    status: "created",
+    action: "draft",
+    projectId: "p-root",
+    parentId: null,
+    boundaries: [{ code: "MZ", type: "Country", isRoot: true }],
+    ...shared,
+  };
+  let getResponse;
+  let campaignsById;
+
+  // project-factory search by id, then the calendar call; a campaign missing from campaignsById is
+  // not found
+  beforeEach(() => {
+    campaignsById = { c1: campaign };
+    getResponse = jest.fn(({ url, body }) => {
+      if (url === SEARCH_URL) {
+        const found = campaignsById[body.CampaignDetails.ids[0]];
+        return Promise.resolve({ CampaignDetails: found ? [found] : [] });
+      }
+      return Promise.resolve({ synced: true });
+    });
+    global.Digit = { CustomService: { getResponse } };
+    delete window.globalConfigs;
+  });
+
+  afterEach(() => {
+    delete global.Digit;
+  });
+
+  const calls = () => getResponse.mock.calls.map(([request]) => request.url);
+  const sentToCalendar = () => getResponse.mock.calls.find(([request]) => request.url === SYNC_URL)?.[0].body.CampaignDetails;
+
+  it("leaves a campaign the screen knows was never shared alone, without a call", async () => {
+    const draft = { ...campaign, additionalDetails: { cycleData: {} } };
+    await expect(syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1", campaign: draft })).resolves.toEqual({
+      ok: true,
+      skipped: true,
+    });
+    expect(getResponse).not.toHaveBeenCalled();
+  });
+
+  it("searches when the screen's campaign has a parent, even without a yes of its own", async () => {
+    campaignsById = { c2: { ...campaign, id: "c2", parentId: "c1", additionalDetails: {} }, c1: campaign };
+    const child = campaignsById.c2;
+    await syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c2", campaign: child });
+    expect(calls()).toEqual([SEARCH_URL, SEARCH_URL, SYNC_URL]);
+    expect(sentToCalendar().id).toBe("c1");
+  });
+
+  it("searches for the campaign with its project's dates, never from the request cache", async () => {
+    await syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1" });
+    expect(getResponse.mock.calls[0][0]).toEqual({
+      url: SEARCH_URL,
+      body: { CampaignDetails: { tenantId: "mz", ids: ["c1"], isOverrideDatesFromProject: true } },
+      useCache: false,
+    });
+  });
+
+  it("skips a campaign whose owner did not share it", async () => {
+    campaignsById = { c1: { ...campaign, additionalDetails: { shareToCalendar: false } } };
+    await expect(syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1" })).resolves.toEqual({ ok: true, skipped: true });
+    expect(calls()).toEqual([SEARCH_URL]);
+  });
+
+  it("syncs a shared campaign as the first create sent it", async () => {
+    await expect(syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1" })).resolves.toEqual({
+      ok: true,
+      response: { synced: true },
+    });
+    expect(calls()).toEqual([SEARCH_URL, SYNC_URL]);
+    expect(sentToCalendar()).toEqual({
+      id: "c1",
+      campaignNumber: "CMP-1",
+      tenantId: "mz",
+      campaignName: "Bednet round 1",
+      projectType: "LLIN-mz",
+      hierarchyType: "MICROPLAN",
+      startDate: 100,
+      endDate: 200,
+      status: "created",
+      action: "create",
+      sourceSystem: "HCM",
+      boundaries: [{ code: "MZ", type: "Country", isRoot: true, includeAllChildren: undefined }],
+    });
+  });
+
+  it("lays what the edit saved over the search", async () => {
+    const changes = {
+      campaignName: "Bednet round 2",
+      startDate: 300,
+      endDate: 400,
+      status: "cancelled",
+      boundaries: [{ code: "MZ_NAMPULA", type: "Province" }],
+      resources: [{ fileStoreId: "f1" }],
+    };
+    await syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1", changes });
+    expect(sentToCalendar()).toMatchObject({
+      campaignName: "Bednet round 2",
+      startDate: 300,
+      endDate: 400,
+      status: "cancelled",
+      boundaries: [{ code: "MZ_NAMPULA", type: "Province", isRoot: undefined, includeAllChildren: undefined }],
+    });
+    expect(sentToCalendar()).not.toHaveProperty("resources");
+  });
+
+  it("keeps the search's values where the edit saved nothing", async () => {
+    await syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1", changes: { campaignName: "", startDate: null } });
+    expect(sentToCalendar()).toMatchObject({ campaignName: "Bednet round 1", startDate: 100 });
+  });
+
+  it("sends an emptied boundary list as it is", async () => {
+    await syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1", changes: { boundaries: [] } });
+    expect(sentToCalendar().boundaries).toEqual([]);
+  });
+
+  it("takes the dates of the campaign's own project from the projects just saved", async () => {
+    const projects = [
+      { id: "p-district", startDate: 1, endDate: 2 },
+      { id: "p-root", startDate: 500, endDate: 600 },
+    ];
+    await syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1", projects });
+    expect(sentToCalendar()).toMatchObject({ startDate: 500, endDate: 600 });
+  });
+
+  it("ignores saved projects that are not the campaign's own", async () => {
+    await syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1", projects: [{ id: "p-district", startDate: 1, endDate: 2 }, null] });
+    expect(sentToCalendar()).toMatchObject({ startDate: 100, endDate: 200 });
+  });
+
+  it("uses the first campaign of an updated family, and its answer", async () => {
+    campaignsById = {
+      c3: { ...campaign, id: "c3", parentId: "c2", additionalDetails: {}, campaignName: "Latest" },
+      c2: { ...campaign, id: "c2", parentId: "c1", additionalDetails: {} },
+      c1: campaign,
+    };
+    await syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c3" });
+    expect(calls()).toEqual([SEARCH_URL, SEARCH_URL, SEARCH_URL, SYNC_URL]);
+    expect(sentToCalendar()).toMatchObject({ id: "c1", campaignName: "Latest" });
+  });
+
+  it("skips a family whose first campaign was not shared", async () => {
+    campaignsById = {
+      c2: { ...campaign, id: "c2", parentId: "c1", ...shared },
+      c1: { ...campaign, additionalDetails: {} },
+    };
+    await expect(syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c2" })).resolves.toEqual({ ok: true, skipped: true });
+  });
+
+  it("reports a campaign the search cannot find", async () => {
+    await expect(syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "missing" })).resolves.toEqual({
+      ok: false,
+      errorCode: "CAMPAIGN_NOT_FOUND",
+    });
+    expect(calls()).toEqual([SEARCH_URL]);
+  });
+
+  it("reports a parent the search cannot find", async () => {
+    campaignsById = { c2: { ...campaign, id: "c2", parentId: "gone" } };
+    await expect(syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c2" })).resolves.toEqual({
+      ok: false,
+      errorCode: "CAMPAIGN_NOT_FOUND",
+    });
+  });
+
+  it("stops following a parent loop", async () => {
+    campaignsById = { c1: { ...campaign, parentId: "c1" } };
+    await expect(syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1" })).resolves.toEqual({
+      ok: false,
+      errorCode: "CAMPAIGN_NOT_FOUND",
+    });
+    expect(calls()).toHaveLength(21);
+  });
+
+  it("returns a failed search's error code instead of throwing", async () => {
+    getResponse.mockImplementation(() => Promise.reject(httpError("INTERNAL_SERVER_ERROR", 500)));
+    await expect(syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1" })).resolves.toEqual({
+      ok: false,
+      errorCode: "INTERNAL_SERVER_ERROR",
+    });
+  });
+
+  it("returns the calendar's error code", async () => {
+    getResponse.mockImplementation(({ url }) =>
+      url === SEARCH_URL ? Promise.resolve({ CampaignDetails: [campaign] }) : Promise.reject(httpError("INVALID_DATES"))
+    );
+    await expect(syncCampaignEditToCalendar({ tenantId: "mz", campaignId: "c1" })).resolves.toEqual({
+      ok: false,
+      errorCode: "INVALID_DATES",
+    });
+  });
+
+  it("works with no arguments at all", async () => {
+    await expect(syncCampaignEditToCalendar()).resolves.toEqual({ ok: false, errorCode: "CAMPAIGN_NOT_FOUND" });
   });
 });

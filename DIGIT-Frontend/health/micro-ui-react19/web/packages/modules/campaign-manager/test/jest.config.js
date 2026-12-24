@@ -18,7 +18,7 @@ module.exports = {
     "^react$": path.join(testDir, "node_modules/react"),
     "^react-dom(.*)$": path.join(testDir, "node_modules/react-dom$1"),
   },
-  collectCoverageFrom: ["src/utils/campaignCalendar.js", "src/components/CalendarSharePopUps.js"],
+  collectCoverageFrom: ["src/utils/campaignCalendar.js", "src/components/CalendarSharePopUps.js", "src/hooks/useCalendarEditSync.js"],
   coverageProvider: "v8",
   coverageDirectory: path.join(testDir, "coverage"),
   coverageThreshold: { global: { statements: 90, branches: 80, functions: 90, lines: 90 } },

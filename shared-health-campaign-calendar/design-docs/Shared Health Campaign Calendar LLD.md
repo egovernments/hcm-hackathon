@@ -247,13 +247,15 @@ When the site starts, `index.js` awaits `loadMasterData()` (`masterDataLoader.js
 
 ## HCM Console share step
 
-When a campaign is created in the HCM Console, the owner is asked whether to share it on the calendar. A calendar failure never undoes or blocks the HCM save; the owner can retry or skip.
+When a campaign is created in the HCM Console, the owner is asked whether to share it on the calendar. A shared campaign’s later edits and its cancel are sent to the calendar too. A calendar failure never undoes or blocks the HCM save; the owner can retry or skip.
 
 | Piece | File (under `campaign-manager/src`) | Role |
 | --- | --- | --- |
-| Share and retry popups | `components/CalendarSharePopUps` | “Share on the shared calendar?” before the final create; “Try again” after a failed share |
+| Share and retry popups | `components/CalendarSharePopUps` | “Share on the shared calendar?” before the final create; “Try again” after a failed share, or after a failed edit (“Changes saved, but the calendar was not updated”) |
 | Create flow | `pages/employee/NewCampaignCreate/CampaignDetails.js` | Shows the question, creates the campaign in HCM, then shares it if asked |
-| Calendar client | `utils/campaignCalendar.js` | Builds the calendar’s `CampaignDetails` and calls the service |
+| Calendar client | `utils/campaignCalendar.js` | Builds the calendar’s `CampaignDetails` and calls the service; `syncCampaignEditToCalendar` for edits |
+| Edit sync | `hooks/useCalendarEditSync.js` | Syncs after a save; on failure holds the screen’s next step behind the edit retry popup |
+| Share answer kept | `utils/transformCreateData.js` | Carries `additionalDetails.shareToCalendar` on every save of the create screens, which build `additionalDetails` afresh |
 
 ### Flow
 
@@ -290,13 +292,33 @@ sequenceDiagram
 
 | Field | Value |
 | --- | --- |
-| `id`, `campaignNumber`, `tenantId`, `campaignName`, `projectType`, `hierarchyType`, `status` | As HCM has them |
+| `id`, `campaignNumber`, `tenantId`, `campaignName`, `projectType`, `hierarchyType`, `status` | As HCM has them; after an edit, the id is the first campaign of its family |
 | `startDate`, `endDate` | Epoch milliseconds |
-| `action` | As sent to HCM, default `create`; the service reads `create` first, so HCM’s final “drafted” status is stored as planned |
+| `action` | As sent to HCM, default `create`; always `create` after an edit. The service reads `create` first, so HCM’s “drafted” status is stored as planned |
 | `sourceSystem` | `HCM` |
 | `boundaries` | Every saved boundary: `code`, `type`, `isRoot`, `includeAllChildren` (passed as information; the service does not expand children) |
 
 Resources, delivery rules, interventions and stage are not sent. Calls go through `Digit.CustomService.getResponse` with `userService: false`, so the user’s name, phone and email stay out of `RequestInfo`; each call times out after 15 s. The service path comes from `CAMPAIGN_CALENDAR_SERVICE_PATH` (default `campaign-calendar`).
+
+### Edits
+
+The owner’s answer stays on the HCM campaign as `additionalDetails.shareToCalendar`. After each save listed below, the screen calls `syncCampaignEditToCalendar`, which:
+
+1. Stops at once when the screen’s own copy shows a campaign with no parent that was never shared, so editing a draft makes no extra call.
+2. Searches project-factory for the campaign with `isOverrideDatesFromProject: true`, because a created campaign’s dates live on its project.
+3. Follows `parentId` up to the first campaign of the family, at most 20 steps. Updating a created campaign in Console saves a new campaign pointing at the old one, and the share popup is shown only for a campaign with no parent, so the first one’s id is the one the calendar knows and its answer decides. Anything but `true` stops here.
+4. Lays what the edit saved over the search: name, type, hierarchy, dates, boundaries and status, plus the dates of the campaign’s own project when the date screens saved it. HCM saves in the background, so the search alone can miss the change.
+5. Posts the result to `syncToCalendar` with `action: "create"`, so a campaign put back to drafted in HCM stays planned on the calendar.
+
+| Screen (under `campaign-manager/src`) | Save | Laid over the search |
+| --- | --- | --- |
+| `pages/employee/NewCampaignCreate/CreateCampaign.js` | Name, dates or hierarchy, in either save path | The saved campaign |
+| `pages/employee/SetupCampaign.js` | Dates, boundaries and delivery | The saved campaign |
+| `pages/employee/UpdateDatesWithBoundaries.js` | Project dates, with or without boundaries | The projects saved |
+| `pages/employee/UpdateCampaign.js` | Final update, saved as a new campaign | The new boundaries, starting from the campaign it replaces |
+| `components/HCMMyCampaignRowCard.js` | Cancel | `status: "cancelled"`, which closes the campaign’s flags |
+
+If the calendar call fails, the screen’s next step (the response screen, the next wizard step or the list reload) waits behind the edit retry popup: Retry tries again, and Continue without calendar or closing goes on. Uploads of facility, user and target files, and the retry of a failed create, change nothing the calendar shows, so they send nothing.
 
 # Backend
 
@@ -989,7 +1011,7 @@ Each part fails soft: the backend reports every problem with a code, the fronten
 | Frontend: forms | Errors sit next to the field, use alert roles and take keyboard focus; failed saves show a Toast and keep the draft; known codes get their own text (`CAMPAIGN_ALREADY_IN_CALENDAR` becomes `SHCC_AC_ALREADY`) |
 | Frontend: overlap check | Advisory: a failed check (other than 401) does not block publishing; the add then reports any real problem |
 | Frontend: data | An empty country shows a “no campaigns” message; a failed load shows an AlertCard |
-| HCM share step | Returns `{ ok, errorCode }`, never throws; 409 becomes a sync; other failures offer retry or skip; 15 s timeout |
+| HCM share step | Returns `{ ok, errorCode }`, never throws; 409 becomes a sync; other failures offer retry or skip, after a create or an edit; 15 s timeout, searches included |
 | Kalenda | No key, budget spent or Claude failing: rules-only answers; unbacked figures rewritten once, then dropped; `409 BUSY` while a question runs; `{ error: { code, message } }` in the stream |
 
 ### Tests
@@ -997,7 +1019,7 @@ Each part fails soft: the backend reports every problem with a code, the fronten
 | Part | Framework | Size | Covers |
 | --- | --- | --- | --- |
 | Frontend | Jest 29, Testing Library, jsdom; DIGIT stand-ins in `tests/__mocks__` | 75 suites, 676 tests, all passing on 24 Dec 2026 (commit 4ed24319) | Pages, forms, the first questions before sign-in and the kept draft, overlap popup with Send a Message, logos, sign-in, Kalenda kept off the buttons (`ButtonBar`), header fitting (`useFit`), dates, localization key sets, telemetry filter, master-data schemas, master lists from the service with the bundled fallback |
-| HCM share step | Jest, in the isolated folder campaign-manager/test with its own package.json | 2 files, 26 tests | Building the record, 409 answered with a sync, retry, the share and retry pop-ups |
+| HCM share step | Jest, in the isolated folder campaign-manager/test with its own package.json | 5 files, 69 tests, all passing on 24 Dec 2026 | Building the record, 409 answered with a sync, retry, the share and retry pop-ups; sending edits (skipped when not shared, the family’s first campaign, saved values over the search, project dates, errors), the edit retry hook, the share answer kept by the create screens, translations |
 | Backend | JUnit 5, AssertJ, Mockito; ical4j for .ics | 67 classes, 392 test methods (399 runs), 14 of them `@WebMvcTest` controller slices, all passing on 24 Dec 2026 (commit 4ed24319) | Match engine, flag service, decision rules, validators, area matching, OpenStreetMap, tokens, email, partner messages, connectors, import, .ics output, audit, master lists, hidden small usage counts |
 | Backend API | Postman collection (`postman/campaign-calendar.postman_collection.json`) | 128 requests, 283 checks, all passing on 24 Dec 2026; none for `_message`, which needs a signed-in partner | End-to-end calls against a running service and database |
 | Kalenda | `node:test` with a Claude stand-in; `evals/questions.json` with `evals/run.js` | 15 test files, 132 tests on Node 24; 29 real-Claude cases, capped at `EVAL_MOST_USD` (0.25) a run | Tools, guard, fact check, streaming, usage, voice listening |
@@ -1040,3 +1062,4 @@ These are defects or gaps found in the code as of 24 Dec 2026, each with where i
 | Frontend | Follow sends the world map’s short country name (for example “Dem. Rep. Congo”), which the service refuses for about 15 countries | `DetailsPanel` (`countryName`) | Send the service’s own country name |
 | Frontend | The places file does not escape a value that starts with `=`, `+`, `-` or `@`, so Excel can run it as a formula | calendar-view/model.js (`boundariesCsv`) | Escape such values |
 | Frontend | Changing the dates of a campaign with activities sends the old activities unchanged, so the service refuses when they no longer fit | console/campaignEdit.js | Move or trim the activities with the dates |
+| HCM Console | When new dates for a district also move the campaign’s own dates, the sync can send the old campaign dates if the project service has not saved the change when the campaign is searched | `UpdateDatesWithBoundaries.js`, `syncCampaignEditToCalendar` | Search again until the campaign’s project shows the saved dates |

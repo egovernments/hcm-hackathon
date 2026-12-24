@@ -6,7 +6,7 @@ const calendarKeys = Object.values(I18N_KEYS.CAMPAIGN_CREATE).filter((key) => ke
 
 describe("localizations.json", () => {
   it("has the calendar keys to check", () => {
-    expect(calendarKeys).toHaveLength(8);
+    expect(calendarKeys).toHaveLength(10);
   });
 
   it.each(LOCALES)("translates every calendar key in %s", (locale) => {

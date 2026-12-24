@@ -68,6 +68,11 @@ export const transformCreateData = ({totalFormData, hierarchyType , params , for
   // wizard finishes, and the delivery steps are opened later from the campaign details screen.
   const templateId = params?.templateId || params?.additionalDetails?.templateId || totalFormData?.templateId;
 
+  // The owner's answer to the Shared Health Campaign Calendar popup, given at the final create.
+  // Carried over like templateId: an edit without it would erase the answer, and later edits would
+  // then no longer reach the calendar.
+  const shareToCalendar = params?.additionalDetails?.shareToCalendar;
+
   return {
     CampaignDetails: {
       hierarchyType: hierarchyType,
@@ -95,6 +100,7 @@ export const transformCreateData = ({totalFormData, hierarchyType , params , for
         isUnifiedCampaign: hasUnifiedResource,
         ...(roundType ? { roundType } : {}),
         ...(templateId ? { templateId } : {}),
+        ...(typeof shareToCalendar === "boolean" ? { shareToCalendar } : {}),
       },
     },
   };

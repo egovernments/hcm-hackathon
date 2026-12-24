@@ -9,6 +9,7 @@ import CloneCampaignWrapper from "./CloneCampaignWrapper";
 import { convertEpochToNewDateFormat } from "../utils/convertEpochToNewDateFormat";
 import QRButton from "./CreateCampaignComponents/QRButton";
 import TagComponent from "./TagComponent";
+import useCalendarEditSync from "../hooks/useCalendarEditSync";
 
 /**
  * HCMMyCampaignRowCard Component
@@ -224,6 +225,7 @@ const HCMMyCampaignRowCard = ({ key, rowData, tabData }) => {
   const navigate = useNavigate();
   const [showRetryPopUp, setShowRetryPopUp] = useState(false);
   const mutationUpdate = Digit.Hooks.useCustomAPIMutationHook(reqUpdate);
+  const { syncAfterEdit, retryPopUp: calendarRetryPopUp } = useCalendarEditSync();
 
   const isCreating = rowData?.status === "creating";
   const tenantId = Digit.ULBService.getCurrentTenantId();
@@ -380,7 +382,14 @@ const HCMMyCampaignRowCard = ({ key, rowData, tabData }) => {
       {},
       {
         onSuccess: async (result) => {
-          window.location.href = `/${window?.contextPath}/employee/campaign/my-campaign-new`;
+          const reloadList = () => {
+            window.location.href = `/${window?.contextPath}/employee/campaign/my-campaign-new`;
+          };
+          // A shared campaign is marked cancelled on the calendar too, which closes its overlap flags
+          await syncAfterEdit(
+            { tenantId, campaignId: rowData?.id, campaign: rowData, changes: { status: "cancelled" } },
+            reloadList
+          );
         },
         onError: (error, result) => {
           const errorCode = error?.response?.data?.Errors?.[0]?.code;
@@ -617,6 +626,7 @@ const HCMMyCampaignRowCard = ({ key, rowData, tabData }) => {
         ></PopUp>
       )}
       {showQRPopUp && <QRButton setShowQRPopUp={setShowQRPopUp} />}
+      {calendarRetryPopUp}
       {showDeleteConfirmPopUp && (
         <PopUp
           type={"alert"}

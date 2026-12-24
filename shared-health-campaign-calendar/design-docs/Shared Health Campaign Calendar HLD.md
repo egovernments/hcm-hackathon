@@ -54,7 +54,7 @@ The calendar service is the single source of truth: the website and the HCM Cons
 flowchart TB
     subgraph clients["Clients"]
         web["Calendar website<br/>Public calendar and partner console<br/>React 19, DIGIT UI"]
-        hcm["HCM Console<br/>Asks to share a new campaign<br/>DIGIT micro-UI, React 19"]
+        hcm["HCM Console<br/>Asks to share a new campaign<br/>Sends its later edits<br/>DIGIT micro-UI, React 19"]
         chat["Kalenda chat<br/>Web component on every page of the website<br/>Streams each answer"]
     end
     edge["Edge: console nginx<br/>/shared-calendar · /console · /campaign-calendar · /kalenda"]
@@ -94,7 +94,7 @@ The calendar service owns every campaign, area, overlap and rule; the website, t
 | --- | --- | --- | --- | --- |
 | Calendar website: public pages | Globe, calendars by country, campaign details, follow by email, .ics links | React 19, DIGIT UI components | `frontend/` | Swathi |
 | Calendar website: partner console | Add Campaign (first questions before sign-in), Google sign-in, setup, add (form, DHIS2), overlaps and messages to other teams, edit, remove, change log | Same app, separate chunks | `frontend/src/features/console` | Swathi |
-| HCM Console share step | Asks “share on the shared calendar?” when a campaign is created in HCM, then sends it | DIGIT micro-UI (campaign-manager module) | `DIGIT-Frontend/.../campaignCalendar.js` | Swathi |
+| HCM Console share step | Asks “share on the shared calendar?” when a campaign is created in HCM, then sends it; sends every later edit or cancel of a shared campaign | DIGIT micro-UI (campaign-manager module) | `DIGIT-Frontend/.../campaignCalendar.js` | Swathi |
 | Calendar service | Campaigns, areas, overlap engine, flags and decisions, .ics feeds, emails, partner messages, file import, DHIS2 connector, sign-in, audit | Java 17, Spring Boot 3.2, JdbcTemplate, Flyway | `Backend/campaign-calendar-service` | Ritik |
 | Calendar database | All service data, and the master lists kept the DIGIT MDMS way | PostgreSQL (16 on the sandbox, 15 in local Docker) | `shared_calendar_db` on the organisers’ permanent `teamdb` server | Ritik |
 | Kalenda assistant | Answers questions, usage dashboard, website telemetry counts | Node 24, Express 5, Claude, SQLite | `assistant/` | Shivam |
@@ -122,7 +122,7 @@ The frontend is two pieces of DIGIT-based React 19 code: the calendar website, w
 | --- | --- | --- |
 | Public pages | Pick a country on the globe or from a list; see its campaigns by year, month, week or day; filter by country, state or region and district (for one country), disease, campaign type, organisation and platform; open a campaign; add it to their own calendar; follow an area by email; start adding a campaign (date, disease and type, length) before signing in; ask Kalenda on any page | None |
 | Partner console | Sign in with Google and set up a profile, with a logo the service keeps and shows with their campaigns; see overlaps with their campaigns and what others plan on the same days; finish a campaign started before sign-in, or add one by form (with an optional campaign name) or from DHIS2, with the overlap check and the nearest free dates before publishing; write to the owner of an overlapping campaign; see their campaigns as cards and open one on the calendar; edit or remove them with a reason; read the change log | Google |
-| HCM Console share step | When creating a campaign in HCM, choose whether to share it on the calendar; try again if the share fails | DIGIT (HCM) |
+| HCM Console share step | When creating a campaign in HCM, choose whether to share it on the calendar; a shared campaign’s later edits and its cancel follow by themselves; try again if a call fails | DIGIT (HCM) |
 
 **Design decisions**
 
@@ -135,7 +135,7 @@ The frontend is two pieces of DIGIT-based React 19 code: the calendar website, w
 - **Text and lists ship with the app.** English, French, Portuguese and Swahili are bundled and switch without a reload; nothing is read from DIGIT’s localization service. Countries, campaign types, diseases, stages and other lists are read from the calendar service once at start (`POST /v1/mdms/_search`, 4 seconds at most); any list it cannot give comes from the master-data files bundled at build time.
 - **Analytics always on, nothing personal.** Google Analytics 4 and Tag Manager, plus first-party events sent to Kalenda’s usage service. Events are filtered so no email or user id leaves the browser.
 - **One build for every environment.** Addresses and keys are read at load time from globalConfigs.js.
-- **The HCM save comes first.** The share step runs after HCM has saved the campaign. A calendar failure never blocks or undoes that save, and only campaign facts are sent, never the user’s name, phone or email.
+- **The HCM save comes first.** The share step runs after HCM has saved the campaign, and again after each later save of a shared campaign. A calendar failure never blocks or undoes that save, and only campaign facts are sent, never the user’s name, phone or email.
 
 Modules, routes, screens, caching and the share step’s payload are in the [LLD](Shared%20Health%20Campaign%20Calendar%20LLD.md).
 
@@ -409,7 +409,7 @@ Each part is tested on its own, mostly with unit and screen tests. The main gap 
 | Part | Tests | Run in CI |
 | --- | --- | --- |
 | Website | Jest and Testing Library: 75 suites, 676 tests at commit 4ed24319 on 24 Dec 2026; lint; production build; checks that every language has the same keys and that master data matches its schemas | Yes |
-| HCM share step | Jest: 2 files, 26 tests (building the record, 409 to sync, retry, pop-ups); lint | Yes |
+| HCM share step | Jest: 5 files, 69 tests (building the record, 409 to sync, retry, sending edits, pop-ups, translations); lint | Yes |
 | Calendar service | JUnit 5: 392 test methods in 67 classes (399 runs), no database; a Postman collection of 128 requests (283 checks) against a running service | Unit tests yes; Postman no |
 | Kalenda | node:test with a Claude stand-in, 15 test files (132 tests); 29 real-Claude evaluation cases with a spend cap | Unit tests yes; evaluations no |
 | Deploy scripts | 2 shell tests of the build and deploy scripts | No |
@@ -447,6 +447,7 @@ The risk that blocks real use is unchecked calls from the HCM Console. The calen
 - Future scope: accept campaign data from other organisations in the format they already use, and convert it into the calendar’s format on our side. That is why the website does not offer a CSV or Excel upload today: a fixed template would make every organisation reshape its data to fit us first. For now, partners add campaigns through the form or from DHIS2. The upload screen is kept in the code, unused, and the service still imports files.
 - The longer listening wait of Kalenda’s voice input has not been tried with a real voice yet.
 - Kalenda’s usage page shows a count the service hides (1 to 4) as 0, not as “fewer than 5”.
+- HCM changes reach the calendar only when they are made in HCM Console. When new dates for a district also move the campaign’s own dates, the calendar can get the old campaign dates if HCM has not finished saving them when HCM Console reads the campaign.
 - The district filter, the campaign name and free dates go beyond the prototype and are waiting for design sign-off.
 
 ### Open questions

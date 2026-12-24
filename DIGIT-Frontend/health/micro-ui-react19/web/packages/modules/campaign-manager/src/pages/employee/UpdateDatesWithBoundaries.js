@@ -8,6 +8,7 @@ import getProjectServiceUrl from "../../utils/getProjectServiceUrl";
 import { CONSOLE_MDMS_MODULENAME } from "../../Module";
 import TagComponent from "../../components/TagComponent";
 import { I18N_KEYS } from "../../utils/i18nKeyConstants";
+import useCalendarEditSync from "../../hooks/useCalendarEditSync";
 
 function UpdateDatesWithBoundaries() {
   const { t } = useTranslation();
@@ -21,6 +22,7 @@ function UpdateDatesWithBoundaries() {
   const id = searchParams.get("id");
   const campaignName = searchParams.get("campaignName");
   const campaignNumber = searchParams.get("campaignNumber");
+  const { syncAfterEdit, retryPopUp: calendarRetryPopUp } = useCalendarEditSync();
   const { isLoading: DateWithBoundaryLoading, data: DateWithBoundary } = Digit.Hooks.useCustomMDMS(
     tenantId,
     CONSOLE_MDMS_MODULENAME,
@@ -171,14 +173,19 @@ function UpdateDatesWithBoundaries() {
         // const temp = await Digit.Hooks.campaign.useProjectUpdateWithBoundary({ formData: payload });
         const temp = await Digit.Hooks.campaign.useProjectUpdateWithBoundary({ formData: formData?.dateWithBoundary });
         // setShowToast({ isError: false, label: "DATE_UPDATED_SUCCESSFULLY" });
-        setIsUpdating(false);
-        navigate(`/${window.contextPath}/employee/campaign/response?isSuccess=${true}`, {
-          state: {
-            message: "ES_CAMPAIGN_DATE_CHANGE_WITH_BOUNDARY_SUCCESS",
-            actionLabel: "HCM_DATE_CHANGE_VIEW_SUCCESS_RESPONSE_ACTION",
-            actionLink: `/${window.contextPath}/employee/campaign/view-details?campaignNumber=${campaignNumber}&tenantId=${tenantId}`,
-          },
-        });
+        const goToResponse = () => {
+          setIsUpdating(false);
+          navigate(`/${window.contextPath}/employee/campaign/response?isSuccess=${true}`, {
+            state: {
+              message: "ES_CAMPAIGN_DATE_CHANGE_WITH_BOUNDARY_SUCCESS",
+              actionLabel: "HCM_DATE_CHANGE_VIEW_SUCCESS_RESPONSE_ACTION",
+              actionLink: `/${window.contextPath}/employee/campaign/view-details?campaignNumber=${campaignNumber}&tenantId=${tenantId}`,
+            },
+          });
+        };
+        // The dates are saved; a shared campaign's calendar copy takes them before the response screen
+        const calendar = await syncAfterEdit({ tenantId, campaignId: id, projects: formData?.dateWithBoundary }, goToResponse);
+        if (!calendar.ok) setIsUpdating(false);
       } else {
         const url = getProjectServiceUrl();
         const res = await Digit.CustomService.getResponse({
@@ -189,14 +196,18 @@ function UpdateDatesWithBoundaries() {
           },
         });
         // setShowToast({ isError: false, label: "DATE_UPDATED_SUCCESSFULLY" });
-        setIsUpdating(false);
-        navigate(`/${window.contextPath}/employee/campaign/response?isSuccess=${true}`, {
-          state: {
-            message: "ES_CAMPAIGN_DATE_CHANGE_SUCCESS",
-            actionLabel: "HCM_DATE_CHANGE_SUCCESS_RESPONSE_ACTION",
-            actionLink: `/${window.contextPath}/employee/campaign/setup-campaign?id=${id}&preview=true&action=false&actionBar=true&key=16&summary=true`,
-          },
-        });
+        const goToResponse = () => {
+          setIsUpdating(false);
+          navigate(`/${window.contextPath}/employee/campaign/response?isSuccess=${true}`, {
+            state: {
+              message: "ES_CAMPAIGN_DATE_CHANGE_SUCCESS",
+              actionLabel: "HCM_DATE_CHANGE_SUCCESS_RESPONSE_ACTION",
+              actionLink: `/${window.contextPath}/employee/campaign/setup-campaign?id=${id}&preview=true&action=false&actionBar=true&key=16&summary=true`,
+            },
+          });
+        };
+        const calendar = await syncAfterEdit({ tenantId, campaignId: id, projects: [formData?.dateAndCycle] }, goToResponse);
+        if (!calendar.ok) setIsUpdating(false);
       }
     } catch (error) {
       setIsUpdating(false);
@@ -304,6 +315,7 @@ function UpdateDatesWithBoundaries() {
           sortFooterChildren={true}
         ></PopUp>
       )}
+      {calendarRetryPopUp}
       {showToast && (
         <Toast
           type={showToast?.isError ? "error" : "success"}
