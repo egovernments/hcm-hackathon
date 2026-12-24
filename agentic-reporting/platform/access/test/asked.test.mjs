@@ -1,10 +1,10 @@
 // The log of questions: what a line holds, what stays out, and that trouble with the file never reaches the answer.
 import assert from "node:assert/strict"; import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { test } from "node:test";
-import { areasOf, askedLog, askedNow, closedNames, dayFiles, filledIn, knownNames, leavesOut, lineOf, namesOne, noStatement, pathOf, questionLine, withId } from "../data-service/asked.mjs";
+import { areasOf, askedLog, askedNow, closedNames, dayFiles, filledIn, knownNames, leavesOut, lineOf, namesOne, noStatement, pathOf, questionLine, toolOf, withId } from "../data-service/asked.mjs"; import { knownValues } from "../data-service/known.mjs";
 const folder = async (f) => { const d = mkdtempSync(join(tmpdir(), "hack-asked-")); try { await f(d); } finally { rmSync(d, { recursive: true, force: true }); } };
 
 const PACK = { entities: { visits: {}, performance: {} }, measures: [{ key: "treated" }, { key: "records" }], dimensions: ["campaign", "cycle", "ward", "distributor", "reason"].map((key) => ({ key })) };
-const known = knownNames([PACK, null], [{ state: "Zemebodor", lga: "Belepim", ward: "Hill" }], ["state", "lga", "ward"], ["distributor"]), C = { dimension: "campaign", op: "eq", value: "SMC 2026" };
+const known = knownNames([PACK, null], [{ state: "Zemebodor", lga: "Belepim", ward: "Hill" }], ["state", "lga", "ward"], ["distributor"], new Map([["campaign", new Set(["SMC 2026"])], ["reason", new Set(["Absent"])], ["cycle", new Set(["1"])]])), C = { dimension: "campaign", op: "eq", value: "SMC 2026" };
 test("a line has the question in the catalogue's words, with its values", () => {
   const q = { kind: "breakdown", measure: "treated", dimension: "ward", by: "cycle", time: { last: "7d" }, filters: [C, { dimension: "ward", op: "in", value: ["Hill"] }] }, l = questionLine(q, "answered", known);
   assert.deepEqual(l, { kind: "breakdown", measures: ["treated"], splits: ["ward", "cycle"], filters: [C, { dimension: "ward", op: "in", value: ["Hill"] }], time: { last: "7d" }, result: "answered" }); assert.equal(leavesOut(q, known), false);
@@ -17,6 +17,20 @@ test("whatever isn't known stays out of the line, and the statement with it", ()
   for (const [name, x] of Object.entries(bad)) { const q = { kind: "value", measure: "treated", ...x }; for (const r of ["answered", "UNKNOWN_FIELD"]) assert.ok(!JSON.stringify(questionLine(q, r, known)).includes("mark-471"), name); assert.equal(leavesOut(q, known), true, name); }
   for (const x of [null, "mark-471", 5]) { assert.ok(!JSON.stringify(questionLine(x, "answered", known)).includes("mark")); assert.equal(leavesOut(x, known), true); }
   assert.deepEqual(["query", undefined, M].map(pathOf), ["query", "catalogue", "not known"]);
+  assert.deepEqual(["chat", undefined, "", M, "chat mark-471", "constructor"].map(toolOf), ["chat", null, null, "not known", "not known", "not known"]);
+  const trap = { kind: "value", get measure() { throw new Error("no"); } }; assert.equal(noStatement({ ok: true, role: "analyst", version: "full" }, { a: trap }, known, new Set()), true, "if it can't be worked out, nothing is written and nothing is thrown");
+});
+test("a typed word that isn't in the data is never written, though the question was answered", () => {
+  const line = (dimension, value, op = "eq") => questionLine({ kind: "value", measure: "treated", filters: [{ dimension, op, value }] }, "answered", known).filters[0].value;
+  assert.equal(line("campaign", "mark-471"), "not known"); assert.equal(line("ward", "mark-471"), "not known"); assert.deepEqual(line("campaign", ["SMC 2026", "mark-471"], "in"), ["SMC 2026", "not known"]);
+  assert.equal(line("cycle", 1), "1"); assert.equal(line("cycle", 471), "not known"); assert.equal(line("campaign", "smc 2026"), "not known"); assert.equal(line("campaign", { a: "mark-471" }), "not known");
+  for (const v of ["mark-471", ["SMC 2026", "mark-471"], [], null]) assert.equal(leavesOut({ kind: "value", measure: "treated", filters: [{ dimension: "campaign", op: "in", value: v }] }, known), true);
+  assert.equal(questionLine({ kind: "value", measure: "treated", filters: [C] }, "answered", knownNames([PACK], [], ["ward"], [])).filters[0].value, "not known", "no list of values: nothing is written");
+});
+test("the data's values: closed splits aren't asked for, one per record isn't kept, one that fails stops nothing", async () => {
+  const pack = { entities: { a: { source: "ta" }, b: { source: "tb" } }, dimensions: [{ key: "x", entity: "a", field: "fx", also: { b: { field: "fy" } } }, { key: "who", entity: "a", field: "name" }, { key: "id", entity: "a", field: "id" }, { key: "broken", entity: "a", sql: "nope" }, { key: "yes", entity: "a", sql: { duckdb: "d", clickhouse: "c" } }] }, asked = [], said = [];
+  const v = await knownValues(pack, ["who"], async (q) => { asked.push(q); if (q.includes("nope")) throw new Error("no"); return q.includes('"id"') ? Array.from({ length: 1001 }, (_, i) => ({ known_value: `${i}` })) : [{ known_value: q.includes("fy") ? "two" : "one" }, { known_value: null }]; }, (k) => said.push(...k));
+  assert.deepEqual([...v.get("x")], ["one", "two"]); assert.equal(v.has("who"), false); assert.ok(!asked.some((q) => q.includes("name"))); assert.equal(v.get("id").size, 0); assert.equal(v.get("broken").size, 0); assert.deepEqual([...v.get("yes")], ["one"]); assert.deepEqual(said, ["broken"]);
 });
 test("a value is written only when the question was answered and the split is open to that person", () => {
   const q = { kind: "value", measure: "treated", filters: [{ dimension: "reason", op: "eq", value: "Absent" }] }, value = (r, hidden) => questionLine(q, r, known, hidden).filters[0].value;

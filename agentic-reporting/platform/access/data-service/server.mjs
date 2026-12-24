@@ -21,7 +21,7 @@ import { LEVELS, limitsOf, outsideArea, sayLimits } from "./say.mjs";
 import { PACK_FILE, headersFor, serve, sweep, writeLenspack } from "../lib/tool-lenspack.mjs";
 import { withoutStatement } from "./statement.mjs";
 import { turnHeader } from "./turn.mjs";
-import { askedLog, askedNow, knownNames, lineOf, named, noting } from "./asked.mjs";
+import { knownOf } from "./known.mjs"; import { askedLog, askedNow, lineOf, named, noting } from "./asked.mjs";
 
 const ASKED = process.env.ASKED_DIR || null;
 const PEOPLE = process.env.PEOPLE_FILE ?? join(ROOT, "state/people.json");
@@ -71,7 +71,7 @@ async function build() {
       }));
       set.base[tenant] = new Servers(ports);
     }
-    set.known = knownNames(set.packs, set.places, LEVELS, P.data.splits.distributors.keys);
+    set.known = await knownOf(set, LEVELS, P.data.splits.distributors.keys, ASKED && PACK, log);
     if (await look() !== data || rulesAge() !== rules) throw new Error("the data or the policy changed meanwhile");
     return set;
   } catch (e) { stop(set); throw e; }

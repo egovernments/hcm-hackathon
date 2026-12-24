@@ -1,6 +1,7 @@
 // Who asked what: one line for each request to the data service, in a file a day (mode 600, kept 30 days). For the audit page.
 // It holds the question, never the answer: no figures, no number of rows. Only what is known is written:
-// names from the catalogue, and a value only in a filter that is open to that person, in an answered question. Everything else is "left out" or "not known".
+// names from the catalogue, and a value only if it is in the data (known.mjs), in a filter that is open to that person, in an answered question.
+// Everything else is "left out" or "not known".
 // Writing goes on beside the answer. If it fails, that is said once in the service's log, and the answer goes out as always.
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readdir, rm, stat } from "node:fs/promises";
@@ -11,14 +12,18 @@ const KINDS = new Set(["breakdown", "series", "value", "rows", "points", "data_u
 const DAY = /^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:\d\d)?)?$/, WHOLE = (x) => Number.isInteger(x) && Math.abs(x) <= 500;
 const TIME = { last: (x) => /^[1-9]\d{0,3}[hdwmy]$/.test(x), from: (x) => typeof x === "string" && DAY.test(x), to: (x) => typeof x === "string" && DAY.test(x), period: (x) => GRAINS.has(x), offset: WHOLE, count: WHOLE };
 /** The names that exist: from the catalogue (both packs) and the list of places. `closed`: splits whose values are never written. */
-export function knownNames(packs, places, levels, closed) {
+export function knownNames(packs, places, levels, closed, values = new Map()) {
   const keys = (part) => new Set(packs.filter(Boolean).flatMap((p) => list(p[part]).map((x) => x.key))), measures = keys("measures"), splits = keys("dimensions");
-  return { measures, splits, columns: new Set([...measures, ...splits]), entities: new Set(packs.filter(Boolean).flatMap((p) => Object.keys(p.entities ?? {}))), places: new Map(levels.map((l) => [l, new Set(places.map((p) => p[l]).filter(Boolean))])), closed: new Set(closed) };
+  return { measures, splits, columns: new Set([...measures, ...splits]), entities: new Set(packs.filter(Boolean).flatMap((p) => Object.keys(p.entities ?? {}))), places: new Map(levels.map((l) => [l, new Set(places.map((p) => p[l]).filter(Boolean))])), values, closed: new Set(closed) };
 }
-/** May this filter's value be written? A place must be one that exists; `hidden`: what is closed to this person. */
-function mayWrite(f, known, hidden) {
-  if (!known.splits.has(f?.dimension) || known.closed.has(f.dimension) || hidden.has(f.dimension) || !OPS.has(f.op) || f.op === "contains") return false;
-  const v = list(f.value), there = known.places.get(f.dimension); return v.length > 0 && v.length <= 100 && v.every((x) => ["string", "number", "boolean"].includes(typeof x) && (!there || there.has(x)));
+/** Is this filter one whose value may be written at all? `hidden`: what is closed to this person. */
+const open = (f, known, hidden) => known.splits.has(f?.dimension) && !known.closed.has(f.dimension) && !hidden.has(f.dimension) && OPS.has(f.op) && f.op !== "contains";
+/** Is this word in the data? Places have their own list. No exception: what isn't there is never written. */
+const inData = (f, known, x) => ["string", "number", "boolean"].includes(typeof x) && (known.places.get(f.dimension)?.has(x) || known.values.get(f.dimension)?.has(String(x))) === true;
+const mayWrite = (f, known, hidden) => open(f, known, hidden) && list(f.value).length > 0 && list(f.value).every((x) => inData(f, known, x));
+function valueOf(f, answered, known, hidden) {
+  if (!answered || !open(f, known, hidden)) return "left out";
+  const word = (x) => (inData(f, known, x) ? short(x) : "not known"); return Array.isArray(f.value) ? f.value.slice(0, 30).map(word) : word(f.value);
 }
 const parts = (q) => ({ measures: [...list(q.measure), ...list(q.measures)], columns: q.kind === "rows" ? list(q.columns) : [], splits: [...list(q.dimension), ...list(q.by)] });
 /** Does the line leave out anything? Then the statement, which would hold it too, is not written either. */
@@ -30,16 +35,21 @@ export function leavesOut(q, known, hidden = new Set()) {
 /** The roles whose statements are written, because they may read their own on the audit page. A partner's never are, whatever stands here. */
 export const SQL_ROLES = ["analyst"];
 /** Is the statement left out? For every other role, and for questions with a value that the line leaves out. In doubt: left out. */
-export const noStatement = (w, queries, known, hidden, roles = SQL_ROLES) => !w?.ok || w.version === "partner" || !roles.includes(w.role) || Object.values(queries ?? {}).some((q) => leavesOut(q, known, hidden));
+export const noStatement = (w, queries, known, hidden, roles = SQL_ROLES) => {
+  try { return !w?.ok || w.version === "partner" || !roles.includes(w.role) || Object.values(queries ?? {}).some((q) => leavesOut(q, known, hidden)); } catch { return true; } // the log never stops an answer
+};
 /** One question in the words of the catalogue. A value is written only if the question was answered. */
 export function questionLine(q, result, known, hidden = new Set()) {
   if (!q || typeof q !== "object") return { kind: "unreadable", measures: [], splits: [], filters: [], time: null, result };
   const from = (names) => (x) => (typeof x === "string" && names.has(x) ? x : "not known"), p = parts(q), t = q.time;
   const time = !t || typeof t !== "object" ? null : Object.fromEntries(Object.keys(TIME).filter((k) => t[k] !== undefined).map((k) => [k, TIME[k](t[k]) ? t[k] : "left out"]));
-  const filters = list(q.filters).slice(0, 20).map((f) => ({ dimension: from(known.splits)(f?.dimension), op: OPS.has(f?.op) ? f.op : "not known", value: result !== "answered" || !mayWrite(f, known, hidden) ? "left out" : Array.isArray(f.value) ? f.value.slice(0, 30).map(short) : short(f.value) }));
+  const filters = list(q.filters).slice(0, 20).map((f) => ({ dimension: from(known.splits)(f?.dimension), op: OPS.has(f?.op) ? f.op : "not known", value: valueOf(f, result === "answered", known, hidden) }));
   const splits = [...p.splits.map(from(known.splits)), ...(q.kind === "series" ? [GRAINS.has(q.grain ?? "day") ? q.grain ?? "day" : "not known"] : [])];
   return { kind: KINDS.has(q.kind) ? q.kind : "not known", ...(q.entity ? { entity: from(known.entities)(q.entity) } : {}), measures: [...p.measures.map(from(known.measures)), ...p.columns.map(from(known.columns))].slice(0, 30), splits: splits.slice(0, 30), filters, time, result };
 }
+/** The program that asked, by the name it gives in x-app. That text comes from outside, so only names we know are written; a new program of ours goes into this list. */
+const TOOLS = new Set(["v1", "export", "share", "chat", "engine", "bridge", "console", "reading", "reconcile", "warehouse-check", "access-gap-check", "pairs-test", "sharing-test", "askedcheck"]);
+export const toolOf = (x) => (x === undefined || x === "" ? null : TOOLS.has(x) ? x : "not known");
 /** The part of the address that was asked, if it is one of ours. */
 const PATHS = new Set(["catalogue", "query", "explain", "export", "rows", "pack", "places", "lists"]);
 export const pathOf = (x) => (!x ? "catalogue" : PATHS.has(x) ? x : "not known");
@@ -87,12 +97,11 @@ export const noting = (dir, data, reader) => dir ? { args: ["--import", join(imp
 /** What a private data server is told about the request a question belongs to. */
 export const named = (line) => ({ "x-asked-id": line.id, ...(line.cut ? { "x-asked-cut": "1" } : {}) });
 /** The line of a request that has just come in. */
-export const lineOf = (req) => ({ t: Date.now(), id: randomUUID(), tool: String(req.headers["x-app"] ?? "").slice(0, 40).replace(/[^\w.:-]/g, "") || null, path: pathOf(String(req.url).split("?")[0].split("/")[3]), fresh: 0 });
+export const lineOf = (req) => ({ t: Date.now(), id: randomUUID(), tool: toolOf(req.headers["x-app"]), path: pathOf(String(req.url).split("?")[0].split("/")[3]), fresh: 0 });
 /** The question in an address: explain, export and rows carry one there. */
 const inAddress = (url) => { let q = null; try { q = JSON.parse(url.searchParams.get("q") ?? ""); } catch { /* none */ } return { queries: q && typeof q === "object" ? { q } : {} }; };
 /** What is asked, what may be written of it for this person (`line.w`), and whether the statement stays out. */
 export function askedNow(line, asked, url, { known, hide }) {
   const { queries } = asked ? { queries: { ...asked.queries } } : inAddress(url), hidden = hide[line.w.tenant]?.[line.w.role] ?? new Set();
-  let cut = true; try { cut = noStatement(line.w, queries, known, hidden); } catch { /* in doubt it stays out; the answer goes on */ }
-  Object.assign(line, { asked: { queries }, known, hidden, cut });
+  Object.assign(line, { asked: { queries }, known, hidden, cut: noStatement(line.w, queries, known, hidden) });
 }
