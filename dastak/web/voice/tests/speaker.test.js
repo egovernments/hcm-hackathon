@@ -303,3 +303,44 @@ test('thirty minutes of lines through a synth that stalls now and then are all s
   assert.ok(stalls.includes('no-start') && stalls.includes('no-end'), 'both stalls happened');
   assert.ok(stalls.length > 20);
 });
+
+test('a sound takes its turn in the queue, busy throughout, with no onSaid', async () => {
+  const { queue, said, busy, finish, outcomes } = fake();
+  const order = [];
+  queue.speak('one');
+  queue.play(async () => order.push(`sound after ${said.length} lines`));
+  const last = queue.speak('two');
+  await tick();
+  assert.deepEqual(order, [], 'not over the first line');
+  finish[0].resolve();
+  await tick();
+  assert.deepEqual(order, ['sound after 1 lines']);
+  finish[1].resolve();
+  await last;
+  assert.deepEqual(busy, [true, false]);
+  assert.deepEqual(outcomes, [['one', 'spoken'], ['two', 'spoken']]);
+});
+
+test('each item waits quietMs first, and one cleared meanwhile is dropped', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const said = [];
+  const queue = new SpeechQueue(
+    async (text) => void said.push(text),
+    () => {},
+    () => {},
+    () => {},
+    () => 300,
+  );
+  queue.speak('dropped');
+  await Promise.resolve();
+  t.mock.timers.tick(200);
+  queue.clear();
+  t.mock.timers.tick(200);
+  await tick();
+  assert.deepEqual(said, []);
+  queue.speak('said');
+  await Promise.resolve();
+  t.mock.timers.tick(300);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.deepEqual(said, ['said']);
+});

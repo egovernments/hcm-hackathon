@@ -16,6 +16,12 @@ export class StubVoiceEngine extends VoiceEngine {
     /** What would have been said and played, for assertions. */
     spoken = [];
     tones = [];
+    /** Lines said and sounds cued, in the order they played: `say:<line>`, `sound:<kind>`. */
+    timeline = [];
+    /** True between startTicking() and whatever ends it. */
+    ticking = false;
+    /** How many times ticking was started from off, for assertions. */
+    tickStarts = 0;
     timer;
     next = 0;
     speaking = Promise.resolve();
@@ -45,6 +51,8 @@ export class StubVoiceEngine extends VoiceEngine {
         this.emit('status', 'stopped');
     }
     speak(text) {
+        // Like the real engine: a line ends the tick.
+        this.ticking = false;
         const generation = this.generation;
         const ms = this.options.speakMs ?? 0;
         this.busy++;
@@ -56,6 +64,7 @@ export class StubVoiceEngine extends VoiceEngine {
             if (generation !== this.generation)
                 return;
             this.spoken.push(text);
+            this.timeline.push(`say:${text}`);
             this.emit('said', { text, heard: true });
         });
         return this.speaking;
@@ -63,9 +72,27 @@ export class StubVoiceEngine extends VoiceEngine {
     hush() {
         this.generation++;
         this.hushes++;
+        this.ticking = false;
     }
     playTone(kind) {
         this.tones.push(kind);
+    }
+    cue(kind) {
+        this.ticking = false;
+        const generation = this.generation;
+        this.speaking = this.speaking.then(() => {
+            if (generation === this.generation)
+                this.timeline.push(`sound:${kind}`);
+        });
+        return this.speaking;
+    }
+    startTicking() {
+        if (!this.ticking)
+            this.tickStarts++;
+        this.ticking = true;
+    }
+    stopTicking() {
+        this.ticking = false;
     }
     tick() {
         // Like the real engine, hear nothing while the phone is talking.

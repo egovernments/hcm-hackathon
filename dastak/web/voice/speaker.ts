@@ -4,7 +4,10 @@ export type Spoken = 'spoken' | 'failed' | 'hushed';
 /**
  * One thing said at a time, in the order asked. `onBusy` brackets the whole
  * queue so the microphone is not unmuted between two messages. `onSaid` hears
- * how each message went, unless it was dropped by `clear()`.
+ * how each message went, unless it was dropped by `clear()`. Sounds (`play`)
+ * take their turn in the same queue, so a sound never plays over a line.
+ * Before each item the queue waits `quietMs()` (the rest of a sound and its
+ * gap, #445), then checks again that it was not dropped meanwhile.
  */
 export class SpeechQueue {
   private tail = Promise.resolve();
@@ -16,33 +19,54 @@ export class SpeechQueue {
     private readonly cancel: () => void,
     private readonly onBusy: (busy: boolean) => void,
     private readonly onSaid: (text: string, spoken: Spoken) => void = () => {},
+    private readonly quietMs: () => number = () => 0,
   ) {}
 
   speak(text: string): Promise<void> {
     if (!text.trim()) return this.tail;
-    const generation = this.generation;
-    if (this.waiting++ === 0) this.onBusy(true);
-    this.tail = this.tail.then(async () => {
-      if (generation === this.generation) {
-        let spoken: Spoken;
-        try {
-          spoken = (await this.say(text)) ?? 'spoken';
-        } catch (error) {
-          // A message that cannot be said must not block the ones behind it.
-          console.error('speech failed:', error);
-          spoken = 'failed';
-        }
-        if (generation === this.generation) this.onSaid(text, spoken);
+    return this.enqueue(async (live) => {
+      let spoken: Spoken;
+      try {
+        spoken = (await this.say(text)) ?? 'spoken';
+      } catch (error) {
+        // A message that cannot be said must not block the ones behind it.
+        console.error('speech failed:', error);
+        spoken = 'failed';
       }
-      if (--this.waiting === 0) this.onBusy(false);
+      if (live()) this.onSaid(text, spoken);
     });
-    return this.tail;
+  }
+
+  /** A sound, in turn with the lines. `sound` resolves once it has finished playing. */
+  play(sound: () => Promise<void>): Promise<void> {
+    return this.enqueue(async () => {
+      try {
+        await sound();
+      } catch (error) {
+        console.error('sound failed:', error instanceof Error ? error.name : 'thrown');
+      }
+    });
   }
 
   /** Stop talking and drop what is queued. Their promises still resolve. */
   clear(): void {
     this.generation++;
     if (this.waiting > 0) this.cancel();
+  }
+
+  private enqueue(item: (live: () => boolean) => Promise<void>): Promise<void> {
+    const generation = this.generation;
+    const live = () => generation === this.generation;
+    if (this.waiting++ === 0) this.onBusy(true);
+    this.tail = this.tail.then(async () => {
+      if (live()) {
+        const ms = this.quietMs();
+        if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
+      }
+      if (live()) await item(live);
+      if (--this.waiting === 0) this.onBusy(false);
+    });
+    return this.tail;
   }
 }
 

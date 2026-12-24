@@ -2,6 +2,7 @@ import { VoiceEngine } from './engine.js';
 import { findCommands, parseSegment, partsAfter, settledCommands } from './matcher.js';
 import { audioMessage, readMessage, scribeUrl } from './scribe.js';
 import { SpeechQueue } from './speaker.js';
+import { SOUND_GAP_MS, Ticker } from './sounds.js';
 import { VoiceGate } from './gate.js';
 import { trustCommitted, trustUncommitted } from './trust.js';
 export const DEFAULT_GUARDS = { gate: true, confidence: false, dropShort: true };
@@ -53,6 +54,13 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     status = 'stopped';
     speaking = false;
     mutedUntil = 0;
+    /** When the last line or sound in the queue finished (Date.now()). */
+    quietSince = 0;
+    /** When the last sound ends (Date.now()). Lines wait for it, plus SOUND_GAP_MS. */
+    soundUntil = 0;
+    /** When the last line finished, said or not (Date.now()). A sound waits SOUND_GAP_MS after it. */
+    lineEnded = 0;
+    processing;
     lastCommand = null;
     pressedAt = -Infinity;
     releaseMediaKey;
@@ -64,10 +72,19 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
         this.env = env;
         this.guards = Object.freeze({ ...DEFAULT_GUARDS, ...defined(guards) });
         this.gate = this.guards.gate ? new VoiceGate() : null;
-        this.speaker = new SpeechQueue((text) => env.say(text), () => env.hush(), (busy) => {
+        this.speaker = new SpeechQueue(async (text) => {
+            try {
+                return await env.say(text);
+            }
+            finally {
+                this.lineEnded = Date.now();
+            }
+        }, () => env.hush(), (busy) => {
             this.speaking = busy;
-            if (!busy)
+            if (!busy) {
                 this.mutedUntil = Date.now() + ECHO_TAIL_MS;
+                this.quietSince = Date.now();
+            }
         }, (text, spoken) => {
             if (spoken === 'hushed')
                 return;
@@ -75,7 +92,9 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
             if (spoken === 'failed')
                 env.tone('unheard');
             this.emit('said', { text, heard: spoken === 'spoken' });
-        });
+        }, () => this.soundUntil + SOUND_GAP_MS - Date.now());
+        // A tick never falls on a line or sound, nor in the gap just after one.
+        this.processing = new Ticker(() => this.sound('processing'), () => this.speaking || Date.now() < this.quietSince + SOUND_GAP_MS);
     }
     get micDescription() {
         return this.mic?.description ?? 'no microphone';
@@ -100,18 +119,44 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
         this.mic?.close();
         this.mic = null;
         this.releaseMediaKey?.();
+        this.processing.stop();
         this.speaker.clear();
         this.lastCommand = null;
         this.setStatus('stopped');
     }
     speak(text) {
+        // Before the line is queued, so no tick can fall between now and its start.
+        this.processing.stop();
         return this.speaker.speak(text);
     }
     hush() {
+        this.processing.stop();
         this.speaker.clear();
     }
     playTone(kind) {
         this.env.tone(kind);
+    }
+    cue(kind) {
+        this.processing.stop();
+        return this.speaker.play(async () => {
+            const after = this.lineEnded + SOUND_GAP_MS - Date.now();
+            if (after > 0)
+                await new Promise((resolve) => setTimeout(resolve, after));
+            const ms = this.sound(kind);
+            // Held in the queue while it plays: the mic stays muted and nothing is said over it.
+            await new Promise((resolve) => setTimeout(resolve, ms));
+        });
+    }
+    startTicking() {
+        this.processing.start();
+    }
+    stopTicking() {
+        this.processing.stop();
+    }
+    sound(kind) {
+        const ms = this.env.sound(kind);
+        this.soundUntil = Date.now() + ms;
+        return ms;
     }
     async begin(run) {
         this.env.unlock();
