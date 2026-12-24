@@ -1,129 +1,16 @@
-// Reports, templates, access, metric proposals and the audit trail. Every function takes the person asking.
+// Reports, templates, access, and writing the audit trail. Every function takes the person asking.
 import { newId, asking } from "./db.mjs";
 import * as P from "./policy.mjs";
 import * as W from "./wording.mjs";
-import { newAddress } from "./said.mjs";
 import { historyOf } from "./history.mjs";
+import { cleanBlanks, cleanSpec, guard, markTitle, noAddress, stampFixed, text } from "./spec.mjs";
+import { makeAccess } from "./access.mjs";
+import { makeMetrics } from "./metrics.mjs";
+import { makeTrail } from "./trail.mjs";
+export { cleanSpec, markTitle, stampFixed } from "./spec.mjs";
+export { checkFormula } from "./metrics.mjs";
 
 const { Refusal } = P;
-const SHOW = new Set(["kpi", "bar", "line", "table", "map", "text"]);
-const KINDS = new Set(["breakdown", "series", "value", "rows", "points"]);
-const bad = (message, extra) => { throw new Refusal(422, "CHECK_REPORT", message, extra); };
-const text = (v, max, name) => {
-  if (v === undefined || v === null) return "";
-  if (typeof v !== "string") bad(`${name} must be text.`);
-  if (v.length > max) bad(`${name} is too long (at most ${max} characters).`);
-  return v;
-};
-
-/** A title someone typed goes into a partner's file only if they said yes to that, for that very title: the answer is `titleForPartners` beside the
-    spec, like `noteForPartners`. A mark already inside the spec counts only while the saved title is unchanged. Never set by itself. */
-export function markTitle(spec, { titleForPartners: one, titlesForPartners: many } = {}, saved) {
-  const line = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
-  if (many !== undefined && (!Array.isArray(many) || many.length > 60 || many.some((t) => typeof t !== "string"))) throw new Refusal(422, "TITLE_FOR_PARTNERS", "Send the titles the author said yes to, as a list.", { confirm: "titlesForPartners" });
-  // The parts: yes only to the titles that were listed. Earlier answers hold while a part still has that very title.
-  const yeses = new Set((many ?? saved?.titlesForPartners ?? []).map(line)), parts = [...new Set((spec.sections ?? []).map((s) => line(s?.title)).filter((t) => t && yeses.has(t)))].filter((t) => { if (!P.holdsFigure(t)) return true; if (many) throw new Refusal(422, "TITLE_HAS_NUMBER", `Partners can't see "${t}", because it has a number in it. Take the number out, or leave the title off the list: they then see a neutral name.`, { title: t }); return false; }), said = one ?? (many && line(spec.title) !== line(P.partnerTitle({ ...spec, titleForPartners: false })) ? yeses.has(line(spec.title)) : undefined);
-  delete spec.titlesForPartners; if (parts.length && spec.audience === "partner") spec.titlesForPartners = parts;
-  if (said !== undefined && typeof said !== "boolean") throw new Refusal(422, "TITLE_FOR_PARTNERS", "Say yes or no: may partners see this title?", { confirm: "titleForPartners" });
-  const yes = said ?? (saved?.titleForPartners === true && saved.title === spec.title);
-  delete spec.titleForPartners;
-  if (!yes || spec.audience !== "partner") return spec;
-  if (/\p{N}/u.test(spec.title)) throw new Refusal(422, "TITLE_HAS_NUMBER", "Partners don't see typed titles with a number in them. Take the number out, or leave this off: their file then has the template's title.");
-  spec.titleForPartners = true;
-  return spec;
-}
-/** Checks the shape and keeps unknown fields, so UIs can store their own layout hints. */
-export function cleanSpec(input, { checkAudience = true, tenant } = {}) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) bad("Send the report as `spec`.");
-  const spec = structuredClone(input);
-  spec.title = text(spec.title, 200, "The title").replace(/[\r\n]+/g, " ").trim();
-  if (!spec.title) bad("Give the report a title.");
-  spec.subtitle = text(spec.subtitle, 400, "The subtitle");
-  spec.campaign = text(spec.campaign, 200, "The campaign");
-  spec.audience ||= "internal";
-  if (!["internal", "partner"].includes(spec.audience)) bad("Audience is either internal or partner.");
-  spec.theme = text(spec.theme, 100, "The theme");
-  spec.filters ??= [];
-  if (!Array.isArray(spec.filters) || spec.filters.length > 20) bad("Filters must be a list of at most 20.");
-  for (const f of spec.filters) if (!f || typeof f.dimension !== "string" || typeof f.op !== "string") bad("Each filter needs a dimension, an op and a value.");
-  spec.sections ??= [];
-  if (!Array.isArray(spec.sections) || spec.sections.length > 40) bad("Sections must be a list of at most 40.");
-  const ids = new Set();
-  spec.sections.forEach((s, i) => {
-    if (!s || typeof s !== "object") bad(`Section ${i + 1} is empty.`);
-    if (!SHOW.has(s.show)) bad(`Section ${i + 1}: "${String(s.show)}" is not a way to show data.`);
-    s.title = text(s.title, 200, `Section ${i + 1}'s title`);
-    s.note = text(s.note, 2000, `Section ${i + 1}'s note`);
-    s.text = text(s.text, 20000, `Section ${i + 1}'s text`);
-    s.query ??= {};
-    if (typeof s.query !== "object" || Array.isArray(s.query)) bad(`Section ${i + 1}'s query is not valid.`);
-    if (s.show !== "text" && Object.keys(s.query).length && !KINDS.has(s.query.kind)) bad(`Section ${i + 1}'s query is not a kind the data service knows.`);
-    if (s.data !== undefined && s.data !== null && (typeof s.data !== "object" || !Array.isArray(s.data.columns) || !Array.isArray(s.data.rows))) bad(`Section ${i + 1}'s fixed figures need columns and rows.`);
-    if (!s.data) delete s.data;
-    if (typeof s.id !== "string" || !s.id || ids.has(s.id)) { let n = i + 1; while (ids.has(`s${n}`)) n++; s.id = `s${n}`; }
-    ids.add(s.id);
-  });
-  if (checkAudience) P.mustSuitAudience(spec, tenant);
-  return W.checkWording(spec);
-}
-const figures = (s) => JSON.stringify([s.data?.columns, s.data?.rows]);
-/** Marks fixed figures with who saved them. Unchanged ones keep their mark, and ones hidden from this person are put back from the version before. */
-export function stampFixed(p, spec, before = null) {
-  const old = (before?.sections ?? []).filter((s) => s.data);
-  spec.sections = spec.sections.flatMap((s) => {
-    delete s.hiddenForYou;
-    if (!s.data) return [s];
-    const was = s.data.withheld ? old.find((o) => o.id === s.id) : old.find((o) => figures(o) === figures(s));
-    if (was) return [{ ...s, data: was.data }];
-    return s.data.withheld ? [] : [{ ...s, data: { ...s.data, readBy: P.stampOf(p) } }];
-  });
-  return spec;
-}
-/** The report as this person may read it: fixed figures they may not see are taken out, the part itself stays. */
-/** Reports go out under our name, so a text can't send people to an address nobody checked. For every way of saving. */
-const noAddress = (spec, before) => { const x = newAddress(spec, before); if (x) throw new Refusal(422, "TEXT", x.why, { at: x.at }); return spec; };
-const guard = (p, whole, own = true) => { const spec = p.role === "partner" && !own ? P.wordsForPartners(whole).spec : whole; return { ...spec, sections: (spec.sections ?? []).map((s) => { const why = P.hidesFixed(p, s); return why ? P.withhold(s, why) : s; }) }; };
-const BLANKS = { campaign: "Which campaign?", area: "Which area?", period: "Which period?" };
-export function cleanBlanks(list = []) {
-  if (!Array.isArray(list)) bad("Blanks must be a list.");
-  const seen = new Set();
-  return list.map((b) => {
-    if (!b || !Object.hasOwn(BLANKS, b.key)) bad("A blank is one of campaign, area or period.");
-    if (seen.has(b.key)) bad(`The ${b.key} blank is there twice.`);
-    seen.add(b.key);
-    return { key: b.key, label: text(b.label, 100, "A blank's label") || BLANKS[b.key], required: Boolean(b.required), default: typeof b.default === "string" ? b.default : "" };
-  });
-}
-
-/** Tokens only: measure keys, numbers, + - * / and brackets. Nothing here is ever calculated. */
-export function checkFormula(formula, measures) {
-  const fail = (message) => ({ ok: false, uses: [], message });
-  if (typeof formula !== "string" || !formula.trim()) return fail("Write a formula, such as (tasks - undelivered) / tasks.");
-  if (formula.length > 500) return fail("Keep the formula under 500 characters.");
-  const re = /\s*(?:([A-Za-z_][A-Za-z0-9_]*)|(\d+(?:\.\d+)?)|([-+*/()]))/y;
-  const uses = new Set(); let depth = 0, wantValue = true, at = 0;
-  const src = formula.trimEnd();
-  while (at < src.length) {
-    re.lastIndex = at;
-    const m = re.exec(src);
-    if (!m) return fail(`"${src.slice(at).trim()[0]}" is not allowed. Use measures, numbers, + - * / and brackets.`);
-    at = re.lastIndex;
-    const [, word, num, sym] = m;
-    if (word || num) {
-      if (!wantValue) return fail(`There is a sign missing before "${word ?? num}".`);
-      if (word && !measures.has(word)) return fail(`"${word}" is not a measure in the data. Pick one from the list.`);
-      if (word) uses.add(word);
-      wantValue = false;
-    } else if (sym === "(") { if (!wantValue) return fail("There is a sign missing before a bracket."); depth++; }
-    else if (sym === ")") { if (wantValue) return fail("Something is missing before a closing bracket."); if (--depth < 0) return fail("There is one closing bracket too many."); }
-    else { if (wantValue) return fail(`Something is missing before "${sym}".`); wantValue = true; }
-  }
-  if (wantValue) return fail("The formula stops too early.");
-  if (depth) return fail("A bracket is not closed.");
-  if (!uses.size) return fail("Use at least one measure.");
-  return { ok: true, uses: [...uses], message: "This formula can be read. It is a proposal: nothing is calculated from it yet." };
-}
-
 export function makeStore(db, { clock = () => new Date(), link = (id) => id, notify = () => {} } = {}) {
   const now = () => clock().toISOString();
   let seeding = false;
@@ -344,91 +231,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     });
   }
 
-  // ---- access
-  const parseGrant = (p, w, right = "view") => {
-    if (!["view", "edit"].includes(right)) throw new Refusal(422, "BAD_RIGHT", "A right is view or edit.");
-    if (w?.everyone) return { who_kind: "everyone", who: "*", right };
-    if (typeof w?.role === "string") return { who_kind: "role", who: w.role, right };
-    if (typeof w?.person === "string") return { who_kind: "person", who: P.colleague(p, w.person)?.id ?? w.person, right };
-    throw new Refusal(422, "WHO", "Say who: a role, a person, or everyone.");
-  };
-  // The owner taking access back is remembered, so a schedule or another sender cannot quietly give it again.
-  const revoke = (g) => { db.run("DELETE FROM shares WHERE id = ?", g.id); db.run("INSERT OR REPLACE INTO revoked (item_id, who_kind, who, at) VALUES (?, ?, ?, ?)", g.item_id, g.who_kind, g.who, now()); };
-  const unrevoke = (id, kind, name) => db.run("DELETE FROM revoked WHERE item_id = ? AND who_kind = ? AND who = ?", id, kind, name);
-  const isRevoked = (r, reader) => Boolean(db.get("SELECT 1 FROM revoked WHERE item_id = ? AND ((who_kind = 'person' AND who = ?) OR (who_kind = 'role' AND who = ?) OR who_kind = 'everyone')", r.id, reader.id, reader.role)) && !P.rightOn(reader, r, grants(r.id));
-  /**
-   * Sending or scheduling lets the people it reaches open the report: view only, never lowering what they have.
-   * The caller has already checked the sender's rights (mustReceive). explicit: a person just asked for it, as opposed to a schedule running.
-   */
-  function giveAccess(p, r, readers, by, { explicit = true, dry = false } = {}) {
-    return db.tx(() => {
-      const fresh = [], out = [];
-      for (const to of readers) {
-        if (to.id === p.id || to.outside) continue;
-        let right = P.rightOn(to, r, grants(r.id)), isNew = false;
-        if (!right && !dry) {
-          if (isRevoked(r, to)) {
-            if (!explicit) continue;
-            if (r.owner !== p.id) throw new Refusal(403, "ACCESS_TAKEN_BACK", `The owner took back access for ${to.label}. Ask them to share it again.`);
-          }
-          unrevoke(r.id, "person", to.id);
-          db.insert("shares", { id: newId("s"), item_id: r.id, channel: "app", who_kind: "person", who: to.id, right: "view", by: p.id, at: now(), note: `Given by ${by === "email" ? "sending an email" : "a schedule"}` });
-          right = "view"; isNew = true; fresh.push({ person: to.id });
-        }
-        if (right) out.push({ id: grants(r.id).find((g) => g.who_kind === "person" && g.who === to.id)?.id ?? null, person: to.id, label: to.label, right, isNew });
-      }
-      if (fresh.length) audit(p, "report.grant", { item: r, with: fresh, right: "view", because: by });
-      return out;
-    });
-  }
-  function putGrant(p, r, g, note, { keepHigher = false, toPartners = false } = {}) {
-    const old = db.get("SELECT id, right FROM shares WHERE item_id = ? AND channel = 'app' AND who_kind = ? AND who = ?", r.id, g.who_kind, g.who);
-    if (!old && g.who_kind === "person" && !knows(p, P.person(g.who))) { P.mustKnowPeople(p); throw P.nobodyCalled(g.who); }
-    P.mustGrant(p, r, g);
-    unrevoke(r.id, g.who_kind, g.who);
-    if (old && keepHigher && old.right === "edit") return { id: old.id, isNew: false }; // sharing again never takes anything away
-    if (old) { db.run("UPDATE shares SET right = ? WHERE id = ?", g.right, old.id); return { id: old.id, isNew: false }; }
-    const id = newId("s");
-    db.insert("shares", { id, item_id: r.id, channel: "app", who_kind: g.who_kind, who: g.who, right: g.right, by: p.id, at: now(), note: note ?? null });
-    notify(p, r, g, note, toPartners);
-    return { id, isNew: true };
-  }
-  function share(p, r, withList, right, note, toPartners = false, typedOk) {
-    if (!Array.isArray(withList) || !withList.length || withList.length > 50) throw new Refusal(422, "WHO", "Say who to share with.");
-    note = P.mustBeClearNote(text(note, 500, "The note"), toPartners);
-    return db.tx(() => {
-      P.mustOwn(p, r, grants(r.id));
-      if (r.kind === "report") W.mustHaveAsked(p, withList.map((w) => parseGrant(p, w, w.right ?? right)).flatMap((g) => inGrant(g, r.tenant)), specOf(r), { message: note, ok: typedOk });
-      const made = withList.map((w) => { const g = parseGrant(p, w, w.right ?? right), x = putGrant(p, r, g, note, { keepHigher: true, toPartners }); if (!x.isNew) notify(p, r, g, note, toPartners); return x; }); // shared again: they get the present version
-      audit(p, `${r.kind}.share`, { item: r, with: withList, channel: "app" });
-      return made;
-    });
-  }
-  function setAccess(p, kind, id, { level, with: list = [], right, typedOk }) {
-    if (!["private", "shared", "everyone"].includes(level)) throw new Refusal(422, "LEVEL", "Access is private, shared or everyone.");
-    if (!Array.isArray(list) || list.length > 50) throw new Refusal(422, "WHO", "Say who to share with, as a list of at most 50.");
-    if (level === "shared" && !list.length) throw new Refusal(422, "WHO", "Say who to share with.");
-    return db.tx(() => {
-      const r = open(p, id, kind); P.mustOwn(p, r, grants(id));
-      const want = level === "private" ? [] : list.filter((w) => !w.everyone).map((w) => parseGrant(p, w, w.right ?? right));
-      if (level === "everyone") want.push(parseGrant(p, { everyone: true }, "view"));
-      if (kind === "report") W.mustHaveAsked(p, want.filter((w) => !grants(id).some((g) => g.who_kind === w.who_kind && g.who === w.who)).flatMap((g) => inGrant(g, r.tenant)), specOf(r), { ok: typedOk });
-      for (const g of grants(id)) if (!want.some((w) => w.who_kind === g.who_kind && w.who === g.who)) revoke(g);
-      for (const g of want) putGrant(p, r, g);
-      audit(p, `${kind}.access`, { item: r, level, with: list });
-      return accessOf(id, undefined, p);
-    });
-  }
-  function unshare(p, shareId) {
-    db.tx(() => {
-      const s = db.get("SELECT * FROM shares WHERE id = ?", String(shareId));
-      if (!s) throw new Refusal(404, "NOT_FOUND", "This share does not exist.");
-      const r = open(p, s.item_id); P.mustOwn(p, r, grants(r.id));
-      if (s.channel !== "app") throw new Refusal(422, "ALREADY_SENT", "A message that was sent cannot be taken back.");
-      revoke(s);
-      audit(p, `${r.kind}.unshare`, { item: r, with: { [s.who_kind]: s.who } });
-    });
-  }
+  const { isRevoked, giveAccess, share, setAccess, unshare } = makeAccess({ db, now, audit, grants, knows, accessOf, open, inGrant, specOf, notify });
 
   // ---- template approval
   function submit(p, id) {
@@ -458,82 +261,6 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     });
   }
 
-  // ---- metrics
-  const metricView = (m) => ({ id: m.id, name: m.name, meaning: m.meaning, formula: m.formula, uses: JSON.parse(m.uses), campaign: m.campaign, proposedBy: who(m.by), proposedAt: m.at, state: m.state, computed: false, history: JSON.parse(m.history) });
-  function proposeMetric(p, body, measures) {
-    P.must(p, "metric.propose");
-    const name = text(body.name, 100, "The name").trim(), meaning = text(body.meaning, 500, "The meaning").trim();
-    if (!name || !meaning) bad("Give the metric a name and say what it means.");
-    const c = checkFormula(body.formula, measures);
-    if (!c.ok) throw new Refusal(422, "FORMULA", c.message);
-    return db.tx(() => {
-      const m = { id: newId("m"), tenant: p.tenant, name, meaning, formula: body.formula.trim(), uses: JSON.stringify(c.uses), campaign: text(body.campaign, 200, "The campaign"), by: p.id, at: now() };
-      db.insert("metrics", m);
-      audit(p, "metric.propose", { metric: m.id, name });
-      return metricView(db.get("SELECT * FROM metrics WHERE id = ?", m.id));
-    });
-  }
-  function decideMetric(p, id, { decision, note }) {
-    if (!["approve", "reject"].includes(decision)) throw new Refusal(422, "DECISION", "Decide approve or reject.");
-    return db.tx(() => {
-      const m = db.get("SELECT * FROM metrics WHERE id = ?", String(id));
-      P.must(p, "metric.approve");
-      if (!m || m.tenant !== p.tenant) throw new Refusal(404, "NOT_FOUND", "This metric does not exist.");
-      P.mustDecide(p, "metric.approve", m.by);
-      if (m.state !== "proposed") throw new Refusal(409, "STATE", "This metric was already decided.");
-      const state = decision === "approve" ? "approved" : "rejected";
-      db.run("UPDATE metrics SET state = ?, history = ? WHERE id = ?", state, JSON.stringify([...JSON.parse(m.history), { state, by: who(p.id), at: now(), note: text(note, 500, "The note") }]), m.id);
-      audit(p, `metric.${decision}`, { metric: m.id, name: m.name });
-      return metricView(db.get("SELECT * FROM metrics WHERE id = ?", m.id));
-    });
-  }
-  const listMetrics = (p, { campaign } = {}) =>
-    db.all("SELECT * FROM metrics WHERE tenant = ? ORDER BY at DESC", p.tenant).filter((m) => (!campaign || !m.campaign || m.campaign === campaign) && (p.role !== "partner" || m.state === "approved" || m.by === p.id)).map(metricView)
-      .map((m) => p.role === "partner" && m.proposedBy.id !== p.id ? { ...m, history: m.history.map(({ note, ...h }) => h) } : m); // what staff wrote to each other stays inside
-
-  // ---- audit
-  const SAID = {
-    "engine.email": "sent a message by email to our test inbox",
-    "report.create": "saved a new report", "report.save": "saved changes to", "report.restore": "brought back an old version of", "report.copy": "made a copy of", "report.delete": "deleted",
-    "report.share": "shared", "report.grant": "gave view access, by sending or scheduling, to", "report.access": "changed who can open", "report.unshare": "took back access to", "report.export": "exported", "report.send": "sent", "report.preview": "previewed a message for", "report.open": "opened", "report.check": "checked how numbers are counted in",
-    "template.open": "opened the template", "template.create": "made the template", "template.save": "saved changes to the template", "template.restore": "brought back an old version of the template", "template.copy": "copied the template", "template.delete": "deleted the template",
-    "template.share": "shared the template", "template.access": "changed who can open the template", "template.unshare": "took back access to the template", "template.use": "used the template", "template.submit": "asked for approval of",
-    "template.approve": "approved", "template.request_changes": "asked for changes to", "metric.propose": "proposed the metric", "metric.approve": "approved the metric", "metric.reject": "rejected the metric",
-    "chat.save": "asked in the AI chat to save", "chat.template": "asked in the AI chat to make a template", "chat.download": "asked in the AI chat to download", "chat.share": "asked in the AI chat to share", "chat.schedule": "asked in the AI chat to schedule", "bridge.translate": "translated a report between tools:",
-    "bridge.draft_from_superset": "started a draft from Superset:", "bridge.file_from_draft": "made a file from the draft", "bridge.draft_from_file": "started a draft from the file", "bridge.publish_to_superset": "published to Superset:",
-    "setup.create": "planned, without seeing figures,", "setup.change": "changed the plan, set up without seeing figures, for", "setup.delete": "removed the plan, set up without seeing figures, for", "setup.run": "planned run, set up without seeing figures, of", "setup.stop": "a plan set up without seeing figures has stopped:",
-    "schedule.create": "scheduled", "schedule.change": "changed the schedule of", "schedule.delete": "removed the schedule of", "schedule.test": "test-ran the schedule of", "schedule.run": "scheduled run of",
-  };
-  function readAudit(p, f = {}) {
-    const cond = [], args = [];
-    const add = (sql, ...v) => { cond.push(sql); args.push(...v); };
-    const seen = [p, ...P.everyone(p.tenant)].filter((o) => P.seesActivityOf(p, o)), people = seen.map((o) => o.id), account = `${p.tenant}.`;
-    add("tenant = ?", p.tenant);
-    if (!P.can(p, "audit.all")) add(`(person IN (${people.map(() => "?").join(",")}) OR item_owner = ?)`, ...people, p.id);
-    // TENANT.accountname stands for that person's id, found only among those whose activity this person sees anyway. Nobody by that name: no entries, never everybody's.
-    if (p.signedIn && String(f.person ?? "").startsWith(account)) {
-      const one = seen.find((o) => o.username && account + o.username === f.person); if (!one) { P.mustKnowPeople(p); return []; }
-      f = { ...f, person: one.id };
-    }
-    for (const [k, col] of [["person", "person"], ["role", "role"], ["outcome", "outcome"], ["reportId", "item_id"]]) if (f[k]) add(`${col} = ?`, String(f[k]));
-    if (f.action) add("(action = ? OR action LIKE ? ESCAPE '\\')", String(f.action), `%${String(f.action).replace(/[\\%_]/g, "\\$&")}%`);
-    if (f.from) add("at >= ?", String(f.from));
-    if (f.to) add("at <= ?", /^\d{4}-\d\d-\d\d$/.test(f.to) ? `${f.to}T23:59:59.999Z` : String(f.to));
-    if (f.before) add("id < ?", Number(f.before) || 0);
-    const limit = Math.min(Math.max(Number(f.limit) || 100, 1), 500);
-    return db.all(`SELECT * FROM audit ${cond.length ? `WHERE ${cond.join(" AND ")}` : ""} ORDER BY id DESC LIMIT ${limit}`, ...args).map((a) => {
-      const d = JSON.parse(a.detail), r = a.item_id ? row(a.item_id) : null;
-      // Trying an address doesn't tell anyone the title of what is behind it, and a partner reads the title partners see.
-      const closed = a.outcome === "refused" && a.person === p.id && d.code === "NOT_FOUND" && r?.owner !== p.id, theirs = p.role === "partner" && r && r.owner !== p.id;
-      if (closed) a.item_title = null; else if (theirs) a.item_title = titleFor(p, r);
-      if (closed || theirs) { delete d.title; delete d.name; }
-      const name = a.item_title ?? d.name;
-      const end = a.outcome === "refused" ? ` (refused: ${d.reason ?? ""})` : a.outcome === "failed" ? ` (failed: ${d.reason ?? ""})` : "";
-      return { id: a.id, at: a.at, person: who(a.person), role: a.role, area: { code: a.area, label: P.placeLabel(a.area) }, action: a.action, source: a.source ?? "share", app: a.app ?? null, outcome: a.outcome, report: a.item_id ? { id: a.item_id, title: a.item_title } : null, detail: d,
-        plain: `${who(a.person).label} ${a.outcome === "refused" ? "tried: " : ""}${SAID[a.action] ?? a.action}${name ? ` "${name}"` : ""}${end}${a.source === "bridge" ? " (written by the bridge to Superset)" : a.source === "chat" ? " (written by the AI chat)" : ""}${d.demoContent ? " (demo content, set up by the service)" : ""}` };
-    });
-  }
-
   /** What happened to a report, for whoever may edit it. People are named as elsewhere on a report, and only to somebody signed in. */
   function history(p, id) {
     const r = open(p, id, "report");
@@ -557,6 +284,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
       return "updated";
     });
   }
+  const readAudit = makeTrail({ db, who, row, titleFor }), { proposeMetric, decideMetric, listMetrics } = makeMetrics({ db, now, audit, who });
   const seed = async (fn) => { seeding = true; try { return await fn(); } finally { seeding = false; } };
   return { knows, opened, titleFor, sentVersion, ownId, remember, seen, roleWord, giveAccess, isRevoked, syncOfficial, seed, audit, markChecked, list, open, view, create, save, versions, version, restore, copy, remove, share, setAccess, unshare, addOutside, submit, decide, proposeMetric, decideMetric, listMetrics, readAudit, history, grants, row, who, accessOf };
 }
