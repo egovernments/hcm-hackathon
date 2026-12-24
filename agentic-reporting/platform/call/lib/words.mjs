@@ -18,9 +18,15 @@ export const SAY = {
   passed: "Passed on. If there is more, say it now. Otherwise you can hang up.",
   passedNobody: "Your words are stored, but nobody will act on them now. Please tell your supervisor yourself.",
   notPassed: "This was not passed on. The campaign system can't take it now. Please tell your supervisor yourself.",
+  open: "Campaign desk. How can I help?",
+  danger: "If somebody is in danger, please get a health worker there now.",
+  more: "Is there anything else?",
+  bye: "Goodbye.",
   unconfirmed: "I didn't hear a yes, so I'm passing it on as not confirmed.",
 };
 /** "Say that again", and nothing else. */
+/** Takes the report back: "Actually, forget the medicine", "never mind". Only short sentences; in a long one it may belong to the report. */
+export const takesBack = (text) => text.trim().split(/\s+/).length <= 7 && /^(?:(?:no|actually|please|wait|sorry|oh)[\s,.]+)*(?:forget|never ?mind|cancel|scrap)\b/i.test(text.trim());
 export const wantsAgain = (text) => /^(?:sorry,? |please,? |can you |could you )*(?:repeat(?: (?:that|it|this))?|say (?:that|it|this) again|once more|again|pardon|what did you say|i (?:can't|cannot|can not|didn't|did not) hear you|(?:i |i'm |sorry )?(?:don't|do not|didn't|did not|haven't|have not|can't|cannot) (?:understand|understood|hear|get)(?: (?:that|it|this))?)(?:,? please)?[\s.!?]*$/i.test(text.trim().replace(/’/g, "'"));
 /** Only a hello: somebody isn't sure that anybody is there. */
 export const onlyHello = (text) => /^(?:(?:hello|hallo|hi|hey|anybody there|is anybody there|are you there)[\s,.!?]*)+$/i.test(text.trim());
@@ -56,16 +62,19 @@ export const maybeOwn = (text, spoken) => { const own = new Set(list(spoken ?? "
  * "No" wins over "right" ("that's not right"). A no in the middle of a sentence ("we have no medicine") is no answer.
  */
 export function answerIn(text) {
+  if (clear(text, "", { report: true }) === "yes") return { answer: "yes", more: "" };
   const words = list(text), more = empty(text) ? "" : text.trim(), first = words.find((w) => !FILLER.has(w));
   const said = more ? (["yes", "yeah", "yep", "no", "nope", "wrong", "incorrect"].includes(first) && words.indexOf(first) < 2 && !/^no (more|medicine|one|body|water|food|child|children|spaq)\b/.test(words.slice(words.indexOf(first)).join(" ")) ? [first] : []) : words;
   const answer = said.some((w) => NO.has(w)) ? "no" : said.some((w) => YES.has(w)) ? "yes" : null;
   return { answer, more: more && answer ? more.replace(LEAD, "") : more };
 }
-const plain = (t) => list(t).join(" "), NAY = "(?:no|nope|nah)", THANKS = "please|thanks|thank you(?: very much| so much)?";
-/** Agreement in ordinary words; each of these counts on its own. */
-const YEA = "(?:yes|yeah|yep|yup|ok|okay|alright|all right|sure|of course|correct|exactly|absolutely|definitely|fine|(?:thats|that is|its|it is) (?:right|correct|fine|okay|ok)|(?:lets )?(?:do|go for) (?:it|that)|go ahead|i (?:agree|approve)(?: it| that)?)";
-const ALSO_YES = `${THANKS}|do so|(?:ask|send) (?:them|it)(?: again| now)?|ask (?:the warehouse|again)(?: again| now)?|(?:ask for |send )?more medicine|now`;
-const ALSO_NO = `${THANKS}|not (?:now|yet|today)|(?:please )?(?:dont|do not)(?: (?:ask|send)(?: them| it| the warehouse| again)?| do (?:it|that))?|we have enough|no need|leave it`;
+const plain = (t) => list(t).join(" "), NAY = "(?:no|nope|nah)", THANKS = "please(?: do)?|thanks|thank you(?: very much| so much)?";
+/** Agreement in ordinary words (decided on 24 December); each of these counts on its own. */
+const YEA = "(?:yes|yeah|yep|yup|ok|okay|alright|all right|sure|of course|correct|exactly|absolutely|definitely|(?:thats|that is|its|it is) (?:right|correct)|(?:lets )?(?:do|go for) (?:it|that)|go ahead|i (?:agree|approve)(?: it| that)?)";
+/** Only beside a yes: alone, "that's okay, thank you" and "fine, thanks" often mean "no need". */
+const MILD = "(?:thats |that is |its |it is )(?:fine|good|okay|ok|all right)|(?:very )?(?:fine|good)";
+const ALSO_YES = `${THANKS}|${MILD}|do so|(?:ask|send) (?:them|it)(?: now)?|ask the warehouse(?: now)?|you (?:may|can)(?: (?:do|ask|send) (?:it|that|them|so))?|now`, MEDICINE = "(?:ask |send |ask the warehouse )?(?:for )?more medicine";
+const ALSO_NO = `${THANKS}|not (?:now|yet|today)|(?:please )?(?:i )?(?:dont|do not)(?: (?:ask|send)(?: them| it| the warehouse| again)?| (?:do|want|need) (?:it|that))?|we have enough|no need|leave it`;
 const AMOUNT = /\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|half|double|doses?|boxes|packs)\b/;
 /** A yes that also names an amount. Asking the warehouse can't carry one yet, and it must not get lost silently. */
 export const yesWithAmount = (text) => { const t = plain(text); return !asks(text) && AMOUNT.test(t) && new RegExp(`^(?:(?:um|uh|well|oh) )*${YEA} `).test(t) && !/\b(?:no|not|dont|but|if|wait)\b/.test(t); };
@@ -73,18 +82,21 @@ export const yesWithAmount = (text) => { const t = plain(text); return !asks(tex
 export const asks = (text) => /\?\s*$|^\W*(?:(?:and|but|so|okay|ok|well|sorry)\W+)*(?:what|who|why|how|when|where|which|if|is|are|was|were|does|do (?:i|you|we|they)|did|has|have|can|could|should|shall|would|will)\b/i.test(text);
 /**
  * An answer that sets something off: a plain "yes" or a plain "no", and beside it only a few phrases that change nothing. Whole phrases, not single words: "Yes, send 500" and "Yes, so" are no answer.
- * Everything else is null, and the desk asks again. question: the open question; a place it names may be repeated ("Yes, for Triavizu").
+ * Everything else is null, and the desk asks again. question: the open question; a place it names may be repeated ("Yes, for Triavizu"), and "ask again" only answers a question about that.
+ * report: it is about a report that was read back. There "more medicine" may be news, so it isn't a part of the yes.
  */
-export function clear(text, question = "") {
+export function clear(text, question = "", { report = false } = {}) {
   const t = plain(text), place = (question.match(/(?<=[\p{L},] )\p{Lu}[\p{L}'’-]+/gu) ?? []).map(plain).join("|"), lead = "(?:(?:um|uh|well|oh|hm|hmm|please|sorry) )*"; if (!t || text.includes("?")) return null;
-  const fits = (own, beside, at) => new RegExp(`^${lead}${own}(?: (?:${own}|${beside}${place && `|${at}(?:for|to|in) (?:${place})`}))*$`, "u").test(t);
-  if (fits(YEA, ALSO_YES, "(?:ask |send )?(?:more medicine )?")) return "yes"; return fits(NAY, ALSO_NO, "not ") || /^(?:please )?(?:dont|do not) (?:do (?:it|that)|(?:ask|send)(?: them| it| the warehouse)?)(?: please)?$|^please dont$/.test(t) ? "no" : null;
+  const at = place ? [`for (?:${place})`, `(?:to|in) (?:${place})`] : [], again = /\bagain\b/i.test(question) ? ["(?:ask |send )?(?:them |it )?again"] : [], more = report ? [] : [MEDICINE];
+  const fits = (own, beside) => new RegExp(`^${lead}${own}(?: (?:${own}|${beside.join("|")}))*$`, "u").test(t);
+  if (fits(`(?:(?:${MILD}) )?${YEA}`, [ALSO_YES, ...more, ...at, ...again])) return "yes";
+  return fits(NAY, [ALSO_NO, ...at.map((x) => `not ${x}`)]) || /^(?:please )?(?:dont|do not) (?:do (?:it|that)|(?:ask|send)(?: them| it| the warehouse)?)(?: please)?$|^please dont$/.test(t) ? "no" : null;
 }
 /** A question about the answer, or a hesitation: "Should I say yes?", "I can't say yes yet", "yes, but wait". Neither an answer nor a part of the report, so the desk asks again. */
 export function wavers(text) {
   const t = text.trim().toLowerCase().replace(/’/g, "'"), size = t.split(/\s+/).length; if (size > 12) return false;
   if (/^\W*(?:(?:hello|hi|hmm?|um|uh|well|so|ok|okay|yes|yeah|yep|no|sure|exactly|right|correct|(?:that's|that is|it's|it is) (?:right|correct))\W*)+\?+\W*$/.test(t) || /^(?:is|was) (?:that|this|it) (?:right|correct)\W*$/.test(t)) return true;
-  if (/\byes or no\b|\byes means?\b|^\W*(?:yes|yeah|ok|okay)\W+(?:what|why|who)\b.*\?\W*$/.test(t)) return true;
+  if (/\byes or no\b|\byes means?\b|^\W*(?:yes|yeah|ok|okay)\W+(?:(?:what|why|who)\b.*\?\W*$|what (?:does|do|is|for)\b)/.test(t)) return true;
   if (/\byes\b|\bsay no\b|\bno means?\b/.test(t) && (/^\W*(?:(?:and|but|so|ok|okay|well|sorry)\W+)*(?:what|who|why|how|when|where|which|if|is|are|does|do|did|can|could|should|shall|would|will)\b/.test(t) || /\b(?:if|when|should|must|do) (?:i|we) (?:say|answer|press)\b/.test(t))) return true;
   return /^\W*(?:(?:yes|yeah|no|ok|okay|but|well|um|uh|hmm?|sorry|please|just)\W+)*(?:but|(?:i )?(?:can't|cannot|can not|couldn't|don't|do not|won't) (?:say (?:yes|no|that)|know)(?: yet| now)?|(?:(?:i'm|i am) )?not (?:sure|yet|yes)(?: yet)?|wait(?: (?:a|one) (?:moment|minute|second|bit))?|hold on|(?:one|a) (?:moment|minute|second)|let me (?:think|see|check)|maybe|perhaps)(?:\W+please)?\W*$/.test(t);
 }

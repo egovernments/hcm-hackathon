@@ -11,11 +11,11 @@ export const AWAY = "Sign-in isn't available right now. Try again shortly.";
 export function makeDoor({ engine, headers = async (proof) => ({ cookie: `${COOKIE}=${proof}` }), renews = false, mark = "text", wait = 6000 }) {
   if (!["text", "field"].includes(mark)) throw new Error("CALL_MARK is text or field.");
   const origin = new URL(engine).origin;
-  async function ask(path, { body, cookie } = {}) {
+  async function ask(path, { body, cookie, signal } = {}) {
     let person; try { person = cookie ? await headers(cookie) : {}; } catch { return { status: 503, away: true, json: { error: { code: "sign_in_away", text: AWAY } }, cookie: null }; } // Keycloak doesn't answer
     try {
       if (!person) return { status: 401, ended: true, json: null, cookie: null }; // the sign-in has ended
-      const r = await fetch(origin + path, { method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(wait), headers: { ...person, ...(body && { origin, "content-type": "application/json" }) }, body: body && JSON.stringify(body) });
+      const r = await fetch(origin + path, { method: body ? "POST" : "GET", redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(wait)]) : AbortSignal.timeout(wait), headers: { ...person, ...(body && { origin, "content-type": "application/json" }) }, body: body && JSON.stringify(body) });
       let json = null; try { json = await r.json(); } catch { /* no answer we can read */ }
       return { status: r.status, json, cookie: r.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE}=`)) ?? null };
     } catch { return { status: 0, json: null, cookie: null }; }
@@ -28,6 +28,8 @@ export function makeDoor({ engine, headers = async (proof) => ({ cookie: `${COOK
     async reads(cookie) { const r = await ask("/api/status", { cookie }); return r.status !== 200 || !r.json ? "unknown" : r.json.answers === "model" ? "model" : null; },
     /** Calls to this person (platform/engine/core/calls.mjs). */
     calls: (cookie) => ask("/api/calls", { cookie }),
+    /** The stories this person may see, newest first. */
+    stories: (cookie, { signal } = {}) => ask("/api/stories?last=100", { cookie, signal }),
     act: (cookie, id, body) => ask(`/api/calls/${encodeURIComponent(id)}`, { cookie, body }),
     /** -> { ok, chain, warning } only after a 202. `later`: trying again can help. */
     async capture(cookie, place, { key, text, confirmed }) {

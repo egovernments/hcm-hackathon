@@ -2,11 +2,13 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { HttpError, readJson, sameOrigin, send, stream } from "../engine/core/http/answer.mjs";
 import { makeStatic } from "../engine/core/http/static.mjs";
 import { masked } from "../engine/core/event.mjs";
 import { makeCalls } from "./lib/calls.mjs";
+import { makeDepot } from "./lib/depot.mjs";
 import { AWAY, makeDoor } from "./lib/door.mjs";
 import { openEar } from "./lib/ear-flux.mjs";
 import { LANGUAGES, makeDeepgram } from "./lib/deepgram.mjs";
@@ -15,15 +17,18 @@ import { makeStandIn } from "./lib/line-standin.mjs";
 import { makeVoice } from "./lib/line-voice.mjs";
 import { makeLimits } from "./lib/limits.mjs";
 import { makePeople } from "./lib/people.mjs";
+import { makeContext } from "./lib/context.mjs";
+import { makeReports } from "./lib/reports.mjs";
 import { makeRing } from "./lib/ring.mjs";
 import { makeUnsent } from "./lib/unsent.mjs";
 import { WebSocketServer } from "ws";
 
 const env = process.env, at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const key = env.DEEPGRAM_API_KEY ?? null; delete env.DEEPGRAM_API_KEY; // from here on only the closure in deepgram.mjs has it
+const modelKey = env.ANTHROPIC_API_KEY ?? null; delete env.ANTHROPIC_API_KEY; // the same, for lib/mind.mjs
 const HOST = env.CALL_HOST ?? "127.0.0.1", PORT = Number(env.CALL_PORT ?? 18700), STATE = env.CALL_STATE ?? at("state");
 if (HOST !== "127.0.0.1") throw new Error("CALL_HOST can only be 127.0.0.1. Put a proxy with https in front of it for others.");
-const secret = [key].filter(Boolean);
+const secret = [key, modelKey].filter(Boolean);
 /** One line per event: times, lengths, results. Never words, tokens or addresses; as a last guard the key itself can't get through. */
 const log = (what, more = {}) => { let l = JSON.stringify({ at: new Date().toISOString(), what, ...more }); for (const s of secret) l = l.replaceAll(s, "[key]"); console.log(l); };
 
@@ -36,8 +41,30 @@ const deepgram = real ? makeDeepgram({ key, language, test: env.CALL_TEST_DEEPGR
 const voices = (env.CALL_VOICES?.split(",") ?? LANGUAGES[language]?.voices ?? []).map((v) => v.trim()).filter(Boolean).map((name) => ({ name, speak: (text, o) => deepgram.speak(text, { ...o, voice: name }), fixed: loadFixed(env.CALL_FIXED ? join(env.CALL_FIXED, name) : at(`speech/${language}/${name}`), { voice: name, log }) }));
 const voice = real ? makeVoice({ openEar: (o) => openEar({ listen: deepgram.listen, ...o }), voices, log }) : { ...typed, ready: true };
 const wait = env.CALL_WAIT_MS ? { silence: Number(env.CALL_WAIT_MS), answer: Number(env.CALL_WAIT_MS), moment: 1500, brief: { answer: Number(env.CALL_WAIT_MS), buttons: Number(env.CALL_WAIT_MS) * 8, bye: 300 } } : undefined;
+// The desk understands what callers want. CALL_MIND=on switches it on; without it every sentence is a report, as before.
+if (!["on", "off"].includes(env.CALL_MIND ?? "off")) throw new Error("CALL_MIND is on or off."); const thinks = env.CALL_MIND === "on";
+// Off and on again without a restart, so that nobody is signed out: while the file mind-off lies in the state folder, the fixed rules go on, also in a call that is under way.
+const awake = () => thinks && !existsSync(join(STATE, "mind-off"));
+const made = people.mode === "demo"; // made-up people have no token; the chat's copies know them by name
+const reports = makeReports({ door, clean: masked }), context = makeContext({ door, reports, clean: masked }), figures = thinks && env.CALL_FIGURES ? (await import("./lib/figures.mjs")).makeFigures({ url: env.CALL_FIGURES, headers: made ? async (id) => ({ "x-demo-role": id.replace(/-\d+$/, ""), "x-demo-person": id === "supervisor-3" ? "supervisor-belozu" : id }) : people.headers }) : null;
+const model = thinks ? (await import(env.CALL_TEST_MIND ?? "./lib/mind.mjs")).makeMind({ key: modelKey, ...(env.CALL_MIND_MODEL && { model: env.CALL_MIND_MODEL }), spendFile: env.CALL_MIND_SPEND ?? join(STATE, "mind-spend.jsonl"), dayUsd: Number(env.CALL_MIND_USD ?? 3), log: ({ what, ...more }) => log(what, more) }) : null;
+/** The form the model fills in depends on which tools there are. It is made ready with the same ones as in a call; otherwise the first caller waits for it. */
+const USUAL = { area: true };
+/** One turn of one call. In a call to somebody there are no figures: they could be taken for what the report says. The tools ask as the person who is on the line, with their sign-in as it is now. */
+const mind = model && (async (c, o) => { if (!awake()) throw Object.assign(new Error("off"), { code: "failed" }); const { incoming: item, cookie } = c, person = c.person.id; await Promise.race([c.learned, new Promise((r) => setTimeout(r, 400))]); return model.turn({ ...o, caller: { role: c.person.role_label, places: c.places?.length ? c.places : [c.place ?? c.person.place].filter(Boolean) }, campaign: c.campaign ?? null, known: c.known ?? null, tools: { warehouse: Boolean(c.depot), area: (_, x) => context.area({ person, cookie, item }, x), reports: (_, x) => (item ? reports.inCall({ cookie, item }, x) : reports.mine({ person, cookie }, x)), ...(!item && c.figures && { figures: { tool: c.figures, ask: (look, x) => figures.ask({ look, place: c.place ?? item?.place ?? c.person.place, proof: made ? person : cookie, ...x }) } }) } }); });
+/** Fetched once when a call begins, and waited for only in the first turn, 0.4 s at most: the campaign and its day, what this person may see on record (lib/context.mjs), and which figures they may ask for. */
+const learn = model && (async (c) => { c.learned = context.at({ person: c.person.id, cookie: c.cookie, item: c.incoming ?? null }).then(({ campaign, known }) => Object.assign(c, { campaign, known })); if (figures) c.figures = await figures.tool({ proof: made ? c.person.id : c.cookie }).catch(() => null); });
+/** The model's forms with figures differ by person, and a new one is slow the first time. So they are made ready when the page opens, once in 12 hours for each person. */
+const readied = new Map(), ready = model && ((person, cookie) => {
+  if (!awake()) return; if (!figures) return void model.warm?.(USUAL)?.catch?.(() => {});
+  if (Date.now() - (readied.get(person) ?? -Infinity) < 12 * 3600_000) return; readied.set(person, Date.now());
+  void figures.tool({ proof: made ? person : cookie }).then((tool) => (tool ? model.warm?.({ ...USUAL, figures: { tool } }) : readied.delete(person)), () => readied.delete(person));
+});
+void model?.warm?.(USUAL)?.catch?.(() => {}); if (model && !model.ready()) log("mind_not_ready"); // no key, no record of costs or no money left: every sentence is a report
+const reads = async (cookie) => (awake() ? "model" : door.reads(cookie)); // whose words does a model read?
+const depot = makeDepot({ door });
 const lim = makeLimits(env.CALL_MINUTES ?? STATE);
-const calls = makeCalls({ door, unsent: makeUnsent(STATE, { log }), limits: lim, still: (proof) => people.still(proof), voice, typed, clean: masked, log, wait, ...(env.CALL_LOST_MS && { lostAfter: Number(env.CALL_LOST_MS) }), ...(env.CALL_RETRY_MS && { retryEvery: Number(env.CALL_RETRY_MS) }) });
+const calls = makeCalls({ door, unsent: makeUnsent(STATE, { log }), limits: lim, still: (proof) => people.still(proof), voice, typed, clean: masked, log, wait, mind, minded: awake, depot, learn, passed: reports.passed, ...(env.CALL_LOST_MS && { lostAfter: Number(env.CALL_LOST_MS) }), ...(env.CALL_RETRY_MS && { retryEvery: Number(env.CALL_RETRY_MS) }) });
 const ring = makeRing({ door, busy: (who) => calls.inCall(who), log, ...(env.CALL_RING_MS && { every: Number(env.CALL_RING_MS), repeat: Number(env.CALL_RING_MS) * 10 }) });
 
 const open = new Set((env.CALL_PUBLIC_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean)), hosts = new Set([`${HOST}:${PORT}`, `localhost:${PORT}`, `127.0.0.1:${PORT}`, ...open]);
@@ -59,7 +86,7 @@ async function who(req) {
 /** Names a sign-in without giving it away: the same in every answer to one browser and one person. */
 const tag = (req) => { const p = personCookie(req); return p && createHash("sha256").update(`page:${p}`).digest("hex").slice(0, 16); };
 /** Nobody's words go to an AI model before their page has said so. The page says with `told` that it did; the model may have been switched on after it was opened. */
-async function toldFirst(told, cookie) { if (told !== true && await door.reads(cookie)) fail(409, "told", "An AI model may read your words now. Please load this page again, then go on."); }
+async function toldFirst(told, cookie) { if (told !== true && await reads(cookie)) fail(409, "told", "An AI model may read your words now. Please load this page again, then go on."); }
 async function answer(req, res) {
   const path = req.url.split("?")[0], { method } = req, [, , what, hold, rest] = path.split("/");
   if (path === "/health" && method === "GET") return send(res, 200, { name: "call-page", ok: true, simulated: people.mode === "demo", line: voice.kind, voice_ready: voice.ready });
@@ -80,32 +107,36 @@ async function answer(req, res) {
     return send(res, 200, r.json, { "set-cookie": isOpen(req) ? `${r.cookie}; Secure` : r.cookie });
   }
   if (path === "/api/desk" && method === "GET") {
-    const cookie = personCookie(req), [mode, me, reads] = await Promise.all([door.mode(), door.me(cookie), cookie ? door.reads(cookie) : null]), l = limits(); if (me.away) fail(503, "sign_in_away", me.json.error.text);
-    return send(res, 200, { sign_in: people.mode, session: me.status === 200 ? tag(req) : null, line: voice.kind, listening: real ? "Deepgram" : null, first_version: env.CALL_FIRST_VERSION === "1", ready: voice.ready !== false, ...l, reads: me.status === 200 ? reads : null, engine: { mode, url: env.CALL_ENGINE_PUBLIC ?? null }, me: me.status === 200 ? me.json : null, waiting: me.status === 200 ? calls.waiting(me.json.person.id) : 0 });
+    const cookie = personCookie(req), [mode, me, reading] = await Promise.all([door.mode(), door.me(cookie), cookie ? reads(cookie) : null]), l = limits(); if (me.away) fail(503, "sign_in_away", me.json.error.text);
+    if (me.status === 200) ready?.(me.json.person.id, cookie);
+    return send(res, 200, { sign_in: people.mode, session: me.status === 200 ? tag(req) : null, line: voice.kind, listening: real ? "Deepgram" : null, first_version: env.CALL_FIRST_VERSION === "1", ready: voice.ready !== false, ...l, reads: me.status === 200 ? reading : null, talks: awake(), engine: { mode, url: env.CALL_ENGINE_PUBLIC ?? null }, me: me.status === 200 ? me.json : null, waiting: me.status === 200 ? calls.waiting(me.json.person.id) : 0 });
   }
   // The page asks this every few seconds, so that an open tab doesn't show one person's words to the next.
   if (path === "/api/still" && method === "GET") { const s = await people.still(personCookie(req)); if (s === "unknown") fail(503, "sign_in_away", AWAY); return send(res, 200, { session: s === "yes" ? tag(req) : null }); }
   if (path === "/api/waiting" && method === "POST") { const b = await readJson(req), p = await who(req); await toldFirst(b.told, p.cookie); return send(res, 200, await calls.sendWaiting(p.person, p.cookie)); }
   if (path === "/api/calls" && method === "POST") {
     const b = await readJson(req), p = await who(req);
+    if (b.about === "warehouse") { if (b.place && typeof b.place !== "string") fail(400, "form", "The place is a path."); await toldFirst(b.told, p.cookie); return send(res, 201, await calls.begin({ person: p.person, cookie: p.cookie, place: null, places: p.places, typing: b.typing === true, about: { place: b.place || null } })); }
     if (!p.may.capture) fail(403, "role", "Your role can't send reports.");
     const said = b.place === "" && p.places.length > 1; // the caller says the place
     if (!said && !p.places.includes(b.place)) fail(404, "place", "That isn't a place in your area.");
     await toldFirst(b.told, p.cookie);
     return send(res, 201, await calls.begin({ person: p.person, cookie: p.cookie, place: said ? null : b.place, places: p.places, typing: b.typing === true }));
   }
+  if (path === "/api/warehouse" && method === "GET") { const p = await who(req); return send(res, 200, { warehouse: await depot.state(p.cookie) }); }
   if (path === "/api/ring" && method === "GET") { const cookie = personCookie(req), p = await who(req); if (res.destroyed) return; stream(res); return ring.follow(cookie, p.person.id, { write: (d) => res.write(d), end: () => res.end(), on: (e, f) => res.on(e, f) }, p.person.role); }
   if (path === "/api/ring/now" && method === "GET") { const cookie = personCookie(req), p = await who(req); if (res.destroyed) return; return ring.follow(cookie, p.person.id, once(req, res), p.person.role); }
   if (what === "ring" && hold && rest === undefined && method === "POST") { // the page of the person who is called
     const b = await readJson(req), p = await who(req), id = decodeURIComponent(hold), key = String(b.key ?? ""); if (!["picked_up", "declined"].includes(b.do) || !/^[\w-]{8,100}$/.test(key)) fail(400, "form", '"do" is picked_up or declined, with a key.');
     if (b.do === "picked_up" && calls.inCall(p.person.id)) fail(409, "in_call", "You are in a call. It rings again when you have hung up.");
+    if (b.do === "picked_up" && awake()) await toldFirst(b.told, p.cookie); // here only our own model reads along, not the engine's
     const now = (await door.calls(p.cookie)).json?.calls?.find((c) => c.id === id), r = now ? await door.act(p.cookie, id, { do: b.do, key }) : { status: 404 }, gone = "This call is over, or somebody else has picked it up.";
     if (r.status !== 200) fail(r.status === 409 || r.status === 404 ? 409 : 503, r.status === 409 || r.status === 404 ? "over" : "engine", r.json?.error?.text && r.status === 409 ? r.json.error.text : r.status === 404 ? gone : "That didn't get through. Please press again.");
-    return send(res, b.do === "declined" ? 200 : 201, b.do === "declined" ? { ok: true } : await calls.begin({ person: p.person, cookie: p.cookie, place: now.place, typing: b.typing === true, incoming: { ...now, ...r.json?.call } }));
+    return send(res, b.do === "declined" ? 200 : 201, b.do === "declined" ? { ok: true } : await calls.begin({ person: p.person, cookie: p.cookie, place: now.place, places: p.places, typing: b.typing === true, incoming: { ...now, ...r.json?.call } }));
   }
   if (what === "calls" && hold && rest === "stream" && method === "GET") { return calls.follow(hold, personCookie(req), { write: (d) => { if (!res.headersSent) stream(res); res.write(d); }, end: () => res.end(), on: (e, f) => res.on(e, f), get gone() { return res.destroyed; } }); }
   if (what === "calls" && hold && rest === "now" && method === "GET") return calls.follow(hold, personCookie(req), once(req, res));
-  if (what === "calls" && hold && rest === undefined && method === "POST") { const b = await readJson(req); if (!["hang_up", "yes", "no", "say", "again", "understood"].includes(b.do)) fail(400, "form", '"do" is hang_up, yes, no, understood, again or say.'); await calls.act(hold, personCookie(req), b.do, b.text); return send(res, 200, { ok: true }); }
+  if (what === "calls" && hold && rest === undefined && method === "POST") { const b = await readJson(req); if (!["hang_up", "yes", "no", "say", "again", "understood", "warehouse"].includes(b.do)) fail(400, "form", '"do" is hang_up, yes, no, understood, again, warehouse or say.'); await calls.act(hold, personCookie(req), b.do, b.text); return send(res, 200, { ok: true }); }
   fail(404, "not_found", "There is nothing here.");
 }
 /** One answer instead of a stream, for the page: some proxies hold a stream back until it ends. What the page knows already waits here for something new, at most 10 seconds. -> what ring.follow and calls.follow take as a page */

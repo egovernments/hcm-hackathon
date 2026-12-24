@@ -43,7 +43,7 @@ body { background: var(--bg); color: var(--text); font: 400 var(--text-base)/var
 .typed { gap: var(--space-2); } /* so that Send stays in view with two lines of text above it */
 .heard { padding: var(--space-3) var(--space-4); font-size: 1.125rem; white-space: pre-wrap; background: var(--surface-2); border-left: 4px solid var(--heading); max-height: 11rem; overflow-y: auto; }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); } .answer { min-height: 4rem; min-width: 0; padding-inline: var(--space-2); font-weight: 700; color: var(--heading); background: #fff; border: 2px solid var(--heading); }
-.ask { font-size: 1.125rem; font-weight: 700; color: var(--heading); } .answers.places { grid-template-columns: 1fr; }
+.ask { font-size: 1.125rem; font-weight: 700; color: var(--heading); } .answers.places { grid-template-columns: 1fr; } .phone[data-view="call"] .depot-places .answer { min-height: 3rem; font-size: 1rem; overflow-wrap: anywhere; } .depot-places .answer:last-child { grid-column: 1 / -1; }
 .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4) var(--space-2); justify-items: center; } .stop { grid-column: 1 / -1; }
 .small-round::before { width: 3.500rem; height: 3.500rem; background: transparent; border-color: #fff; } .small-round > .ci { width: 1.500rem; height: 1.500rem; color: #fff; }
 .small-round[aria-pressed="true"]::before { background: #fff; } .small-round[aria-pressed="true"] > .ci { color: var(--heading); } .small-round[aria-pressed="true"] > span:last-child { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }

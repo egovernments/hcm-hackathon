@@ -13,16 +13,17 @@ const REFUSED = {
   record: [503, "record", "Calls can't be counted right now, so none can start. You can type your message instead."],
 };
 const SIGN_IN = 12 * 60_000; // a sign-in is renewed within 10 minutes; if the engine still refuses it then, only signing in again helps
-export function makeCalls({ door, unsent, limits, still = async () => "yes", voice, typed, clean, log, wait, lostAfter = LOST, retryEvery = 10_000 }) {
+export function makeCalls({ passed = () => {}, learn = null, door, unsent, limits, still = async () => "yes", voice, typed, clean, log, wait, mind = null, minded = () => true, depot = null, lostAfter = LOST, retryEvery = 10_000 }) {
   const calls = new Map(); // hold -> call. `hold` is what the caller's page has in its hand; it is never logged.
   const short = (id) => id.slice(0, 8);
 
   /** place: null when the caller says it instead of choosing it. incoming: the desk calls this person; then it always begins, by reading if need be. */
-  async function begin({ person, cookie, place, places = [], typing, incoming = null }) {
+  async function begin({ person, cookie, place, places = [], typing, incoming = null, about = null }) {
     if (incoming && !typing) try { return await begin2({ person, cookie, place, typing, incoming }); } catch (e) { log("incoming_by_reading", { code: e.code }); typing = true; }
-    return begin2({ person, cookie, place, places, typing, incoming });
+    return begin2({ person, cookie, place, places, typing, incoming, about });
   }
-  async function begin2({ person, cookie, place, places = [], typing, incoming }) {
+  async function begin2({ person, cookie, place, places = [], typing, incoming, about }) {
+    const may = !incoming && depot ? depot.of(cookie).catch(() => null) : null; if (about && !await may) throw new CallError(403, "warehouse", "Your sign-in can't ask the warehouse from here.");
     const id = randomBytes(8).toString("hex"), hold = randomBytes(16).toString("hex"), line = typing ? typed : voice;
     if (typing && [...calls.values()].filter((c) => c.typing && !c.over).length >= TYPING) throw new CallError(...REFUSED.busy);
     if (!typing && line.ready === false) throw new CallError(503, "line", "The voice line isn't ready. You can type your message instead.");
@@ -32,7 +33,9 @@ export function makeCalls({ door, unsent, limits, still = async () => "yes", voi
     let open; const parts = [...new Set([place, ...places].filter(Boolean).flatMap((p) => p.split("/")))];
     try { open = await line.open({ id, terms: incoming ? [] : parts.slice(0, 40), on: { joined: to("joined"), started: to("started"), partial: to("partial"), early: to("early"), final: to("final"), nothing: to("nothing"), deaf: to("deaf"), lost: () => void end(c, "lost") } }); }
     catch (e) { if (!typing) limits.end(id); log("call_not_opened", { id: short(id), code: e.code ?? "error" }); throw new CallError(503, "line", "The voice line can't be reached. You can type your message instead."); }
-    c.attach = open.attach; talk = c.talk = incoming ? makeBrief({ line: open, item: incoming, clean, answer: (which, by) => answered(c, which, by), ended: () => door.act(cookie, incoming.id, { do: "ended" }), changed: () => changed(c), note: (what, more) => log(what, { id: short(id), ...more }), ...(wait?.brief && { wait: wait.brief }) }) : makeTalk({ id, line: open, own: place ? place.split("/") : parts, places: parts, asked: (what) => log("place_asked", { id: short(id), ...what }), clean, wait, changed: () => changed(c), pass: (part) => pass(c, part) });
+    const sorter = mind && minded() ? (o) => mind(c, o) : null;
+    void may?.then((d) => { c.depot = d; if (d) changed(c); }); if (about) c.depot = await may;
+    void learn?.(c); c.attach = open.attach; talk = c.talk = incoming ? makeBrief({ line: open, item: incoming, clean, sorter, log: (what, more) => log(what, { id: short(id), ...more }), answer: (which, by) => answered(c, which, by), ended: () => door.act(cookie, incoming.id, { do: "ended" }), changed: () => changed(c), note: (what, more) => log(what, { id: short(id), ...more }), ...(wait?.brief && { wait: wait.brief }) }) : makeTalk({ id, line: open, sorter, about, depot: () => c.depot ?? null, log: (what, more) => log(what, { id: short(id), ...more }), own: place ? place.split("/") : parts, places: parts, asked: (what) => log("place_asked", { id: short(id), ...what }), clean, wait, changed: () => changed(c), pass: (part) => pass(c, part) });
     c.kind = open.browser.kind; calls.set(hold, c); for (const [name, a] of early) talk[name](...a);
     c.clocks.push(setTimeout(() => void end(c, "time"), given.seconds * 1000), setTimeout(() => { if (talk.view().phase === "calling") void end(c, "no_line"); }, NOT_ANSWERED)); left(c);
     log("call_started", { id: short(id), line: c.kind, typing, role: person.role, ...(incoming && { incoming: true }) });
@@ -51,6 +54,7 @@ export function makeCalls({ door, unsent, limits, still = async () => "yes", voi
   async function pass(c, part) {
     const from = Date.now(), r = await send(c.cookie, c.place, c.places, part);
     log("passed_on", { id: short(c.id), ok: r.ok, status: r.status ?? 202, chars: part.text.length, confirmed: part.confirmed, ms: Date.now() - from });
+    if (r.ok) passed(c.person.id, r.chain);
     void door.mode().then((m) => { c.mode = m; changed(c); }); return r; // the caller waits for the answer, not for this
   }
   function changed(c) {
@@ -109,7 +113,7 @@ export function makeCalls({ door, unsent, limits, still = async () => "yes", voi
     async act(hold, cookie, what, text) {
       const c = get(hold, cookie); if (what === "hang_up") return void end(c, "caller"); await signedIn(c);
       if (c.over || c.ending) throw new CallError(409, "over", "This call is already over.");
-      if (what === "yes") c.talk.yes(); else if (what === "no") c.talk.no(); else if (what === "again") c.talk.again(); else if (what === "understood") c.talk.choose?.("understood", "button");
+      if (what === "yes") { if (c.talk.yes(typeof text === "string" ? text : null) === false) throw new CallError(409, "other_question", "The question has changed. Please read it again."); } else if (what === "no") c.talk.no(); else if (what === "again") c.talk.again(); else if (what === "warehouse") { if (!c.talk.warehouse?.(typeof text === "string" ? text : null)) throw new CallError(409, "not_yet", "Please finish what you are reporting first."); } else if (what === "understood") c.talk.choose?.("understood", "button");
       else { if (typeof text !== "string" || !text.trim()) throw new CallError(400, "form", "There is no text yet."); if (text.length > 8000) throw new CallError(413, "too_long", "That is too long. Please send it in two messages."); if (!c.talk.final(text)) throw new CallError(409, "not_yet", "The desk hasn't answered yet. Please send it again in a moment."); }
     },
     async follow(hold, cookie, res) { const c = get(hold, cookie); await signedIn(c); if (res.gone) return; c.streams.add(res); clearTimeout(c.away); res.write(`data: ${JSON.stringify(view(c))}\n\n`); const beat = setInterval(() => res.write(": \n\n"), 15_000); res.on("close", () => { clearInterval(beat); c.streams.delete(res); left(c); }); },

@@ -27,15 +27,18 @@ cd platform/call && CALL_ENGINE=http://127.0.0.1:8580 CALL_MARK=field node serve
 | `CALL_STATE`, `CALL_MINUTES` | `state/`, as `CALL_STATE` | words the engine doesn't have yet; the count of call minutes. Servers with the same minutes folder share the limits |
 | `CALL_MARK` | `text` | `field` for an engine that takes `confirmed`, as the one in this copy does |
 | `CALL_LANGUAGE`, `CALL_VOICES` | `en`, `flux-tobi-en,aura-2-harmonia-en` | only English is built; the voice, and the one that takes over. Run `speech/make.mjs <voice>` for each |
+| `CALL_MIND`, `CALL_MIND_MODEL` | `off`, `claude-haiku-5-5` | `on` lets a model sort what callers want; it needs `ANTHROPIC_API_KEY` |
+| `CALL_MIND_USD`, `CALL_MIND_SPEND` | 3, `<state>/mind-spend.jsonl` | the most the model may cost in a day, in US dollars, for all callers together; the record of costs |
+| `CALL_FIGURES` | none | address of the AI chat, for questions about figures. Not in this copy |
 | `CALL_FIRST_VERSION` | none | `1` marks the page as a first version |
 
-For tests only: `CALL_RING_MS`, `CALL_PACE`, `CALL_WAIT_MS`, `CALL_LOST_MS`, `CALL_RETRY_MS`, `CALL_FIXED`, `CALL_TEST_DEEPGRAM`.
+For tests only: `CALL_RING_MS`, `CALL_PACE`, `CALL_WAIT_MS`, `CALL_LOST_MS`, `CALL_RETRY_MS`, `CALL_FIXED`, `CALL_TEST_DEEPGRAM`, `CALL_TEST_MIND`.
 
 ## Test
 
     npm test                 # about two minutes; its own engine and Deepgram stand-in, ports 18700 to 18749
 
-`./test.sh engine`, from `agentic-reporting/`, installs what is needed first and runs them before the tests of the engine. No test here calls Deepgram. A real microphone, loudspeakers and echo can only be tried by a person.
+`./test.sh engine`, from `agentic-reporting/`, installs what is needed first and runs them before the tests of the engine. No test here calls Deepgram or a model. `test/mind-set.mjs`, `mind-talks.mjs` and `mind-form.mjs` do ask the real model; they cost money and only run when somebody starts them. A real microphone, loudspeakers and echo can only be tried by a person.
 
 ## How it works
 
@@ -49,6 +52,18 @@ A line is `open() → { browser, say, prepare, hush, finish }`: `lib/line-standi
 
 **The desk calls somebody.** `lib/ring.mjs` asks the engine once a second for each signed-in person with an open page (`GET /api/calls`); the engine alone decides whose call it is. The page rings, `lib/brief.mjs` tells the report sentence by sentence and takes one answer, by voice or button. A step needs a clear yes; the desk says "done" only after the engine has stored the answer. Without an answer it asks once more and says goodbye. Somebody in a call themselves is rung afterwards.
 
+**Subtitles.** `public/js/subtitles.js`: the desk's sentence stands in one fixed box, cut into pieces that change with the sound (the server sends the text along with it, `{"play":n,"text":…}`); the caller's words stand above it while they are spoken. A sentence moves into the list above when the desk begins the next one. After the call the whole conversation can be read.
+
+**The desk understands what callers want.** Not live yet, and off unless `CALL_MIND=on`; then it needs your own Anthropic key, `ANTHROPIC_API_KEY`, which costs money. `lib/mind.mjs` asks a model what is a report, what a question and what a goodbye, and `lib/judge.mjs` keeps the words until that is settled. The model answers only with what its tools gave it: the state of the caller's reports (`lib/reports.mjs`, asked from the engine as the caller) and, with `CALL_FIGURES`, figures from the AI chat (`lib/figures.mjs`, with the caller's own sign-in); that chat isn't in this copy. Reading back, yes and no, and passing on stay with the fixed rules.
+
+If the model is slow, fails or its money for the day is used up, every sentence is a report again, as without it. While a file named `mind-off` lies in the state folder the model is off, without a restart. The record of costs, `<state>/mind-spend.jsonl`, must be there, empty, before the start. Several call pages share one limit if they share that file. Who has no phone report of their own hears the latest one from their area, never as "your report"; they see the same in Campaign live. Before somebody calls or picks up, the page says that a model reads along; without that the server takes no words.
+
+**What counts as a yes.** `clear()` in `lib/words.mjs`: agreement in ordinary words ("yes, let's do it", "that's right", "go ahead") counts at once. A question, a condition, a doubt or an extra that would change the request makes the desk ask again; a yes with an amount gets its own sentence, because the request can't carry one yet. The same rule holds in all three kinds of question: the desk's call, the warehouse, and a report read back. The model never answers them.
+
+**What the model knows.** `lib/context.mjs`: the caller's role and places, the campaign's day, and what this person may see on record, asked from the engine with their own sign-in. What others reported about somebody's health is only "a report about somebody's health" there. Nobody waits for it, and a call works without it.
+
+**Contact the warehouse.** The district officer has a button for it before and during a call, or says it (the spoken way needs the model). `lib/order.mjs` leads through it: which place, the engine's own question, a clear yes, what came of it. `lib/depot.mjs` asks the engine as the caller every time (`/api/warehouse`); only its `may: "ask"` shows the button, and an engine that doesn't know the address shows none. A yes by button names the question it answers (`warehouse.ref`), so a second quick click never answers the next one. Somebody who may not ask says it as a report, and the officer decides. The message is simulated, and the page says so.
+
 **Hearing the desk.** It rings for two seconds before the desk speaks, because a headset needs that long. A page the browser keeps silent says so and has a button; "I can't hear the desk" repeats the sentence and shows where the sound goes.
 
 **When something goes wrong,** nothing heard gets lost. After a hang-up, a lost line or no answer, the words are passed on, marked "not confirmed by the caller". After a crash they wait in a file until that person presses "Pass on now". If the engine is away the page says "This was NOT passed on", keeps trying with the same key and refuses new calls. If Deepgram breaks off it is tried again twice, then typing is offered.
@@ -58,7 +73,7 @@ A line is `open() → { browser, say, prepare, hush, finish }`: `lib/line-standi
 - **Deepgram Flux, at its EU address,** because it says itself when somebody has finished, and takes our place and medicine names as hints. If the desk's voice (Tobi) fails, Harmonia says the whole sentence and stays for the rest of the call. There is no second recogniser: without Deepgram, people type.
 - **Privacy:** the audio and the words read back go to Deepgram, a company outside our control; the page says so before the call. Every request opts out of model training. We never store audio, and our log has times, lengths and results, never words.
 - **Public name:** browsers give the microphone only to https or localhost. Role and area come from Keycloak alone (organisation HCMDEMO), the token stays on our server, and only our own page may steer a call. After a sign-out the call ends within seconds; words not passed on are kept for that person only.
-- **What counts as a yes:** some polite refusals are still taken as a yes, and some clear answers are asked for again. A plain "yes" or "no", or the buttons, are safe. The repair is made, but not in this version.
+- **Not played again by voice:** the version before this one was tried with test voices and the real model. The last three repairs since then were tested with typed words only.
 - **At most** 4 voice calls at once, 10 minutes a call, 60 minutes a day; listening then costs under 0.40 USD a day by Deepgram's list, the voice comes on top. Typing isn't limited.
 - **English only,** and the page says so. Voices for Hindi weren't checked. With ten made-up voices, 22 of 30 places were right at once and 27 after the question.
 - **Not built:** a real phone, and ringing somebody whose page is closed; their report goes to the inbox.

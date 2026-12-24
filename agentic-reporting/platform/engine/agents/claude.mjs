@@ -27,10 +27,11 @@ export async function claude({ client, sdk, model = MODEL, through = null } = {}
   client ??= new sdk({ ...through, maxRetries: 0 });
   return {
     name: model, paid: true, budgetElsewhere: Boolean(through),
-    async ask({ system, content, schema, maxTokens, signal }) {
+    /** thinking: left out, the model decides. The call desk turns it off where that is allowed (Haiku), because somebody is waiting on the phone. */
+    async ask({ system, content, schema, maxTokens, signal, thinking }) {
       let r;
       try {
-        r = await client.messages.create({ model, max_tokens: maxTokens, system, messages: [{ role: "user", content }],
+        r = await client.messages.create({ model, max_tokens: maxTokens, system, messages: [{ role: "user", content }], ...(thinking && { thinking }),
           output_config: { effort: "low", format: { type: "json_schema", schema } } }, { signal, maxRetries: 0 });
       } catch (e) { throw translated(e, sdk); }
       const use = { tokens_in: (r.usage.input_tokens ?? 0) + (r.usage.cache_read_input_tokens ?? 0) + (r.usage.cache_creation_input_tokens ?? 0), tokens_out: r.usage.output_tokens, usd: price(model, r.usage) };

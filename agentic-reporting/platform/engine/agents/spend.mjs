@@ -8,8 +8,8 @@ import { AgentProblem, noRecord } from "./problem.mjs";
 
 /** For all engines that share the record, tests included. */
 export const DAILY_USD = 5;
-// US dollars for a million tokens in and out (Claude price list, 10 December 2026).
-export const PRICES = { "claude-sonnet-5-6": { in: 2, out: 10 }, "claude-sonnet-5-5": { in: 2, out: 10 } };
+// US dollars for a million tokens in and out (Claude price list, 10 December 2026). Haiku: requests of up to 100,000 tokens.
+export const PRICES = { "claude-haiku-5-5": { in: 0.1, out: 0.5 }, "claude-sonnet-5-6": { in: 2, out: 10 }, "claude-sonnet-5-5": { in: 2, out: 10 } };
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
 /** Tokens and dollars, never less than what is billed. Cached input is charged like new input, writing to the cache at 1.25 times. */
@@ -42,7 +42,8 @@ function opened(file) {
   }
 }
 
-export function openSpend(file, { day = utcDay } = {}) {
+/** limit: dollars a day for this record. The call desk has a record and a limit of its own (call/lib/mind.mjs). */
+export function openSpend(file, { day = utcDay, limit = DAILY_USD } = {}) {
   if (!file || !isAbsolute(file)) throw noRecord("ENGINE_SPEND_FILE must be an absolute path.");
   // The file must be there already: a wrong path would otherwise begin a new, empty record and so a new limit.
   try { accessSync(file, constants.R_OK | constants.W_OK); if (!statSync(file).isFile()) throw new Error("not a file"); }
@@ -61,7 +62,7 @@ export function openSpend(file, { day = utcDay } = {}) {
       try {
         db.exec("BEGIN IMMEDIATE");
         const now = spent();
-        if (now + usd > DAILY_USD) throw new AgentProblem("budget", `Today's limit is ${DAILY_USD} USD, ${now.toFixed(2)} is used, and this call could cost ${usd.toFixed(3)}.`);
+        if (now + usd > limit) throw new AgentProblem("budget", `Today's limit is ${limit} USD, ${now.toFixed(2)} is used, and this call could cost ${usd.toFixed(3)}.`);
         const id = randomUUID();
         add.run(id, day(), new Date().toISOString(), model, usd);
         db.exec("COMMIT");

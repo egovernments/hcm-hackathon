@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ringer } from "./fake-ring.mjs";
+import { ringer, warehouse } from "./fake-ring.mjs";
 
 const HERE = import.meta.dirname, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), given = new Set();
 /** Test files run side by side: a port belongs to the first process that writes its number down, until that process is gone. */
@@ -25,13 +25,14 @@ export async function engine({ mode, keycloak } = {}) {
   // The door: refuse = 503 for capture, lose = the engine takes it but the answer gets lost.
   const door = { refuse: false, lose: false, seen: [], answers: undefined }, q = await port(), front = createServer(async (req, res) => {
     const parts = []; for await (const b of req) parts.push(b); const body = Buffer.concat(parts), capture = req.url === "/api/capture";
+    if (req.url.startsWith("/api/warehouse")) return door.warehouse.answer(req, res, body.length ? JSON.parse(body) : null).catch(() => res.destroy());
     if (req.url.startsWith("/api/calls") && !door.old) return door.ring.answer(req, res, body.length ? JSON.parse(body) : null).catch(() => res.destroy()); // the engine is off
     if (capture && door.outside && JSON.parse(body).text.includes(door.outside)) { res.writeHead(422, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: "outside_area", text: "Pluarambo isn't in your area. Please call about your own area." } })); }
     if (capture) door.seen.push(JSON.parse(body)); if (capture && door.refuse) { res.writeHead(503, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: "no_room", text: "This can't be stored right now. Nothing was received; please send it again later." } })); }
     const f = `http://127.0.0.1:${q}`, r = request(base + req.url, { method: req.method, headers: { ...req.headers, host: `127.0.0.1:${p}`, ...(req.headers.origin === f && { origin: base }) } }, (a) => {
       if (door.answers && req.url === "/api/status") { const got = []; a.on("data", (b) => got.push(b)); return a.on("end", () => { if (door.answers === "silent") { res.writeHead(503, { "content-type": "application/json" }); return res.end("{}"); } const { "content-length": _, ...head } = a.headers; res.writeHead(a.statusCode, head); res.end(JSON.stringify({ ...JSON.parse(Buffer.concat(got)), answers: door.answers })); }); }
       if (capture && door.lose) { a.resume(); return a.on("end", () => res.destroy()); } res.writeHead(a.statusCode, a.headers); a.pipe(res); }); r.on("error", () => res.destroy()); r.end(body);
-  }); await new Promise((r) => front.listen(q, "127.0.0.1", r)); door.url = `http://127.0.0.1:${q}`; door.direct = base; door.ring = ringer(base); if (k) door.signedIn = `http://127.0.0.1:${k}`;
+  }); await new Promise((r) => front.listen(q, "127.0.0.1", r)); door.url = `http://127.0.0.1:${q}`; door.direct = base; door.ring = ringer(base); door.warehouse = warehouse(base); if (k) door.signedIn = `http://127.0.0.1:${k}`;
   const boss = await client(base).as("national").catch(() => null); if (mode && boss) await boss.post("/api/mode", { mode });
   door.stories = async (who = "supervisor-3") => { const c = await client(base).as(who); return (await c.get("/api/stories?last=200")).json.stories.flatMap((s) => s.events).filter((x) => x.type === "report.received" && x.data.channel === "call"); };
   door.close = async () => { front.closeAllConnections(); front.close(); await e.stop(); rmSync(state, { recursive: true, force: true }); }; door.engine = e; door.off = () => e.stop("SIGTERM"); door.on = async () => { e = go(); await there(); }; return door; // off and on again with the same data
@@ -48,7 +49,7 @@ export async function call(door, env = {}, state = mkdtempSync(join(tmpdir(), "c
 }
 /** A caller: starts a call, follows it, does things. `view` is always the latest the page would see. */
 export async function caller(base, { person = "supervisor-3", place = "Zemebodor/Belepim/Belozu", typing = false } = {}) {
-  const c = await client(base).as(person), r = await c.post("/api/calls", { place, typing }); if (r.status !== 201) return { refused: r };
+  const c = await client(base).as(person), r = await c.post("/api/calls", { place, typing, told: true }); if (r.status !== 201) return { refused: r };
   const path = `/api/calls/${r.json.call}`, stop = new AbortController(), me = { cookie: c.cookie, view: null, all: "", started: r.json, act: (what, text) => c.post(path, { do: what, text }), drop: () => stop.abort() };
   const s = await fetch(`${base + path}/stream`, { headers: { cookie: c.cookie }, signal: stop.signal }); (async () => { let rest = ""; try { for await (const b of s.body.pipeThrough(new TextDecoderStream())) { me.all += b; rest += b; const m = rest.split("\n\n"); rest = m.pop(); for (const x of m) if (x.startsWith("data: ")) me.view = JSON.parse(x.slice(6)); } } catch { /* dropped */ } })();
   me.until = (f, ms) => until(() => me.view && f(me.view), ms, `last: ${JSON.stringify(me.view)?.slice(0, 600)}`); me.phase = (p, ms) => me.until((v) => v.phase === p, ms); return me;

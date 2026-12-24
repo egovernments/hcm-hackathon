@@ -1,6 +1,7 @@
 // The desk calls somebody: it tells the collected report, sentence by sentence, asks its question and takes one answer. The words come from the engine; here nothing is added to them.
 // It has the same form towards the line and the page as lib/talk.mjs. `answer(which, by)` hands the answer to the engine, `ended()` says that there was none.
-import { asks, clear, echo, maybeOwn, wantsAgain, yesWithAmount } from "./words.mjs";
+import { makeJudge } from "./judge.mjs";
+import { asks, clear, echo, maybeOwn, SAY, wantsAgain, yesWithAmount } from "./words.mjs";
 
 export const WAIT = { answer: 10_000, buttons: 60_000, bye: 1200 };
 /** The fixed sentences of engine/agents/spoken.mjs, made as sound beforehand (speech/make.mjs). They stand here because a release of this page doesn't carry the agents; a test compares the two. */
@@ -8,7 +9,7 @@ export const ASIDE = {
   again_brief: "I'll say it again.",
   unclear: "I didn't understand that. Please say yes, no, or say it again.",
   unclear_plain: "I didn't understand that. Please say understood, or say it again.",
-  amount: "I can only ask without an amount. Shall I do that? Please say yes or no.",
+  amount: "I can only ask without an amount. Shall I ask without it? Please say yes or no.",
   silent_step: "I didn't hear an answer. The question stays on your page. Goodbye.",
   silent_plain: "I didn't hear an answer. The report stays on your page. Goodbye.",
 };
@@ -25,17 +26,18 @@ export function meaning(text, step, question = "") {
 }
 export const sentences = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
 
-export function makeBrief({ line, item, answer, ended: noAnswer, clean = (t) => t, wait = WAIT, changed: tell = () => {}, note = () => {}, timers = { set: setTimeout, clear: clearTimeout } }) {
+export function makeBrief({ line, item, answer, sorter = null, log = () => {}, ended: noAnswer, clean = (t) => t, wait = WAIT, changed: tell = () => {}, note = () => {}, timers = { set: setTimeout, clear: clearTimeout } }) {
   const question = sentences(item.question), all = sentences(item.text), from = Math.max(0, all.length - question.length), step = item.step ?? null, choices = step ? ["yes", "no"] : ["understood"];
   let phase = "calling", at = -1, turn = 0, timer = null, asked = 0, partial = "", callerTalks = false, aside = null, own = "", ownUntil = 0, result = null, error = null, over = null, closing = null, waiting = null;
   const said = []; // the whole conversation, for reading along
+  const judge = sorter && makeJudge({ turn: sorter, log, now: () => ({ kind: "in", draft: null, turns: said.slice(-9, -1), brief: { sentences: all, question: item.question || null }, decides: Boolean(step), places: [item.place] }) });
   const live = () => !closing, still = () => timers.clear(timer), after = (ms, what) => { still(); timer = timers.set(what, ms); };
   async function speak(text, next = null) { own = text; ownUntil = Infinity; said.push({ who: "desk", text }); tell(); const p = line.say(text); if (next) line.prepare?.(next); try { await p; } catch { /* it stands on the screen */ } }
   /** One sentence after the other. A newer start ends an older one. */
-  async function tellAll(first = null) {
-    const mine = ++turn; still(); asked = 0; phase = "telling"; at = -1;
-    if (first) { aside = first; await speak(first, all[0]); if (mine !== turn) return; } aside = null;
-    for (let i = 0; i < all.length; i++) { at = i; if (i >= from) phase = "asking"; await speak(all[i], all[i + 1]); if (mine !== turn) return; }
+  async function tellAll(first = null, start = 0) {
+    const mine = ++turn; still(); asked = 0; phase = "telling"; at = start - 1;
+    if (first) { aside = first; await speak(first, all[start]); if (mine !== turn) return; } aside = null;
+    for (let i = start; i < all.length; i++) { at = i; if (i >= from) phase = "asking"; await speak(all[i], all[i + 1]); if (mine !== turn) return; }
     phase = "asking"; at = all.length; ownUntil = Date.now() + 1500; listen();
   }
   const listen = () => { tell(); after(error ? wait.buttons : wait.answer, () => { if (callerTalks) return listen(); if (++asked > 1 || error) return goodbye(); say(item.question || all.at(-1)); }); };
@@ -45,28 +47,36 @@ export function makeBrief({ line, item, answer, ended: noAnswer, clean = (t) => 
   const quiet = () => { turn++; ownUntil = Math.min(ownUntil, Date.now() + 1500); line.hush(); };
   async function choose(which, by) {
     if (!live() || phase === "answering" || result || phase === "calling" || !["yes", "no", "understood"].includes(which) || (!step && which !== "understood")) return;
-    quiet(); still(); phase = "answering"; error = null; aside = null; tell(); note("answered", { by });
+    quiet(); still(); judge?.drop(); phase = "answering"; error = null; aside = null; tell(); note("answered", { by });
     waiting = answer(which, by).catch(() => ({ ok: false, later: true })); const r = await waiting; waiting = null;
     if (!r.ok && r.later) { error = r.reason ?? "Your answer didn't get through."; phase = "asking"; if (live()) listen(); return tell(); }
     result = r.ok ? { answer: which, by, say: r.say ?? null } : { over: true, say: r.reason ?? "This call is over." }; phase = "answered"; tell(); if (!live()) return;
     const mine = ++turn; for (const s of sentences(result.say)) { await speak(s); if (mine !== turn) return; } after(wait.bye, () => hangUp("done"));
   }
   function again() { if (!live() || result || ["calling", "answering"].includes(phase)) return; quiet(); void tellAll(ASIDE.again_brief); }
+  /** The listener asks something instead of answering. The desk answers it, and goes on where it was: with the rest of the report, or with its open question. Nothing here can say yes or no for them. */
+  async function reply(text, instead) {
+    quiet(); still(); let moment = null; const from = phase === "telling" ? Math.max(0, at) : null, mine = turn, slow = timers.set(() => { if (live() && judge.open && !callerTalks && mine === turn) moment = speak(SAY.moment); }, wait.moment ?? 1500), asking = judge.ask(text); tell();
+    const got = await asking; timers.clear(slow); if (!got || !live() || result || phase === "answering") return; await moment; if (!live() || result || phase === "answering") return;
+    const words = got.result?.say; if (!words) return instead(); if (from !== null) return void tellAll(words, from);
+    return void say(step ? `${words} ${item.question}` : words);
+  }
   function heard(raw) {
     const text = clean(raw).trim(), talking = ownUntil === Infinity; partial = ""; callerTalks = false;
     if (!text || result || phase === "answering" || (Date.now() < ownUntil && (echo(text, own) || (talking && maybeOwn(text, own))))) return tell();
     said.push({ who: "caller", text }); const m = meaning(text, step, item.question); if (m === "again") return again();
-    if (phase === "telling") return tell(); // a yes before the question is an answer to nothing
+    if (phase === "telling") return judge && !m && text.split(/\s+/).length > 2 ? void reply(text, () => void tellAll(null, Math.max(0, at))) : tell(); // a yes before the question is an answer to nothing
     if (m === "amount") { quiet(); return void say(ASIDE.amount); }
-    if (m) return void choose(m, "voice"); quiet(); void say(step ? ASIDE.unclear : ASIDE.unclear_plain);
+    if (m) return void choose(m, "voice"); const unclear = () => { quiet(); void say(step ? ASIDE.unclear : ASIDE.unclear_plain); };
+    if (judge && text.split(/\s+/).length > 2) return void reply(text, unclear); unclear();
   }
   function hangUp(why) {
-    return closing ??= (async () => { still(); quiet(); over = why; if (phase !== "answered") phase = "ending"; tell(); try { await line.finish(); } catch { /* the line is gone anyway */ } if (waiting) await waiting; if (!result) await noAnswer().catch(() => {}); phase = "over"; tell(); })();
+    return closing ??= (async () => { still(); quiet(); judge?.drop(); over = why; if (phase !== "answered") phase = "ending"; tell(); try { await line.finish(); } catch { /* the line is gone anyway */ } if (waiting) await waiting; if (!result) await noAnswer().catch(() => {}); phase = "over"; tell(); })();
   }
   return {
     joined() { if (phase === "calling" && live()) void tellAll(); }, started() { if (live()) { callerTalks = true; tell(); } }, partial(t) { if (live()) { callerTalks = true; partial = Date.now() < ownUntil && maybeOwn(clean(t), own) ? "" : clean(t).trim(); tell(); } },
-    early() {}, final(t) { if (!live() || phase === "calling") return false; heard(t); return true; }, nothing() { callerTalks = false; partial = ""; }, deaf() { callerTalks = false; error = "The desk can't hear you any more. Please press a button."; tell(); },
+    early(t) { if (judge && live() && ["telling", "asking"].includes(phase) && !meaning(clean(t), step, item.question) && !(Date.now() < ownUntil && maybeOwn(clean(t), own)) && t.split(/\s+/).length > 2) judge.early(clean(t).trim()); }, final(t) { if (!live() || phase === "calling") return false; heard(t); return true; }, nothing() { callerTalks = false; partial = ""; }, deaf() { callerTalks = false; error = "The desk can't hear you any more. Please press a button."; tell(); },
     choose, again, hangUp, yes: () => choose("yes", "button"), no: () => choose("no", "button"), owed: () => [], settled() {},
-    view: () => ({ incoming: true, phase, sentences: all, question_from: from, at, aside, choices, step: step && { label: step.label }, report: item.report ?? null, place: item.place, since: item.since ?? null, partial, caller_talks: callerTalks, result, error, ended: over, said: said.slice(-200), sent: [] }),
+    view: () => ({ incoming: true, phase, sentences: all, question_from: from, at, aside, choices, step: step && { label: step.label }, report: item.report ?? null, place: item.place, since: item.since ?? null, partial, caller_talks: callerTalks, ...(judge && { thinking: Boolean(judge.open) }), result, error, ended: over, said: said.slice(-200), sent: [] }),
   };
 }
