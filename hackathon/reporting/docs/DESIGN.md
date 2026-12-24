@@ -252,7 +252,7 @@ DIGIT has no standard master that maps a role to a boundary level, so this mappi
 | `report_schedule` | Template, owner, scope key, type, parameters, timezone, next run, recipients, channels, status |
 | `chat_session` | User, tenant, campaign, scope key |
 | `chat_turn` | Append-only: input, tool calls, spec, outcome, refusal reason, model, latency |
-| `llm_call` | Append-only, one per model call: tenant, campaign, user, scope key, task, session, turn key, round, run id, model requested and used, fallback flag, token counts, cost estimate, price version, latency, status, error code, prompt part sizes |
+| `llm_call` | Append-only, one per model attempt (a fallback is its own row): tenant, campaign, user, scope key, task, session, turn key, round, run id, model requested and used, fallback flag, token counts, cost estimate, price version, latency, status, error code, prompt part sizes |
 | `audit_event` | Append-only: actor, action, object, scope key, recipients, time |
 | `insight` | Scope key, rule, values, rank, computed at, acknowledged by |
 | `notification` | Recipient, event type, title code, text, object reference, channels and their send status, read at |
@@ -345,7 +345,7 @@ What is sent to the model: the user's chat text and earlier turns, report, colum
 
 ### Usage, limits and cost
 
-Every model call (chat rounds, summary wording, retries and fallback) goes through one gate, `MeteredLlm`, and writes one append-only `llm_call` row.
+Every model call (chat rounds, summary wording, retries and fallback) goes through one gate, `MeteredLlm`, and writes one append-only `llm_call` row per model attempt, priced at that attempt's model.
 
 | Limit | Setting | Where | Demo default |
 |---|---|---|---|
