@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import type { AreaFound, DataSource, MasterData } from "../api/types";
 import { AreaPicker } from "../components/AreaPicker";
 import { go } from "../route";
-import { ErrorNote, NotYet, useAction, useLoad } from "../components/ui";
+import { ErrorNote, useAction, useLoad } from "../components/ui";
 
 const SOURCES: { source: DataSource; title: string; text: string }[] = [
   {
@@ -101,12 +101,6 @@ export function Setup({ source, onSource }: { source: DataSource; onSource: (sou
           </button>
         </div>
       </form>
-      <aside className="side stack">
-        <NotYet title="Strategy defaults from the last campaign">
-          Rates come from the campaign template and the standard figures. You can change them on the plan screen.
-          Past-campaign defaults are not stored yet.
-        </NotYet>
-      </aside>
     </div>
   );
 }
