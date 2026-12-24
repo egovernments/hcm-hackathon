@@ -474,6 +474,9 @@
   color: #505a5f;
   padding: 2rem;
 }
+.ra .ra-empty button {
+  margin: 1rem auto 0;
+}
 /* On a phone each report becomes its own card. */
 @media (max-width: 640px) {
   .ra .ra-jobs thead {
@@ -872,6 +875,7 @@
     top: var(--ra-under-tools);
     z-index: 1;
   }
+  .ra .ra-tile,
   .ra .ra-jobs :is(button, tr) {
     scroll-margin-top: calc(var(--ra-under-tools) + var(--ra-head, 0px) + 0.5rem);
   }
@@ -1244,6 +1248,10 @@
   }
   .ra .digit-tab-item {
     flex: 1;
+  }
+  .ra .ra-tabs .digit-tab .digit-tab-list .digit-tab-item .digit-tab-label {
+    white-space: normal;
+    text-align: center;
   }
 }
 /* The chat button shrinks to its icon, and opens up again when pointed at or focused. */

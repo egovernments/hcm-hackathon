@@ -120,6 +120,9 @@ export const labelOf = (t, code, fallback) => {
 
 export const templateName = (t, template) => template.name || labelOf(t, template.titleCode || template.code);
 
+/** The group that shows a template. One of an unknown visibility stays in sight among the default templates. */
+export const templateGroup = ({ visibility }) => (["USER", "TEAM"].includes(visibility) ? visibility : "SYSTEM");
+
 /** What a report holds. HCM's message wins; until it has one, our own line says it. */
 export const templateDescription = (t, template) => {
   const code = template.extends || template.code;

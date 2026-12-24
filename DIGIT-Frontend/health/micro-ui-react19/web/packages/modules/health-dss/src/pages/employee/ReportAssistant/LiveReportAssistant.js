@@ -38,7 +38,7 @@ const COVERAGE = "COVERAGE_BY_BOUNDARY";
 const runDelay = ({ runs }) => (runs.some((run) => ACTIVE_STATUSES.includes(run.status)) ? RUN_POLL_MS : 0);
 
 /** One campaign: the user's reports, the templates, the chat button and the report window. */
-const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOpenReport }) => {
+const Campaign = ({ client: service, context, contexts, heading, onCampaign, opened, onOpenReport }) => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language || "en_IN";
   const [tab, setTab] = useState("reports");
@@ -55,7 +55,19 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
   const offered = useRef([]);
   const { tenantId, contextId } = context;
 
-  const templates = useLoad(useCallback(() => client.templates(tenantId, contextId), [client, tenantId, contextId]));
+  const templates = useLoad(useCallback(() => service.templates(tenantId, contextId), [service, tenantId, contextId]));
+  const { reload: reloadTemplates } = templates;
+  const client = useMemo(
+    () => ({
+      ...service,
+      saveTemplate: async (...args) => {
+        const saved = await service.saveTemplate(...args);
+        reloadTemplates();
+        return saved;
+      },
+    }),
+    [service, reloadTemplates],
+  );
   const kept = useRef(NO_RUNS);
   const wanted = useRef(0);
   const reports = usePolled(
@@ -299,7 +311,7 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
           />
         </>
       )}
-      {tab === "create" && <TemplateList client={client} context={context} onChoose={choose} />}
+      {tab === "create" && <TemplateList templates={templates} canShare={context.features.includes("SHARE")} onChoose={choose} />}
       <ChatLauncher
         choices={chatChoices}
         ready={chatChoices.length > 0}
