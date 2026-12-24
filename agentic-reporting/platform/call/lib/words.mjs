@@ -1,0 +1,82 @@
+// What the desk says, and the little it has to understand: yes, no, and whether there were words at all. Pure functions.
+export const SAY = {
+  greeting: "Campaign desk. Please tell me what has happened, and where.",
+  silent: "I can't hear you. Please tell me what has happened, and where.",
+  again: "Sorry, I didn't understand. Please say it once more.",
+  retell: "Sorry. Please say it again, all of it.",
+  type: "Sorry, I still can't understand you. Please type it on your screen.",
+  answer: "Is that right? Please say yes or no.",
+  long: "I heard a long message. Please check it on your screen. Is that right?",
+  onScreen: "Please check on your screen what I heard. Is that right?",
+  deaf: "Sorry, I can't hear you any more. Please type it on your screen.",
+  heard: (text) => text.length > 400 ? SAY.long : `I heard: ${text.trim().replace(/[.!?…]*$/, "")}. Is that right?`,
+  meant: (heard, place) => `I heard: ${heard}. Did you mean ${place}?`,
+  where: "Which place?",
+  lead: "I heard:",
+  thanks: "Thank you.",
+  moment: "One moment.",
+  passed: "Passed on. If there is more, say it now. Otherwise you can hang up.",
+  passedNobody: "Your words are stored, but nobody will act on them now. Please tell your supervisor yourself.",
+  notPassed: "This was not passed on. The campaign system can't take it now. Please tell your supervisor yourself.",
+  unconfirmed: "I didn't hear a yes, so I'm passing it on as not confirmed.",
+};
+/** "Say that again", and nothing else. */
+export const wantsAgain = (text) => /^(?:sorry,? |please,? |can you |could you )*(?:repeat(?: (?:that|it|this))?|say (?:that|it|this) again|once more|again|pardon|what did you say|i (?:can't|cannot|can not|didn't|did not) hear you)(?:,? please)?[\s.!?]*$/i.test(text.trim().replace(/’/g, "'"));
+/** Only a hello: somebody isn't sure that anybody is there. */
+export const onlyHello = (text) => /^(?:(?:hello|hallo|hi|hey|anybody there|is anybody there|are you there)[\s,.!?]*)+$/i.test(text.trim());
+export const MARK = "Phone call, not confirmed by the caller: ";
+export const NO_WORDS = "Somebody called and there was sound, but no words could be recognised.";
+
+const YES = new Set("yes yeah yep yup correct right ok okay sure exactly true".split(" ")), NO = new Set("no nope nah wrong incorrect not isnt".split(" "));
+const FILLER = new Set("that thats this is its it please thank thanks you desk hello hi hey um uh hmm mm oh well fine good all all's a the bye goodbye i said say".split(" "));
+const list = (text) => text.toLowerCase().replace(/['’]/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/** No content: only greetings, thanks, yes or no. */
+export const empty = (text) => list(text).every((w) => FILLER.has(w) || YES.has(w) || NO.has(w));
+const LEAD = /^(?:[^\p{L}]*(?:yes|yeah|yep|nope|no|(?:that['’]?s|that is|it['’]?s|it is) (?:not )?(?:right|correct|wrong|incorrect|it)|wrong|incorrect|correct)\b[\s,.!;:–-]*)+/iu;
+const near = (a, b) => { if (a === b) return true; if (Math.min(a.length, b.length) < 5) return false; let row = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length] <= 2; };
+/**
+ * A correction in one go: "Belepim, not Belozu", "not Belozu, Belepim", or only a place where the report names exactly one. -> the corrected report, or null.
+ * It is always read back again, so a wrong guess here is heard before anybody says yes.
+ */
+export function correct(report, words, places = []) {
+  const bare = (t) => t.trim().replace(/^(?:it['’]?s|it is|it was|i said|i meant|in|at|from|the|but|and)\s+/iu, "").replace(/^(?:in|at|from|the)\s+/iu, "").replace(/[\s.,!?;:]+$/u, ""), text = words.trim().replace(/[.!?]+$/, "");
+  const swap = (wrong, right) => { const w = bare(wrong), r = bare(right); if (!w || !r || r.split(/\s+/).length > 5) return null; const size = w.split(/\s+/).length, at = [...report.matchAll(/[\p{L}\p{N}'’-]+/gu)];
+    for (let i = 0; i + size <= at.length; i++) { const from = at[i].index, last = at[i + size - 1], to = last.index + last[0].length; if (near(report.slice(from, to).toLowerCase(), w.toLowerCase())) return report.slice(0, from) + r + report.slice(to); } return null; };
+  let m = /^(.+?)[\s,;.]+(?:and )?not (.+)$/iu.exec(text); if (m) { const x = swap(m[2], m[1]); if (x) return x; }
+  m = /^not (.+?)(?:[,;.]| but)\s*(?:but )?(.+)$/iu.exec(text); if (m) { const x = swap(m[1], m[2]); if (x) return x; }
+  const known = (w) => places.find((p) => near(p.toLowerCase(), w.toLowerCase())), named = [...new Set((report.match(/[\p{L}'’-]+/gu) ?? []).filter(known))], one = bare(text);
+  return known(one) && named.length === 1 ? swap(named[0], one) : null;
+}
+/** "not Belozu" and nothing else: the place that is denied, or null. It is never a part of the report. */
+export const denied = (words, places = []) => { const m = /^(?:and |but )?not (?:in |at |from )?(\S+?)[.,!?]*$/iu.exec(words.trim()); return (m && places.find((p) => near(p.toLowerCase(), m[1].toLowerCase()))) || null; };
+/** Could these first words be the desk's own, picked up by the microphone? */
+export const maybeOwn = (text, spoken) => { const own = new Set(list(spoken ?? "")); return list(text).every((w) => own.has(w)); };
+/**
+ * What an answer to "Is that right?" says. `more`: words beyond yes and no, which must never be lost.
+ * "No" wins over "right" ("that's not right"). A no in the middle of a sentence ("we have no medicine") is no answer.
+ */
+export function answerIn(text) {
+  const words = list(text), more = empty(text) ? "" : text.trim(), first = words.find((w) => !FILLER.has(w));
+  const said = more ? (["yes", "yeah", "yep", "no", "nope", "wrong", "incorrect"].includes(first) && words.indexOf(first) < 2 && !/^no (more|medicine|one|body|water|food|child|children|spaq)\b/.test(words.slice(words.indexOf(first)).join(" ")) ? [first] : []) : words;
+  const answer = said.some((w) => NO.has(w)) ? "no" : said.some((w) => YES.has(w)) ? "yes" : null;
+  return { answer, more: more && answer ? more.replace(LEAD, "") : more };
+}
+/** The desk's own voice, picked up by the caller's microphone. Short answers never count as that. */
+export function echo(text, spoken) {
+  const words = list(text), own = new Set(list(spoken ?? ""));
+  return words.length >= 3 && words.filter((w) => own.has(w)).length / words.length >= 0.8;
+}
+export const MAX = 1000, ROOM = MAX - MARK.length - 24; // 24: "Part 12 of 34: " and a little
+/** Pieces of at most ROOM characters, cut between sentences or words. Only a single longer word is cut inside. Nothing is left out. */
+export function split(text) {
+  const parts = []; let rest = text.trim();
+  while (rest.length > ROOM) {
+    const head = rest.slice(0, ROOM + 1);
+    let at = Math.max(head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf("! "), head.lastIndexOf("\n")) + 1;
+    if (at < ROOM / 2) at = Math.max(head.lastIndexOf(" "), head.lastIndexOf("\n"));
+    if (at <= 0) { at = ROOM; if (/[\uD800-\uDBFF]/.test(rest[at - 1])) at--; }
+    parts.push(rest.slice(0, at).trim()); rest = rest.slice(at).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts.length < 2 ? parts : parts.map((p, i) => `Part ${i + 1} of ${parts.length}: ${p}`);
+}

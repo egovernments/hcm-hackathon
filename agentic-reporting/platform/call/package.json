@@ -1,0 +1,10 @@
+{
+  "name": "call-page",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "A page like a phone call: speech in, one more way into the event engine",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node server.mjs", "test": "node --test \"test/*.test.mjs\"" },
+  "dependencies": { "ws": "8.23.4" }
+}

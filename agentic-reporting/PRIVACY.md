@@ -28,12 +28,13 @@ Status: 23 December 2026. Everything here runs on made-up data. "Known limits of
 
 ## What goes to an AI model
 
-Anthropic is the provider. Without a key and a model name nothing is sent, and that is how this copy starts.
+Anthropic is the provider, except for the call page's voice. Without a key and a model name nothing is sent, and that is how this copy starts.
 
 | | Sent | Not sent |
 |---|---|---|
 | **Report writer**, only when somebody presses "Improve the wording" | the report's sentences, the totals and place names they refer to, and which kind of reader it is for | campaign records, the person's name, sign-in details |
 | **Ask AI** (its code isn't in this copy) | the question and the conversation so far; the person's role, area and campaigns; the open report's titles, texts and settings; titles and descriptions of reports the person can open; explanations of the available figures; results of look-ups, at most 40 rows each, and up to 14 results for an open report; up to 50 names of places or other values; possible recipients by role, place and id | tokens, other people's conversations |
+| **Call page** (`platform/call`), only with `CALL_LINE=voice` and a Deepgram key; otherwise people type and nothing is sent. The provider is Deepgram, at its EU address, not Anthropic | the sound of the call, the words the desk says, and names of places and medicines as hints for the recogniser. Names somebody speaks are not masked | the person's name, sign-in details |
 | **Event log and replay** (`platform/engine`), only with `ENGINE_REAL_MODEL` set, and with `ENGINE_SPEND_FILE` or, through a LiteLLM server, `ENGINE_MODEL_URL`; otherwise a stand-in answers on this machine | the text of a report from the field, with its place and time, and the figures the rule looked up. Names in the text are not masked | phone numbers and email addresses it recognises: they are masked before a report is stored, and again before a text goes to the model. The filter can miss some |
 
 So Ask AI can send more than totals. If a role may see single visits or distributors and the person asks for them, the results sent hold those rows, without names and with the grouped result, and distributor codes. Whatever a person types into a question is sent as it is.
@@ -44,6 +45,7 @@ So Ask AI can send more than totals. If a role may see single visits or distribu
 |---|---|---|
 | Who opened what: data service, access console, app, report writer, files service, SQL page, front door | time, organisation, person id, action, id of the thing, refused or not; no figures, nothing typed | 30 days |
 | Activity list of the share service | who did what with which report, its title, who it was sent to, and why something was refused | no end yet; it can't be changed or deleted |
+| Call page (`platform/call/state`) | words the engine didn't take yet, with the caller's id, until that person passes them on; the count of call minutes. No sound is stored | words: until they are passed on; no other end yet |
 | Log of the engine (`platform/engine/state`) | every event with its text, also reports about a child's health, and the messages its stand-ins show. If email to the test inbox is on, the share service keeps those emails with its sent messages | no end yet; delete the folder to begin again |
 | Reports, templates, schedules and sent messages, with their figures | what people saved or sent | no end yet |
 | SQL page | each statement as typed, with the person's account name | no end yet |

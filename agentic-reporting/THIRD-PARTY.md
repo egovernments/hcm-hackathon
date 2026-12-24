@@ -8,6 +8,7 @@
 | Roboto, Roboto Condensed | the same folders | SIL Open Font License 1.1, text beside the fonts |
 | Roboto (older version) | `services/export/fonts` | Apache 2.0, `LICENSE-Roboto.txt` |
 | Charis SIL | `ui/shared/fonts` | SIL Open Font License 1.1, text beside the fonts |
+| Three icons (microphone, speaker, keyboard) after [Material Icons](https://github.com/google/material-design-icons) | `platform/call/public/app.css` | Apache 2.0 |
 | Noto Sans | `services/export/fonts` | SIL Open Font License 1.1, `LICENSE-NotoSans.txt` |
 | DejaVu Sans | `services/export/fonts` | Bitstream Vera licence, `LICENSE-DejaVu.txt` |
 | Outlines of African countries, from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) | `services/export/geo` | Public domain |

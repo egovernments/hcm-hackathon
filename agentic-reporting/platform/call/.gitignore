@@ -1,0 +1,4 @@
+node_modules/
+state/
+# sound made by speech/make.mjs
+speech/*/

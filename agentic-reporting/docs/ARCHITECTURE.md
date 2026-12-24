@@ -72,6 +72,7 @@ How to change an address: [SETTINGS.md](SETTINGS.md).
 | ClickHouse and a page for SQL | `platform/warehouse/` | 8524, 8525 |
 | Report writer | `platform/writer/` | 8527 |
 | Engine: event log, rules, agents and approvals | `platform/engine/` | 8580 |
+| Call page: report by call, typed or with a voice | `platform/call/` | 18700 |
 | Field simulation: one day with and without the engine. Simulated, not measured | `platform/field/` | 18595 |
 | Comparing the figures of all parts | `platform/reconcile/` | |
 | Front door: one home page after sign-in | `platform/door/` | 8551, behind a proxy on 8500 |

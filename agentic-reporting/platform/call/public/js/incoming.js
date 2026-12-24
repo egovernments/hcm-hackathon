@@ -1,0 +1,73 @@
+// The desk calls: ringing on the open page, picking up, hearing or reading the report, one answer by voice or button. Whose call it is, only the engine decides.
+import { alertBox, h, icon, newKey, say, set } from "/engine-ui/js/dom.js";
+import { post } from "/engine-ui/js/api.js";
+import { connect, mayRing, microphone, ringing, wake } from "./voice.js";
+import { soundHelp } from "./sound-help.js";
+import { conversation, log, lookAt, subtitles } from "./subtitles.js";
+
+const ANSWER = { yes: ["Yes", "check"], no: ["No", "close"], understood: ["Understood", "check"] }, SAID = { yes: "You said yes", no: "You said no", understood: "You said: understood" };
+/** The replayed campaign has its own clock; everything the desk says goes by it. */
+const campaignTime = (at) => (at ? h("p", { class: "small" }, `Campaign time of the first report: ${new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(at))}`) : null);
+const KINDS = { shortage: "Medicine running out", refusal: "People refusing", health: "Side effect or illness", data: "Phone or data problem", other: "Something else" };
+
+/** Listens for calls to this person as long as the page is open. ui: { root, show, face, demo, placeName, desk, idle(), back(note), inCall(leave) }. -> { stop(), hint } */
+export function listenForCalls(ui) {
+  const source = new EventSource("/api/ring"), hint = h("div", { class: "ring-hint" }); let rings = null, ended = false;
+  const drawHint = (on) => set(hint, !on ? null : h("p", { class: "hint" }, "The desk can only call you while this page is open. Otherwise its report goes to your inbox."), !on || mayRing() ? null
+    : h("button", { class: "dg-btn wide", type: "button", onclick: () => { wake(); const stop = ringing(true); setTimeout(() => { stop(); drawHint(true); }, 900); } }, icon("info"), "Switch on the ringing"));
+  const busyBar = document.createElement("p"); busyBar.className = "calling-you"; busyBar.setAttribute("role", "status");
+  source.onmessage = (e) => {
+    if (ended) return; const { on, busy, calls } = JSON.parse(e.data); drawHint(on);
+    if (rings && !calls.some((c) => c.id === rings.id)) return rings.gone();
+    const c = calls[0]; busyBar.remove(); if (!c || rings) return;
+    if (busy || !ui.idle()) { busyBar.textContent = "The desk is calling you, too. It rings again when you have hung up."; ui.root.prepend(busyBar); return; }
+    rings = ring(ui, c, () => { rings = null; });
+  };
+  return { hint, stop() { ended = true; source.close(); rings?.stop(); rings = null; busyBar.remove(); } };
+}
+
+function ring(ui, c, done) {
+  const key = newKey(), quiet = ringing(true), title = document.title; let on = true, over = false;
+  const flash = setInterval(() => { on = !on; document.title = on ? "The desk is calling you" : "☎ Incoming call"; if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(400); }, 1000); document.title = "☎ Incoming call";
+  const stop = () => { if (over) return; over = true; quiet(); clearInterval(flash); document.title = title; done(); };
+  const trouble = h("div", { class: "said" }), up = h("button", { class: "round go", type: "button" }, h("span", { class: "ci", "data-i": "call", "aria-hidden": "true" }), h("span", null, "Pick up")), no = h("button", { class: "round stop", type: "button" }, h("span", { class: "ci", "data-i": "hangup", "aria-hidden": "true" }), h("span", null, "Not now"));
+  const off = (v) => { up.disabled = no.disabled = v; };
+  up.onclick = async () => {
+    wake(); off(true); quiet(); let mic = null; try { mic = await microphone(); } catch { /* then by button */ }
+    try { const started = await post(`/api/ring/${encodeURIComponent(c.id)}`, { do: "picked_up", key, typing: ui.desk.line !== "voice" }); stop(); await brief(ui, c, started, mic); }
+    catch (e) { for (const t of mic?.getTracks() ?? []) t.stop(); if (e.code === "over") { stop(); return ui.back(alertBox("info", "This call is over", h("p", null, e.message))); } off(false); set(trouble, alertBox("error", "That didn't get through", h("p", null, e.message))); }
+  };
+  no.onclick = async () => { off(true); try { await post(`/api/ring/${encodeURIComponent(c.id)}`, { do: "declined", key }); } catch (e) { if (e.code !== "over") { off(false); return set(trouble, alertBox("error", "That didn't get through", h("p", null, e.message))); } } stop(); ui.back(alertBox("info", "You didn't take the call", h("p", null, "The report goes to your inbox."))); };
+  ui.show("ringing", ui.face("ring-face"), h("h1", { tabindex: "-1" }, "The campaign desk is calling you"), h("p", { class: "lead" }, `A report for ${ui.placeName(c.place)}`), campaignTime(c.since), trouble, h("div", { class: "start" }, up, no), ui.demo());
+  return { id: c.id, stop, gone() { if (over || up.disabled) return; stop(); ui.back(alertBox("warning", "You missed a call from the desk", h("p", null, "The report goes to your inbox."))); } };
+}
+
+async function brief(ui, c, started, mic) {
+  const path = `/api/calls/${started.call}`, act = (what) => post(path, { do: what }); let voice = null, over = false, speaking = false, last = null;
+  const state = h("p", { class: "state-line", role: "status" }, "Connecting…"), talk = log("What is being said"), subs = subtitles(() => voice), list = h("div", { class: "brief-list" }), trouble = h("div", { class: "said" });
+  const answers = h("div", { class: "answers", hidden: true }), help = soundHelp({ voice: () => voice, again: () => act("again").catch(() => {}) });
+  const end = h("button", { class: "round stop", type: "button", onclick: () => { end.disabled = true; act("hang_up").catch(() => {}); } }, h("span", { class: "ci", "data-i": "hangup", "aria-hidden": "true" }), h("span", null, "Hang up")), once = h("button", { class: "round small-round", type: "button", onclick: () => act("again").catch(() => {}) }, h("span", { class: "ci", "data-i": "speaker", "aria-hidden": "true" }), h("span", null, "Say it again"));
+  const middle = h("div", { class: "middle" }, talk.list, list, trouble, answers, help.box), look = lookAt(middle);
+  document.title = "Connected: campaign desk"; ui.show("call", h("header", { class: "caller" }, h("h1", { tabindex: "-1" }, "Campaign desk"), state, h("p", { class: "small" }, ui.placeName(c.place)), campaignTime(c.since)), middle, subs.box, h("div", { class: "keys two" }, once, end), ui.demo()); ui.root.dataset.picked = "true";
+  const buttons = (v) => v.choices.map((x) => h("button", { class: "dg-btn answer", type: "button", "data-answer": x, onclick: async () => { for (const b of answers.querySelectorAll("button")) b.disabled = true; try { await act(x); } catch (e) { for (const b of answers.querySelectorAll("button")) b.disabled = false; set(trouble, alertBox("error", "That didn't get through", h("p", null, e.message))); } } }, icon(ANSWER[x][1]), ANSWER[x][0]));
+  const status = () => { const v = last; if (!v) return; say(state, v.phase === "answering" ? "Passing on your answer…" : v.phase === "answered" ? (v.result.answer ? SAID[v.result.answer] : "This call is over") : v.phase === "ending" ? "Ending the call…" : v.caller_talks ? "Listening to you" : speaking || v.phase === "telling" ? "The desk is speaking" : v.phase === "asking" ? "Your turn: please answer" : "Connected"); };
+  const source = new EventSource(`${path}/stream`), leave = () => navigator.sendBeacon(path, new Blob([JSON.stringify({ do: "hang_up" })], { type: "application/json" })); addEventListener("pagehide", leave);
+  const finish = () => { if (over) return; over = true; subs.stop(); source.close(); voice?.close(); for (const t of mic?.getTracks() ?? []) t.stop(); removeEventListener("pagehide", leave); delete ui.root.dataset.picked; };
+  ui.inCall(finish);
+  source.onmessage = (e) => {
+    const v = JSON.parse(e.data), before = last; last = v; if (v.phase === "signed_out") { finish(); return ui.back(alertBox("error", "You were signed out", h("p", null, "Your sign-in has ended."))); }
+    if (v.phase === "over") { finish(); document.title = "Call ended"; return ended(ui, v); }
+    if (!before) { set(answers, buttons(v)); if (v.step) set(trouble); const r = v.report?.items ?? v.report?.reports; if (Array.isArray(r)) set(list, h("h2", null, "The reports"), h("ul", null, r.map((x) => h("li", null, `${ui.placeName(x.place)}: ${KINDS[x.kind] ?? KINDS.other}${x.confirmed === false ? " (not confirmed)" : ""}`)))); }
+    const more = talk.draw(v.said); subs.draw(v); answers.hidden = !["asking", "answering"].includes(v.phase); if (v.phase === "asking" && before?.phase === "answering") for (const b of answers.querySelectorAll("button")) b.disabled = false;
+    if (v.error !== before?.error) set(trouble, v.error && alertBox("error", "Please press a button", h("p", null, v.error))); if (more || before?.phase !== v.phase) look(); status();
+  };
+  source.onerror = () => { if (!over && source.readyState === EventSource.CLOSED) { finish(); ui.back(alertBox("warning", "Connection lost", h("p", null, "If you had not answered yet, the report stays open for you in Campaign live."))); } };
+  try { voice = await connect(started.line, { mic, onLost: () => { if (!over) act("hang_up").catch(() => {}); }, onSound: (s) => { speaking = s.speaking; help.state(s); status(); } }); if (over) voice.close(); } catch { if (!over) set(trouble, alertBox("warning", "The sound doesn't work", h("p", null, "Please read the report here and press a button."))); }
+}
+
+function ended(ui, v) {
+  const link = ui.desk.engine.url && !(location.protocol === "https:" && !ui.desk.engine.url.startsWith("https:")) ? `${ui.desk.engine.url.replace(/\/$/, "")}/` : null, a = v.result?.answer;
+  const box = a ? alertBox("success", SAID[a], v.result.say && h("p", null, v.result.say)) : v.result?.over ? alertBox("info", "This call is over", h("p", null, v.result.say)) : alertBox("warning", "You didn't answer", h("p", null, v.step ? "The question stays open for you in Campaign live." : "The report stays in Campaign live."));
+  ui.show("ended", ui.face(), h("h1", { tabindex: "-1" }, "Call ended"), h("p", { class: "lead" }, ui.placeName(v.place)), box,
+    link && h("p", null, h("a", { class: "dg-link", href: link }, "Open Campaign live")), h("button", { class: "dg-btn dg-btn-primary wide", type: "button", onclick: () => ui.back() }, "Back"), conversation(v.said), ui.demo());
+}

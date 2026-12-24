@@ -13,6 +13,12 @@
       "globals": {
         "ME": "readonly"
       }
+    },
+    {
+      "files": ["platform/call/public/js/sound.js"],
+      "env": {
+        "audioworklet": true
+      }
     }
   ],
   "rules": {
