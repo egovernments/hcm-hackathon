@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.fieldwatch.api.SuggestionService;
 
-/** Reads Suggestion.id and Suggestion.limit; the rest of Suggestion is ignored. */
+/** Reads Suggestion.id, Suggestion.limit and Suggestion.inAreas; the rest of Suggestion is ignored. */
 @Data
 @Builder
 @NoArgsConstructor

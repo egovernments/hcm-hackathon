@@ -23,6 +23,23 @@ class RuleValidatorTest {
     }
 
     @Test
+    void areaLimitsAreChecked() {
+        java.util.function.Function<AreaLimit, List<String>> problems = a -> validator.problems(RATE.toBuilder().areaLimits(List.of(a)).build());
+        assertThat(problems.apply(new AreaLimit("d1/", 0, java.math.BigDecimal.valueOf(30), 10, "c1"))).isEmpty();
+        assertThat(problems.apply(new AreaLimit("d1", 0, java.math.BigDecimal.valueOf(30), 10, null))).containsExactly("An area limit needs an area path that ends with /");
+        assertThat(problems.apply(new AreaLimit("d1/<script>/", 0, java.math.BigDecimal.valueOf(30), 10, null))).singleElement().asString()
+                .startsWith("The area path of an area limit has letters, digits");
+        assertThat(problems.apply(new AreaLimit("d1/", 3, java.math.BigDecimal.valueOf(30), 10, null)))
+                .containsExactly("The area limit for d1/ names condition 3, but when has 1");
+        assertThat(problems.apply(new AreaLimit("d1/", 0, java.math.BigDecimal.valueOf(5000), 10, null)))
+                .containsExactly("The area limit of deliveries_in_window for d1/ must be from 1 to 1000");
+        assertThat(problems.apply(new AreaLimit("d1/", 0, java.math.BigDecimal.valueOf(30), -1, null)))
+                .containsExactly("spotCheckEvery of the area limit for d1/ cannot be below 0");
+        AreaLimit twice = new AreaLimit("d1/", 0, java.math.BigDecimal.valueOf(30), 10, null);
+        assertThat(validator.problems(RATE.toBuilder().areaLimits(List.of(twice, twice)).build())).containsExactly("Two area limits for d1/ and the same condition");
+    }
+
+    @Test
     void namesAndRangesAreChecked() {
         assertThat(validator.problems(RATE.toBuilder().signal("moon").build())).containsExactly("There is no signal named moon");
         assertThat(validator.problems(when("homes_at_spot", Op.GT, 5))).containsExactly("worker_deliveries does not measure homes_at_spot");

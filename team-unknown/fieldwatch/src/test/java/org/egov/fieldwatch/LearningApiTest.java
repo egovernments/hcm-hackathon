@@ -342,6 +342,26 @@ class LearningApiTest {
     }
 
     @Test
+    void aChangedLimitComesWithItsEvidenceAndAnAreaNeedsEnoughAnswers() throws Exception {
+        JsonNode rate = suggestion(learn(), RATE);
+        JsonNode evidence = rate.path("evidence");
+        assertThat(evidence.path("dismissed").asInt()).isPositive();
+        assertThat(evidence.path("supervisors").asInt()).isPositive();
+        assertThat(evidence.path("areas").size()).isPositive();
+        assertThat(rate.path("metric").asText()).isEqualTo("deliveries_in_window");
+        assertThat(rate.path("options")).allSatisfy(o -> assertThat(o.path("allAreas").asBoolean()).isTrue());
+        long id = rate.path("id").asLong();
+        decide("cm", id, ",'inAreas':['d9/']", "'action':'ACCEPT'").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.Errors[0].code").value("BAD_AREA"));
+        String few = evidence.path("areas").get(0).path("area").asText();
+        decide("cm", id, ",'inAreas':['" + few + "']", "'action':'ACCEPT'").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.Errors[0].message").value(few + " has too few answers, or too few supervisors, for a limit of its own."));
+        assertThat(suggestion(learning(), RATE).path("status").asText()).isEqualTo("PENDING");
+        decide("cm", id, "", "'action':'ACCEPT'").andExpect(status().isAccepted());
+        assertThat(suggestion(learning(), RATE).path("inAreas").size()).as("every area").isZero();
+    }
+
+    @Test
     void aDraftThatAPersonRejectedLaterStaysOff() throws Exception {
         decide("cm", suggestion(learn(), EVEN).path("id").asLong(), "", "'action':'ACCEPT'").andExpect(status().isAccepted());
         int draft = rules.search(Set.of("R-EVEN-01"), Set.of(Status.DRAFT), false).get(0).rule().version();

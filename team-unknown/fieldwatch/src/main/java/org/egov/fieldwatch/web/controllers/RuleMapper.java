@@ -21,7 +21,8 @@ final class RuleMapper {
     static Rule rule(RuleVersion v, String tenant) {
         org.egov.fieldwatch.checks.Rule r = v.rule();
         return Rule.builder().id(r.id()).version(r.version()).tenantId(tenant).status(v.status()).signal(r.signal()).params(r.params()).when(r.when())
-                .skipWhen(r.skipWhen()).severity(r.severity()).title(r.title()).explanation(r.explanation()).innocentReason(r.innocentReason())
+                .skipWhen(r.skipWhen()).areaLimits(r.areaLimits().isEmpty() ? null : r.areaLimits())
+                .severity(r.severity()).title(r.title()).explanation(r.explanation()).innocentReason(r.innocentReason())
                 .proposedBy(v.proposedBy()).reason(v.reason()).basedOnVersion(v.basedOn()).decisionComments(v.decisionNote())
                 .auditDetails(AuditDetails.builder().createdBy(v.createdBy()).createdTime(ms(v.createdAt()))
                         .lastModifiedBy(v.decidedBy() == null ? v.createdBy() : v.decidedBy())
@@ -31,7 +32,7 @@ final class RuleMapper {
     /** Only the content. Version, status and who suggested it come from the engine. */
     static org.egov.fieldwatch.checks.Rule content(Rule r) {
         return org.egov.fieldwatch.checks.Rule.builder().id(r.getId()).signal(r.getSignal()).params(r.getParams()).when(r.getWhen())
-                .skipWhen(r.getSkipWhen()).severity(r.getSeverity()).title(r.getTitle()).explanation(r.getExplanation())
+                .skipWhen(r.getSkipWhen()).areaLimits(r.getAreaLimits()).severity(r.getSeverity()).title(r.getTitle()).explanation(r.getExplanation())
                 .innocentReason(r.getInnocentReason()).enabled(true).build();
     }
 

@@ -10,7 +10,7 @@ public record Condition(String metric, Op op, BigDecimal limit, Subject subject)
     public enum Op {
         GT, GTE, LT, LTE;
 
-        boolean test(BigDecimal value, BigDecimal limit) {
+        public boolean test(BigDecimal value, BigDecimal limit) {
             int order = value.compareTo(limit);
             return switch (this) {
                 case GT -> order > 0;
@@ -21,7 +21,7 @@ public record Condition(String metric, Op op, BigDecimal limit, Subject subject)
         }
 
         /** The higher the value, the worse. */
-        boolean upwards() {
+        public boolean upwards() {
             return this == GT || this == GTE;
         }
     }

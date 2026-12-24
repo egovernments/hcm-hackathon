@@ -25,6 +25,18 @@ test("an analysis runs, suggests rules, and each one is decided once", async () 
   expect((await call("/suggestion/v1/_search")).Suggestions.map((s) => s.status)).toEqual(["ACCEPTED", "PENDING", "PENDING"]);
 });
 
+test("a changed limit can be used in some areas only, and only where it is safe", async () => {
+  await call("/suggestion/v1/_create");
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5000);
+  const { Suggestions, areaRules } = await call("/suggestion/v1/_search");
+  expect(areaRules.minAnswers).toBe(30);
+  const rate = Suggestions.find((s) => s.ruleId === "R-RATE-01");
+  const decide = (Suggestion) => call("/suggestion/v1/_update", { Suggestion, workflow: { action: "ACCEPT" } });
+  await expect(decide({ id: rate.id, limit: 28 })).rejects.toMatchObject({ code: "BAD_AREA" });
+  await expect(decide({ id: rate.id, limit: 28, inAreas: ["d1/b1/"] })).rejects.toMatchObject({ code: "BAD_AREA" });
+  expect((await decide({ id: rate.id, limit: 28, inAreas: ["d1/b2/"] })).Suggestion).toMatchObject({ status: "ACCEPTED", inAreas: ["d1/b2/"] });
+});
+
 test("only a campaign manager sees learned rules", async () => {
   as("sup-aisha");
   await expect(call("/suggestion/v1/_search")).rejects.toMatchObject({ status: 403 });

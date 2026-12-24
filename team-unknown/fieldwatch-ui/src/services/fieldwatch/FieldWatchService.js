@@ -96,7 +96,7 @@ export const FieldWatchService = {
   // Rules learned from a campaign, for the next one. Only a campaign manager.
   learning: () => digit("/suggestion/v1/_search"),
   learn: () => digit("/suggestion/v1/_create"),
-  decideLearned: ({ id, limit, action, comments }) => digit("/suggestion/v1/_update", { Suggestion: { id, limit }, workflow: { action, comments } }),
+  decideLearned: ({ id, limit, inAreas, action, comments }) => digit("/suggestion/v1/_update", { Suggestion: { id, limit, inAreas }, workflow: { action, comments } }),
 
   // Advice for the start of the day
   dayAdvice: () => digit("/advice/v1/_search"),

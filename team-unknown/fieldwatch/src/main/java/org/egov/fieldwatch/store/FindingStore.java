@@ -50,14 +50,15 @@ public class FindingStore {
         Instant closeDue = timers.closeDue(severity, now, properties.timezone());
         Long id = db.sql("""
                 INSERT INTO flag (fingerprint, rule_id, rule_version, severity, tenant, campaign, worker_ref, area_path, day,
-                                  measured, threshold, evidence, event_at, detected_at, ack_due_at, close_due_at)
+                                  measured, threshold, evidence, condition_values, event_at, detected_at, ack_due_at, close_due_at)
                 VALUES (:fp, :rule, :version, :severity, :tenant, :campaign, :worker, :area, :day,
-                        :measured, :threshold, :evidence::jsonb, :event, :now, :ack::timestamptz, :close::timestamptz)
+                        :measured, :threshold, :evidence::jsonb, :values::jsonb, :event, :now, :ack::timestamptz, :close::timestamptz)
                 ON CONFLICT (fingerprint) DO NOTHING RETURNING id""")
                 .param("fp", f.fingerprint()).param("rule", f.rule().id()).param("version", f.rule().version())
                 .param("severity", severity).param("tenant", properties.tenant()).param("campaign", f.campaign()).param("worker", f.workerRef())
                 .param("area", f.areaPath()).param("day", f.day()).param("measured", f.measured())
-                .param("threshold", f.threshold()).param("evidence", JsonText.of(mapper, f.evidence())).param("event", at(f.eventAt()))
+                .param("threshold", f.threshold()).param("evidence", JsonText.of(mapper, f.evidence())).param("values", JsonText.of(mapper, f.values()))
+                .param("event", at(f.eventAt()))
                 .param("now", at(now)).param("ack", at(ackDue)).param("close", at(closeDue))
                 .query(Long.class).optional().orElse(null);
         if (id == null) {
@@ -81,13 +82,14 @@ public class FindingStore {
                                FROM flag
                                WHERE fingerprint = :fp AND (rule_version = :version AND status NOT IN ('CLOSED', 'DISMISSED')
                                                             OR rule_version < :version AND status = 'NEW') FOR UPDATE)
-                UPDATE flag SET measured = :measured, evidence = :evidence::jsonb, rule_version = :version, threshold = :threshold,
+                UPDATE flag SET measured = :measured, evidence = :evidence::jsonb, condition_values = :values::jsonb, rule_version = :version, threshold = :threshold,
                        severity = :severity,
                        ack_due_at = CASE WHEN known.starts_now THEN :ack::timestamptz ELSE ack_due_at END,
                        close_due_at = CASE WHEN known.starts_now THEN :close::timestamptz ELSE close_due_at END
                 FROM known WHERE flag.id = known.id RETURNING flag.id, flag.level, known.starts_now""")
                 .param("fp", f.fingerprint()).param("version", f.rule().version()).param("measured", f.measured())
-                .param("evidence", JsonText.of(mapper, f.evidence())).param("threshold", f.threshold()).param("severity", f.rule().severity())
+                .param("evidence", JsonText.of(mapper, f.evidence())).param("values", JsonText.of(mapper, f.values()))
+                .param("threshold", f.threshold()).param("severity", f.rule().severity())
                 .param("ack", at(ackDue)).param("close", at(closeDue))
                 .query((rs, n) -> new Known(rs.getLong(1), rs.getInt(2), rs.getBoolean(3))).optional()
                 .filter(k -> k.startsNow() && k.level() == 1).ifPresent(k -> firstAlert(k.id(), f, now));
