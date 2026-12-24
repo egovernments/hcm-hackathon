@@ -8,7 +8,7 @@
     0.95,
     1
    ],
-   "rule": "One decimal, always. Halves round up. A share under a limit never rounds up to it: 69.96% is 69.9%, not 70.0%."
+   "rule": "One decimal, always. Halves round up. A share under a limit never rounds up to it: 69.96% is 69.9%, not 70.0%. Only what is said aloud in a call may leave out a .0: 95% for 95.0%."
   },
   "number": {
    "decimals": 0,
@@ -23,75 +23,93 @@
  "examples": [
   {
    "share": 0.8519994632313473,
-   "written": "85.2%"
+   "written": "85.2%",
+   "spoken": "85.2%"
   },
   {
    "share": 0.5085,
-   "written": "50.9%"
+   "written": "50.9%",
+   "spoken": "50.9%"
   },
   {
    "share": 0.8505,
-   "written": "85.1%"
+   "written": "85.1%",
+   "spoken": "85.1%"
   },
   {
    "share": 0.6996,
-   "written": "69.9%"
+   "written": "69.9%",
+   "spoken": "69.9%"
   },
   {
    "share": 0.69949,
-   "written": "69.9%"
+   "written": "69.9%",
+   "spoken": "69.9%"
   },
   {
    "share": 0.7,
-   "written": "70.0%"
+   "written": "70.0%",
+   "spoken": "70%"
   },
   {
    "share": 0.9496,
-   "written": "94.9%"
+   "written": "94.9%",
+   "spoken": "94.9%"
   },
   {
    "share": 0.95,
-   "written": "95.0%"
+   "written": "95.0%",
+   "spoken": "95%"
   },
   {
    "share": 0.9997,
-   "written": "99.9%"
+   "written": "99.9%",
+   "spoken": "99.9%"
   },
   {
    "share": 1,
-   "written": "100.0%"
+   "written": "100.0%",
+   "spoken": "100%"
   },
   {
    "share": 1.0004,
-   "written": "100.0%"
+   "written": "100.0%",
+   "spoken": "100%"
   },
   {
    "share": 1.0312,
-   "written": "103.1%"
+   "written": "103.1%",
+   "spoken": "103.1%"
   },
   {
    "share": 0.0004,
-   "written": "0.0%"
+   "written": "0.0%",
+   "spoken": "0%"
   },
   {
    "share": 0.0005,
-   "written": "0.1%"
+   "written": "0.1%",
+   "spoken": "0.1%"
   },
   {
    "share": 0,
-   "written": "0.0%"
+   "written": "0.0%",
+   "spoken": "0%"
   },
   {
    "share": -0.0568,
-   "written": "-5.7%"
+   "written": "-5.7%",
+   "spoken": "-5.7%"
   },
   {
    "share": 0.9,
-   "written": "90.0%"
+   "written": "90.0%",
+   "spoken": "90%"
   },
   {
    "share": null,
-   "written": "No records"
+   "written": "No records",
+   "spoken": "No records"
   }
  ],
  "measures": {

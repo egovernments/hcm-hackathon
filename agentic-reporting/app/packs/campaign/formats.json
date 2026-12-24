@@ -1,7 +1,7 @@
 {
   "note": "How a figure is written, for every interface. The measures, their names and their formulas are in pack.yaml; a pack file has no place for this. After a change: node app/catalogue/definitions.mjs",
   "formats": {
-    "percent": { "decimals": 1, "limits": [0.7, 0.95, 1], "rule": "One decimal, always. Halves round up. A share under a limit never rounds up to it: 69.96% is 69.9%, not 70.0%." },
+    "percent": { "decimals": 1, "limits": [0.7, 0.95, 1], "rule": "One decimal, always. Halves round up. A share under a limit never rounds up to it: 69.96% is 69.9%, not 70.0%. Only what is said aloud in a call may leave out a .0: 95% for 95.0%." },
     "number": { "decimals": 0, "rule": "Whole numbers with a comma between thousands." }
   },
   "empty": { "records": "No records", "target": "No target", "rule": "A share with no records or no target has no figure. It is never 0%." }
