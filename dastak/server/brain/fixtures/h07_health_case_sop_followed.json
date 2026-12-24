@@ -1,0 +1,46 @@
+{
+  "name": "h07_health_case_sop_followed",
+  "description": "H7: feverish child, dose held, referral recorded with reason child_sick. Refer and hold - the dose resumes at the next visit once cleared.",
+  "capture": {
+    "visitId": "fx-h07",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T11:10:00+05:30",
+    "endedAt": "2026-12-22T11:16:00+05:30",
+    "gps": {
+      "lat": 12.9377,
+      "lng": 77.6214,
+      "accuracyM": 8
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine round. Who lives here? Family: Naveen, the head. My wife Deepa and our son Aarav, 20 months. Worker: Is Aarav well today? Any fever? Deepa: He has had a fever since yesterday, he feels hot. Worker: Then I will not give the medicine today. When a child is sick the dose is held. I am recording a referral for Aarav, reason child sick. Please take him to the nearest health facility today itself for a malaria test, the morning OPD is open. Once he is cleared, he gets his dose at the next visit. Deepa: We will take him today. Worker: Good."
+  },
+  "expected": {
+    "scenarioId": "health_referral",
+    "hcmOutcome": "referred",
+    "headName": "Naveen",
+    "memberCount": 3,
+    "names": [
+      "Naveen",
+      "Deepa",
+      "Aarav"
+    ],
+    "allClear": true,
+    "misses": [],
+    "deliveries": [
+      {
+        "name": "Aarav",
+        "status": "referred",
+        "referralReason": "child_sick"
+      }
+    ],
+    "eligibility": [
+      {
+        "name": "Aarav",
+        "sick": true,
+        "fever": true
+      }
+    ]
+  }
+}

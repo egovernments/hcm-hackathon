@@ -1,0 +1,118 @@
+import { VoiceEngine } from './engine.js';
+/** Script H1 from specs/smc-scenarios.md, as the engine would report it. */
+export const STUB_SCRIPT = [
+    { command: 'dastak' },
+    { say: 'Namaste, I am here for the malaria prevention campaign. Who lives here?' },
+    { say: 'Suresh, my wife Lakshmi, and our son Arjun. He is 18 months.' },
+    { say: 'Is Arjun well today? Any fever?' },
+    { say: 'No, he is fine.' },
+    { say: 'Seek care for any fever. Do not share medicines. Keep the blister pack.' },
+    { command: 'dastak_done' },
+    { command: 'dastak_confirm' },
+];
+/** No microphone, no network, no permissions: for building the visit flow on a desk. */
+export class StubVoiceEngine extends VoiceEngine {
+    options;
+    /** What would have been said and played, for assertions. */
+    spoken = [];
+    tones = [];
+    /** Lines said and sounds cued, in the order they played: `say:<line>`, `sound:<kind>`. */
+    timeline = [];
+    /** True between startTicking() and whatever ends it. */
+    ticking = false;
+    /** How many times ticking was started from off, for assertions. */
+    tickStarts = 0;
+    timer;
+    next = 0;
+    speaking = Promise.resolve();
+    busy = 0;
+    /** Bumped by hush(), so the lines queued before it are dropped. */
+    generation = 0;
+    /** How many times hush() was called, for assertions. */
+    hushes = 0;
+    constructor(options = {}) {
+        super();
+        this.options = options;
+    }
+    async start() {
+        if (this.timer !== undefined)
+            return true;
+        this.next = 0;
+        this.clearTranscript();
+        this.timer = setInterval(() => this.tick(), this.options.everyMs ?? 1500);
+        this.emit('status', 'listening');
+        return true;
+    }
+    stop() {
+        if (this.timer === undefined)
+            return;
+        clearInterval(this.timer);
+        this.timer = undefined;
+        this.emit('status', 'stopped');
+    }
+    speak(text) {
+        // Like the real engine: a line ends the tick.
+        this.ticking = false;
+        const generation = this.generation;
+        const ms = this.options.speakMs ?? 0;
+        this.busy++;
+        this.speaking = this.speaking.then(async () => {
+            if (ms && generation === this.generation)
+                await new Promise((resolve) => setTimeout(resolve, ms));
+            this.busy--;
+            // Cut off or dropped by hush(): never said.
+            if (generation !== this.generation)
+                return;
+            this.spoken.push(text);
+            this.timeline.push(`say:${text}`);
+            this.emit('said', { text, heard: true });
+        });
+        return this.speaking;
+    }
+    hush() {
+        this.generation++;
+        this.hushes++;
+        this.ticking = false;
+    }
+    playTone(kind) {
+        this.tones.push(kind);
+    }
+    cue(kind) {
+        this.ticking = false;
+        const generation = this.generation;
+        this.speaking = this.speaking.then(() => {
+            if (generation === this.generation)
+                this.timeline.push(`sound:${kind}`);
+        });
+        return this.speaking;
+    }
+    startTicking() {
+        if (!this.ticking)
+            this.tickStarts++;
+        this.ticking = true;
+    }
+    stopTicking() {
+        this.ticking = false;
+    }
+    tick() {
+        // Like the real engine, hear nothing while the phone is talking.
+        if (this.busy > 0)
+            return;
+        const script = this.options.script ?? STUB_SCRIPT;
+        if (this.next >= script.length) {
+            if (!this.options.loop)
+                return;
+            this.next = 0;
+        }
+        const step = script[this.next++];
+        if (!step)
+            return;
+        if ('command' in step) {
+            this.emit('command', step.command);
+        }
+        else {
+            this.emit('heard', step.say);
+            this.keep(step.say);
+        }
+    }
+}

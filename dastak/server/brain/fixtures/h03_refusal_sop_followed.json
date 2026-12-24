@@ -1,0 +1,43 @@
+{
+  "name": "h03_refusal_sop_followed",
+  "description": "H3: refusal with the reason asked and the four counselling steps given. refusalReason is Dastak-only - HCM's Unable to Deliver: refused has no comment field.",
+  "capture": {
+    "visitId": "fx-h03",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T09:40:00+05:30",
+    "endedAt": "2026-12-22T09:45:00+05:30",
+    "gps": {
+      "lat": 12.9359,
+      "lng": 77.6238,
+      "accuracyM": 7
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, malaria prevention campaign, SPAQ medicine for children under five. Who lives here? Family: Kumar is my husband, the head. I am Sunita, and our daughter Pooja is 30 months. Worker: Is Pooja well? This medicine protects her from malaria this season. Sunita: She is healthy. But we don't want to give her medicine. People say it makes children sick. Worker: Can you tell me more about the worry? Sunita: My neighbour's child vomited the whole day after taking it. Worker: I hear you. Some children do feel a little sick or vomit, and that is why I stay and watch the first dose. The medicine protects Pooja from malaria through the whole rainy season, and it is free. If you change your mind, you can tell me at the next visit, or ask at the health centre any time. Sunita: No, we will not give it. Worker: That is your decision. I will note the reason, fear of side effects after the neighbour's child vomited. Namaste."
+  },
+  "expected": {
+    "scenarioId": "refusal",
+    "hcmOutcome": "refused",
+    "headName": "Kumar",
+    "memberCount": 3,
+    "names": [
+      "Kumar",
+      "Sunita",
+      "Pooja"
+    ],
+    "allClear": true,
+    "misses": [],
+    "deliveries": [
+      {
+        "name": "Pooja",
+        "status": "refused",
+        "refusalReasonContains": [
+          "side effect",
+          "vomited",
+          "sick"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+# Secrets — never commit.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local state. The container's SQLite db is disposable and never tracked.
+*.sqlite
+*.sqlite3
+*.db
+data/
+state/
+
+# Data dumps pulled from the sandbox (synthetic, but treat as sensitive).
+*.dump
+*.sql.gz
+dumps/
+exports/
+
+# Captured frames and audio from real or test visits. Images of doorways and
+# people must never enter git.
+frames/
+captures/
+recordings/
+*.jpg
+*.jpeg
+*.png
+*.webm
+*.wav
+*.m4a
+# Images are blanket-ignored on purpose: a stray doorway frame must never be
+# committed by accident. A genuine UI asset has to be added deliberately with
+# `git add -f`, which forces someone to look at it first.
+
+# Build output and deps.
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Editor / OS noise.
+.DS_Store
+*.log

@@ -1,0 +1,50 @@
+{
+  "name": "dose01_spoken_confirmation",
+  "description": "Issue #276, dose situation 1: the worker says the child swallowed today's dose; no photos. Expected: delivered, all clear, no outcome line and no confirm-swallowed reminder. Made-up names.",
+  "capture": {
+    "visitId": "fx-dose01",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-23T10:00:00+05:30",
+    "endedAt": "2026-12-23T10:05:00+05:30",
+    "gps": {
+      "lat": 12.9352,
+      "lng": 77.6245,
+      "accuracyM": 10
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine for the small children. Who lives here? Family: Harish is the head, I am Usha, and our daughter Meena, she is 30 months. Worker: Is Meena well today? Any fever? Usha: She is well, no fever. Worker: She gets the SPAQ 2 pack. Usha ji, please give her the first tablet now, I will watch. Good, she has swallowed it. These two tablets are for day two and day three, give them at home. If she gets any fever take her for a check, do not share the medicine, keep the empty blister pack. If she vomits within thirty minutes, let her rest ten minutes and give the dose again. Usha: Okay, thank you."
+  },
+  "expected": {
+    "scenarioId": "normal_delivery",
+    "hcmOutcome": "delivered",
+    "headName": "Harish",
+    "memberCount": 3,
+    "names": [
+      "Harish",
+      "Usha",
+      "Meena"
+    ],
+    "allClear": true,
+    "misses": [],
+    "deliveries": [
+      {
+        "name": "Meena",
+        "status": "delivered",
+        "product": "SPAQ 2"
+      }
+    ],
+    "eligibility": [
+      {
+        "name": "Meena",
+        "sick": false,
+        "fever": false
+      }
+    ],
+    "notSpoken": [
+      "swallowed today",
+      "Must fix"
+    ]
+  }
+}

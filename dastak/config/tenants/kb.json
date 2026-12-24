@@ -1,0 +1,448 @@
+{
+  "_comment": [
+    "Tenant config for the hackathon sandbox tenant 'kb'.",
+    "",
+    "Campaign: SMC (seasonal malaria chemoprevention) with SPAQ, configured in",
+    "HCM as Dastak_Dec_2026. The source of truth for scenarios is",
+    "specs/smc-scenarios.md; specs/smc-campaign-config.md says what HCM",
+    "actually allows and wins where they differ. The SOP wording below is",
+    "still DRAFT (WHO 2023 field guide, counselling steps made up for the",
+    "demo).",
+    "",
+    "projectId and the productVariantIds are the REAL ones, read from HCM on",
+    "22 Dec 2026 and verified by writing to them. projectId is the",
+    "Community-level project of campaign Dastak_Dec_2026 (reference",
+    "CMP-2026-12-22-000685, boundary IN_KA_001_001_001_0001) - the campaign is",
+    "a six-project chain, one per boundary level, and the leaf is where the",
+    "reference app files tasks. The other five ids are in server/hcm/NOTES.md.",
+    "They are still overlaid at runtime by what HCM says; see config/NOTES.md."
+  ],
+  "tenantId": "kb",
+  "_speechVoiceComment": [
+    "Language and accent of the lines spoken in the earphone. The phone picks",
+    "an installed voice for it, else speaks in its default voice."
+  ],
+  "speechVoice": { "lang": "en-IN" },
+  "_soundsComment": [
+    "Short sounds in the earphone, quieter than speech (#445). processing: a",
+    "soft tick while the visit is checked or saved, in place of 'Checking' and",
+    "'Still checking/saving'. saved: a chime before 'Saved'. failed: a low buzz",
+    "before any spoken failure. enabled false gives the spoken lines only. A",
+    "phone can turn them off for itself with ?sounds=off on the visit link."
+  ],
+  "sounds": { "enabled": true, "processing": true, "saved": true, "failed": true },
+  "projectName": "Dastak_Dec_2026",
+  "projectId": "9dd5c232-2071-4edd-8307-bab285c0ef4d",
+  "_boundaryComment": [
+    "The demo locality: the boundary of the Community project above. Every",
+    "household Dastak writes is filed under it, and the duplicate check always",
+    "searches it (0.05 s, against 5.5 s for an unscoped radius search)."
+  ],
+  "boundaryCode": "IN_KA_001_001_001_0001",
+  "_campaignComment": [
+    "DRAFT. Everything the brain needs to know about the campaign that is not",
+    "an SOP scenario. The eligibility window and age bands drive dosing: a",
+    "child outside 3-59 months is recorded but never dosed, and that is",
+    "correct practice, not a gap. ageMandatoryUnderYears is why age is a",
+    "mandatory field for young children: the SPAQ age band depends on it."
+  ],
+  "campaign": {
+    "draft": true,
+    "id": "smc",
+    "name": "Seasonal Malaria Chemoprevention (SMC), campaign Dastak_Dec_2026",
+    "_cycleComment": "First and last calendar day of the current cycle on the sandbox. The supervisor page's day row is built from these.",
+    "cycle": { "startDate": "2026-12-22", "endDate": "2026-12-27" },
+    "medicine": "SPAQ (sulfadoxine-pyrimethamine + amodiaquine)",
+    "deliveryType": "DOT N, 2 cycles of 3 deliveries each; the MVP covers one delivery visit: dose 1 watched by the worker, days 2 and 3 given at home by the caregiver",
+    "eligibility": {
+      "minAgeMonths": 3,
+      "maxAgeMonths": 59,
+      "note": "Children outside 3-59 months are registered as household members with no delivery due. Not dosing them is never a gap."
+    },
+    "ageMandatoryUnderYears": 5,
+    "dosesPerEligibleChild": 1,
+    "ageBands": [
+      {
+        "id": "spaq_1",
+        "label": "SPAQ 1, 3 to 11 months",
+        "minAgeMonths": 3,
+        "maxAgeMonths": 11,
+        "productVariantId": "PVAR-2024-09-23-000001"
+      },
+      {
+        "id": "spaq_2",
+        "label": "SPAQ 2, 12 to 59 months",
+        "minAgeMonths": 12,
+        "maxAgeMonths": 59,
+        "productVariantId": "PVAR-2024-09-23-000002"
+      }
+    ],
+    "sickChildRule": "A child who is sick (with or without fever), vomiting at a later dose, or showing a reaction is NOT dosed: the dose is held and the child is referred (reason: child sick, child vomiting or allergic reaction). Dosing a sick child is a blocking error. Referral is decided PER CHILD - healthy siblings are still dosed.",
+    "vomitingRule": "A child who vomits within 30 minutes rests 10 minutes and the dose is repeated, watched. This stays an SOP message only: HCM's redose record was REMOVED, nothing is written for it.",
+    "skipReasons": [
+      "closed",
+      "refused"
+    ],
+    "_skipComment": "Dastak skip is used only before any names are given: door locked, nobody home, or a refusal at the threshold. HCM's closed household takes village, GPS accuracy and the head's name - the reason is Dastak-only."
+  },
+  "products": [
+    {
+      "productVariantId": "PVAR-2024-09-23-000001",
+      "name": "SPAQ 1",
+      "aliases": [
+        "spaq",
+        "infant dose",
+        "small blister",
+        "baby dose",
+        "malaria medicine"
+      ],
+      "unit": "blister",
+      "ageBandId": "spaq_1"
+    },
+    {
+      "productVariantId": "PVAR-2024-09-23-000002",
+      "name": "SPAQ 2",
+      "aliases": [
+        "spaq",
+        "child dose",
+        "big blister",
+        "malaria medicine"
+      ],
+      "unit": "blister",
+      "ageBandId": "spaq_2"
+    }
+  ],
+  "_quantityRuleComment": [
+    "Unused by the SMC brain: SPAQ is dosed per ELIGIBLE CHILD per round",
+    "(campaign.dosesPerEligibleChild, banded by campaign.ageBands), not per",
+    "household member. Kept because the config loader requires the shape."
+  ],
+  "quantityRule": {
+    "kind": "fixed",
+    "membersPerUnit": 1,
+    "unitsPer": 1,
+    "rounding": "up",
+    "min": 0,
+    "max": null
+  },
+  "_duplicateRadiusComment": [
+    "Seed value. The tenant's own radius is MDMS HCM.APP_CONFIG",
+    "PROXIMITY_SEARCH_RANGE; when that is present it overlays this.",
+    "Note HCM's household _search takes searchRadius in KILOMETRES, so 30",
+    "metres is 0.03 on the wire. A factor-of-1000 error here would make every",
+    "door in the district a possible match."
+  ],
+  "duplicateRadiusM": 30,
+  "_duplicateRecordHoursComment": [
+    "How far back the duplicate check also reads Dastak's own record of filed",
+    "doors, alongside HCM's household search (#300). It is the answer when",
+    "HCM's search fails or is slow; one working day covers a worker's rounds."
+  ],
+  "duplicateRecordHours": 24,
+  "_hcmOutcomesComment": [
+    "How each household-level hcmOutcome becomes a project task. Since the",
+    "delivery went per child (delivery[].status), the real outcomes live on",
+    "the lines: delivered / refused / absent (Unable to Deliver) / referred /",
+    "not_due. hcmOutcome stays the coarse household summary: delivered if any",
+    "child was dosed, else referred, else refused, else closed. The contract",
+    "enum has no 'absent', so an absent-only visit summarises as 'closed' and",
+    "the hcm layer writes Unable to Deliver: absent from the line status (the",
+    "reference app's closed-household flow lists ABSENT among its reasons).",
+    "",
+    "'resources' is not a style choice. HCM couples resources and status in",
+    "BOTH directions: a status in its no-resource list MUST have empty",
+    "resources, and any other status MUST have some. Getting it backwards is a",
+    "non-recoverable rejection.",
+    "",
+    "ineligible is kept only because the contract enum carries it; the SMC",
+    "campaign has no ineligible outcome in the MVP (exclusion questions C4-C8",
+    "are open items in specs/smc-scenarios.md)."
+  ],
+  "hcmOutcomes": {
+    "delivered": {
+      "taskStatus": "ADMINISTRATION_SUCCESS",
+      "resources": "required",
+      "note": "isDelivered true on each line."
+    },
+    "refused": {
+      "taskStatus": "BENEFICIARY_REFUSED",
+      "resources": "empty",
+      "note": "In HCM's no-resource list."
+    },
+    "closed": {
+      "taskStatus": "CLOSED_HOUSEHOLD",
+      "resources": "empty",
+      "note": "In HCM's no-resource list."
+    },
+    "ineligible": {
+      "taskStatus": "INELIGIBLE",
+      "resources": "required",
+      "note": "NOT in HCM's no-resource list, so resources must be present with isDelivered false. Needs a live probe against the sandbox."
+    },
+    "referred": {
+      "taskStatus": null,
+      "resources": "empty",
+      "note": "No task. Writes an HFReferral. If the rest of the household was still served, that delivery is a separate task with the delivered outcome. BENEFICIARY_REFERRED exists in the enum but nothing in HCM or the reference app ever writes it."
+    }
+  },
+  "referral": {
+    "mdmsSchemaCode": "HCM.REFERRAL_REASONS",
+    "_comment": "The reasons actually configured in HCM for Dastak_Dec_2026 (specs/smc-campaign-config.md). Referral is decided per child. There is no comment field; 'caregiver declined to go' stays in Dastak's own record.",
+    "fallbackReasons": [
+      "child_sick",
+      "child_vomiting",
+      "allergic_reaction"
+    ]
+  },
+  "_mandatoryFieldsComment": [
+    "Every field HCM requires, and where Dastak gets it. Sourced from the",
+    "bean validation annotations and validator classes cited in",
+    "specs/SUMMARY.md sections b and c.",
+    "",
+    "askByVoice is the point of this list. Only an askByVoice:true field can",
+    "ever become a spoken 'mandatory_field' gap. A system-generated individual",
+    "ID is mandatory for HCM and must never be read out at a door, so the",
+    "system-generated fields are listed here explicitly rather than omitted -",
+    "being absent from the list and being excluded from it look the same",
+    "otherwise.",
+    "",
+    "The 'individual.age' entry is a DRAFT campaign rule, not an HCM",
+    "validation: SMC cannot dose a child without knowing the age band, so age",
+    "is mandatory for children under campaign.ageMandatoryUnderYears."
+  ],
+  "mandatoryFields": [
+    {
+      "entity": "household",
+      "field": "tenantId",
+      "source": "config",
+      "askByVoice": false,
+      "note": "@NotNull, 2-1000 chars. Always 'kb' here, from TENANT."
+    },
+    {
+      "entity": "household",
+      "field": "clientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "Client-generated; HCM has no setter for it. Max 64 chars, unique. Derived from visitId so a retry cannot create a second household."
+    },
+    {
+      "entity": "household",
+      "field": "memberCount",
+      "source": "speech",
+      "askByVoice": true,
+      "prompt": "How many people live here?",
+      "note": "@NotNull on Household."
+    },
+    {
+      "entity": "household",
+      "field": "address.tenantId",
+      "source": "config",
+      "askByVoice": false,
+      "note": "@NotNull on the household Address, separately from the household's own."
+    },
+    {
+      "entity": "household",
+      "field": "address.latitude",
+      "source": "device",
+      "askByVoice": false,
+      "note": "Phone GPS, -90..90. A missing or poor fix is an 'evidence' gap, never a field question - nobody can speak their latitude."
+    },
+    {
+      "entity": "household",
+      "field": "address.longitude",
+      "source": "device",
+      "askByVoice": false,
+      "note": "-180..180."
+    },
+    {
+      "entity": "household",
+      "field": "address.locality.code",
+      "source": "config",
+      "askByVoice": false,
+      "note": "@NotNull if address.locality is sent, and checked against the boundary service. The only part of the Boundary object HCM persists."
+    },
+    {
+      "entity": "individual",
+      "field": "id",
+      "source": "system",
+      "askByVoice": false,
+      "note": "Server UUID. NEVER asked by voice."
+    },
+    {
+      "entity": "individual",
+      "field": "individualId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "The formatted individual ID from idgen. Distinct from id. NEVER asked by voice."
+    },
+    {
+      "entity": "individual",
+      "field": "name",
+      "source": "speech",
+      "askByVoice": true,
+      "prompt": "What is the name?",
+      "note": "HCM requires the name object but no sub-field, so an empty name technically passes. Dastak requires givenName anyway - a nameless individual is useless to the campaign."
+    },
+    {
+      "entity": "individual",
+      "field": "age",
+      "source": "speech",
+      "askByVoice": true,
+      "prompt": "How old is the child, in months?",
+      "appliesToChildrenUnderYears": 5,
+      "note": "Age in months (4 years is 48 months) decides SPAQ 1 (3-11m) or SPAQ 2 (12-59m). Mandatory for every child under campaign.ageMandatoryUnderYears. Never required for adults; DOB itself stays optional and is never asked."
+    },
+    {
+      "entity": "individual",
+      "field": "eligibility.sickOrFever",
+      "source": "speech",
+      "askByVoice": false,
+      "appliesToChildrenUnderYears": 5,
+      "note": "HCM eligibility screen: child sick, child having fever. Enforced as the blocking 'Ask the eligibility questions' SOP item of normal delivery, so it is not a separate spoken field gap - a refused or absent child never needs it asked."
+    },
+    {
+      "entity": "individual",
+      "field": "eligibility.spaqRecently",
+      "source": "speech",
+      "askByVoice": false,
+      "note": "HCM eligibility screen: SPAQ given before. The scripted SOP never asks it aloud; when a child is dosed without mention it is recorded as no, otherwise unknown. Never a spoken gap."
+    },
+    {
+      "entity": "householdMember",
+      "field": "clientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "MANDATORY here, unlike household and individual: a blank one passes the API but violates a NOT NULL column later and kills the whole persister batch."
+    },
+    {
+      "entity": "householdMember",
+      "field": "householdClientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "One of householdId / householdClientReferenceId is required."
+    },
+    {
+      "entity": "householdMember",
+      "field": "individualClientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "One of individualId / individualClientReferenceId is required."
+    },
+    {
+      "entity": "householdMember",
+      "field": "isHeadOfHousehold",
+      "source": "speech",
+      "askByVoice": true,
+      "prompt": "Who is the head of the household?",
+      "note": "Exactly one head per household. The first member created for a new household MUST be the head or HCM rejects the request."
+    },
+    {
+      "entity": "projectBeneficiary",
+      "field": "projectId",
+      "source": "config",
+      "askByVoice": false,
+      "note": "@NotNull. Resolved from HCM project search."
+    },
+    {
+      "entity": "projectBeneficiary",
+      "field": "clientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "Required by PbRequiredLinkValidator."
+    },
+    {
+      "entity": "projectBeneficiary",
+      "field": "beneficiaryClientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "Points at the household OR the individual depending on the project type's beneficiaryType, which must be read from MDMS. See the open questions in specs/SUMMARY.md."
+    },
+    {
+      "entity": "projectTask",
+      "field": "projectId",
+      "source": "config",
+      "askByVoice": false,
+      "note": "@NotNull."
+    },
+    {
+      "entity": "projectTask",
+      "field": "clientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "Required by PtRequiredLinkValidator."
+    },
+    {
+      "entity": "projectTask",
+      "field": "projectBeneficiaryClientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "Required link. A task without one is an orphan delivery HCM refuses to store."
+    },
+    {
+      "entity": "projectTask",
+      "field": "status",
+      "source": "system",
+      "askByVoice": false,
+      "note": "A closed enum, derived from the scenario's hcmOutcome. Never asked. An unknown value fails as 'status must not be null', which is baffling to debug."
+    },
+    {
+      "entity": "projectTask",
+      "field": "resources.tenantId",
+      "source": "config",
+      "askByVoice": false,
+      "note": "@NotNull on each TaskResource, separately from the task's own."
+    },
+    {
+      "entity": "projectTask",
+      "field": "resources.productVariantId",
+      "source": "config",
+      "askByVoice": false,
+      "note": "@NotNull. Resolved from HCM product variant search; the SPAQ variant follows from the child's age band."
+    },
+    {
+      "entity": "projectTask",
+      "field": "resources.quantity",
+      "source": "system",
+      "askByVoice": false,
+      "note": "@NotNull. One blister per dosed child, derived from the per-child delivery lines - never asked. A Double in Java but an integer in the DB; send whole numbers."
+    },
+    {
+      "entity": "projectTask",
+      "field": "resources.isDelivered",
+      "source": "system",
+      "askByVoice": false,
+      "note": "@NotNull. Derived from whether counted > 0, not asked."
+    }
+  ],
+  "_sopComment": [
+    "The SOP scenarios moved to config/sops/smc.json (one file per campaign);",
+    "'sop' names which file this tenant uses. Each step there carries its own",
+    "ifMissed: blocking or advisory - nothing about which steps block stays",
+    "in code. The empty sopScenarios array below is kept only because the",
+    "shared config loader requires the key (like quantityRule above); the",
+    "brain ignores it and loads the SOP file instead."
+  ],
+  "sop": "smc",
+  "sopScenarios": [],
+  "_framesComment": [
+    "Frame budget for the brain's Claude call (latency: the camera sends up",
+    "to 15 frames at 1280 px). Before the call the brain keeps at most",
+    "maxPerVisit frames - evenly spaced, the first and last always kept - and",
+    "downscales each to longSidePx on its long side. Frames already smaller",
+    "are passed through untouched."
+  ],
+  "frames": {
+    "maxPerVisit": 8,
+    "longSidePx": 768
+  },
+  "_smokeComment": [
+    "Used only by the live smoke script (npm run test:hcm). boundaryCode is a",
+    "real locality the boundary service knows, for the smoke's own writes; it",
+    "is not the campaign's. smcProjectType is the project type the older SMC",
+    "campaign SMCKarnataka shares with Dastak_Dec_2026."
+  ],
+  "smoke": {
+    "boundaryCode": "IN_KA_020_001_002_0005",
+    "smcProjectType": "MR-DN"
+  }
+}

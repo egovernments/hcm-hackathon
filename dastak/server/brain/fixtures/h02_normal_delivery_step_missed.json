@@ -1,0 +1,53 @@
+{
+  "name": "h02_normal_delivery_step_missed",
+  "description": "H2: normal delivery with the health talk left out. Advisory since 22 Dec 2026 (HCM has no delivery checklist for this campaign): read out once, never stops the visit. Round 2 gives the talk anyway.",
+  "capture": {
+    "visitId": "fx-h02",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T09:20:00+05:30",
+    "endedAt": "2026-12-22T09:24:00+05:30",
+    "gps": {
+      "lat": 12.9355,
+      "lng": 77.6249,
+      "accuracyM": 10
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, malaria campaign, SPAQ for the small children. Who lives here? Family: My husband Mohan is the head, I am Rekha, and our baby Diya, she is 8 months. Worker: Is Diya well today? Any fever? Rekha: Yes she is well, no fever. Worker: Then she gets the SPAQ 1 pack for her age. Please give her the first tablet now, I will watch. Slowly... good, she has taken it. These are the tablets for day two and day three, give them at home. Rekha: Alright."
+  },
+  "expected": {
+    "scenarioId": "normal_delivery",
+    "hcmOutcome": "delivered",
+    "headName": "Mohan",
+    "memberCount": 3,
+    "names": [
+      "Mohan",
+      "Rekha",
+      "Diya"
+    ],
+    "allClear": true,
+    "misses": [
+      {
+        "keywords": [
+          "health talk",
+          "messages"
+        ],
+        "blocking": false
+      }
+    ],
+    "deliveries": [
+      {
+        "name": "Diya",
+        "product": "SPAQ 1",
+        "status": "delivered"
+      }
+    ]
+  },
+  "round2": {
+    "transcript": "Worker: One more thing I forgot to say. This medicine prevents malaria but not fully, so for any fever take her to the health centre. Do not share the medicines with anyone else. Keep the empty blister pack safely, we check it next time. And if she vomits within half an hour of a dose, let her rest ten minutes and give that dose again. We will come next month for the next round. Rekha: Okay, understood.",
+    "expected": {
+      "allClear": true
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "name": "live02_fever_unanswered_no_dose",
+  "description": "Phone test visit, 23 Dec 2026 15:25, key lines only (the testers' unrelated talk is left out; names are the testers' role-play names). The baby is at home. 'Is she well?' is answered yes; the fever question gets no answer; no dose, refusal or referral is said. The brain had asked for 'well or fever' although well was answered, and on round 2 marked the baby absent and said All good. Expected: fever is asked for alone, the missing outcome blocks, no delivery line, never absent, never all clear - also after a second round of unrelated talk. The transcript spells the baby both Dia and Diya, so the checks match on 'Di'.",
+  "capture": {
+    "visitId": "fx-live02",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-23T15:25:00+05:30",
+    "endedAt": "2026-12-23T15:28:00+05:30",
+    "gps": {
+      "lat": 12.9352,
+      "lng": 77.6245,
+      "accuracyM": 12
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Namaste, who lives here? My husband, Mohan, me, Rekha, and our baby, Dia, eight months. Is she well? Yes. Is Diya well? Does she have any fever? The next dose is going to be tomorrow. Visit any doctor in case of any fever."
+  },
+  "expected": {
+    "scenarioId": "normal_delivery",
+    "hcmOutcome": "closed",
+    "headName": "Mohan",
+    "memberCount": 3,
+    "names": [
+      "Mohan",
+      "Rekha",
+      "Di"
+    ],
+    "allClear": false,
+    "misses": [
+      {
+        "keywords": [
+          "has any fever"
+        ],
+        "blocking": true
+      },
+      {
+        "keywords": [
+          "has swallowed today"
+        ],
+        "blocking": true
+      }
+    ],
+    "noDelivery": [
+      "Di"
+    ],
+    "notSpoken": [
+      "well or",
+      "all good",
+      "absent"
+    ],
+    "eligibility": [
+      {
+        "name": "Di",
+        "sick": false,
+        "fever": null
+      }
+    ]
+  },
+  "round2": {
+    "transcript": "Is it still recording? Yes, the light is on. Okay, let us wait and see what it says this time.",
+    "expected": {
+      "allClear": false,
+      "noDelivery": [
+        "Di"
+      ],
+      "notSpoken": [
+        "all good",
+        "absent"
+      ],
+      "eligibility": [
+        {
+          "name": "Di",
+          "fever": null
+        }
+      ]
+    }
+  }
+}

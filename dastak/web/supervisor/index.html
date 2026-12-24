@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Must send a referrer: map tile servers refuse requests without one. -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>Dastak supervisor</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --card: #ffffff;
+        --ink: #0f172a;
+        --muted: #475569;
+        --line: #e2e8f0;
+        --head: #0f172a;
+        --critical: #b91c1c;
+        --critical-bg: #fef2f2;
+        --warning: #92400e;
+        --warning-bg: #fffbeb;
+        --ok: #166534;
+        --ok-bg: #f0fdf4;
+        --focus: #2563eb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      header {
+        background: var(--head);
+        color: #f1f5f9;
+        padding: 0.75rem 1rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 1.1rem;
+        font-weight: 600;
+      }
+      [role="tablist"] {
+        display: flex;
+        gap: 0.25rem;
+        margin-left: auto;
+      }
+      [role="tab"] {
+        border: 0;
+        border-radius: 999px;
+        padding: 0.45rem 0.9rem;
+        background: transparent;
+        color: #cbd5e1;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      [role="tab"][aria-selected="true"] {
+        background: #f1f5f9;
+        color: var(--ink);
+      }
+      :focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+      }
+      main {
+        max-width: 60rem;
+        margin: 0 auto;
+        padding: 1rem;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      h2 {
+        font-size: 1.05rem;
+        margin: 0 0 0.75rem;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+      .bar {
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 0.75rem;
+      }
+      button.action,
+      a.action {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        min-height: 2.5rem;
+        padding: 0.45rem 0.9rem;
+        border-radius: 0.5rem;
+        border: 1px solid var(--ink);
+        background: var(--ink);
+        color: #fff;
+        font: inherit;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      button.action.secondary {
+        background: var(--card);
+        color: var(--ink);
+      }
+      button.action:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+        padding: 0.9rem 1rem;
+        margin-bottom: 0.75rem;
+      }
+      .card.critical {
+        border-left: 6px solid var(--critical);
+      }
+      .card.flagged {
+        border-left: 6px solid #ea580c;
+      }
+      .card.clean {
+        border-left: 6px solid #15803d;
+      }
+      .card.tappable {
+        cursor: pointer;
+      }
+      .card.tappable:hover {
+        border-color: #94a3b8;
+      }
+      .card p.hcm {
+        margin: 0.4rem 0 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        align-items: center;
+      }
+      .card p.hcm input {
+        width: auto;
+        margin: 0;
+        padding: 0.2rem 0.4rem;
+        font: 0.85rem ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .card .part {
+        font-weight: 600;
+        color: var(--muted);
+      }
+      ul.children {
+        margin: 0.4rem 0 0;
+        padding-left: 1.2rem;
+        color: var(--muted);
+      }
+      p.passed-head {
+        margin: 0.6rem 0 0.1rem;
+        font-weight: 600;
+        color: var(--ok);
+      }
+      ul.passed {
+        margin: 0 0 0.5rem;
+        padding-left: 1.2rem;
+      }
+      .card-actions {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      button.small {
+        min-height: 2rem;
+        padding: 0.2rem 0.6rem;
+        font-size: 0.85rem;
+      }
+      .leaflet-popup-content .card {
+        border: 0;
+        border-left: 6px solid;
+        margin: 0;
+        padding: 0.2rem 0.6rem;
+      }
+      .leaflet-popup-content .card.critical {
+        border-left-color: var(--critical);
+      }
+      .leaflet-popup-content .card.flagged {
+        border-left-color: #ea580c;
+      }
+      .leaflet-popup-content .card.clean {
+        border-left-color: #15803d;
+      }
+      .leaflet-popup-content {
+        font: 0.9rem/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .card-head {
+        display: flex;
+        gap: 0.5rem 1rem;
+        flex-wrap: wrap;
+        align-items: baseline;
+      }
+      .card-head strong {
+        font-size: 1.05rem;
+      }
+      .badge {
+        display: inline-block;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding: 0.1rem 0.5rem;
+        border-radius: 999px;
+      }
+      .badge.critical {
+        background: var(--critical-bg);
+        color: var(--critical);
+      }
+      .badge.flagged {
+        background: #fff7ed;
+        color: #9a3412;
+      }
+      .badge.clean {
+        background: var(--ok-bg);
+        color: var(--ok);
+      }
+      .badge.ok {
+        background: var(--ok-bg);
+        color: var(--ok);
+      }
+      ul.flags {
+        margin: 0.5rem 0 0.75rem;
+        padding-left: 1.2rem;
+      }
+      ul.flags li {
+        margin-bottom: 0.6rem;
+      }
+      ul.flags p {
+        margin: 0.15rem 0;
+      }
+      ul.flags p.what {
+        font-weight: 600;
+      }
+      ul.flags li.critical p.what {
+        color: var(--critical);
+      }
+      ul.flags .part {
+        font-weight: 600;
+        color: var(--muted);
+      }
+      ul.flags p.now {
+        font-weight: 500;
+      }
+      textarea {
+        width: 100%;
+        min-height: 24rem;
+        font: 0.875rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+        padding: 0.75rem;
+        border: 1px solid var(--line);
+        border-radius: 0.5rem;
+        background: var(--card);
+        color: var(--ink);
+      }
+      #map {
+        height: 70vh;
+        min-height: 22rem;
+        border-radius: 0.75rem;
+        border: 1px solid var(--line);
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.25rem;
+        margin: 0.75rem 0;
+        font-size: 0.875rem;
+      }
+      .swatch {
+        display: inline-block;
+        width: 0.9rem;
+        height: 0.9rem;
+        border-radius: 50%;
+        vertical-align: -0.1rem;
+        margin-right: 0.35rem;
+        border: 2px solid #1e293b;
+      }
+      .swatch.square {
+        border-radius: 2px;
+      }
+      form#login {
+        max-width: 22rem;
+        margin: 3rem auto;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 0.35rem;
+      }
+      input {
+        font: inherit;
+        padding: 0.55rem 0.7rem;
+        border: 1px solid #94a3b8;
+        border-radius: 0.5rem;
+        width: 100%;
+        margin-bottom: 0.75rem;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-bottom: 0.6rem;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.5rem;
+        padding: 0.3rem 0.8rem;
+        border: 2px solid #64748b;
+        border-radius: 999px;
+        background: var(--card);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #days .chip[aria-pressed="true"] {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+      }
+      /* A filter that is off: dashed, struck through, hollow dot and the word "off". */
+      #toggles .chip[aria-pressed="false"] {
+        border-style: dashed;
+        background: transparent;
+        color: var(--muted);
+        text-decoration: line-through;
+      }
+      #toggles .chip[aria-pressed="false"] .swatch {
+        background: transparent !important;
+      }
+      #toggles .chip[aria-pressed="false"]::after {
+        content: "off";
+        display: inline-block;
+        margin-left: 0.4rem;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+      }
+      #rules {
+        margin-bottom: 0.75rem;
+      }
+      #rules summary {
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 1.05rem;
+        min-height: 2rem;
+      }
+      #rules ul {
+        list-style: none;
+        margin: 0.5rem 0 0;
+        padding: 0;
+      }
+      .rule {
+        border-left: 6px solid #ea580c;
+        padding: 0.1rem 0 0.1rem 0.7rem;
+        margin-bottom: 0.9rem;
+      }
+      .rule.critical {
+        border-left-color: var(--critical);
+      }
+      .rule.off {
+        border-left-color: var(--line);
+      }
+      .rule strong {
+        margin-right: 0.5rem;
+      }
+      .rule p {
+        margin: 0.15rem 0;
+      }
+      /* Tablet and laptop: visits on the left, rules on the right. */
+      @media (min-width: 44rem) {
+        .live-split {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 1rem;
+          align-items: start;
+        }
+        .live-split > #rules {
+          grid-column: 2;
+          grid-row: 1;
+        }
+        .live-split > .visits {
+          grid-column: 1;
+          grid-row: 1;
+        }
+      }
+      .group-dot {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #0f172a;
+        border-radius: 50%;
+      }
+      .group-dot.critical {
+        background: #b91c1c;
+      }
+      .group-dot.flagged {
+        background: #ea580c;
+      }
+      .group-dot.clean {
+        background: #15803d;
+      }
+      .group-dot.skip {
+        border-style: dashed;
+      }
+      .group-dot span {
+        width: 1.3rem;
+        height: 1.3rem;
+        border-radius: 50%;
+        background: #fff;
+        color: var(--ink);
+        font: 700 0.8rem/1.3rem system-ui, sans-serif;
+        text-align: center;
+      }
+      .error {
+        color: var(--critical);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Dastak supervisor</h1>
+      <div role="tablist" aria-label="Views" id="tabs" hidden>
+        <button role="tab" id="tab-live" aria-controls="live" aria-selected="true">Live</button>
+        <button role="tab" id="tab-map" aria-controls="coverage" aria-selected="false" tabindex="-1">Map</button>
+      </div>
+    </header>
+
+    <main>
+      <form id="login" class="card" hidden>
+        <h2>Sign in</h2>
+        <label for="passcode">Supervisor passcode</label>
+        <input id="passcode" type="password" autocomplete="current-password" required />
+        <button class="action" type="submit">Open</button>
+        <p id="login-error" class="error" role="alert"></p>
+      </form>
+
+      <div id="filters" hidden>
+        <div class="chips" id="days" role="group" aria-label="Day"></div>
+        <div class="chips" id="toggles" role="group" aria-label="Show doors">
+          <button class="chip" type="button" data-status="critical" aria-pressed="true"><span class="swatch" style="background: #b91c1c"></span>Critical</button>
+          <button class="chip" type="button" data-status="flagged" aria-pressed="true"><span class="swatch" style="background: #ea580c"></span>Flagged</button>
+          <button class="chip" type="button" data-status="clean" aria-pressed="true"><span class="swatch" style="background: #15803d"></span>Passed</button>
+        </div>
+      </div>
+
+      <section id="live" role="tabpanel" aria-labelledby="tab-live" hidden>
+        <div class="live-split">
+          <details id="rules" class="card">
+            <summary id="rules-count">Rules</summary>
+            <p class="meta">What turns a visit red or orange.</p>
+            <ul id="rules-list"></ul>
+          </details>
+          <div class="visits">
+            <div class="bar">
+              <h2 id="live-summary" aria-live="polite" style="margin: 0">Loading…</h2>
+              <span class="meta" id="live-updated"></span>
+            </div>
+            <p class="meta">Flagged visits, critical first. Live refreshes on its own. Tap a card to see the door on the map.</p>
+            <div id="live-list"></div>
+
+            <div class="bar" style="margin-top: 1.5rem">
+              <h2 style="margin: 0">Revisit list</h2>
+              <button class="action" type="button" id="copy">Copy</button>
+              <span class="meta" id="copy-status" aria-live="polite"></span>
+            </div>
+            <p class="meta">
+              Flagged visits, skips and buildings near the day's route that no one visited, each with what happened
+              and what to do if it is not sorted today. <span id="revisit-count"></span>
+            </p>
+            <label for="revisit" class="meta" style="font-weight: 400">Revisit list text</label>
+            <textarea id="revisit" readonly></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section id="coverage" role="tabpanel" aria-labelledby="tab-map" hidden>
+        <div class="bar">
+          <button class="action secondary small" type="button" id="day-reload">Reload map</button>
+          <span class="meta" id="day-status" aria-live="polite"></span>
+        </div>
+        <div class="bar">
+          <h2 style="margin: 0" id="map-summary">Coverage</h2>
+          <span class="meta" id="map-source"></span>
+        </div>
+        <div class="legend" aria-label="Map legend">
+          <span><span class="swatch" style="background: #fff; border-style: dashed"></span>Dashed ring: a skip</span>
+          <span><span class="swatch square" style="background: #fb923c; border: 2px dashed #c2410c"></span>Possibly missed: people may live here</span>
+          <span><span class="swatch square" style="background: #e2e8f0; border-color: #94a3b8"></span>Other building</span>
+        </div>
+        <p class="meta">Tap a door for its card. A dot with a number is several doors at one spot: tap it to spread them out.</p>
+        <div id="map" role="region" aria-label="Coverage map"></div>
+      </section>
+    </main>
+
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+    <script type="module" src="/supervisor/main.js"></script>
+  </body>
+</html>

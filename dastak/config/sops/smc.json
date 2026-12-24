@@ -1,0 +1,477 @@
+{
+  "_comment": [
+    "SOP scenarios for the SMC campaign (tenant kb points here via \"sop\":",
+    "\"smc\"). One file per campaign: to stand up a new campaign, copy this",
+    "file, edit the scenarios, and point the tenant config at the new name.",
+    "",
+    "The four core scenarios from specs/smc-scenarios.md, with",
+    "specs/smc-campaign-config.md's corrections applied (no redose record, no",
+    "comment fields). Wording is still DRAFT: WHO 2023 field guide plus the",
+    "four counselling steps made up for the demo.",
+    "",
+    "Every step carries its own ifMissed: \"blocking\" stops the visit until",
+    "fixed, \"advisory\" is read out once and never stops it. Nothing about",
+    "which steps block lives in code. Name and age-in-months blocking comes",
+    "from the tenant's mandatoryFields, not from a step here.",
+    "",
+    "Every line the worker hears is written here (\"spoken\"), never by the AI:",
+    "the AI only reports which step ids and fields are covered or missed, and",
+    "code fills {child}, {ordinal} and {count}. Code adds \"Must fix:\" to a",
+    "blocking line. speakOnlyIf keeps an advisory line silent (\"dose_given\": a",
+    "child was dosed and no child is sick; \"no_sick_child\"). partialSpoken is",
+    "an advisory step's reminder when it is only partly done. All wording is",
+    "DRAFT until checked against the WHO field guide."
+  ],
+  "draft": true,
+  "campaign": "smc",
+  "lines": {
+    "fields": {
+      "memberCount": {
+        "spoken": "say how many people live here.",
+        "draft": true
+      },
+      "headName": {
+        "spoken": "say the name of the head of the household.",
+        "draft": true
+      },
+      "name": {
+        "spoken": "say the {ordinal} person's name.",
+        "draft": true
+      },
+      "names": {
+        "spoken": "say the names of the other {count} people.",
+        "draft": true
+      },
+      "age": {
+        "spoken": "say {child}'s age in months.",
+        "draft": true
+      },
+      "fever": {
+        "spoken": "ask if {child} has any fever.",
+        "draft": true,
+        "_note": "Said when the child is known to be well or sick but the fever question was not answered. When neither was answered, the eligibility step's own line is said. Blocking for every child under five who is at home and not refused or referred."
+      },
+      "outcome": {
+        "spoken": "say when {child} has swallowed today's dose, or why {child} can't take it.",
+        "draft": true,
+        "_note": "A child under five who is at home, with no dose, refusal or referral said. Blocking. Worded about the dose watched at this one delivery visit (dose 1), not a later visit; it asks the worker to report, never instructs a dose, so a sick child's case can be answered with why not."
+      }
+    },
+    "summary": {
+      "mustFix": {
+        "spoken": "Must fix: {line}",
+        "draft": true
+      },
+      "reminders": {
+        "spoken": "Reminders:",
+        "draft": true
+      },
+      "allGood": {
+        "spoken": "All good.",
+        "draft": true
+      },
+      "memberOne": {
+        "spoken": "one member",
+        "draft": true
+      },
+      "membersMany": {
+        "spoken": "{count} members",
+        "draft": true
+      },
+      "dosedNone": {
+        "spoken": "no child dosed",
+        "draft": true
+      },
+      "dosedOne": {
+        "spoken": "one child dosed",
+        "draft": true
+      },
+      "dosedMany": {
+        "spoken": "{count} children dosed",
+        "draft": true
+      },
+      "refused": {
+        "spoken": "refusal recorded",
+        "draft": true
+      },
+      "referredOne": {
+        "spoken": "one referral",
+        "draft": true
+      },
+      "referredMany": {
+        "spoken": "{count} referrals",
+        "draft": true
+      },
+      "absentOne": {
+        "spoken": "one child absent",
+        "draft": true
+      },
+      "absentMany": {
+        "spoken": "{count} children absent",
+        "draft": true
+      },
+      "confirm": {
+        "spoken": "Say Dastak confirm.",
+        "draft": true
+      },
+      "fixOne": {
+        "spoken": "One thing to fix.",
+        "draft": true
+      },
+      "fixMany": {
+        "spoken": "{count} things to fix.",
+        "draft": true
+      }
+    },
+    "duplicate": {
+      "match": {
+        "spoken": "This household was already visited near here. Say Dastak revisit or Dastak new house.",
+        "draft": true
+      },
+      "clear": {
+        "spoken": "Clear, go ahead.",
+        "draft": true
+      },
+      "couldNotCheck": {
+        "spoken": "Couldn't check for repeats. Go ahead.",
+        "draft": true
+      },
+      "noLocation": {
+        "spoken": "Couldn't check for repeats — no location. Go ahead.",
+        "draft": true
+      }
+    },
+    "visit": {
+      "askAge": {
+        "spoken": "How old is {child}, in months?",
+        "draft": true
+      },
+      "notClear": {
+        "spoken": "This visit is not all clear yet. Say Dastak done again.",
+        "draft": true
+      },
+      "analyseFailed": {
+        "spoken": "Couldn't check the visit. Say Dastak done again.",
+        "draft": true
+      }
+    },
+    "close": {
+      "saved": {
+        "spoken": "Saved. Say Dastak at the next door.",
+        "draft": true
+      },
+      "cancelled": {
+        "spoken": "Visit cancelled. Nothing recorded. Say Dastak at the next door.",
+        "draft": true
+      },
+      "cancelledAfterFailedSave": {
+        "spoken": "Visit cancelled. Part of it may already be saved. Say Dastak at the next door.",
+        "draft": true
+      },
+      "confirmToSave": {
+        "spoken": "Say Dastak confirm to save.",
+        "draft": true,
+        "_note": "Said by the phone at Dastak confirm, after reading up to two reminders never heard at this door. The visit is not saved until the next Dastak confirm."
+      },
+      "answerDuplicateFirst": {
+        "spoken": "Say Dastak revisit or Dastak new house first.",
+        "draft": true,
+        "_note": "Said by the phone on Dastak done or Dastak confirm while the revisit-or-new-house question waits for an answer. The question itself is never asked twice."
+      }
+    },
+    "couldNotProcess": {
+      "spoken": "I could not process this visit. Please say Dastak done again.",
+      "draft": true
+    },
+    "breach": {
+      "fever": {
+        "spoken": "{child} has fever and was given the dose. Refer {them} to the health facility now.",
+        "draft": true
+      },
+      "sick": {
+        "spoken": "{child} is sick and was given the dose. Refer {them} to the health facility now.",
+        "draft": true
+      }
+    },
+    "checks": {
+      "wrongPack": {
+        "spoken": "{child} is {months} months, {he} needs {product}.",
+        "draft": true
+      },
+      "wrongPackNoGender": {
+        "spoken": "{child} is {months} months and needs {product}.",
+        "draft": true
+      },
+      "countMismatch": {
+        "spoken": "{children} due, {doses} seen.",
+        "draft": true
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "id": "normal_delivery",
+      "draft": true,
+      "cues": [
+        "who lives here",
+        "is she well",
+        "any fever",
+        "spaq",
+        "malaria medicine",
+        "swallow"
+      ],
+      "requiredActions": [
+        {
+          "id": "normal.ask_household",
+          "item": "Ask who lives here and record each name, and age in months for every child under five",
+          "ifMissed": "advisory",
+          "spoken": "ask who lives here, with every name, and the age in months of each child under five.",
+          "draft": true,
+          "_note": "A missing name or age blocks through mandatoryFields, not through this step."
+        },
+        {
+          "id": "normal.eligibility",
+          "item": "Ask the eligibility questions: is the child well, any fever",
+          "ifMissed": "blocking",
+          "spoken": "ask if {child} is well or has any fever.",
+          "draft": true,
+          "about": "dosed",
+          "needs": "eligibility"
+        },
+        {
+          "id": "normal.watch_dose",
+          "item": "Give today's dose for the age band (SPAQ 1 for 3-11 months, SPAQ 2 for 12-59 months), watched by the worker",
+          "ifMissed": "advisory",
+          "spoken": "watch {child} take today's dose.",
+          "partialSpoken": "confirm {child} swallowed today's dose.",
+          "draft": true,
+          "about": "dosed",
+          "speakOnlyIf": "dose_given",
+          "_note": "Advisory since 22 Dec 2026: HCM has no delivery checklist for this campaign. Read out once, never stops the visit. Partial when the dose rests on a clear photo of the pack handed over and the worker asking for it to be given, with no words that the child swallowed it: then partialSpoken is the reminder."
+        },
+        {
+          "id": "normal.handover",
+          "item": "Hand over the tablets for days 2 and 3",
+          "ifMissed": "advisory",
+          "spoken": "hand over the tablets for days two and three.",
+          "draft": true,
+          "speakOnlyIf": "dose_given",
+          "_note": "Advisory since 22 Dec 2026, like dose watched and the health talk: HCM has no delivery checklist for this campaign."
+        },
+        {
+          "id": "normal.health_talk",
+          "item": "Give the health talk",
+          "ifMissed": "advisory",
+          "spoken": "give the health talk.",
+          "draft": true,
+          "_note": "Advisory since 22 Dec 2026: HCM has no delivery checklist for this campaign. Read out once, never stops the visit."
+        }
+      ],
+      "messages": [
+        {
+          "id": "normal.msg_fever",
+          "item": "SMC prevents malaria but is not 100% effective, so seek care for any fever",
+          "ifMissed": "advisory",
+          "spoken": "tell the family to get care for any fever, because the medicine does not stop all malaria.",
+          "draft": true
+        },
+        {
+          "id": "normal.msg_share",
+          "item": "Do not share medicines",
+          "ifMissed": "advisory",
+          "spoken": "tell the family not to share the medicine.",
+          "draft": true,
+          "speakOnlyIf": "dose_given"
+        },
+        {
+          "id": "normal.msg_blister",
+          "item": "Keep the empty blister packs",
+          "ifMissed": "advisory",
+          "spoken": "ask the family to keep the empty blister packs.",
+          "draft": true,
+          "speakOnlyIf": "dose_given"
+        },
+        {
+          "id": "normal.msg_vomiting",
+          "item": "If the child vomits within 30 minutes, rest 10 minutes and repeat the dose",
+          "ifMissed": "advisory",
+          "spoken": "tell the family, if the child vomits within thirty minutes of a dose, rest ten minutes, then repeat that dose.",
+          "draft": true,
+          "speakOnlyIf": "dose_given"
+        }
+      ],
+      "hcmOutcome": "delivered",
+      "_note": "The vomiting message is an SOP message only - the redose record was removed from HCM."
+    },
+    {
+      "id": "refusal",
+      "draft": true,
+      "cues": [
+        "we don't want",
+        "no thank you",
+        "people say it makes children sick",
+        "relatives told us",
+        "not giving"
+      ],
+      "requiredActions": [
+        {
+          "id": "refusal.reason",
+          "item": "Ask the reason for declining and record it in the caregiver's own words",
+          "ifMissed": "blocking",
+          "spoken": "ask why the family refused.",
+          "draft": true,
+          "needs": "refusalReason"
+        },
+        {
+          "id": "refusal.counsel",
+          "item": "Counsel: listen without arguing, answer the specific worry, explain the benefit once, leave the door open",
+          "ifMissed": "advisory",
+          "spoken": "listen without arguing and answer the family's worry.",
+          "draft": true,
+          "speakOnlyIf": "no_sick_child"
+        },
+        {
+          "id": "refusal.respect",
+          "item": "Respect the decision",
+          "ifMissed": "advisory",
+          "spoken": "respect the family's decision.",
+          "draft": true
+        }
+      ],
+      "messages": [
+        {
+          "id": "refusal.msg_side_effects",
+          "item": "Side effects are usually mild, such as a little vomiting or tiredness, and the worker stays to watch",
+          "ifMissed": "advisory",
+          "spoken": "say side effects are usually mild, like a little vomiting or tiredness, and that you stay to watch.",
+          "draft": true,
+          "speakOnlyIf": "no_sick_child"
+        },
+        {
+          "id": "refusal.msg_benefit",
+          "item": "The medicine protects the child from malaria through the rainy season, and it is free",
+          "ifMissed": "advisory",
+          "spoken": "say the medicine is free and protects the child from malaria through the rainy season.",
+          "draft": true,
+          "speakOnlyIf": "no_sick_child"
+        },
+        {
+          "id": "refusal.msg_later",
+          "item": "The family can say yes at the next visit, or ask at the health facility",
+          "ifMissed": "advisory",
+          "spoken": "say the family can say yes at the next visit, or ask at the health facility.",
+          "draft": true,
+          "speakOnlyIf": "no_sick_child"
+        }
+      ],
+      "hcmOutcome": "refused",
+      "_note": "Unable to Deliver: refused. HCM has no comment field; the reason lives in Dastak's record (delivery line refusalReason). A missed counselling step is advisory."
+    },
+    {
+      "id": "head_of_household_away",
+      "draft": true,
+      "cues": [
+        "at work",
+        "not at home",
+        "i look after",
+        "grandmother",
+        "aunt",
+        "come back later"
+      ],
+      "requiredActions": [
+        {
+          "id": "away.confirm_caregiver",
+          "item": "Confirm the adult present is the child's caregiver",
+          "ifMissed": "advisory",
+          "spoken": "check that the adult here is the child's caregiver.",
+          "draft": true
+        },
+        {
+          "id": "away.recipient",
+          "item": "Record the name of the adult who received the medicine",
+          "ifMissed": "blocking",
+          "spoken": "say the name of the adult who received the medicine.",
+          "draft": true,
+          "needs": "recipientName"
+        },
+        {
+          "id": "away.watch_dose",
+          "item": "Give today's dose for the age band, watched by the worker",
+          "ifMissed": "advisory",
+          "spoken": "watch {child} take today's dose.",
+          "draft": true,
+          "about": "dosed",
+          "speakOnlyIf": "dose_given"
+        },
+        {
+          "id": "away.health_talk",
+          "item": "Give the health talk and ask the adult to pass it on",
+          "ifMissed": "advisory",
+          "spoken": "give the health talk and ask the adult to pass it on.",
+          "draft": true
+        }
+      ],
+      "messages": [
+        {
+          "id": "away.msg_pass_on",
+          "item": "Ask the adult to pass the messages on to the head of household",
+          "ifMissed": "advisory",
+          "spoken": "ask the adult to pass the messages to the head of the household.",
+          "draft": true
+        }
+      ],
+      "hcmOutcome": "delivered",
+      "_note": "Delivered with the recipient recorded. HCM has no field for the recipient; the name lives in Dastak's record (delivery line recipientName)."
+    },
+    {
+      "id": "health_referral",
+      "draft": true,
+      "cues": [
+        "fever",
+        "has been sick",
+        "not eating",
+        "vomiting",
+        "rash",
+        "clinic"
+      ],
+      "requiredActions": [
+        {
+          "id": "referral.hold_dose",
+          "item": "Do not dose the sick child; the dose is held",
+          "ifMissed": "blocking",
+          "spoken": "{child} is sick and must not have the medicine today. Hold the dose and refer.",
+          "draft": true,
+          "about": "sick",
+          "whenSickChildDosed": true
+        },
+        {
+          "id": "referral.record",
+          "item": "Record the referral with its reason: child sick, child vomiting or allergic reaction (telling the family to visit a clinic is not recording a referral)",
+          "ifMissed": "blocking",
+          "spoken": "record the referral for {child}, with the reason.",
+          "draft": true,
+          "about": "sick",
+          "needs": "referral"
+        },
+        {
+          "id": "referral.tell_where",
+          "item": "Tell the family where to go and when",
+          "ifMissed": "advisory",
+          "spoken": "tell the family which health facility to go to, and when.",
+          "draft": true
+        }
+      ],
+      "messages": [
+        {
+          "id": "referral.msg_resume",
+          "item": "The dose resumes at the next visit once the child is cleared",
+          "ifMissed": "advisory",
+          "spoken": "tell the family the child can be seen again at the next visit, once cleared.",
+          "draft": true
+        }
+      ],
+      "hcmOutcome": "referred",
+      "_note": "Refer and hold, decided PER CHILD: healthy siblings are still dosed (then the household summary is delivered and the sick child's line is referred)."
+    }
+  ]
+}
