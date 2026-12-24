@@ -12,7 +12,7 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 | [mock/index.html](mock/index.html) | The supervisor screen the service serves, with twelve phone screens as a mock |
 | [mock/screens/](mock/screens/) | Screenshots of the main screens |
 
-## Status on 23 December
+## Status on 24 December
 
 Deployed, on real campaign data (counts only), and opened from inside the HCM Console.
 
