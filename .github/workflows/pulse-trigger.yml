@@ -19,7 +19,14 @@ permissions:
   actions: write
 
 concurrency:
-  group: pulse-trigger-${{ github.ref }}
+  # One group for the whole repo, not one per branch. Keyed by ref, nine
+  # teams pushing at once produced nine dispatches that each rebuilt the
+  # same board from the same main, and twenty-two of the thirty builds in
+  # an hour came from here. That exhausted the installation token's rate
+  # limit and the deploy stopped working on judging day. A burst now
+  # collapses to one rebuild, and the five-minute cron is the backstop for
+  # anything a collapse drops.
+  group: pulse-trigger
   cancel-in-progress: true
 
 jobs:
