@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### The screen has the new summary wording
+- The screen's copy of the service's report wording includes the period and area sentences.
+
 ### Log in straight to the Report Assistant
 - The "Older reports" link is gone from the Report Assistant: that page is not set up.
 - After login the dashboard opens the Report Assistant, where a report service is set up. A link to another page still opens that page.
