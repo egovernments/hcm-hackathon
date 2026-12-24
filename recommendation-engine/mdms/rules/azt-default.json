@@ -2,7 +2,7 @@
   "code": "AZT.DEFAULT",
   "campaignType": "AZT",
   "campaignNumber": "DEFAULT",
-  "version": 6,
+  "version": 7,
   "tenantId": "kb",
   "timezone": "Asia/Kolkata",
   "targetType": "INDIVIDUAL",
@@ -213,8 +213,8 @@
     },
     {
       "ruleId": "MISSED_CHILDREN",
-      "version": 3,
-      "name": "Registered children with no dose yet",
+      "version": 4,
+      "name": "Potentially missed children",
       "enabled": true,
       "severity": "medium",
       "levels": [
@@ -239,8 +239,8 @@
     },
     {
       "ruleId": "REPEAT_DELIVERIES",
-      "version": 3,
-      "name": "Children recorded with a double dose in this round",
+      "version": 4,
+      "name": "Children with potential double doses",
       "enabled": true,
       "severity": "medium",
       "levels": [
@@ -374,8 +374,8 @@
     },
     {
       "ruleId": "OUTSIDE_ASSIGNED_AREA",
-      "version": 2,
-      "name": "Records in another facility's area",
+      "version": 3,
+      "name": "Community Drug Distributors deviating from target areas",
       "enabled": true,
       "severity": "medium",
       "params": {
@@ -392,8 +392,8 @@
     },
     {
       "ruleId": "LATE_FIRST_DELIVERY",
-      "version": 2,
-      "name": "Late start",
+      "version": 3,
+      "name": "Late first dose of the day",
       "enabled": true,
       "severity": "low",
       "levels": [
