@@ -675,9 +675,10 @@ class Crosswalk:
                     f"most {settings.geometry_max_leaves} are read; name a node in `within`"
                 )
             raws = self.geometry.get(request.tenantId, sorted(needed), request.RequestInfo)
-            read, missing = read_places(tree, listed, raws, settings.geometry_max_vertices)
-            places.append(read)
-            without.append(missing)
+            read, _ = read_places(tree, listed, raws, settings.geometry_max_vertices)
+            by_code = {code: place for code, place in read.items() if place.area > 0}
+            places.append(list(by_code.values()))
+            without.append([code for code in listed if code not in by_code])
         by_code = [{place.code: place for place in side} for side in places]
         budget = Budget(settings)
 
@@ -692,7 +693,8 @@ class Crosswalk:
         # Over a bound the whole request is refused: part of an answer would read as all of it.
         try:
             scored = score_pairs(*places, settings, budget)
-            matched, review = choose(scored, settings.match_same_from)
+            listed = [pair for pair in scored if pair.level >= settings.match_review_from]
+            matched, review = choose(listed, settings.match_same_from)
             matched = [Pair(code, code, 1.0, BASIS_CODE) for code in sorted(shared)] + matched
             rows = [row(pair) for pair in matched]
             for_review = [{**row(pair), "reason": reason} for pair, reason in review]
