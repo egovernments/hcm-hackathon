@@ -55,6 +55,7 @@ describe("Finish", () => {
     vi.spyOn(api, "dashboard").mockResolvedValue(makeDashboard());
     vi.spyOn(api, "allComparison").mockResolvedValue([makeComparison()]);
     vi.spyOn(api, "withoutPastData").mockResolvedValue([]);
+    vi.spyOn(api, "timing").mockResolvedValue({ started_at: null, final_at: null, minutes: null });
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -164,6 +165,16 @@ describe("Finish", () => {
     await waitFor(() => expect(print).toHaveBeenCalled(), { timeout: 3000 });
     window.dispatchEvent(new Event("afterprint"));
     await waitFor(() => expect(screen.queryByRole("tabpanel", { name: "Map" })).toBeNull());
+  });
+
+  it("says how long the plan took, once it is final", async () => {
+    vi.spyOn(api, "timing").mockResolvedValue({
+      started_at: "2026-01-05T09:00Z",
+      final_at: "2026-01-05T10:35Z",
+      minutes: 95,
+    });
+    show("final");
+    expect(await screen.findByText(/It took 1 h 35 min from the start to the final plan/)).toBeInTheDocument();
   });
 
   it("opens the plan again with a reason, and goes to Review", async () => {
