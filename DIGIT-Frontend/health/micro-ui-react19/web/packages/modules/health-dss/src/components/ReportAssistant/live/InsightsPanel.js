@@ -1,19 +1,20 @@
 import React, { useCallback, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
+import { Button } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { withNames } from "../../../services/reportAssistant/areas";
-import { focusArea, worthShowing } from "../../../services/reportAssistant/insights";
-import { labelOf } from "../../../services/reportAssistant/reportSpec";
+import { focusArea, usageLines, worthShowing } from "../../../services/reportAssistant/insights";
 import ErrorNote from "./ErrorNote";
 import InsightRow from "./InsightRow";
 
 /**
  * What the service noticed in the campaign without being asked, a few findings at a time. A finding about
- * areas behind leads into the worst of them. Nothing is shown when there is nothing to tell.
+ * areas behind leads into the worst of them. What others ask for
+ * comes below. Nothing is shown when there is nothing to tell.
  */
-const InsightsPanel = ({ client, context, locale, onReport }) => {
+const InsightsPanel = ({ client, context, locale, names, onReport, onOpen }) => {
   const { t } = useTranslation();
   const { tenantId, contextId } = context;
   const [inside, setInside] = useState(null);
@@ -26,18 +27,20 @@ const InsightsPanel = ({ client, context, locale, onReport }) => {
   const boundaryCode = inside?.code || focus?.code;
   // The cards of one area, with the names of the areas right under it, which the cards speak of.
   const load = useCallback(async () => {
-    const [{ insights }, { boundaries }] = await Promise.all([
+    const [{ insights, usage }, { boundaries }] = await Promise.all([
       client.insights({ tenantId, contextId, ...(boundaryCode && { boundaryCode }), includeStale: true }),
       client.boundaries({ tenantId, contextId, locale, ...(boundaryCode && { parentCode: boundaryCode }) }),
     ]);
-    return { insights, boundaries };
+    return { insights, usage, boundaries };
   }, [client, tenantId, contextId, locale, boundaryCode]);
   const loaded = useLoad(start.data ? load : null);
   const cards = (loaded.data?.insights || []).filter(worthShowing).slice(0, 3);
   const areas = withNames([...(loaded.data?.boundaries || []), ...[focus, inside].filter(Boolean)], t);
   const nameOf = (code) => areas.find((area) => area.code === code)?.label || code;
 
-  if (!inside && !cards.length) return null;
+  const asked = usageLines(loaded.data?.usage, names, t);
+
+  if (!inside && !cards.length && !asked.length) return null;
 
   const gotIt = async (id) => {
     try {
@@ -80,6 +83,19 @@ const InsightsPanel = ({ client, context, locale, onReport }) => {
           );
         })}
       </ul>
+      {asked.length > 0 && (
+        <>
+          <h3 className="ra-usage-title">{t(RA.USAGE_TITLE)}</h3>
+          <ul>
+            {asked.map((line) => (
+              <li key={line.key} className="ra-insight">
+                <p className="ra-insight-text">{line.text}</p>
+                <Button variation="secondary" size="medium" label={t(RA.USAGE_OPEN)} onClick={() => onOpen(line.templateCode)} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 };
@@ -88,7 +104,10 @@ InsightsPanel.propTypes = {
   client: PropTypes.object.isRequired,
   context: PropTypes.object.isRequired,
   locale: PropTypes.string.isRequired,
+  /** Report names by code, as the page shows them. */
+  names: PropTypes.objectOf(PropTypes.string).isRequired,
   onReport: PropTypes.func.isRequired,
+  onOpen: PropTypes.func.isRequired,
 };
 
 export default InsightsPanel;

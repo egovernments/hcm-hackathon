@@ -4,6 +4,12 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Opening a shared report
+- Fixed: "Open" on a "shared with you" notification did not show the report. It now opens in its own campaign, listed and ready to download, or the screen says that the user cannot open it.
+
+### Usage insights on the screen
+- The findings panel shows what others ask for, and opens that report.
+
 ### Usage insights
 - `insights/_search` returns `usage`: the most requested reports for the caller's areas, and what others with the caller's role use. It names nobody and needs at least `REPORT_INSIGHTS_MIN_USERS` different people (default 3).
 ### Report Assistant in Portuguese
