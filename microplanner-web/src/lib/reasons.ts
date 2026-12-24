@@ -158,6 +158,15 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
         matters: POSITION_MATTERS,
         loss: "These villages stay without the place of the file.",
       };
+    case "depot_distance_zero":
+      return {
+        source:
+          "Your file says these sites are 0 km from the depot. Files often keep the real distance on a total row " +
+          "of the site, and 0 on the rows of its villages.",
+        estimate: false,
+        matters: "At 0 km bringing the bales costs nothing, so the plan's transport cost is too low.",
+        loss: "",
+      };
     case "default_value_used":
       if (issue.field === "access")
         return {

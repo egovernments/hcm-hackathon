@@ -13,16 +13,32 @@ export interface ComparisonRow {
   ours: number | null;
   campaign: number | null;
   worldpop: number | null;
-  /** The largest difference in percent of our number, with its sign. */
+  /** The largest difference in percent of our number, with its sign: the source minus ours. */
   gap: number | null;
+  /** Which source that difference is with. */
+  gapSource: GapSource | null;
   verdict: Verdict;
+}
+
+export type GapSource = "campaign" | "worldpop";
+
+const SOURCE_WORDS: Record<GapSource, string> = { campaign: "The last campaign", worldpop: "WorldPop" };
+
+/** "WorldPop has 25% more people", "The last campaign has 8% fewer": the difference, said with its source. */
+export function gapWords(row: Pick<ComparisonRow, "gap" | "gapSource">): string {
+  if (row.gap === null || row.gapSource === null) return "";
+  const amount = Math.abs(row.gap).toLocaleString("en-US", { maximumFractionDigits: 1 });
+  if (Math.abs(row.gap) < 0.05) return `${SOURCE_WORDS[row.gapSource]} has the same`;
+  return `${SOURCE_WORDS[row.gapSource]} has ${amount}% ${row.gap > 0 ? "more" : "fewer"} people`;
 }
 
 const RANK: Record<Verdict, number> = { missing: 0, check: 1, ok: 2, no_data: 3 };
 
 function areaRow(a: AreaFigures, limit: number, kind: "plan" | "area"): ComparisonRow {
-  const gaps = [a.registered?.gap_percent, a.worldpop?.gap_percent].filter((g) => typeof g === "number");
-  const gap = gaps.sort((x, y) => Math.abs(y) - Math.abs(x))[0] ?? null;
+  const gaps: [GapSource, number][] = [];
+  if (typeof a.registered?.gap_percent === "number") gaps.push(["campaign", a.registered.gap_percent]);
+  if (typeof a.worldpop?.gap_percent === "number") gaps.push(["worldpop", a.worldpop.gap_percent]);
+  const [gapSource, gap] = gaps.sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]))[0] ?? [null, null];
   const verdict = gap === null ? "no_data" : Math.abs(gap) > limit ? "check" : "ok";
   return {
     key: a.location_id ?? "plan",
@@ -33,6 +49,7 @@ function areaRow(a: AreaFigures, limit: number, kind: "plan" | "area"): Comparis
     campaign: a.registered?.value ?? null,
     worldpop: a.worldpop?.value ?? null,
     gap,
+    gapSource,
     verdict,
   };
 }
@@ -50,6 +67,7 @@ function villageRow(c: Comparison, limit: number): ComparisonRow {
     campaign: c.value,
     worldpop: null,
     gap: c.gap_percent,
+    gapSource: c.gap_percent === null ? null : "campaign",
     verdict,
   };
 }
@@ -73,6 +91,7 @@ export function comparisonRows(
       campaign: null,
       worldpop: null,
       gap: null,
+      gapSource: null,
       verdict: "no_data",
     })),
   ];

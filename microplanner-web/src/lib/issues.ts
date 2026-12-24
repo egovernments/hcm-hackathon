@@ -43,6 +43,7 @@ const RULE_LABEL: Record<string, string> = {
   coordinates_swapped: "Latitude and longitude swapped",
   coordinates_far_away: "Coordinates far away",
   default_value_used: "Value assumed",
+  depot_distance_zero: "Depot 0 km away",
   village_without_population: "No population in the file",
 };
 

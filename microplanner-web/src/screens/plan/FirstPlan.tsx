@@ -14,7 +14,6 @@ import { ComparisonCard } from "./ComparisonCard";
 import { NumberDrawer } from "./NumberDrawer";
 import { usePlanData } from "./planData";
 import { SiteCard } from "./SiteCard";
-import { TryButton } from "../try/TryButton";
 import { AreaTable, TotalTiles } from "./Totals";
 
 const nothingChanges = async () => undefined;
@@ -63,10 +62,6 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
             to see how it was made.
           </p>
         </div>
-        <button className="s" onClick={() => go({ page: "overview", id: plan.id })}>
-          Where to look first
-        </button>
-        <TryButton plan={plan} from="plan" />
         {summary.status === "issue_review" && (
           <button className="q" disabled={action.busy} onClick={() => void backToSource()}>
             {collects ? "Go back to the answers" : "Go back to the files"}

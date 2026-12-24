@@ -8,6 +8,23 @@ function text(name: string, fallback: string): string {
   return value && value.trim() !== "" ? value.trim() : fallback;
 }
 
+/** An https address, or nothing when the setting is not set. */
+function optionalHttpsUrl(name: string): string | null {
+  const value = text(name, "");
+  if (!value) return null;
+  if (!/^https:\/\/\S+$/.test(value)) throw new Error(`${name} must be an https URL, not "${value}"`);
+  return value;
+}
+
+/** A file served by this app ("/digit-footer.png") or an https address. */
+function imageSource(name: string, fallback: string): string {
+  const value = text(name, fallback);
+  if (!/^(\/[\w./-]+|https:\/\/\S+)$/.test(value)) {
+    throw new Error(`${name} must be a path in this app (/…) or an https URL, not "${value}"`);
+  }
+  return value;
+}
+
 function tileUrl(name: string, fallback: string): string {
   const value = text(name, fallback);
   if (!/^https:\/\/.+\{z\}.*\{x\}.*\{y\}|^https:\/\/.+\{z\}.*\{y\}.*\{x\}/.test(value)) {
@@ -19,6 +36,13 @@ function tileUrl(name: string, fallback: string): string {
 export const config = {
   /** The HCM user id sent as X-User-Id. Not authentication: the API trusts it as sent (see SECURITY.md). */
   userId: text("VITE_USER_ID", "u_demo"),
+
+  /** "Powered by DIGIT": the image DIGIT's own apps show in their footer, kept in this app (public/), and the
+   * page it leads to, only if one is set. */
+  digit: {
+    logoUrl: imageSource("VITE_DIGIT_LOGO_URL", "/digit-footer.png"),
+    homeUrl: optionalHttpsUrl("VITE_DIGIT_HOME_URL"),
+  },
 
   map: {
     streets: {

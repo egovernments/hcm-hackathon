@@ -204,3 +204,29 @@ def test_decide_all(plan: Plan) -> None:
     ]
     assert plan.decide_all(rule, "rejected").json() == {"decided": 0}
     assert plan.decide_all(rule, "edited").status_code == 422
+
+
+# ---------------------------------------------------------------- a depot 0 km away (the KRIM test)
+def test_a_site_zero_km_from_its_depot_is_asked_about(plan: Plan) -> None:
+    """The file says 0 km: the transport would cost nothing. Often the real distance is on a total row."""
+    plan.villages([[A, "Site A", "Kalgoa 1", 900, 0]], more=["Depot distance (km)"])
+    plan.build()
+    issue = open_one(plan, "depot_distance_zero")
+    assert issue is not None and (issue["severity"], issue["field"]) == ("warning", "depot_distance_km")
+    assert issue["message"].startswith(
+        "1 site(s) are 0 km from the depot, so bringing their stock costs nothing: Site A."
+    )
+    assert issue["step"] == "decision"
+    assert plan.finals("Site A", "transport_cost") == [0]
+
+    plan.override("Site A", "depot_distance_km", 25)
+    assert open_one(plan, "depot_distance_zero") is None
+    # 900 people: 450 nets, 9 bales, 5 motorbike trips; 5 x 2 x 25 km x 150 a km x 1.3 on a dirt road
+    assert plan.finals("Site A", "transport_cost") == [48750]
+
+
+def test_zero_km_said_by_the_user_is_kept_without_asking(plan: Plan) -> None:
+    plan.villages([[A, "Site A", "Kalgoa 1", 900, 0]], more=["Depot distance (km)"])
+    plan.build()
+    plan.override("Site A", "depot_distance_km", 0, "The stock is stored at the site")
+    assert open_one(plan, "depot_distance_zero") is None

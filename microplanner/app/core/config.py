@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     # values, perhaps names, are never sent to the AI.
     max_category_values: int = Field(default=50, gt=0)
     boundary_auto_match: float = 92.0
+    # From this score a name is matched without asking if it is the only one that comes close and nothing
+    # (numbers, kind, words) tells them apart: a typo.
+    boundary_auto_typo: float = 88.0
     boundary_suggest: float = 70.0
     # A village whose health area is unknown is compared with every village of the plan's area. Above this
     # many comparisons (about 10 seconds) such villages get no suggestions until the health area is known.

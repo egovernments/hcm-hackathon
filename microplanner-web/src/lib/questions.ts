@@ -30,7 +30,12 @@ export const IMPORTANCE_TONE: Record<Importance, Tone> = { must: "red", importan
 /** These answers change numbers. A new place on the map alone changes none. */
 const CHANGES_NUMBERS = new Set(["set_override", "set_assumption", "add_settlement", "add_site", "move_settlement"]);
 /** Without a ready fix, but what the user enters changes numbers. */
-const ENTERED = new Set(["default_value_used", "village_without_population", "village_not_in_plan"]);
+const ENTERED = new Set([
+  "default_value_used",
+  "depot_distance_zero",
+  "village_without_population",
+  "village_not_in_plan",
+]);
 
 export function importance(issue: Issue): Importance {
   if (issue.severity === "blocking") return "must";
@@ -84,6 +89,7 @@ const ASK: Record<string, string> = {
   calculation_failed: "Which value is missing here?",
   coordinates_far_away: "Are these villages on the wrong place of the map?",
   default_value_used: "Which vehicle do these sites use?",
+  depot_distance_zero: "How far is the depot from these sites?",
   distance_to_old_site: "How far are these villages from their new site?",
   duplicate_settlement: "Is a village in the file two times?",
   formula_without_value: "Some cells have a formula but no number. Is that fine?",
@@ -110,6 +116,7 @@ const ASSUMED_WHAT: Record<string, { ask: string; says: string }> = {
 const BY_HAND: Record<string, string> = {
   coordinates_far_away: "Go on without their places",
   default_value_used: "Keep the usual vehicle for all",
+  depot_distance_zero: "Keep 0 km: the stock is already there",
   distance_to_old_site: "Keep the old distances",
   site_without_position: "Go on without their places",
   too_few_villages_on_map: "Go on without their places",

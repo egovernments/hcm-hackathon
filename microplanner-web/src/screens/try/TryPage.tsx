@@ -38,7 +38,7 @@ export function TryPage({
     <>
       <div className="row page-head">
         <div className="grow">
-          <h1 className="big">Try it out</h1>
+          <h1 className="big">Compare scenarios before finalising</h1>
           <p className="lead flush">
             Change the plan&apos;s figures and see the result at once. Keep a few as scenarios, compare them, and go
             ahead with one. <strong>The plan changes only when you apply.</strong>

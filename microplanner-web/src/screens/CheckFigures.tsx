@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import type { Microplan } from "../api/types";
 import { useCurrency } from "../components/Currency";
 import { ErrorNote, Spinner, useAction, useLoad } from "../components/ui";
+import { Working } from "../components/Working";
 import { changedFigures, keyFigures, tableOf } from "../lib/figures";
 import { formatAmount } from "../lib/money";
 import { go } from "../route";
@@ -51,7 +52,7 @@ export function CheckFigures({
       <h2 className="flush">Check the figures</h2>
       <p className="muted">
         Every number of the plan is made from these, taken from the standard figures. Change any that differ for this
-        campaign; you can still adjust them later with “Try it out”.{" "}
+        campaign; you can still compare other figures at the final check, before the plan becomes final.{" "}
         <button type="button" className="q small" onClick={() => go({ page: "masterData" })}>
           All standard figures
         </button>
@@ -82,6 +83,12 @@ export function CheckFigures({
         </section>
       ))}
       <ErrorNote error={action.error} />
+      {(action.busy || building) && (
+        <Working
+          title="Building the plan…"
+          detail="Every village and site is worked out, compared with the outside data and, if the server has them, with the buildings around each village. That can take up to a minute; you can stay on this page."
+        />
+      )}
       <button className="b gap-above" disabled={action.busy || building} onClick={() => void saveAndBuild()}>
         {action.busy || building
           ? "Building the plan…"
