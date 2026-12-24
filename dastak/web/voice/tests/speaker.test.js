@@ -232,6 +232,34 @@ test('the queue reports how each message went, and failures do not block it', as
   assert.deepEqual(busy, [true, false]);
 });
 
+test('the queue passes on the voice a message was said in (#455)', async () => {
+  const outcomes = [];
+  const queue = new SpeechQueue(
+    async (text) => (text === 'plain' ? 'spoken' : { spoken: 'spoken', voice: 'English India' }),
+    () => {},
+    () => {},
+    (text, spoken, voice) => outcomes.push([text, spoken, voice]),
+  );
+  queue.speak('plain');
+  await queue.speak('voiced');
+  assert.deepEqual(outcomes, [
+    ['plain', 'spoken', undefined],
+    ['voiced', 'spoken', 'English India'],
+  ]);
+});
+
+test('a caller can allow more tries than ATTEMPTS (#455)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const synth = fakeSynth(['error', 'error']);
+  const said = sayWatched(synth, 'Checking', () => false, ATTEMPTS + 1);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.deepEqual((await said).spoken, 'spoken');
+  assert.deepEqual(
+    synth.tries.map((one) => one.attempt),
+    [1, 2, 3],
+  );
+});
+
 test('a message that throws is reported as failed', async (t) => {
   t.mock.method(console, 'error', () => {});
   const outcomes = [];

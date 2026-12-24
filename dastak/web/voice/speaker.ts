@@ -1,6 +1,13 @@
 /** What became of one message. */
 export type Spoken = 'spoken' | 'failed' | 'hushed';
 
+/** How a message went, and the voice that spoke it, for the test log (#455). */
+export interface Said {
+  spoken: Spoken;
+  /** The phone voice's name; several joined by ", " when sentences differed. */
+  voice?: string;
+}
+
 /**
  * One thing said at a time, in the order asked. `onBusy` brackets the whole
  * queue so the microphone is not unmuted between two messages. `onSaid` hears
@@ -15,25 +22,26 @@ export class SpeechQueue {
   private generation = 0;
 
   constructor(
-    private readonly say: (text: string) => Promise<Spoken | void>,
+    private readonly say: (text: string) => Promise<Spoken | Said | void>,
     private readonly cancel: () => void,
     private readonly onBusy: (busy: boolean) => void,
-    private readonly onSaid: (text: string, spoken: Spoken) => void = () => {},
+    private readonly onSaid: (text: string, spoken: Spoken, voice?: string) => void = () => {},
     private readonly quietMs: () => number = () => 0,
   ) {}
 
   speak(text: string): Promise<void> {
     if (!text.trim()) return this.tail;
     return this.enqueue(async (live) => {
-      let spoken: Spoken;
+      let said: Said;
       try {
-        spoken = (await this.say(text)) ?? 'spoken';
+        const answer = (await this.say(text)) ?? 'spoken';
+        said = typeof answer === 'string' ? { spoken: answer } : answer;
       } catch (error) {
         // A message that cannot be said must not block the ones behind it.
         console.error('speech failed:', error);
-        spoken = 'failed';
+        said = { spoken: 'failed' };
       }
-      if (live()) this.onSaid(text, spoken);
+      if (live()) this.onSaid(text, said.spoken, said.voice);
     });
   }
 
@@ -76,7 +84,7 @@ export const START_MS = 2000;
 export const END_MS = 15_000;
 /** Milliseconds allowed per character, for sentences too long for END_MS. */
 export const MS_PER_CHAR = 90;
-/** Tries per sentence before giving up on it. */
+/** Tries per sentence before giving up on it, unless the caller allows more (#455). */
 export const ATTEMPTS = 2;
 
 export interface UtteranceEvents {
@@ -105,16 +113,17 @@ export interface Attempted {
 /**
  * Says one sentence, watching it. Before each try the synth is reset (cancel,
  * resume). A try that does not start within START_MS, or end within END_MS,
- * or reports an error, is cancelled and tried again, up to ATTEMPTS times.
+ * or reports an error, is cancelled and tried again, up to `attempts` times.
  * `hushed` is checked between tries, so a deliberate stop is never retried.
  */
 export async function sayWatched(
   synth: Synth,
   sentence: string,
   hushed: () => boolean,
+  attempts = ATTEMPTS,
 ): Promise<Attempted> {
   const problems: string[] = [];
-  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     if (hushed()) return { spoken: 'hushed', problems };
     const problem = await tryOnce(synth, sentence, attempt);
     if (hushed()) return { spoken: 'hushed', problems };

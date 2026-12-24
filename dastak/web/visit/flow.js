@@ -130,9 +130,11 @@ export class VisitFlow {
             this.answerIn(this.visit, text);
         });
         voice.on('error', (sentence) => void this.sayFailed(sentence));
-        voice.on('said', ({ text, heard }) => {
+        voice.on('said', ({ text, heard, voice: spokenIn }) => {
             if (!heard)
                 this.visit?.unheard.push(text);
+            if (heard && spokenIn)
+                this.visit?.voices.push({ line: text, voice: spokenIn });
             if (text !== this.said)
                 return;
             this.saidHeard = heard;
@@ -309,6 +311,7 @@ export class VisitFlow {
             warned: new Set(),
             said: [],
             unheard: [],
+            voices: [],
             remindersHeard: [],
         };
         this.visit = visit;
@@ -628,6 +631,7 @@ export class VisitFlow {
             frames: visit.frames,
             said: visit.said,
             unheard: visit.unheard,
+            voices: visit.voices,
             result: visit.confirmable?.result ?? visit.previous,
             receipt: answer.body,
         });

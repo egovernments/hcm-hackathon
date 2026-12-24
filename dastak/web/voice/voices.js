@@ -65,3 +65,63 @@ export function describeChoice(voices, lang) {
         ? `phone default (no ${lang} voice installed)`
         : `phone default (the phone listed no voices; asked for ${lang})`;
 }
+/** Tries in the chosen voice before one last try in the phone's default voice (#455). */
+export const CHOSEN_TRIES = 2;
+/** No voice set on the utterance: the phone's default speaks. */
+export const DEFAULT_VOICE_NAME = 'phone default';
+/**
+ * Picks the voice for each try of each line, so every line on every page uses
+ * the campaign's voice (#455). It keeps the last voice list the phone gave:
+ * Android can answer `getVoices()` with nothing before `voiceschanged` and
+ * again while its speech engine restarts.
+ */
+export class VoiceChooser {
+    synth;
+    lang;
+    waitMs;
+    known = [];
+    waited;
+    constructor(synth, lang, waitMs = VOICES_WAIT_MS) {
+        this.synth = synth;
+        this.lang = lang;
+        this.waitMs = waitMs;
+        // Kept listening: the list can change after the first answer.
+        synth.addEventListener('voiceschanged', () => this.voices());
+    }
+    /** The phone's voices now, or the last list it gave. */
+    voices() {
+        const now = this.synth.getVoices();
+        if (now.length)
+            this.known = now;
+        return this.known;
+    }
+    /**
+     * Resolves once the phone has listed its voices, or after `waitMs`. Only the
+     * first call waits; later ones resolve at once, so a phone with no voices
+     * delays only its first line.
+     */
+    ready() {
+        if (!this.lang() || this.voices().length)
+            return Promise.resolve();
+        this.waited ??= loadedVoices(this.synth, this.waitMs).then(() => void this.voices());
+        return this.waited;
+    }
+    /** How many tries a sentence gets: one more when there is a chosen voice to fall back from. */
+    attempts(base) {
+        return this.chosen() ? Math.max(base, CHOSEN_TRIES + 1) : base;
+    }
+    /**
+     * The voice for try `attempt` (from 1): the chosen one, picked afresh each
+     * time so a stale voice object is not reused, for the first CHOSEN_TRIES; the
+     * phone's default after that, or when there is no chosen voice.
+     */
+    forAttempt(attempt) {
+        return attempt <= CHOSEN_TRIES ? this.chosen() : undefined;
+    }
+    chosen() {
+        const lang = this.lang();
+        return lang ? pickVoice(this.voices(), lang) : undefined;
+    }
+}
+/** The name for the test log: the voice's own, or DEFAULT_VOICE_NAME. */
+export const voiceName = (voice) => voice?.name || DEFAULT_VOICE_NAME;
