@@ -55,6 +55,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Run again opens a form with the last run's area and dates and asks for a file type, then runs now or schedules. A large report is no longer accepted on the user's behalf.
 ### Report wording in three languages
 - Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
+- A preview gives each column its heading in the language of the report (`label`), which the screen uses when HCM has no wording. Filter names and listed values have wording too.
 - A native speaker has not checked the French and Portuguese yet.
 ### Change per cycle
 - Coverage by area has an optional column, the change in coverage from the cycle before, in percentage points. It needs the cycle column, is empty in the first cycle shown, and works with sorting, row filters and alerts.

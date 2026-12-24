@@ -86,9 +86,9 @@ export const readable = (code = "") => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-export const labelOf = (t, code) => {
+export const labelOf = (t, code, fallback) => {
   const text = t(code);
-  return text === code ? readable(code) : text;
+  return text === code ? fallback || readable(code) : text;
 };
 
 export const templateName = (t, template) => template.name || labelOf(t, template.titleCode || template.code);

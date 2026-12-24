@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyPatch, buildSpec, readable, rerunSpec, rowLimitOf, runnable, withColumns } from "./reportSpec";
+import { applyPatch, buildSpec, labelOf, readable, rerunSpec, rowLimitOf, runnable, withColumns } from "./reportSpec";
 
 const template = { code: "COVERAGE", sheets: [{ key: "a", columns: ["x", "y", "z"] }] };
 const base = { tenantId: "demo", contextId: "c", template, format: "XLSX", locale: "en_IN" };
@@ -77,4 +77,11 @@ test("run again takes another area, dates and file type, and keeps the rest", ()
 test("run again for every area and the whole campaign sends neither", () => {
   const spec = rerunSpec({ ...lastRun, filters: { date_range: { from: "2026-12-01" } } }, { format: "CSV", areaCode: null, from: "", to: "" });
   expect(spec).toEqual({ templateCode: "COVERAGE", format: "CSV", sheets: lastRun.sheets });
+});
+
+test("a code reads as HCM's wording, else the service's, else its own words", () => {
+  const code = "HCM_REPORT_COLUMN_GAP";
+  expect(labelOf(() => "Gap", code, "Gap to target")).toBe("Gap");
+  expect(labelOf((key) => key, code, "Gap to target")).toBe("Gap to target");
+  expect(labelOf((key) => key, code)).toBe("Gap");
 });

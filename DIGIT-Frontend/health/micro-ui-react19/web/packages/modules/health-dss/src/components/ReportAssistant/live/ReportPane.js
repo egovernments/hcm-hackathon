@@ -100,7 +100,7 @@ const ReportPane = ({
           />
           {kept && (
             <p>
-              <strong>{t(RA.ONLY_ROWS)}:</strong> {`${labelOf(t, kept.column.labelCode)} ${kept.sign} ${kept.value}`}
+              <strong>{t(RA.ONLY_ROWS)}:</strong> {`${labelOf(t, kept.column.labelCode, kept.column.label)} ${kept.sign} ${kept.value}`}
             </p>
           )}
           <HowCalculated
@@ -146,7 +146,7 @@ const ReportPane = ({
             <p className="ra-note">{t(noAlert)}</p>
           ) : (
             <AlertForm
-              column={labelOf(t, measure.labelCode)}
+              column={labelOf(t, measure.labelCode, measure.label)}
               disabled={busy}
               onAlert={(value) => onAlert(specFor(formats[0], patch), measure.code, value)}
             />
