@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Opening a shared report
+- Fixed: "Open" on a "shared with you" notification did not show the report. It now opens in its own campaign, listed and ready to download, or the screen says that the user cannot open it.
+
 ### Report Assistant in Portuguese
 - The Report Assistant has Portuguese wording for every `pt_*` language. A text missing in French or Portuguese reads English. A native speaker has not checked it yet.
 

@@ -286,6 +286,7 @@
   "HCM_RA_ALERT_OFF_COLUMN": "Os alertas precisam de um relatório com uma percentagem, como a cobertura.",
   "HCM_RA_OLDER_REPORTS": "Relatórios mais antigos",
   "HCM_RA_CAMPAIGN_NOT_FOUND": "Não foi possível abrir a campanha de onde veio. Escolha uma para continuar.",
+  "HCM_RA_REPORT_NOT_VISIBLE": "Não pode abrir este relatório. Diz respeito a uma campanha ou área a que não tem acesso, ou já não está disponível.",
   "HCM_RA_SHARE_UNKNOWN": "Não encontrámos estes códigos: {codes}",
   "HCM_RA_SHARE_NONE_FOUND": "Não encontrámos nenhum destes códigos. Verifique-os e tente de novo.",
   "HCM_RA_SHARE_PARTIAL": "Partilhado com {sent} de {total} pessoas. Não entregue a: {names}",
