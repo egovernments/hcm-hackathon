@@ -12,7 +12,7 @@ import { PenalizedTag, Penalty } from "./Penalty.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
 import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, STATUS_ORDER, STATUS } from "../utils/constants.js";
 import { isReported, lateness } from "../utils/rights.js";
-import { areaShort, formatDateTime, formatHappened, timeLeft, timerFor } from "../utils/format.js";
+import { areaShort, formatDeadline, formatHappened, timeLeft, timerFor } from "../utils/format.js";
 import { useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, isCode } from "../services/errors.js";
 
@@ -153,7 +153,7 @@ export function NextStep({ flag, tz, now, time = now, autoStart = false, canPena
   const running = timeLeft(flag, time);
   const lateBy = isReported(flag) ? lateness(flag, time) : null;
   const due = flag.status === "NEW" && flag.ackDueAt ? ["Start by", flag.ackDueAt] : ["Close by", flag.closeDueAt];
-  const deadline = timer && (late ? timer.text : `${due[0]} ${formatDateTime(due[1], tz)}`);
+  const deadline = timer && (late ? timer.text : `${due[0]} ${formatDeadline(due[1], tz)}`);
 
   return (
     <div className={`fw-next ${final ? "done" : ""}`}>

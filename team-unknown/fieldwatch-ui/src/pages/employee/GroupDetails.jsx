@@ -14,7 +14,7 @@ import { FieldWatchService as S } from "../../services/fieldwatch/FieldWatchServ
 import { useSession } from "../../components/Shell.jsx";
 import { useAreaName, useCampaignNow, useGroup, useGroupDecision, useGroups } from "../../hooks/fieldwatch/index.js";
 import { ACTIONS, ACTION_FROM, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, RULE_INFO } from "../../utils/constants.js";
-import { formatDate, formatDateTime, plural, timerFor } from "../../utils/format.js";
+import { formatDate, formatDeadline, plural, timerFor } from "../../utils/format.js";
 import { isReader } from "../../utils/rights.js";
 import "../../styles/groups.css";
 
@@ -188,7 +188,7 @@ function Group({ group, tz, now }) {
           <Card className="fw-lead fw-next-card">
             <div className={`fw-next ${finished ? "done" : ""}`}>
               <h2 ref={heading} tabIndex={-1}>{ask}</h2>
-              {timer && <p className={`due ${late ? "late" : ""}`}>{late ? timer.text : `${due[0]} ${formatDateTime(due[1], tz)}`}</p>}
+              {timer && <p className={`due ${late ? "late" : ""}`}>{late ? timer.text : `${due[0]} ${formatDeadline(due[1], tz)}`}</p>}
               {help && <p className="help">{help}{actions[0] !== "DISMISS" && actions.includes("DISMISS") && " Dismiss them if there is an innocent reason."}</p>}
               {!actions.length && !finished && <Notice tone="info" title="Read only">These flags were reported. They can be read, but no longer changed.</Notice>}
               {skipped.length > 0 && (
