@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### The submission says how each outcome is met
+- `SUBMISSION.md` has a table of the use case outcomes: what is met, what is partly met and what was done instead. It also names Portuguese among the screen languages.
+
 ### The screen has the new summary wording
 - The screen's copy of the service's report wording includes the period and area sentences.
 
