@@ -40,7 +40,7 @@ campaign are replaced. Send `"integratedCampaign": null` to stop merging.
 
 Refused with a 400: a tenant other than the signed-in user's; a source that is missing, cancelled, already
 integrated, being changed by an unfinished child campaign, or without boundaries or
-dates; two sources of the same type or in different hierarchies; a source that does not run between the
+dates; two sources of the same type, or in different hierarchies without `villages`; a source that does not run between the
 given dates; a rule that would have to be guessed.
 
 Cancel or change a source only after the merged campaign is created: every save and retry reads the sources
@@ -49,6 +49,38 @@ newer rules than those already created.
 
 A create still needs its own target file, a name, and a start date in the future: if a source has already
 started, give a later `startDate`.
+
+## Campaigns of different hierarchies
+
+Two hierarchies can hold the same village under different codes. `villages` says which ones are the same:
+
+```jsonc
+"integratedCampaign": {
+  "sourceCampaigns": ["CMP-…-POLIO", "CMP-…-NETS"],       // planned in ADMIN and in HEALTH
+  "villages": [
+    { "boundaryCode": "A01",                              // code in the merged campaign's hierarchy
+      "similarVillage": [{ "hierarchyType": "HEALTH", "boundaryCode": "H01", "confidence": 1 }] },
+    { "boundaryCode": "A02",
+      "similarVillage": [{ "hierarchyType": "HEALTH", "boundaryCode": "H02", "confidence": 0.8854 }] }
+  ]
+}
+```
+
+The merged campaign uses the `hierarchyType` it is given, else the first source's. Before the merge, every
+source in another hierarchy is moved to it: each place it selected is replaced by its similar village, under that
+village's own parents. The rest is the ordinary merge, so A01 above gets both tasks. The source itself
+is not changed.
+
+- `confidence` is how far the two drawn shapes overlap (shared area divided by combined area): 1 for the same shape.
+  Below 0.8 the pair is refused.
+- A place a source covers fully (`includeAllChildren`) may be matched at its own level, for example ward to
+  health area; otherwise its villages are looked up and each needs a match.
+- Refused with a 400: a selected village without a match (it would silently lose its deliveries), a village
+  matched twice, and a `boundaryCode` that is not in the merged campaign's hierarchy.
+- `villages` is saved with the campaign, so later saves merge the same way.
+
+The list does not have to be written by hand: the `villages` in the answer of boundary-crosswalk's `POST /match`
+has this format. That service compares shapes, so it needs boundaries with polygons.
 
 ## Writing it by hand
 
@@ -102,6 +134,7 @@ started, give a later `startDate`.
 - A rule with one cycle gets the task's dates on that cycle.
 
 Code: `service/integratedCampaignService.ts` (loads the sources), `utils/campaignMergeUtils.ts` (merge),
+`utils/similarVillageUtils.ts` (moving a source to another hierarchy),
 `utils/integratedCampaignUtils.ts` (tasks per boundary), `utils/interventionUtils.ts` (field app format),
 `config/models/integratedCampaign.ts`.
 
