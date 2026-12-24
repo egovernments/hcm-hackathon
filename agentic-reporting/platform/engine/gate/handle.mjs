@@ -10,6 +10,7 @@ const AGENT_LIMIT_MS = 45_000; // the agents have 20 seconds of their own; this 
 
 /** The subscriber. It stores what follows from the event and returns; agents work afterwards. */
 export function onEvent(ctx, event) {
+  if (event.data.by_hand && event.source === "gate") return; // a follow-up that a person set has its own reminder (byhand.mjs)
   const rules = ctx.rules.list.filter((r) => appliesTo(r, event));
   if (!rules.length || event.data.catch_up || event.run !== ctx.core.now().run) return;
   for (const rule of rules) ctx.tx(() => (rule.when.each ? eachPlace(ctx, rule, event) : evaluate(ctx, rule, event, event.place)));
@@ -84,7 +85,7 @@ const answeredOf = (actions, m) => requestsOf(actions, m).filter((a) => a.asked 
 function earlier(ctx, rule, event, place, unsure) {
   if (!rule.once_per) return null;
   const item = event.data.item, other = (m) => item && isReport(event) && ![undefined, null, item].includes(ctx.core.get(m.data.event).data.item);
-  const closed = (m) => isReport(event) && ctx.ledger.followUps().some((f) => f.closed && f.chains.includes(m.chain)) && !ctx.ledger.openFollowUps(m.chain).length; // that shortage is over
+  const closed = (m) => isReport(event) && ctx.ledger.followUps().some((f) => f.closed && !f.hand && f.chains.includes(m.chain)) && !ctx.ledger.openFollowUps(m.chain).some((f) => !f.hand); // that shortage is over
   const actions = ctx.ledger.actionsById(), waits = (m) => Boolean(waitingOf(actions, m)), age = (e) => Date.parse(event.at) - Date.parse(e), short = rule.once_per.after_answer_minutes;
   const recent = (m) => { const over = short && requestsOf(actions, m).map((a) => a.approved ?? a.end).at(-1); return over ? age(over.at) < short * 60_000 : Math.abs(age(m.event.data.event_at)) < rule.once_per.hours * 3600_000; };
   const all = ctx.ledger.matches().filter(({ event: m, unsure: was }) => m.data.rule === rule.id && m.run === event.run && !m.data.maybe_repeat_of && !other(m) && !closed(m) && (!rule.once_per.place || m.place === place) && (unsure || !was)).filter((m) => !stuck(actions, m));
@@ -156,10 +157,12 @@ export async function handleMatch(ctx, id) {
     // A person's report never vanishes: the boss sees a "no" on the page, so that a wrong one is noticed.
     if (said === "no" && rule.words) return skip(`Judged "no": ${rule.judge.question}`, { why: "judged" }); // other rules look at the same message; unseen() watches that somebody hears of it
     const off = said === "failed" && withoutModel(ctx, m, rule.id, event.id);
-    // Written by the very person who would be told: nobody hears of a mere "unsure", it stands on the page, also for the next boss up.
-    if (rule.words && said !== "yes" && !off && tellsWriter(ctx, rule, m, event)) return ctx.soon(() => skip("Not clear whether it is about a child's health.", { why: "unclear" }));
-    if (rule.words && said === "unsure") return ctx.soon(() => proposeList(ctx, match, rule, "actions"));
-    if (rule.words && said === "failed") return off ? skip("Nobody has checked this message for illness.", { why: "unchecked" }, "unchecked") : ctx.soon(() => proposeList(ctx, match, rule, "actions"));
+    // Written by the very person who would be told: it stands on the page of the next boss up, who also gets a message, once in each story.
+    if (rule.words && said !== "yes" && !off && tellsWriter(ctx, rule, m, event)) return ctx.soon(() => { if (!QUIET.has(event.type)) tellNextUp(ctx, match, rule, event); return skip("Not clear whether it is about a child's health.", { why: "unclear" }); });
+    // An answer, or what a person typed for a proposal, when it isn't clear: nobody gets a message, it stands on the page and in the story (CONTRACT.md, 57 and 62). A clear sign never comes here.
+    const unclear = () => ctx.soon(() => (QUIET.has(event.type) ? skip("Not clear whether it is about a child's health.", { why: "unclear" }) : proposeList(ctx, match, rule, "actions", undefined, false, true)));
+    if (rule.words && said === "unsure") return unclear();
+    if (rule.words && said === "failed") return off ? skip("Nobody has checked this message for illness.", { why: "unchecked" }, "unchecked") : unclear();
     if (said === "no") return m.data.report ? instead("if_no") : skip(`Judged "no": ${rule.judge.question}`, { why: "judged" });
     if (said !== "yes") return rule.if_unsure ? unsure() : skip("The question couldn't be answered.", { why: "unsure" });
     if (repeat) return ctx.tx(() => joinRepeat(ctx, rule, event, m, repeat));
@@ -197,6 +200,8 @@ function askFirst(ctx, rule, event, facts = {}) {
   if (!ctx.asked.has(key)) ctx.asked.set(key, inTime(ctx, "judge", (signal) => ctx.askJudge(rule.judge.question, event, facts, { rule, cause: event.id, signal }), leftFor(ctx, event)).then((said) => said ?? "failed"));
   return ctx.asked.get(key);
 }
+/** Texts that send no message when it isn't clear whether they are about somebody's health. */
+const QUIET = new Set(["proposal.made", "reply.received"]);
 /** Would the message go to whoever wrote the report? */
 function tellsWriter(ctx, rule, m, event) {
   const performer = performerOf(ctx, rule, m, { kind: "rule", id: rule.id });
@@ -265,11 +270,17 @@ export function tellUnchecked(ctx) {
   }
 }
 /** `early`: everything but the message, which follows once the health question is answered. */
-function proposeList(ctx, match, rule, list, only = () => true, early = false) {
+function proposeList(ctx, match, rule, list, only = () => true, early = false, unclear = false) {
   const by = { kind: "rule", id: rule.id }, m = match.event, performer = performerOf(ctx, rule, m, by);
   entriesOf(rule, list).forEach((entry, i) => {
     if (!only(entry) || (early && entry.do === MESSAGE)) return;
     const def = ctx.actions.get(entry.do), to = def.reaches ? readerOf(ctx, rule, m, targetOf(ctx, entry, performer, m.place), list) : null;
-    proposeInside(ctx, { action: entry.do, input: def.reaches ? { to: to ? { role: to.role, place: to.place } : { role: entry.to?.slice(5) ?? "nobody", place: m.place } } : {}, by, match, position: `${list}:${i}`, list, early });
+    proposeInside(ctx, { action: entry.do, input: def.reaches ? { to: to ? { role: to.role, place: to.place } : { role: entry.to?.slice(5) ?? "nobody", place: m.place } } : {}, by, match, position: `${list}:${i}`, list, early, unclear });
   });
+}
+/** What the boss wrote isn't clear: the next one up is told, unless the story already holds such a message to them that is out or waits (CONTRACT.md, 57). With nobody above, it only stands on the page. */
+function tellNextUp(ctx, match, rule, event) {
+  const m = match.event, performer = performerOf(ctx, rule, m, { kind: "rule", id: rule.id });
+  const told = (to) => ctx.ledger.actions().some((a) => a.run === m.run && a.proposed.chain === m.chain && a.proposed.data.urgent === "unclear" && a.proposed.data.to?.id === to.id && (a.started ? a.state !== "failed" : a.state === "waiting"));
+  proposeList(ctx, match, rule, "actions", (entry) => { const to = entry.do === MESSAGE && readerOf(ctx, rule, m, targetOf(ctx, entry, performer, m.place), "actions"); return Boolean(to) && !wrote(event, to) && !told(to); }, false, true);
 }

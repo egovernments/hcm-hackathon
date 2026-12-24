@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { openLog } from "../log.mjs";
 import { pick } from "./port.mjs";
 
@@ -81,6 +82,27 @@ test("I'm looking after this: the responsible person and their bosses, one at a 
   const [foreign, unknown] = [await call("district-2", path, {}), await call("district-2", "/api/care/ev_nothing", {})]; assert.equal(foreign.status, 404); assert.equal(foreign.text, unknown.text); assert.equal((await call("district", path, { instead: "x" })).status, 400);
   const taken2 = (await call("district", `/api/chain/${e.chain}`)).json.events.filter((x) => x.type === "report.taken"); assert.deepEqual(taken2.map((x) => x.data.by.role), ["district", "state"]); assert.ok((await call("district", "/api/stories?last=1")).json.stories.some((s) => s.chain === e.chain));
   assert.equal((await call("district", "/api/me")).json.may.care, true); for (const who of ["analyst", "partner", "admin"]) assert.equal((await call(who, "/api/me")).json.may.care, undefined, who);
+});
+test("a proposal by hand: what the page can choose, what would happen, once per key, and nobody outside the area ever reads it", async () => {
+  assert.equal((await call("national", "/api/mode", { mode: "normal" })).status, 200);
+  const what = (key, more) => ({ action: "stock.request", place: HOME, to: { role: "warehouse", place: "Zemebodor/Belepim" }, text: `zqxhand please send more, call 0803 123 4567`, ...(key && { key }), ...more }), post = (who, b, path = "") => call(who, `/api/proposals${path}`, b);
+  const { actions } = (await call("district", "/api/proposals/options")).json, stock = actions.find((x) => x.id === "stock.request"); assert.ok(stock.places.some((x) => x.place === HOME && x.to.some((t) => t.role === "warehouse")));
+  const count = async () => { const db = new DatabaseSync(join(state, "log.db"), { readOnly: true }); try { return db.prepare("select body from events").all().filter((r) => JSON.parse(r.body).type === "proposal.made").length; } finally { db.close(); } }, before = await count();
+  const check = await post("district", what(), "/check"); assert.deepEqual([check.status, check.json.level, check.json.waits_for.role], [200, "ask", "state"], check.text); assert.equal(await count(), before, "a check writes nothing");
+  const one = await post("district", what("by-hand-1")), two = await post("district", what("by-hand-1")); assert.deepEqual([one.status, one.json.state, one.json.waits_for.role], [200, "waiting", "state"], one.text); assert.deepEqual([two.json.action_id, two.json.chain], [one.json.action_id, one.json.chain]); assert.equal(await count(), before + 1);
+  assert.equal((await post("district", what("by-hand-1", { text: "other" }))).status, 409); assert.equal((await post("district", what())).status, 400, "no key"); assert.equal((await post("district", what("by-hand-2", { level: "act" }))).status, 400, "an unknown field"); assert.equal((await post("district", what("by-hand-3", { chain: 7 }))).status, 400);
+  assert.equal((await call("district", "/api/proposals", what("by-hand-4"), { origin: "http://evil.example" })).status, 403);
+  const { chain } = one.json, story = (await call("state", `/api/chain/${chain}`)).json.events, made = story.find((e) => e.type === "proposal.made"); assert.equal(made.data.proposed_by.role, "district"); assert.match(made.data.text, /zqxhand/); assert.equal(made.actor.id, undefined);
+  const reads = ["/api/events?limit=1000", "/api/stories", "/api/approvals", "/api/unseen", "/api/status", `/api/chain/${chain}`];
+  for (const who of ["district", "state", "national", "supervisor-3"]) { assert.equal((await call(who, `/api/chain/${chain}`)).status, 200, who); for (const p of reads) assert.doesNotMatch((await call(who, p)).text, /0803/, `${who} ${p}`); }
+  const unknown = await call("district-2", "/api/chain/ev_nothing");
+  for (const who of ["district-2", "supervisor", "analyst-2", "partner", "partner-2", "admin"]) { // another district, another ward, another state, and roles that are shut out
+    for (const p of reads) assert.doesNotMatch((await call(who, p)).text, /zqxhand/, `${who} ${p}`);
+    const r = await post(who, what(`by-hand-${who}`)), seen = await call(who, `/api/chain/${chain}`); assert.ok([403, 404].includes(r.status), `${who} ${r.text}`); if (seen.status !== 403) assert.equal(seen.text, unknown.text, who);
+    const o = await call(who, "/api/proposals/options"); if (o.status === 200) assert.ok(o.json.actions.every((x) => x.places.every((y) => !y.place.startsWith("Zemebodor/Belepim/Belozu"))), who); else assert.equal(o.status, 403, who);
+    const joined = await post(who, { action: "task.create", place: HOME, text: "x", chain, key: `by-hand-c-${who}` }); assert.ok([403, 404].includes(joined.status), `${who} ${joined.text}`);
+  }
+  assert.equal(await count(), before + 1, "nothing of that is stored");
 });
 test("the status tells 0 from not known, and marks what is simulated", async () => {
   const s = (await call("district", "/api/status")).json; assert.equal(s.today.records.value, 0, "06:00, nobody has started"); assert.ok(s.records_total.value > 100); assert.equal(s.today.sign_ins.stand_in, true);

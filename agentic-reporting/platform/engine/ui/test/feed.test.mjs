@@ -57,3 +57,9 @@ test("a story that began with a count gets its beginning once", async () => {
   r.last().send("log", e("m", "h", "rule.matched"), "k3"); r.last().send("log", e("z", "h", "action.done"), "k4"); await r.settle();
   assert.deepEqual(r.feed.book.stories.get("h").map((x) => x.id), ["h", "m", "z"]); assert.equal(r.asked.filter((p) => p.startsWith("/api/chain/")).length, 1);
 });
+test("what this person hasn't read is fetched when it changes, and stays when it can't be", async () => {
+  const answers = { ...START, "/api/status": { run: "r1", unseen_reports: 1 }, "/api/unseen": { items: [{ why: "unclear", event: e("y", "c", "reply.received") }, { why: "nobody", event: e("c") }] } }, { feed, asked, last, settle } = rig(answers), times = () => asked.filter((x) => x === "/api/unseen").length;
+  await feed.start(); await settle(); assert.deepEqual(feed.answers().map((x) => x.event.id), ["y"]); assert.equal(feed.answers("c").length, 1); assert.equal(feed.answers("d").length, 0);
+  answers["/api/unseen"] = new Error("away"); last().send("log", e("z", "c", "report.seen"), "k3"); last().send("status", { run: "r1", unseen_reports: 1 }); await settle(); assert.deepEqual(feed.answers().map((x) => x.event.id), ["y"], "a failed fetch takes nothing away");
+  last().send("status", { run: "r1", unseen_reports: 0 }); await settle(); assert.deepEqual(feed.unread, []); const n = times(); last().send("status", { run: "r1", unseen_reports: 0 }); await settle(); assert.equal(times(), n);
+});

@@ -18,3 +18,10 @@ test("not for other channels, nothing but true or false, and no field we don't k
   for (const confirmed of ["false", 0, null, {}]) refused(() => send({ confirmed })); for (const more of [{ audio: "x" }, { Confirmed: false }, { from: "0803" }]) refused(() => send(more));
   assert.throws(() => send({ audio: "x" }), /"audio"/); assert.equal(core.read({ type: "report.received" }).length, 0); core.close();
 });
+test("with every answer the engine stores whether the person who was asked gave it, whatever the page sends", () => {
+  const core = createCore({ at: "2026-07-14T09:00:00Z", say() {} }), w = makeWriting(core, { places: () => [HOME] });
+  const report = core.append({ type: "report.received", source: "test", key: "r", stand_in: true, trust: "untrusted", actor: { kind: "person", id: "p", role: "supervisor" }, place: HOME, data: { text: "he looks strange" } });
+  core.append({ type: "action.done", source: "gate", key: "d", stand_in: true, trust: "trusted", actor: { kind: "connector", id: "c" }, place: HOME, cause: report.id, data: { action_id: "a1", to: { role: "district", place: "Zemebodor/Belepim" } } });
+  const asked = (who, more) => core.get(w.reply(demoPerson(who), { action_id: "a1", text: "Thank you, noted", key: who, ...more }).event.id).data.asked;
+  assert.equal(asked("district"), true); for (const who of ["state", "national", "supervisor-3"]) assert.equal(asked(who, { asked: true }), false, who); core.close();
+});

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { busy, written, counts, setViewer, aboutHealth, healthOpen, areaLine, amount, step, steps, standing, story, joined, setLabels, factLabel, notForYou } from "../public/js/words.js";
+import { busy, written, counts, setViewer, areaLine, amount, step, steps, standing, story, joined, setLabels, factLabel, notForYou } from "../public/js/words.js";
 
 let n = 0;
 const ev = (type, data = {}, more = {}) => ({ id: "e" + ++n, chain: "c", type, at: "2026-07-14T09:00:00Z", place: "Z/Belepim/Belozu", data, ...more });
@@ -68,24 +68,10 @@ test("a report read as solved stands out until somebody has seen it", () => {
   const a = act("alerted", "a", { text: "Please read it", told: { role: "district", role_label: "District data officer", place: "Z/Belepim" } });
   assert.equal(standing([a]).word, "To be read"); assert.match(step(a).text, /Nothing was sent/); assert.equal(standing([a, ev("report.seen", { by: {} })]).word, "Seen");
 });
-test("health stays open until its own message is answered", () => {
-  const side = ev("side_effect.reported", {}, { id: "s" }), told = act("done", "h", { health: true }), other = act("done", "o"), reply = (cause) => ev("reply.received", {}, { causes: [cause] });
-  assert.equal(healthOpen([side, told, other]), true); assert.equal(healthOpen([side, told, other, reply(other.id)]), true); assert.equal(healthOpen([side, told, reply(told.id)]), false); assert.equal(healthOpen([side, ev("report.seen")]), false);
-  assert.equal(healthOpen([side, told, reply(told.id), act("proposed", "h2", { health: true })]), true); assert.equal(healthOpen([ev("stock.reported_out")]), false); assert.equal(healthOpen([side, told, reply(told.id), act("proposed", "h4", { health: true, own_answer: true })]), false);
-  const me = { role: "district", place: "Z/B" }, mine = ev("reply.received", { by: me }, { causes: [told.id] });
-  assert.equal(healthOpen([side, told, mine, act("proposed", "h3", { health: true, to: me })]), false); assert.equal(healthOpen([side, told, mine, act("proposed", "h3", { health: true, to: { role: "state", place: "Z" } })]), true);
-});
 test("not sent twice isn't called held back", () => {
   const to = { role_label: "District data officer", place: "Z/B" }, say = (more) => step(act("logged_only", "a", { to, decided_by: "limit", ...more })).text;
   assert.equal(say({ told_by: "x" }), "Not sent: the district data officer in B already got a message about this report");
   assert.match(say({ held_as: "health" }), /The district data officer in B finds the report under/); assert.match(say({}), /collected message/);
-});
-test("health: what a judge didn't confirm isn't claimed", () => {
-  const side = ev("side_effect.reported", {}, { id: "s" }), done = act("done", "h", { rule: "r", health: true }), judged = (answer) => ev("agent.answered", { purpose: "judge", rule: "r", answer });
-  assert.equal(aboutHealth([side]), "yes"); assert.equal(aboutHealth([done]), "unchecked"); assert.equal(aboutHealth([ev("rule.matched", { rule: "r", alert: true }), done]), "yes"); assert.equal(aboutHealth([judged("yes"), done]), "yes"); assert.equal(aboutHealth([judged("unsure"), done]), "maybe"); assert.equal(aboutHealth([ev("stock.reported_out")]), null);
-  const failed = ev("agent.failed", { purpose: "judge", rule: "message-about-health", last: true }), skip = (why) => ev("rule.skipped", { rule: "message-about-health", why });
-  assert.equal(aboutHealth([failed]), "unchecked"); assert.equal(aboutHealth([ev("agent.failed", { ...failed.data, last: false })]), null); assert.equal(aboutHealth([skip("unchecked")]), "unchecked"); assert.equal(aboutHealth([skip("unclear")]), "maybe"); assert.equal(aboutHealth([skip("conditions")]), null);
-  assert.equal(aboutHealth([ev("rule.matched", { rule: "r", alert: true }), done, failed]), "yes"); assert.equal(healthOpen([skip("unchecked")]), true); assert.equal(healthOpen([skip("unchecked"), ev("report.seen")]), false);
 });
 test("a story that waits says for what and for whom", () => {
   const s = story("c", [ev("stock.reported_out", {}, { id: "c" }), act("asked", "a", { to: { role_label: "Warehouse keeper", place: "Z/Belepim" }, waits_for: { role_label: "District data officer", place: "Z/Belepim" } }), act("done", "b", { action: "followup.set" })]);
@@ -121,18 +107,6 @@ test("what a person wrote is shown whatever the type, and read as Core reads it"
   assert.equal(step(ev("something.new", { comment: "vomiting" })).quote, "vomiting"); assert.match(step(ev("something.new", { comment: "vomiting" })).text, /^Something was written in Belozu$/);
 });
 
-test("an unclear answer doesn't bring the red card back, a clear sign in it does", () => {
-  const report = ev("report.received", { text: "A child vomited" }), match = ev("rule.matched", { rule: "message-about-health", health: true, alert: true, report: report.id }, { cause: report.id });
-  const about = { action_id: "h", health: true, to: { role: "district", place: "Z/Belepim" } }, told = ev("action.proposed", about, { cause: match.id }), done = ev("action.done", about, { cause: told.id });
-  const reply = ev("reply.received", { text: "A health worker is on the way", action_id: "h", by: about.to }, { cause: done.id }), again = ev("rule.matched", { rule: "reply-about-health", report: reply.id }, { cause: reply.id }), open = [report, match, told, done];
-  assert.equal(healthOpen(open), true); assert.equal(healthOpen([...open, reply, again]), false);
-  for (const why of ["unclear", "unchecked"]) { assert.equal(healthOpen([...open, reply, again, ev("rule.skipped", { why, report: reply.id }, { cause: again.id })]), false, why); assert.equal(healthOpen([...open, ev("rule.skipped", { why, report: report.id })]), true, why); }
-  assert.equal(healthOpen([...open, reply, again, ev("agent.failed", { purpose: "judge", urgent: true, last: true }, { cause: again.id })]), false);
-  // As the engine writes it: the failed look names the answer in `for`, and its cause is the call.
-  assert.equal(healthOpen([...open, reply, ev("agent.failed", { purpose: "judge", urgent: true, last: true, for: reply.id }, { cause: "the-call" })]), false, "the model failed on the answer");
-  assert.equal(healthOpen([...open, reply, ev("agent.failed", { purpose: "judge", urgent: true, last: true, for: "another-report" }, { cause: "the-call" })]), true, "it failed on a new report");
-  assert.equal(healthOpen([...open, reply, again, ev("action.proposed", { action_id: "up", health: true, to: { role: "state", place: "Z" } }, { cause: again.id })]), true);
-});
 
 test("a story says what is going on, from the first second, and never claims work nobody does", () => {
   const T = Date.parse("2026-12-23T10:00:00Z"), at = (s, type, data = {}, more = {}) => ({ id: type + s, chain: "r", type, recorded_at: new Date(T + s * 1000).toISOString(), data, ...more }), is = (s, list, o) => busy(list, { now: T + s * 1000, ...o });
@@ -185,10 +159,19 @@ test("after the yes the story says so; what else is open keeps its own name", as
     const direct = [asked, ev("x", "action.refused", { yes: true, by: you, reason: "Limit reached." })]; assert.equal(decided(direct)[0].reason, "Limit reached."); assert.equal(standing([...direct, e("f", "action.done", { action_id: "f", action: "followup.set" })]).word, "Not done"); assert.deepEqual(decided([asked, ev("x", "action.refused", { reason: "The agent may not." })]), [], "nobody had answered");
     const unsure = [asked, yes, ev("u", "action.unsure")]; assert.equal(decided([...unsure, ev("s", "action.settled", { by: you, result: "arrived" })])[0].end, "sent"); assert.equal(decided([...unsure, ev("s", "action.settled", { by: you, result: "not_arrived" })])[0].end, "not_arrived"); assert.equal(decided([...unsure, ev("s", "action.settled", { by: you, result: "unknown" })])[0].end, "unsure");
     const later = { ...e("y3", "action.approved", { action_id: "r3", by: you }), at: "2026-07-05T18:20:00Z" }; assert.deepEqual(decided([asked, yes, ev("x", "action.refused", {}), later]).map((o) => o.end), ["stopped", "going"], "the one that didn't go out stays"); assert.equal(inVain([asked, yes, ev("x", "action.refused", {}), e("a3", "action.asked", { action_id: "r4" })]).length, 1, "also while another request is open");
-    assert.deepEqual(unanswered([told, ill]).map((m) => m.name), ["Reply to the message about Belozu", "Reply to the message about somebody's health"]); assert.deepEqual(unanswered([told, ill, e("z", "reply.received", { action_id: "n" })]).map((m) => m.id), ["m"]);
+    assert.deepEqual(unanswered([told, ill]).map((m) => m.name), ["Reply to the message about Belozu", "Reply to the message about somebody's health"]); assert.deepEqual(unanswered([told, ill, e("z", "reply.received", { action_id: "n", asked: true })]).map((m) => m.id), ["m"]);
+    for (const urgent of ["unclear", "not_checked", "health"]) assert.equal(unanswered([e("p", "action.proposed", { action_id: "n", urgent, health: urgent !== "not_checked" }), ill])[0].name, `Reply to the message ${urgent === "health" ? "" : "that may be "}about somebody's health`, "no more than is known");
+    for (const held_as of ["health", "unclear", "not_checked"]) assert.match(step(e("l", "action.logged_only", { held_as, limit_event: "x", to: you })).text, /under "Waiting for you"/, "it stands on the page, in no collected message");
   } finally { setViewer(null); }
 });
 
+test("a proposal by hand names the person by role and place, never an agent", () => {
+  const by = { role: "district", role_label: "District data officer", place: "Z/Belepim" }, boss = { role: "state", role_label: "State programme manager", place: "Z" }, d = { proposed_by: by, waits_for: boss };
+  setViewer(null); assert.equal(step(ev("proposal.made", { proposed_by: by, text: "Please send packs" })).text, "The district data officer in Belepim proposed something by hand"); assert.equal(step(ev("proposal.made", { text: "Please send packs" })).quote, "Please send packs");
+  assert.equal(step(act("asked", "a", d)).text, "The district data officer in Belepim asks the state programme manager in Z for a yes: request stock"); assert.match(step(act("proposed", "a", d)).text, /^Proposed by hand: /);
+  setViewer(by); assert.equal(step(act("asked", "a", d)).text, "You ask the state programme manager in Z for a yes: request stock"); setViewer(null);
+  for (const what of ["proposed", "asked"]) assert.doesNotMatch(step(act(what, "a", d)).text, /agent/i); assert.match(step(act("asked", "a", { ...d, proposed_by: undefined, agent_name: "Stock agent" })).text, /^Stock agent asks /);
+});
 test("an administrator isn't told that the finished reports are made for them; they can't open those either", () => {
   assert.match(notForYou({ role: "partner", role_label: "Partner" }), /finished reports are made for you/);
   const admin = notForYou({ role: "admin", role_label: "Access administrator" });

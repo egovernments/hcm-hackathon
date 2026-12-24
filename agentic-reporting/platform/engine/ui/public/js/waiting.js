@@ -2,7 +2,7 @@
 import { h, set, say, card, quote, alertBox, state, icon } from "./dom.js";
 import { facts, way } from "./facts.js";
 import { get, post } from "./api.js";
-import { who, Who, verb, HEALTH, UNCONFIRMED, deed, missing, amount, step, RESULTS } from "./words.js";
+import { who, Who, verb, HEALTH, UNCONFIRMED, deed, missing, amount, step, RESULTS, startedBy } from "./words.js";
 import { nobodyGets } from "./sending.js";
 import { left, moment, own, freshness } from "./time.js";
 
@@ -11,10 +11,10 @@ const deedOf = (r) => deed(r.action?.id ?? "", r.action?.label, r.to);
 const storyLink = (r, words = "See the whole story") => h("a", { class: "dg-link", href: "#/story/" + encodeURIComponent(r.chain) }, words);
 
 /** Why this person can't answer. The one whose message started the story never may, although the request is addressed to their role. */
-export function notYou(r, person) {
+export function notYou(r, person, events = []) {
   const w = r.waits_for;
   if (!w) return "Somebody else has to answer this.";
-  return person && w.role === person.role && (w.place ?? null) === (person.place ?? null) ? "It began with your own message, so somebody else has to answer. If nobody does in time, the next level up is asked." : `Only ${who(w)} can answer.`;
+  return person && w.role === person.role && (w.place ?? null) === (person.place ?? null) ? "It began with your own message, so somebody else has to answer. If nobody does in time, the next level up is asked." : startedBy(w, events) ? `It began with a message by ${who(w)}, who can't answer it themselves. If nobody does in time, the next level up is asked.` : `Only ${who(w)} can answer.`;
 }
 export function outcome(r) {
   const by = r.answer?.by ? Who(r.answer.by) : null, at = r.answer?.at ? `, ${moment(r.answer.at)}` : "";
@@ -26,15 +26,18 @@ export function outcome(r) {
   return null;
 }
 
+/** A person stands there with role and place, an agent with its name. */
+export const proposedBy = (by) => (by?.person ? who(by) : by?.name ?? "not known");
+
 /** One request. It never changes under the finger: if its contents changed, the buttons go away first. */
 export function request(r, { open, refresh, stopped, source, sending }) {
   let now = r, busy = false;
   const unsure = r.kind === "unsure", time = h("span", { class: "meta" }), box = h("div", { class: "answer" });
   const title = deedOf(r), from = source(r.chain), effect = h("p", { class: "dg-hint" }), back = r.action?.reversible ? "It can be taken back." : "It can't be taken back.", hint = () => say(effect, [back, sending()].filter(Boolean).join(" ")); hint();
   const el = h("details", { class: "dg-card request", open },
-    h("summary", null, h("span", { class: "sum" }, h("b", { class: "dg-h3" }, unsure ? `Did this arrive? ${title}` : `${title}?`), h("span", { class: "meta" }, `Proposed by: ${r.by?.name ?? "not known"}`)), time, icon("down")),
+    h("summary", null, h("span", { class: "sum" }, h("b", { class: "dg-h3" }, unsure ? `Did this arrive? ${title}` : `${title}?`), h("span", { class: "meta" }, `Proposed by: ${proposedBy(r.by)}`)), time, icon("down")),
     h("div", { class: "ask-grid" },
-      h("div", { class: "stack why-part" }, h("h3", { class: "small-head" }, "Why"), h("p", null, r.reason || "The agent gave no reason."),
+      h("div", { class: "stack why-part" }, h("h3", { class: "small-head" }, "Why"), h("p", null, r.by?.person ? "A person proposed this by hand, without the AI. An action like this needs a second person's yes." : r.reason || "The agent gave no reason."),
         r.based_on_untrusted && h("p", { class: "caution" }, icon("warning"), "This rests on what a person wrote. Nobody has checked whether it is right."),
         (r.unconfirmed === true || from?.note) && h("p", { class: "caution" }, icon("warning"), `${UNCONFIRMED}.`),
       ),
@@ -95,6 +98,20 @@ export function request(r, { open, refresh, stopped, source, sending }) {
     news(fresh) { if (busy || outcome(now)) return; if (outcome(fresh)) { now = fresh; draw(); } else if (fresh.contents_hash !== now.contents_hash || fresh.can_answer !== now.can_answer) changed(); } };
 }
 
+const typed = (event) => event.type === "proposal.made";
+/** Over what stands there to be read. "Nobody has acted on" is only said when no answer and nothing unclear is among it. */
+export const toReadTitle = (list) => (list.some((x) => typed(x.event) || ["unclear", "answer"].includes(x.why)) ? "For you to read" : "Reports nobody has acted on");
+/** Why it stands there. An answer is only called an answer: whether it is about health is said only where that is unclear. */
+export const becauseOf = ({ event, why, responsible }) => ({ stopped: "Came in while the engine was stopped", jump: "The replay jumped over it", told: "Read by the engine, nothing done", unclear: typed(event) ? "Typed for a proposal" : event.type === "reply.received" && "An answer to a message", answer: "An answer to a message", nobody: `Not looked at yet${responsible ? `, with ${who(responsible)}` : ""}` })[why];
+/** Marks one report or answer as seen. */
+export function seenButton(event, text, done = () => {}) {
+  const said = h("span", { class: "meta", role: "status" }), b = h("button", { class: "dg-btn", type: "button", "aria-label": `Mark as seen: ${text}`, onclick: async () => {
+    if (b.disabled) return; b.disabled = true;
+    try { await post("/api/unseen/" + encodeURIComponent(event.id), { seen: true }); b.hidden = true; say(said, "Seen"); done(); } catch (e) { b.disabled = false; say(said, e.message); }
+  } }, "Seen");
+  return [b, said];
+}
+
 export function waiting(root, { feed, me }) {
   let cards = [], items = [], shown = new Set(), limit = PAGE, timer, alive = true, asked = 0, owed = false, newReports = false, offered = 0;
   const head = h("h1", { class: "dg-title", tabindex: "-1" }, "Waiting for you"), lead = h("p", { class: "dg-lead" }, "Loading the requests…"), news = h("button", { class: "dg-btn news off", type: "button", disabled: true, onclick: () => load(true) }, "Up to date");
@@ -112,7 +129,7 @@ export function waiting(root, { feed, me }) {
     cards = forMe.slice(0, limit).map((r, i) => request(r, { open: i === 0, refresh: load, stopped, source, sending }));
     say(lead, forMe.length ? (forMe.length === 1 ? `Until you answer, ${missing(forMe[0].action?.id ?? "", forMe[0].to)}.` : `${forMe.length} requests, the most urgent first. Until you answer, they aren't done.`) : "Nothing is waiting for your answer. When an agent needs your yes or no, it appears here.");
     set(mine, cards.map((c) => c.el), forMe.length > limit && h("div", null, h("button", { class: "dg-btn", type: "button", onclick: () => more(forMe) }, `Show ${Math.min(PAGE, forMe.length - limit)} more of ${forMe.length}`)));
-    set(others, rest.length > 0 && card(h("h2", { class: "dg-h2" }, "Waiting for somebody else"), h("ol", { class: "rows" }, rest.map((r) => row(deedOf(r), notYou(r, me.person), h("span", { class: "meta" }, left(r.expires_at)?.text ?? ""), "#/story/" + encodeURIComponent(r.chain))))));
+    set(others, rest.length > 0 && card(h("h2", { class: "dg-h2" }, "Waiting for somebody else"), h("ol", { class: "rows" }, rest.map((r) => row(deedOf(r), notYou(r, me.person, feed.book.stories.get(r.chain)), h("span", { class: "meta" }, left(r.expires_at)?.text ?? ""), "#/story/" + encodeURIComponent(r.chain))))));
     set(earlier, answered.length > 0 && card(h("h2", { class: "dg-h2" }, "Earlier answers"), h("ol", { class: "rows" }, answered.map((r) => { const o = outcome(r); return row(deedOf(r), o?.text, state({ kind: { success: "good", warning: "warn", info: "plain" }[o?.kind] ?? "plain", word: o?.word ?? "Not known" }), "#/story/" + encodeURIComponent(r.chain)); }))));
   }
   /** More cards go below the ones that are there. */
@@ -122,13 +139,10 @@ export function waiting(root, { feed, me }) {
     if (forMe.length > limit) say(foot.firstChild, `Show ${Math.min(PAGE, forMe.length - limit)} more of ${forMe.length}`); else foot.remove();
   }
   function reports(list) {
-    set(old, list.length > 0 && card(h("h2", { class: "dg-h2" }, "Reports nobody has acted on"), h("p", { class: "dg-lead" }, "Please read them and decide yourself whether something is needed. Nothing is sent when you mark one as seen."),
+    set(old, list.length > 0 && card(h("h2", { class: "dg-h2" }, toReadTitle(list)), h("p", { class: "dg-lead" }, "Please read them and decide yourself whether something is needed. Nothing is sent when you mark one as seen."),
       h("ol", { class: "rows" }, list.map(({ event, why, text, responsible, health }) => {
-        const s = text && why === "told" ? { text, quote: step(event).quote } : step(event), because = { stopped: "Came in while the engine was stopped", jump: "The replay jumped over it", told: "Read by the engine, nothing done", unclear: "Nobody was told about it", nobody: `Not looked at yet${responsible ? `, with ${who(responsible)}` : ""}` }[why], said = h("span", { class: "meta", role: "status" }), b = h("button", { class: "dg-btn", type: "button", "aria-label": `Mark as seen: ${s.text}`, onclick: async () => {
-          if (b.disabled) return; b.disabled = true;
-          try { await post("/api/unseen/" + encodeURIComponent(event.id), { seen: true }); b.hidden = true; say(said, "Seen"); } catch (e) { b.disabled = false; say(said, e.message); }
-        } }, "Seen");
-        return h("li", { class: "row" }, h("span", { class: "row-main" }, health && h("span", { class: "health-mark" }, icon("warning"), why === "unclear" ? HEALTH.maybe : "May be about a child's health"), h("b", { class: "whole" }, s.text), s.quote && h("span", { class: "row-sub clamp" }, s.quote), h("span", { class: "meta" }, [because, step(event).note, moment(event.at)].filter(Boolean).join(", ")), h("span", null, storyLink(event))), h("span", { class: "row-side" }, b, said));
+        const s = text && why === "told" ? { text, quote: step(event).quote } : step(event), because = becauseOf({ event, why, responsible });
+        return h("li", { class: "row" }, h("span", { class: "row-main" }, health && h("span", { class: "health-mark" }, icon("warning"), why === "unclear" ? HEALTH.maybe : "May be about a child's health"), h("b", { class: "whole" }, s.text), s.quote && h("span", { class: "row-sub clamp" }, s.quote), h("span", { class: "meta" }, [because, step(event).note, moment(event.at)].filter(Boolean).join(", ")), h("span", null, storyLink(event))), h("span", { class: "row-side" }, seenButton(event, s.text, () => feed.read(true))));
       }))));
   }
   /** Events one part of the engine failed on again and again. Only national and state can decide about them. */

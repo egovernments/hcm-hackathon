@@ -1,7 +1,9 @@
 // What is true now, whether something needs this person, and what is happening. Nothing in the list moves by itself: news waits behind a button.
-import { h, set, say, state, card, icon, alertBox } from "./dom.js";
-import { story, aboutHealth, healthOpen, HEALTH, UNCONFIRMED, joined, areaLine, missing, who, amount, known, place, longPlace, counts, startedBy, MODES, PARTS } from "./words.js";
+import { h, set, say, state, card, icon, alertBox, quote } from "./dom.js";
+import { story, step, stateFor, aboutHealth, healthOpen, HEALTH, UNCONFIRMED, joined, areaLine, missing, who, amount, known, place, longPlace, counts, startedBy, MODES, PARTS } from "./words.js";
 import { caring } from "./care.js";
+import { seenButton } from "./waiting.js";
+import { proposeLink } from "./propose.js";
 import { day, moment, range, ago, own, count, freshness } from "./time.js";
 import { post } from "./api.js";
 
@@ -20,6 +22,8 @@ export function openFor(stories, person) {
   return mine.length === 1 ? mine[0] : null;
 }
 /** The latest message to this person that collects what a limit held back, for a day. It says "Open Campaign live to see all of them", so it must be found here at once. */
+// The total up to now in the replay, not of the whole campaign: the reports show that one, and it is larger.
+export const totalWords = (v) => known(v) ? `${amount(v)} since the campaign began` : "Total not known";
 export function heldFor(stories, person, now) {
   const mine = [...stories.values()].flat().filter((e) => e.type === "action.done" && e.data?.collected && e.data.to?.role === person?.role && (e.data.to.place ?? null) === (person.place ?? null) && !(Date.parse(now) - Date.parse(e.at) > 86400000));
   return mine.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1) ?? null;
@@ -29,15 +33,24 @@ const pressing = (s) => (!s.healthOpen ? 0 : { yes: 3, maybe: 2, unchecked: 1 }[
 
 /** How many reports about somebody's health nobody has answered: { sure, maybe }. While there is one, no page says that nothing needs anybody. */
 export const unansweredHealth = (stories) => { const all = stories.filter(([, events]) => healthOpen(events)).map(([, events]) => aboutHealth(events)), sure = all.filter((x) => x === "yes").length; return { sure, maybe: all.length - sure }; };
+/** `list`: what stands there to be read, or null as long as it isn't known. That the engine did nothing is only said of reports it did nothing about. */
+const unread = (n, list) => {
+  const one = n === 1, unclear = (list ?? []).filter((x) => x.why === "unclear").length;
+  if (list?.length && list.every(isAnswer)) return `${one ? "It stands" : "They stand"} above in ${one ? "its" : "their"} own words. Please read ${one ? "it" : "them"} and decide yourself whether something is needed.`;
+  if (unclear >= n) return `It isn't clear whether ${one ? "this is" : "they are"} about a child's health. Please read ${one ? "it" : "them"}.`;
+  return !list || unclear || list.some((x) => isAnswer(x) || x.answered) ? `Please read ${one ? "it" : "them"} and decide yourself whether something is needed.` : `The engine did nothing about ${one ? "it" : "them"}.`;
+};
+const isAnswer = (x) => x.event?.type === "reply.received";
 /** The first sentence of the page: { title, text, button, urgent }. */
-export function needs(status, open, health = { sure: 0, maybe: 0 }) {
+export function needs(status, open, health = { sure: 0, maybe: 0 }, list = null) {
   const n = status.waiting_for_me, reports = status.unseen_reports || 0;
   const old = reports ? `${reports === 1 ? "1 report is" : `${reports} reports are`} also there for you to read.` : "";
   if (status.log?.ok === false) return { title: "The engine can't act at the moment", text: "Its record is damaged or can't be written. Nobody acts on what arrives now.", button: "See what is waiting", urgent: false };
   if (n == null) return { title: "Not known whether something needs you", text: "The engine doesn't say at the moment how many requests are waiting.", button: "See what is waiting", urgent: false };
   if (n > 0) return { title: n === 1 ? "1 request needs your answer" : `${n} requests need your answer`, urgent: true, button: n === 1 ? "Answer it" : "Answer them",
     text: [n === 1 && open ? `Until you answer, ${missing(open.action, open.to)}.` : n === 1 ? "Until you answer, it isn't done." : "Until you answer, they aren't done.", old].filter(Boolean).join(" ") };
-  if (reports) return { title: reports === 1 ? "1 report is there for you to read" : `${reports} reports are there for you to read`, text: "The engine did nothing about " + (reports === 1 ? "it." : "them."), button: reports === 1 ? "Read it" : "Read them", urgent: true };
+  const what = list?.length && list.every(isAnswer) ? "answer" : "report";
+  if (reports) return { title: reports === 1 ? `1 ${what} is there for you to read` : `${reports} ${what}s are there for you to read`, text: unread(reports, list), button: reports === 1 ? "Read it" : "Read them", urgent: true };
   const left = health.sure + health.maybe, about = health.maybe ? "may be about a child's health" : left === 1 ? "is about a child's health" : "are about a child's health";
   if (left) return { title: left === 1 ? "1 health report is unanswered" : `${left} health reports are unanswered`, text: `${left === 1 ? "It" : "They"} ${about}. No request needs your answer.`, button: null, urgent: false };
   if (status.unseen_reports == null) return { title: "No request needs your answer", text: "Whether there are reports for you to read isn't known at the moment.", button: null, urgent: false };
@@ -82,8 +95,17 @@ export function live(root, { feed, me }) {
   let shown = new Map(), order = [], fresh = new Set(), limit = PAGE, drawn = false, allUrgent = false, allUnclear = false;
 
   const control = me.may.mode || me.may.clock ? controls(feed, me) : null;
-  set(root, urgent, unclear,
-    card(h("div", { class: "ask-row" }, h("div", null, head, sub), go), pulseBox, heldBox),
+  // An answer to this person stands at the top, in its own words, until they mark it as seen. Only what is certainly about a child's health comes before it: many answers must not push that off the screen. Only a new list draws it again.
+  const answersTitle = h("h2", { class: "dg-h2", tabindex: "-1" }), answersList = h("ol", { class: "rows" }), answers = card(answersTitle, answersList); answers.classList.add("answers"); answers.hidden = true;
+  let answered = "";
+  function answersDrawn() {
+    const all = feed.answers(), sign = all.map((x) => x.event.id).join(); if (sign === answered) return false;
+    answered = sign; answers.hidden = !all.length; say(answersTitle, all.length === 1 ? "An answer for you to read" : `${all.length} answers for you to read`);
+    set(answersList, all.map(({ event }) => { const s = step(event); return h("li", { class: "row" }, h("span", { class: "row-main" }, h("b", { class: "whole" }, s.text), s.quote && quote(s.quote, event.data), h("span", { class: "meta" }, moment(event.at)), h("span", null, h("a", { class: "dg-link", href: "#/story/" + encodeURIComponent(event.chain) }, "See the whole story"))), h("span", { class: "row-side" }, seenButton(event, s.text, () => { answersTitle.focus(); feed.read(true); }))); }));
+    return true;
+  }
+  set(root, urgent, answers, unclear,
+    card(h("div", { class: "ask-row" }, h("div", null, head, sub), h("div", { class: "ask-side" }, go, proposeLink())), pulseBox, heldBox),
     card(h("div", { class: "head-row" }, h("h2", { class: "dg-h2" }, "Today so far"), span),
       h("div", { class: "figs" }, [...cells].map(([, c]) => h("dl", null, h("dt", null, c.label), c.value, c.tag))), note, byArea),
     card(h("div", { class: "head-row fixed" }, title, news), heard, none, list, more),
@@ -113,7 +135,7 @@ export function live(root, { feed, me }) {
   function row(s, marked, care = !marked) {
     return h("li", null, h("a", { class: "row", href: "#/story/" + encodeURIComponent(s.chain) },
       h("span", { class: "row-main" }, marked && s.health && h("span", { class: s.health === "yes" ? "health-mark" : "health-mark maybe" }, icon("warning"), HEALTH[s.health]), h("b", null, s.title), ((s.latest && s.latest !== s.state.word) || s.again > 0 || s.unconfirmed) && h("span", { class: "row-sub" }, [s.unconfirmed && UNCONFIRMED, s.latest !== s.state.word && s.latest, s.again > 0 && !s.latest.startsWith("Reported again") && `Reported again, ${s.again === 1 ? "once" : `${s.again} times`}`].filter(Boolean).join(" · "))),
-      h("span", { class: "row-side" }, state(s.state), !marked && !s.duty && s.told && h("span", { class: "meta" }, `To ${who(s.told)}`), s.duty && h("span", { class: "meta" }, `With ${who(s.duty)}`), h("span", { class: "meta" }, fresh.has(s.chain) && h("b", { class: "new" }, "New "), range(s.from, s.to)))), care && caring(s, me, () => { if (feed.status) status(); }));
+      h("span", { class: "row-side" }, state(stateFor(s, feed.answers(s.chain).length > 0)), !marked && !s.duty && s.told && h("span", { class: "meta" }, `To ${who(s.told)}`), s.duty && h("span", { class: "meta" }, `With ${who(s.duty)}`), h("span", { class: "meta" }, fresh.has(s.chain) && h("b", { class: "new" }, "New "), range(s.from, s.to)))), care && caring(s, me, () => { if (feed.status) status(); }));
   }
   /** Who looks after a child is shown at once; the words change in their place, nothing moves. */
   function taken(e) {
@@ -132,7 +154,7 @@ export function live(root, { feed, me }) {
   function status() {
     const s = feed.status;
     if (!s) { say(head, "Loading what is happening now…"); go.hidden = true; pulseBox.hidden = true; return; }
-    const now = needs(s, openFor(feed.book.stories, me.person), unansweredHealth(listed())), h2 = health(s.parts);
+    const now = needs(s, openFor(feed.book.stories, me.person), unansweredHealth(listed()), feed.unread?.map((x) => ({ ...x, answered: Boolean(feed.book.stories.get(x.event.chain)?.some((e) => e.type === "reply.received")) }))), h2 = health(s.parts);
     say(head, now.title); say(sub, now.text); go.hidden = !now.button; pulseBox.hidden = false;
     say(go, now.button ?? ""); go.classList.toggle("dg-btn-primary", now.urgent);
     const stopped = !MODES[s.mode?.value] || s.mode.value === "stopped", kind = h2.fine && !stopped ? "success" : "warning";
@@ -150,7 +172,7 @@ export function live(root, { feed, me }) {
       if (k !== "records" && Boolean(c.tag.firstChild) !== marked) set(c.tag, marked && simulated());
     }
     notes();
-    say(total, known(s.records_total) ? `${amount(s.records_total)} in the campaign` : "Total not known");
+    say(total, totalWords(s.records_total));
     // The areas that have been silent longest come first; one nobody has heard from is not known, not left out.
     const list = [...(s.last_data_by_place ?? [])].sort((a, b) => (Date.parse(a.value) || 0) - (Date.parse(b.value) || 0)), words = JSON.stringify(list.map((x) => [x.place, x.value, x.stand_in]));
     byArea.hidden = !list.length || t.work_day === false; // on a day without work, silence says nothing
@@ -166,8 +188,9 @@ export function live(root, { feed, me }) {
       ...FIGURES.filter(([k]) => !known(t[k]) && t[k]?.reason).map(([k, label]) => `${label}: not known. ${t[k].reason}`)].filter(Boolean).join(" "));
     note.hidden = !note.textContent;
   }
-  draw(); status();
+  answersDrawn(); draw(); status();
   return {
+    unread: () => { if (answersDrawn()) rows(); if (feed.status) status(); },
     stories: (e) => { if (e.detail?.fresh || !drawn) draw(); else { if (e.detail?.event?.type === "report.taken") taken(e.detail.event); waiting(); } if (feed.status) status(); },
     status, link: waiting,
   };

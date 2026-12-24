@@ -8,7 +8,7 @@ import { check, factsIn, fitting, languages, matter, matters, patterns, render }
 
 const place = "Zemebodor/Belepim/Belozu", at = "2026-07-14T08:00:00Z";
 const facts = { "stock.balance": { value: 1240, unit: "doses", as_of: at }, "sync.last_up": { value: at, unit: null, as_of: at }, "coverage.today": { value: 41.27, unit: "percent", as_of: at }, "coverage.campaign": { value: 71.5, unit: "percent", as_of: at }, "refusals.today": { value: 1, unit: "refusals", as_of: at }, "side_effects.today": { value: 4, unit: "reports", as_of: at } };
-const values = { count: 1234, list: "medicine ran out (Belozu)" }, noPlace = /^(not-checked-for-illness|health-flood|not-checked-flood|request-also-waits|request-waits|not-confirmed|not-confirmed-some)(-more)?$/;
+const values = { count: 1234, list: "medicine ran out (Belozu)" }, noPlace = /^(not-checked-for-illness|health-flood|unclear-flood|not-checked-flood|request-also-waits|request-waits|not-confirmed|not-confirmed-some)(-more)?$/;
 
 test("every pattern in every language is filled completely and fits into a message", () => {
   for (const { id } of patterns) for (const language of Object.keys(languages)) {
@@ -54,6 +54,9 @@ test("the sentence about somebody's health is for rules only: no agent, so no mo
 test("count and list come from the gate only, and only into sentences no model can choose", () => {
   assert.equal(render({ pattern: "held-back-more", place, language: "en", values }).text, "Too many messages in one hour, so these were held back: medicine ran out (Belozu), and 1,234 more. Open Campaign live to see all of them.");
   assert.equal(render({ pattern: "health-flood", place, values: undefined }).text, "More than 20 reports about children's health in the last hour. Please open the page.");
+  // Unclear reports are never said to be about health
+  assert.equal(render({ pattern: "unclear-flood", place, values: undefined }).text, "More than 20 reports in the last hour where it isn't clear whether they are about somebody's health. Please open the page.");
+  assert.equal(render({ pattern: "unclear-flood-more", place, values: { count: 34 } }).text, "34 reports in the last hour where it isn't clear whether they are about somebody's health. Please open the page.");
   for (const v of [undefined, {}, { list: "x" }, { list: "x", count: 1.5 }, { list: "x", count: "2" }, { list: " ", count: 2 }, { list: "x", count: -1 }]) assert.throws(() => render({ pattern: "held-back-more", place, values: v }), /not known/);
   assert.equal(render({ pattern: "held-back", place, values: { list: "$& {place} {count}" } }).text.includes("$& {place} {count}"), true, "the list is put in as it is");
   const spoiled = parse(readFileSync(join(import.meta.dirname, "../patterns.yaml"), "utf8")); for (const l of ["en", "fr", "hi"]) spoiled.patterns.find((p) => p.id === "stock-out-low").says[l] = "{list}"; assert.throws(() => check(spoiled), /only the gate may fill/);

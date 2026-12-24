@@ -6,6 +6,7 @@ import { reached } from "./limits.mjs";
 import { entriesOf } from "./rules.mjs";
 import { expiry, hashOf, performerOf, proposeInside, readerOf, targetOf } from "./propose.mjs";
 import { isAgent, personId } from "./rights.mjs";
+import { proposerOf } from "./byhand.mjs";
 import { startInside } from "./deliver.mjs";
 
 export const RESULTS = ["arrived", "not_arrived", "unknown"];
@@ -16,8 +17,8 @@ export const currentHash = (a) => a.last?.data.contents_hash ?? hashOf(a.propose
 export const waitsFor = (ctx, a) => a.last?.data.waits_for ?? bossOf(ctx, a);
 function bossOf(ctx, a) {
   const m = ctx.ledger.match(a.proposed.cause)?.event, limit = !m && ctx.core.get(a.proposed.cause);
-  const p = m ? performerOf(ctx, ctx.rules.get(m.data.rule) ?? {}, m, a.proposed.data.by) : limit?.data.by;
-  const b = p && ctx.directory.find(p.reports_to.role, p.reports_to.place);
+  const p = m ? performerOf(ctx, ctx.rules.get(m.data.rule) ?? {}, m, a.proposed.data.by) : proposerOf(ctx, a) ?? limit?.data.by;
+  const b = p?.reports_to && ctx.directory.find(p.reports_to.role, p.reports_to.place);
   return b && { role: b.role, role_label: b.role_label, place: b.place };
 }
 
@@ -26,6 +27,7 @@ export function mayAnswer(ctx, a, who) {
   const no = (code, text) => ({ ok: false, code, text }), person = ctx.rights.person(who), want = waitsFor(ctx, a);
   if (isAgent(who) || ctx.agents.some((x) => x.id === personId(who))) return no("role", "Only a person can answer.");
   if (!person.ok) return no("role", person.text);
+  if (a.proposed.actor.kind === "person" && a.proposed.actor.id === personId(who)) return no("own", "You proposed this yourself, so somebody else has to answer.");
   if (!ctx.rights.covers(who, a.proposed.place)) return no("area", "This is outside your area.");
   if (!want || person.role !== want.role || !ctx.rights.covers(who, want.place)) return no("role", "This waits for somebody else.");
   const can = ctx.rights.may(who, ctx.actions.get(a.proposed.data.action)?.policy_action, want.place, a.proposed.campaign);
@@ -65,16 +67,16 @@ function approve(ctx, a, { no, write }) {
   if (mode === "log_only") return no("mode", "The engine only writes down what it would do. The request stays open.");
   const p = a.proposed.data, m = ctx.ledger.match(a.proposed.cause)?.event, rule = m && ctx.rules.get(m.data.rule), def = ctx.actions.get(p.action), to = p.to && ctx.directory.find(p.to.role, p.to.place);
   // A collected message has no match: it follows from the limit, and its text is the gate's own.
-  const held = !m && ctx.core.get(a.proposed.cause).data.by, performer = held ? { ...held, kind: "rule", name: held.agent_name } : rule && performerOf(ctx, rule, m, p.by);
+  const hand = proposerOf(ctx, a), held = !m && !hand && ctx.core.get(a.proposed.cause).data.by, performer = hand ? hand : held ? { ...held, kind: "rule", name: held.agent_name } : rule && performerOf(ctx, rule, m, p.by);
   const now = { ...p, to, connector: def?.connector === "recipient" ? to?.channel : def?.connector };
   if (hashOf(now, a.last.data.expires_at) !== a.last.data.contents_hash) return write("action.refused", { reason: "The contents have changed since the question was asked.", changed: [] });
-  const entry = held ? { level: "act" } : entriesOf(rule, p.list).find((e) => e.do === p.action && (!def.reaches || readerOf(ctx, rule, m, targetOf(ctx, e, performer, m.place), p.list)?.id === to?.id));
+  const entry = hand ? null : held ? { level: "act" } : entriesOf(rule, p.list).find((e) => e.do === p.action && (!def.reaches || readerOf(ctx, rule, m, targetOf(ctx, e, performer, m.place), p.list)?.id === to?.id));
   const input = { ...(p.to && { to: { role: p.to.role, place: p.to.place } }), place: p.place, text: p.text, ...Object.fromEntries(p.fields.map((f) => [f.key, f.value])) };
-  const d = decide(ctx, { action: p.action, input, to, performer, entry, place: p.place, campaign: a.proposed.campaign, untrusted: a.proposed.based_on_untrusted, facts: p.facts, facts_used: p.facts_used, ownText: held || p.list !== "actions" || Boolean(p.pattern), freeText: p.by.kind === "agent" && p.list === "actions" && !p.pattern });
+  const d = decide(ctx, { byHand: Boolean(hand), action: p.action, input, to, performer, entry, place: p.place, campaign: a.proposed.campaign, untrusted: a.proposed.based_on_untrusted, facts: p.facts, facts_used: p.facts_used, ownText: held || hand || p.list !== "actions" || Boolean(p.pattern), freeText: p.by.kind === "agent" && p.list === "actions" && !p.pattern });
   if (rank(d.level) < rank("ask")) return write("action.refused", { reason: `This is no longer allowed. ${d.why}`, decided_by: d.decided_by, changed: [] });
 
   const event = m && ctx.core.get(m.data.event), v = m && verdict(ctx, rule, { place: m.place, event });
-  const over = held ? false : p.list === "actions" ? v.verdict !== "yes" : Boolean(rule.check?.length) && v.verdict === "yes";
+  const over = held || hand ? false : p.list === "actions" ? v.verdict !== "yes" : Boolean(rule.check?.length) && v.verdict === "yes";
   if (over) {
     const done = write("action.refused", { reason: "The situation has changed.", decided_by: "rule", changed: v.facts });
     if (p.list === "if_unsure") evaluate(ctx, rule, event, m.place, { afresh: a.id });
@@ -109,6 +111,7 @@ export function askAgain(ctx, { asked, who, contents_hash }) {
     if (contents_hash !== currentHash(a)) return no("changed", "The request has changed since it was shown. Please read it again.");
     if (a.next) { const n = ctx.ledger.action(a.next); return n.asked ?? n.end; }
     const match = ctx.ledger.match(a.proposed.cause), p = a.proposed.data;
+    if (p.proposed_by) return no("answered", "A person proposed this by hand. They can propose it again.");
     if (!match || a.run !== ctx.core.now().run) return no("expired", "This belongs to an earlier replay.");
     if (ctx.mode() === "stopped") return no("stopped", "The engine is stopped.");
     return proposeInside(ctx, { action: p.action, input: { ...(p.to && { to: { role: p.to.role, place: p.to.place } }), text: p.text }, by: p.by, match, callerLevel: "ask", list: p.list, facts: p.facts, facts_used: p.facts_used, position: p.position, again_of: a.id, rendered: p.pattern && { text: p.text, pattern: p.pattern, language: p.lang, native_read: p.native_read } }).event;

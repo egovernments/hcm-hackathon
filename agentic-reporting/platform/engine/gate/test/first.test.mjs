@@ -28,7 +28,7 @@ test("only the judge can tell, with 300 other questions queued: given up within 
   let running = 0, child, gaveUp = null, told = null; const line = []; // four at once, like the real line for the model, but far too slow for 300
   const judge = (q, e, f, { signal } = {}) => new Promise((done) => { const go = () => { running++; setTimeout(() => { running--; line.shift()?.(); done(/health/.test(q) ? "no" : "yes"); }, 400); }; signal?.addEventListener("abort", () => { if (/health/.test(q) && e.id === child?.id) gaveUp ??= Date.now(); const i = line.indexOf(go); if (i >= 0) { line.splice(i, 1); done("failed"); } }); running < 4 ? go() : line.push(go); });
   const onPage = () => w.gate.unhandled(people.district).items.some((x) => JSON.stringify(x).includes(child.id));
-  const send = (m) => { if (/More than 20 reports about children's health/.test(m.body)) told ??= Date.now(); return { ok: true, id: "x" }; };
+  const send = (m) => { if (/More than 20 reports in the last hour where it isn.t clear/.test(m.body)) told ??= Date.now(); return { ok: true, id: "x" }; };
   const w = world({ core: onDisk(), judge, send }); w.balance(12); for (let i = 0; i < 300; i++) w.add("report.received", { text: `hello ${i}` }, person);
   child = w.add("report.received", { text: "he looks strange" }, person); let out = null; const since = (at) => (at === null ? null : at - Date.parse(child.recorded_at)), outcomes = () => w.core.read({ type: ["action.logged_only", "action.started"], limit: 5000 }).filter((x) => x.chain === child.chain && x.data.health);
   for (const end = Date.now() + 90_000; out === null && Date.now() < end;) { const [e] = outcomes(); if (e) out = Date.parse(e.recorded_at); else await new Promise((r) => setTimeout(r, 200)); }

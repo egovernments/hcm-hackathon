@@ -45,6 +45,8 @@ export function createRights({ tenant = "HCMDEMO", file = POLICY_FILE, own = () 
   }
   return {
     person, may, maySee,
+    /** Do they belong to the organisation whose campaign this is? */
+    ours: (who) => claimsOf(who)?.tenant === tenant,
     /** Claims for a system agent or a rule: its one role, its one place. */
     claimsFor: ({ id, role, place }) => ({ tenant, preferred_username: `${AGENT}${id}`, realm_access: { roles: [role] }, areas: [place], campaigns: ["*"] }),
     /** Rights towards the engine itself, until the policy knows them (actions.yaml, `rights`). */

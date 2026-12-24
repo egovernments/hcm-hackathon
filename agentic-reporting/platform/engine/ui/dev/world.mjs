@@ -30,7 +30,7 @@ export function makeWorld({ scene = "day", pace = 500, soonMs = 20000 } = {}) {
   const agent = { agent: "stock-belepim", agent_name: "Stock agent, Belepim" };
 
   const isRequest = (e, more = {}) => {
-    const d = e.data, r = { id: e.id, action_id: d.action_id, kind: "ask", state: "waiting", chain: e.chain, asked_at: e.at, expires_at: real(30), action: { id: d.action, label: d.label, connector: d.connector, audience: "outside_area", reversible: false }, by: { name: d.agent_name }, to: d.to, text: d.text, fields: [], reason: "12 doses are enough for about an hour. The store in Belepim had 400 on the morning of 14 July.", facts: facts(), based_on_untrusted: e.based_on_untrusted, waits_for: DISTRICT, answer: null, ...more };
+    const d = e.data, r = { id: e.id, action_id: d.action_id, kind: "ask", state: "waiting", chain: e.chain, asked_at: e.at, expires_at: real(30), action: { id: d.action, label: d.label, connector: d.connector, audience: "outside_area", reversible: false }, by: d.proposed_by ? { person: true, ...d.proposed_by } : { name: d.agent_name }, to: d.to, text: d.text, fields: [], reason: "12 doses are enough for about an hour. The store in Belepim had 400 on the morning of 14 July.", facts: facts(), based_on_untrusted: e.based_on_untrusted, waits_for: DISTRICT, answer: null, ...more };
     r.contents_hash = hash([r.action, r.to, r.text, r.fields, r.expires_at]); requests.set(r.id, r); return r;
   };
   const doing = (action, label, to, text, connector, id = randomUUID()) => ({ action_id: id, action, label, agent_name: agent.agent_name, to, text, connector, level: "act", decided_by: "rule" });
@@ -70,7 +70,7 @@ export function makeWorld({ scene = "day", pace = 500, soonMs = 20000 } = {}) {
     put("rule.matched", { rule: "silent-place", title: "A ward has sent nothing up for a day" }, { ...at3, cause: chain });
     const ask = { ...doing("message.staff", "Send a message to a colleague", SUPER(PLACES[3]), "Mavimorno n'a rien envoyé depuis 26 heures. Merci de vérifier les téléphones et le réseau sur place.", "sms"), lang: "fr", native_read: false };
     put("action.done", ask, { ...at3, cause: last(chain), stand_in: true });
-    put("reply.received", { text: "The network was down since yesterday. Phones are sending again now.", by: SUPER(PLACES[3]) }, { ...at3, cause: last(chain), trust: "untrusted", minutes: 24 });
+    put("reply.received", { text: "The network was down since yesterday. Phones are sending again now.", by: SUPER(PLACES[3]), asked: true }, { ...at3, cause: last(chain), trust: "untrusted", minutes: 24 });
     put("follow_up.closed", { reason: "Records from Mavimorno arrive again." }, { ...at3, cause: last(chain) });
     // Nobody could check it
     const side = put("side_effect.reported", { text: "A child vomited after the medicine and is very tired." }, { place: PLACES[1], trust: "untrusted" }), at1 = { place: PLACES[1] };
@@ -159,9 +159,12 @@ export function makeWorld({ scene = "day", pace = 500, soonMs = 20000 } = {}) {
         const old = keys.get(input.key); if (old) return ok({ event: old, new: false, masked: false }, 202);
         const text = input.text.replace(/\+?\d[\d ]{7,}\d/g, "[number removed]"), masked = text !== input.text; let e;
         if (name === "capture") e = mode === "stopped" ? put("report.received", { text, channel: input.channel, ...("confirmed" in input && { confirmed: input.confirmed }) }, { place: input.place, trust: "untrusted" }) : (/^Still /.test(text) && second(text, input.place, input.channel)) || shortage(text, input.place, input.channel, undefined, input.confirmed);
-        else { const to = log.find((x) => x.type === "action.done" && x.data?.action_id === input.action_id); if (!to) return null; e = put("reply.received", { text, by: to.data.to, action_id: input.action_id }, { place: to.place, cause: to.id, trust: "untrusted" }); soon(() => put("follow_up.closed", { reason: "The answer says that the medicine arrived." }, { place: to.place, cause: e.id })); }
+        else { const to = log.find((x) => x.type === "action.done" && x.data?.action_id === input.action_id); if (!to) return null; const asked = to.data.to?.role === w.role && (to.data.to.place ?? null) === (w.place || null); e = put("reply.received", { text, by: who(w.role, w.role_label, w.place || null), asked, action_id: input.action_id }, { place: to.place, cause: to.id, trust: "untrusted" });
+          if (/do not like|with him/.test(text)) { unseen.push({ to: to.data.proposed_by ?? DISTRICT, event: e, ...(/do not like/.test(text) ? { why: "unclear", text: "Not clear whether it is about a child's health." } : { why: "answer" }) }); tell(null); return ok({ event: { id: e.id, chain: e.chain }, new: true, masked }, 202); }
+           soon(() => put("follow_up.closed", { reason: "The answer says that the medicine arrived." }, { place: to.place, cause: e.id })); }
         const event = { id: e.id, chain: e.chain }; keys.set(input.key, event); return ok({ event, new: true, masked, ...(scene === "parked" ? { warning: "The engine's record is damaged. Your message is saved, but nobody acts on it." } : {}) }, 202);
       }
+      if (name === "proposals") return byHand(id, input, w, ok, no, url);
       if (name === "mode") { if (post) { if (level(w) > 1) return no(403, "role", "Only national and state staff can change this."); mode = input.mode; since = new Date().toISOString(); tell(null); } return ok({ mode, since, in_flight: [] }); }
       if (name === "clock" && post) { speed = input.speed ?? speed; tell(null); return ok({ clock: world.status(w).clock }); }
       if (name === "agents") return ok({ agents: scene === "empty" ? [] : [
@@ -177,6 +180,26 @@ export function makeWorld({ scene = "day", pace = 500, soonMs = 20000 } = {}) {
       return null;
     },
   };
+  /** Proposals by hand, in the form of gate/byhand.mjs. The text "break it" is refused by the rules, "too much" by a limit. */
+  function byHand(what, input, w, ok, no, url) {
+    const l = level(w), chain = url.searchParams.get("chain"), places = PLACES.filter((p) => p.startsWith(w.place)), first = (c) => log.find((e) => e.chain === c && !e.foreign);
+    const boss = { supervisor: DISTRICT, district: STATE, state: who("national", "National programme manager", null) }[w.role] ?? null, to = (p) => [SUPER(p), DISTRICT, STATE].filter((x) => x.role !== w.role);
+    const text = { required: true, max: 500 }, actions = l > 3 ? [] : [{ id: "message.staff", label: "Send a message to a colleague", text, places: places.map((place) => ({ place, to: to(place) })) }, { id: "followup.set", label: "Look at this again later", text, hours: { min: 1, max: 72, default: 24 }, places: places.map((place) => ({ place, to: [] })) },
+      ...(boss ? [{ id: "stock.request", label: "Request stock", text, places: places.map((place) => ({ place, to: [STORE] })) }] : []), ...(chain ? [{ id: "followup.close", label: "Close the follow-up", text, places: places.slice(0, 1).map((place) => ({ place, to: [] })) }] : [])];
+    if (what === "options") return ok({ actions });
+    const a = actions.find((x) => x.id === input.action), p = a?.places.find((x) => x.place === input.place), person = p?.to.find((x) => x.role === input.to?.role && x.place === input.to?.place);
+    if (!a || !p || (p.to.length && !person) || !input.text?.trim()) return no(400, "form", "Please write a text.");
+    const never = mode === "stopped" ? "The engine is stopped, so nothing goes out." : /too much/.test(input.text) ? "You already proposed 6 actions in this hour. So this doesn't go out. Please try again later." : null, asks = a.id === "stock.request" || person?.role === "state", sending = a.id === "stock.request" ? "test_inbox" : person ? "preview" : null;
+    if (what === "check") return ok(never ? { level: "never", reason: never } : asks ? { level: "ask", waits_for: boss, reason: "Somebody above you has to say yes first.", sending } : { level: "act", reason: "You may do this yourself.", ...(sending && { sending }) });
+    const old = keys.get(input.key); if (old) return ok(old);
+    const by = who(w.role, w.role_label, w.place || null), d = { action_id: randomUUID(), action: a.id, label: a.label, proposed_by: by, to: person ?? null, text: input.text, connector: a.id === "stock.request" ? "email" : person ? "whatsapp" : null }, more = { place: input.place, trust: "untrusted", actor: { kind: "person", role: w.role } };
+    const made = put("proposal.made", { text: input.text, proposed_by: by }, { ...more, ...(input.chain && { cause: first(input.chain)?.id }) }), go = (type, x = {}, y = {}) => put(type, { ...d, ...x }, { place: input.place, cause: last(made.chain), ...y });
+    let r = { action_id: d.action_id, chain: made.chain, state: "done", reason: null }; go("action.proposed");
+    if (never || /break it/.test(input.text)) { const reason = never ?? "The text has a link in it. A message must not have one."; go("action.refused", { reason }); r = { ...r, state: "refused", reason }; }
+    else if (asks) { isRequest(go("action.asked", { waits_for: boss }), { facts: [], waits_for: boss, reason: "The action list allows at most \"ask\"." }); r = { ...r, state: "waiting", waits_for: boss }; tell(null); } else go("action.done", {}, { stand_in: true });
+    if (/unwell/.test(input.text)) { const of = { place: input.place, cause: made.id }, rule = "message-about-health"; put("agent.answered", { purpose: "judge", rule, urgent: true, for: made.id, answer: "unsure" }, of); put("rule.skipped", { rule, why: "unclear", report: made.id }, of); if (boss) unseen.push({ why: "unclear", to: boss, event: made, health: true, text: "Not clear whether it is about a child's health." }); tell(null); }
+    keys.set(input.key, r); return ok(r);
+  }
   function approve(r, input, w, ok, no) {
     if (!r) return null; waits();
     const now = () => ({ request: seen(r, w) });

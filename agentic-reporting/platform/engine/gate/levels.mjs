@@ -7,7 +7,7 @@ export const MODE_CAP = { stopped: "never", log_only: "log", ask_first: "ask", n
 export const rank = (level) => LEVELS.indexOf(level); // an unknown level is -1 and so the lowest
 
 /**
- * p: { upward (to the next boss up, CONTRACT.md 57), action, input, strange, to, performer, entry, place, campaign, untrusted, facts, facts_used, ownText, freeText, callerLevel }
+ * p: { byHand (a person proposes it: their own rights, no rule), closed (why this can't be proposed by hand), upward (to the next boss up, CONTRACT.md 57), action, input, strange, to, performer, entry, place, campaign, untrusted, facts, facts_used, ownText, freeText, callerLevel }
  * -> { level, decided_by, why, levels: [{ by, level, why }] }
  */
 export function decide(ctx, p) {
@@ -23,8 +23,9 @@ export function decide(ctx, p) {
   if (p.strange?.length) { add("action_list", "never", "The request sets something that only the rule may set."); return done(); }
   if (p.input.place !== p.place) { add("rule", "never", "The place is not the one the event is about."); return done(); }
   if (!p.performer) { add("access", "never", "Nobody holds the role that would do this."); return done(); }
-  if (!p.entry) { add("rule", "never", "The rule doesn't list this action for this recipient."); return done(); }
-  add("rule", p.entry.level ?? "act", p.entry.level ? `The rule says "${p.entry.level}".` : "The rule sets no level.");
+  if (!p.entry && !p.byHand) { add("rule", "never", "The rule doesn't list this action for this recipient."); return done(); }
+  if (p.byHand) add("person", p.closed ? "never" : "act", p.closed ?? "A person proposed this by hand.");
+  else add("rule", p.entry.level ?? "act", p.entry.level ? `The rule says "${p.entry.level}".` : "The rule sets no level.");
   if (p.callerLevel !== undefined) add("caller", p.callerLevel, `Asked for as "${String(p.callerLevel).slice(0, 10)}".`);
   if (p.performer.may) add("agent", Object.hasOwn(p.performer.may, p.action) ? p.performer.may[p.action] : "never", "The agent's own limit.");
   if (p.freeText) add("agent", "ask", "The agent wrote this text itself, so a person reads it first.");
@@ -42,14 +43,19 @@ function textLevel(ctx, p, add) {
 }
 
 function access(ctx, p, def, add) {
-  const claims = ctx.rights.claimsFor(p.performer), can = ctx.rights.may(claims, def.policy_action, p.place, p.campaign);
+  const claims = p.performer.claims ?? ctx.rights.claimsFor(p.performer), can = ctx.rights.may(claims, def.policy_action, p.place, p.campaign);
   add("access", can.ok ? "act" : "never", can.text);
   if (!def.reaches) return;
   if (!p.to) { add("access", "never", "Nobody holds this role at this place, so there is no recipient."); return; }
-  if (!def.recipients.includes(p.to.role)) { add("access", "never", "This action may not reach that role."); return; }
-  if (def.recipients_in === "own_area" && !inside(p.performer.place, p.to.place)) { add("access", "never", "The recipient isn't responsible for the agent's own area."); return; }
-  const within = p.performer.place === EVERYWHERE || inside(p.performer.place, p.to.place), above = p.to.place === EVERYWHERE || inside(p.to.place, p.performer.place);
-  if (!within && !above) add("access", "never", "The recipient is in another area.");
-  const boss = p.performer.reports_to, isBoss = p.to.role === boss.role && p.to.place === boss.place;
-  if (p.untrusted && !p.upward && (def.audience !== "area_staff" || !(within || isBoss))) add("untrusted", "ask", "It is based on something that wasn't checked, and it reaches somebody outside the area's own staff.");
+  const why = outOfReach(def, p.performer, p.to); if (why) add("access", "never", why);
+  if (p.untrusted && !p.upward && asksAbove(def, p.performer, p.to)) add("untrusted", "ask", "It is based on something that wasn't checked, and it reaches somebody outside the area's own staff.");
 }
+const within = (performer, to) => performer.place === EVERYWHERE || inside(performer.place, to.place);
+/** Why this action may not reach this recipient, or null. */
+export function outOfReach(def, performer, to) {
+  if (!def.recipients.includes(to.role)) return "This action may not reach that role.";
+  if (def.recipients_in === "own_area" && !inside(performer.place, to.place)) return "The recipient isn't responsible for the agent's own area.";
+  return within(performer, to) || to.place === EVERYWHERE || inside(to.place, performer.place) ? null : "The recipient is in another area.";
+}
+/** Does something unchecked need a yes before it reaches this recipient? Not for the own area's staff, and not for the boss. */
+export const asksAbove = (def, performer, to) => { const boss = performer.reports_to; return def.audience !== "area_staff" || !(within(performer, to) || (to.role === boss?.role && to.place === boss?.place)); };

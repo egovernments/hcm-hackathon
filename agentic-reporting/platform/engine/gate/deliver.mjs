@@ -13,7 +13,7 @@ export function startInside(ctx, id, data, causes) {
   if (data.connector !== "none") { ctx.outgoing.push(started); return started; }
   const hours = data.fields.find((f) => f.key === "hours")?.value, now = Date.parse(ctx.core.now().at);
   const done = ctx.emit("action.done", { causes: [started.id], key: `end:${id}`, place: data.place, data: { ...say, ...(data.action === "followup.set" && { due_at: new Date(now + hours * 3600_000).toISOString() }) } });
-  if (data.action === "followup.close") for (const f of done.chains.flatMap((c) => ctx.ledger.openFollowUps(c)))
+  if (data.action === "followup.close") for (const f of done.chains.flatMap((c) => ctx.ledger.openFollowUps(c)).filter((f) => data.proposed_by || !f.hand)) // a rule leaves alone what a person set for themself
     ctx.emit("follow_up.closed", { causes: [done.id, f.done.id], key: `closed:${f.id}`, place: f.place, data: { follow_up: f.id, reason: data.text } });
   return started;
 }

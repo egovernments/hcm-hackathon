@@ -10,11 +10,12 @@ import { live } from "./live.js";
 import { capture } from "./capture.js";
 import { waiting } from "./waiting.js";
 import { story } from "./story.js";
+import { propose } from "./propose.js";
 import { latest, wish } from "./latest.js";
 import { agents } from "./agents.js";
 
 const PLACES = [["live", "Live", "report"], ["send", "Send a message", "edit"], ["waiting", "Waiting for you", "check"], ["agents", "Agents and rules", "people"]];
-const VIEWS = { live, send: capture, waiting, story, agents };
+const VIEWS = { live, send: capture, waiting, story, agents, propose }, MORE = { propose: "Propose an action", story: "One story" };
 let me = null, feed = null, view = null, here = null, draft = null, over = false, lost = false;
 /** Real accounts or the menu of made-up people: the engine says which, never the address. */
 const real = () => me?.simulated === false;
@@ -43,8 +44,8 @@ function route() {
   if (here === name + (chain ?? "")) return;
   const first = here === null; here = name + (chain ?? "");
   view?.end?.(); set(main);
-  document.title = `${PLACES.find(([p]) => p === name)?.[1] ?? "One story"} | Campaign live`;
-  for (const a of document.querySelectorAll("[data-page]")) { if (a.dataset.page === (name === "story" ? "live" : name)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+  document.title = `${PLACES.find(([p]) => p === name)?.[1] ?? MORE[name]} | Campaign live`;
+  for (const a of document.querySelectorAll("[data-page]")) { if (a.dataset.page === (MORE[name] ? "live" : name)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
   const want = name === "story" && wish(chain);
   view = (want ? latest(main, { feed, me }, want) : VIEWS[name](main, { feed, me, draft }, chain)) ?? {}; draft = null;
   scrollTo(0, 0); if (!first) focusTitle();
@@ -95,7 +96,7 @@ const signIn = (path) => h("a", { class: "dg-btn dg-btn-primary", href: signInLi
 const signOut = () => h("div", null, h("a", { class: "dg-btn", href: inside(me?.sign_out, "/auth/logout"), onclick: () => forget() }, "Sign out"));
 function follow() {
   feed = new Feed();
-  feed.addEventListener("stories", (e) => view?.stories?.(e)); feed.addEventListener("status", status); feed.addEventListener("link", link);
+  feed.addEventListener("stories", (e) => view?.stories?.(e)); feed.addEventListener("status", status); feed.addEventListener("unread", () => view?.unread?.()); feed.addEventListener("link", link);
   feed.addEventListener("signed-out", (e) => { if (!me) return; if (e.detail.status === 401) ended(); else { wipe(); begin(); } });
   frame(); route(); return feed.start();
 }

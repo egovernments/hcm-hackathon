@@ -48,7 +48,7 @@ export function createFacts({ core, ledger, rights, targets = {}, timeZone = "Af
       rests: (ms) => { const plan = planned(); return plan ? !plan.has(dayOf(ms)) : false; },
       /** The time since `from`, without the days on which nobody was to work. In steps of an hour, so summer time does no harm. */
       workTime(from) { const plan = planned(); if (!plan) return at - from; let sum = 0; for (let t = from; t < at; t += HOUR) if (plan.has(dayOf(t))) sum += Math.min(HOUR, at - t); return sum; },
-      at, chain, target: targets[place], all, openFollowUps: (c) => ledger.openFollowUps(c).length, followUpsMade: (c) => ledger.followUps().filter((f) => f.run === core.now().run && f.chains.includes(c)).length,
+      at, chain, target: targets[place], all, openFollowUps: (c) => ledger.openFollowUps(c).filter((f) => !f.hand).length, followUpsMade: (c) => ledger.followUps().filter((f) => !f.hand && f.run === core.now().run && f.chains.includes(c)).length,
       last: (type, ok = () => true) => all(type).filter((e) => ok(e.data)).reduce((a, b) => (a && a.at > b.at ? a : b), undefined),
       today: (type) => { const day = dayOf(at); return all(type).filter((e) => at - Date.parse(e.at) < DAY + HOUR && dayOf(Date.parse(e.at)) === day); },
       share: (events, target) => (events.length && target > 0 ? { value: Math.round((1000 * events.reduce((n, e) => n + e.data.count, 0)) / target) / 10, event: events.at(-1) } : null),

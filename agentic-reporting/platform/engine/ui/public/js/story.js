@@ -1,10 +1,11 @@
 // One story from the first event to the result. New steps are added at the end; nothing that is already there moves.
 import { h, set, say, card, quote, alertBox, state, icon, newKey } from "./dom.js";
 import { get, post } from "./api.js";
-import { steps, story as summary, place, longPlace, who, startedBy, busy, decided, inVain, unanswered, HEALTH, cameIn, minor, LEVELS, DECIDED } from "./words.js";
+import { steps, story as summary, place, longPlace, who, startedBy, busy, decided, inVain, unanswered, HEALTH, cameIn, minor, LEVELS, DECIDED, notAnswered, stateFor, byAsked } from "./words.js";
 import { facts } from "./facts.js";
 import { ways } from "./sending.js";
 import { caring } from "./care.js";
+import { proposeLink } from "./propose.js";
 import { moment, clock, day, range } from "./time.js";
 
 /** What still waits for a yes stands last, so that it isn't lost between things already done. */
@@ -75,7 +76,7 @@ export function story(root, { feed, me, draft }, chain) {
     if (isNew) lastDay = today;
     return h("li", { "data-id": e.id, class: s.foreign ? "foreign" : null }, isNew && h("p", { class: "step-day" }, today),
       h("div", { class: "step" }, h("span", { class: "meta step-time" }, e.at ? clock(e.at) : ""), h("div", { class: "stack" },
-        h("p", { class: "step-text" }, e.id === chain && s.quote ? "What was reported" : e.id === e.chain && e.chain !== chain && s.quote ? "Reported again" : s.text), s.quote && quote(s.quote, d), s.note && h("p", { class: "caution" }, icon("warning"), s.note), s.why && h("p", { class: "why" }, s.why), ways(e).map((w) => h("p", { class: w.bad ? "caution" : "meta" }, w.bad && icon("warning"), w.text)), s.link && s.link.chain !== chain && h("p", null, h("a", { class: "dg-link", href: "#/story/" + encodeURIComponent(s.link.chain) }, s.link.words)), s.facts?.length > 0 && facts(s.facts),
+        h("p", { class: "step-text" }, e.id === chain && s.quote ? (e.type === "proposal.made" ? "What was proposed" : "What was reported") : e.id === e.chain && e.chain !== chain && s.quote ? "Reported again" : s.text), s.quote && quote(s.quote, d), s.note && h("p", { class: "caution" }, icon("warning"), s.note), s.why && h("p", { class: "why" }, s.why), ways(e).map((w) => h("p", { class: w.bad ? "caution" : "meta" }, w.bad && icon("warning"), w.text)), s.link && s.link.chain !== chain && h("p", null, h("a", { class: "dg-link", href: "#/story/" + encodeURIComponent(s.link.chain) }, s.link.words)), s.facts?.length > 0 && facts(s.facts),
         e.type === "action.done" && d.collected && heldBack(d.action_id, same(d.to)),
         ["action.done", "action.alerted"].includes(e.type) && replies.has(d.action_id) && d.to && reply(d.action_id, d.to))));
   }
@@ -89,19 +90,20 @@ export function story(root, { feed, me, draft }, chain) {
     const list = doing ? [...all.filter((x) => !x.quiet), { event: { id: "now" }, busy: doing }] : all;
     if (doing) { soon = setTimeout(() => { if (alive) draw(drawn); }, 3000); if (EARLY.includes(s.state.word)) s.state = { kind: "plain", word: "Being checked" }; }
     say(title, s.title); document.title = `${s.title} | Campaign live`;
-    set(stand, state(s.state), s.duty && h("span", { class: "meta" }, `With ${who(s.duty)}`));
+    set(stand, state(stateFor(s, feed.answers(chain).length > 0)), s.duty && h("span", { class: "meta" }, `With ${who(s.duty)}`));
     const sign = JSON.stringify([s.healthOpen, s.care, s.mine]); if (sign !== careWords) { careWords = sign; set(careBox, caring(s, me, load)); }
     set(glance, code("Where", s.place ? longPlace(s.place) : "Not known"), code("When", range(s.from, s.to)), s.again > 0 && code("Reported again", s.again === 1 ? "Once" : `${s.again} times`), code("Starts from", cameIn(events)), events.some((e) => e.data?.demo_example) && code("Example", "Added for the demo"), events.some((e) => e.type === "action.done" && e.stand_in && !ways(e).length) && code("Messages", "Simulated. They stand here and reach nobody."));
     // Keep what is there; only a line that no longer belongs goes, and only at the end.
     lastDay = null; sync(line, fold(list, events));
     for (const li of line.children) li.classList.toggle("open-ask", list.find((x) => x.event.id === li.dataset.id)?.open === true);
-    const ask = list.find((x) => x.open && same(x.event.data.waits_for) && !startedBy(x.event.data.waits_for, events)), mine = myReply(), said = ask ? [] : decided(events), vain = inVain(events), wants = ask ? "ask" : said.length ? `said ${JSON.stringify(said)}` : mine && !events.some((e) => e.type === "reply.received") ? "reply" : "";
+    const ask = list.find((x) => x.open && same(x.event.data.waits_for) && !startedBy(x.event.data.waits_for, events)), mine = myReply(), said = ask ? [] : decided(events), vain = inVain(events), wants = ask ? "ask" : said.length ? `said ${JSON.stringify(said)}` : mine && !events.some(byAsked) ? "reply" : "", others = events.some((e) => e.type === "reply.received" && !byAsked(e));
+    // Without a yes and without anything to answer here, the head still says that a story may be about health: its message may have failed.
     // After a yes or no the head says so. What else is open is a small link with its own name; only a health message nobody has dealt with stays large.
-    const left = said.length ? unanswered(events).filter((m) => replyTo(m.id)) : [], alarm = said.length && s.healthOpen ? HEALTH[s.health] : null, sign2 = JSON.stringify([left, alarm, vain]);
+    const left = said.length || !wants ? unanswered(events).filter((m) => replyTo(m.id)) : [], alarm = s.healthOpen && (said.length || !wants || others) ? HEALTH[s.health] : null, open = alarm && notAnswered(events), sign2 = JSON.stringify([left, alarm, open, vain]);
     if (rest.dataset.has !== sign2) {
       rest.dataset.has = sign2; const go = (m, cls) => h("button", { class: cls, type: "button", onclick: () => openReply(replyTo(m.id)) }, m.name), first = alarm && left.find((m) => m.health), small = left.filter((m) => m !== first);
       // The health message comes first: several stopped requests above it would push it below the edge of a phone.
-      set(rest, alarm && h("div", { class: "alarm", "data-kind": s.health === "yes" ? "yes" : "maybe" }, h("p", null, icon("warning"), h("b", null, `${alarm}. `), "Nobody has answered this yet."), first && go(first, "dg-btn")), vain.map((o) => h("div", { class: "alarm vain", "data-kind": "maybe" }, h("p", null, icon("warning"), h("b", null, `${o.name}: ${{ stopped: "stopped, not sent", failed: "not sent", not_arrived: "didn't arrive" }[o.end]}. `), o.reason))), small.length > 0 && h("p", { class: "also" }, h("span", null, "Also open: "), small.map((m) => go(m, "linklike"))));
+      set(rest, alarm && h("div", { class: "alarm", "data-kind": s.health === "yes" ? "yes" : "maybe" }, h("p", null, icon("warning"), h("b", null, `${alarm}. `), open), first && go(first, "dg-btn")), vain.map((o) => h("div", { class: "alarm vain", "data-kind": "maybe" }, h("p", null, icon("warning"), h("b", null, `${o.name}: ${{ stopped: "stopped, not sent", failed: "not sent", not_arrived: "didn't arrive" }[o.end]}. `), o.reason))), small.length > 0 && h("p", { class: "also" }, h("span", null, "Also open: "), small.map((m) => go(m, "linklike"))));
     }
     if (act.dataset.wants !== wants) {
       act.dataset.wants = wants;
@@ -113,26 +115,28 @@ export function story(root, { feed, me, draft }, chain) {
   const details = (e) => h("dl", { class: "tech-item", "data-id": e.id }, h("div", { class: "tech-head" }, h("dt", { class: "visually-hidden" }, "Step"), h("dd", null, e.foreign ? "A step outside your area" : e.type)), !e.foreign && [code("Time", moment(e.at)), code("From", e.source), code("Rule", e.data?.rule), code("Agent", e.data?.agent),
     code("Level", e.data?.level && `${LEVELS[e.data.level] ?? e.data.level}${e.data.decided_by ? `, set by ${DECIDED[e.data.decided_by] ?? e.data.decided_by}` : ""}`), code("Place", e.place), code("Follows from", (e.causes ?? [e.cause]).filter(Boolean).join(", ")), code("Id", e.id)]);
 
-  let held = false, late = null, note = null;
+  let held = false, late = null, note = null, fault = null; // note: a card that stands in for the story until it is there
   /** The story is there, the engine's status isn't: say so instead of loading forever. It opens by itself when the status comes. */
   function waits() {
     if (!alive || !held) return;
-    say(title, "The story isn't open yet"); note = card(h("p", { role: "status" }, "The engine doesn't answer at the moment. The story opens by itself as soon as it does."), h("div", null, h("a", { class: "dg-btn", href: "#/live" }, "Back to Live"))); set(body, note);
+    say(title, "The story isn't open yet"); fault = null; note = card(h("p", { role: "status" }, "The engine doesn't answer at the moment. The story opens by itself as soon as it does."), h("div", null, h("a", { class: "dg-btn", href: "#/live" }, "Back to Live"))); set(body, note);
   }
   async function load() {
     let r;
     try { r = await get("/api/chain/" + encodeURIComponent(chain)); }
     catch (e) {
-      if (!alive || body.firstChild) return;
+      if (!alive || (body.firstChild && !note)) return; // a story that is showing stays
+      clearTimeout(late); late = null; held = e.status !== 404; if (note && fault === e.message) return; // tried again with every sign of life from the engine
+      fault = e.message;
       say(title, e.status === 404 ? "This story can't be shown" : "The story can't be loaded");
-      return void set(body, card(h("p", null, e.message), h("div", null, h("a", { class: "dg-btn", href: "#/live" }, "Back to Live"))));
+      note = card(h("p", { role: "alert" }, e.message), h("div", { class: "dg-row" }, held && h("button", { class: "dg-btn", type: "button", onclick: load }, "Try again"), h("a", { class: "dg-btn", href: "#/live" }, "Back to Live"))); return void set(body, note);
     }
     if (!alive) return;
     if (!feed.status) { held = true; return void (late ??= setTimeout(waits, LATE_MS)); } // which ways only preview is said by the status; without it a step would claim more than was sent
-    held = false; clearTimeout(late); if (note) { note = null; set(body); } // from here on a fault is a fault of this page and must show up, not vanish in a catch
+    held = false; clearTimeout(late); if (note) { note = fault = null; set(body); } // from here on a fault is a fault of this page and must show up, not vanish in a catch
     replies = new Set(me.may.capture ? r.can_reply ?? [] : []);
     feed.book.whole(chain, r.events);
-    if (!body.firstChild) set(body, h("div", { class: "split story" }, card(line), h("div", { class: "stack-wide" }, card(stand, careBox, glance), h("details", { class: "dg-card" }, h("summary", null, h("b", { class: "sum" }, "Details for specialists"), icon("down")), tech))));
+    if (!body.firstChild) set(body, h("div", { class: "split story" }, card(line), h("div", { class: "stack-wide" }, card(stand, careBox, glance, proposeLink(chain)), h("details", { class: "dg-card" }, h("summary", null, h("b", { class: "sum" }, "Details for specialists"), icon("down")), tech))));
     draw(r.events);
     if (draft) { draft = null; for (const d of line.querySelectorAll(".reply[open]")) { const more = d.closest(".more"); if (more) more.open = true; } }
   }
@@ -143,6 +147,7 @@ export function story(root, { feed, me, draft }, chain) {
     draft: () => { const all = [...typed].map(([id, read]) => [id, read()]).filter(([, v]) => v); return all.length ? Object.fromEntries(all) : null; },
     status: () => { if (held) { held = false; load(); } },
     link: () => { if (drawn.length) draw(drawn); },
+    unread: () => { if (drawn.length) draw(drawn); },
     end: () => { alive = false; clearTimeout(late); clearTimeout(timer); clearTimeout(soon); },
   };
 }

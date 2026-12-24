@@ -3,7 +3,8 @@ import { sha256 } from "./yaml.mjs";
 import { canonical, freeText } from "../core/event.mjs";
 import { aboutHealth, entriesOf, isWritten, patternsOf } from "./rules.mjs";
 import { decide } from "./levels.mjs";
-import { REASONS, hourOf, reached } from "./limits.mjs";
+import { REASONS, URGENT, hourOf, reached } from "./limits.mjs";
+import { limitText } from "./byhand.mjs";
 import { tellFlood } from "./held.mjs";
 import { fill } from "./texts.mjs";
 import { startInside } from "./deliver.mjs";
@@ -11,6 +12,7 @@ import { waitingFor } from "./waits.mjs";
 import { unconfirmed, withSentence } from "./calls.mjs";
 
 const OUTCOME = { never: "action.refused", log: "action.logged_only", alert: "action.alerted", ask: "action.asked", act: "action.started" };
+export const NOBODY = "There is nobody who could give permission.";
 const LABELS = { hours: ["Look again after", "hours"] };
 
 /** Everything the approver's yes is about. */
@@ -47,7 +49,7 @@ export const answerOf = (ctx, m) => (m.data.agent ? ctx.core.read({ type: "agent
 export const isUntrusted = (e) => e.trust === "untrusted" || e.based_on_untrusted || freeText(e) !== null;
 
 /** Inside a transaction. `rendered`: the text came from a sentence pattern; without it an agent's text is its own. `list` says which of the rule's lists holds: actions, if_unsure or if_no. `again_of`: asked for again after it didn't arrive. */
-export function proposeInside(ctx, { action, input, by, match, callerLevel, position, list, again_of, facts_used, facts: given_facts, rendered: ready, early }) {
+export function proposeInside(ctx, { action, input, by, match, callerLevel, position, list, again_of, facts_used, facts: given_facts, rendered: ready, early, unclear }) {
   const m = match.event, rule = ctx.rules.get(m.data.rule), id = again_of ? `${again_of}~again` : `act_${sha256([m.id, rule?.id, by?.id, list, position].join("|")).slice(0, 24)}`;
   const had = ctx.ledger.action(id);
   if (had) return result(had);
@@ -64,8 +66,8 @@ export function proposeInside(ctx, { action, input, by, match, callerLevel, posi
   const strange = Object.keys(given).filter((k) => !["to", "place", "text"].includes(k) && given[k] !== own[k]);
   const ours = performer?.kind === "rule" || list !== "actions";
   const full = { ...(given.to !== undefined && { to: given.to }), ...own, place: given.place ?? place, text: rendered ? rendered.text : ours ? (ownText ? fill(ownText, { place, at: m.data.event_at, facts, timeZone: ctx.timeZone }) : undefined) : given.text };
-  // Of an urgent message: about somebody's health, or only not checked for it. They are counted apart, so that no message claims more than is known.
-  const kind = rule && rule.urgent && wanted ? (rule.words && list === "if_unsure" ? "not_checked" : "health") : undefined;
+  // Of an urgent message: a clear sign, not clear, or not checked for it. They are counted apart, so that no message claims more than is known, and an unclear one never takes the place of a clear one.
+  const kind = rule && rule.urgent && wanted ? (rule.words && list === "if_unsure" ? "not_checked" : unclear ? "unclear" : "health") : undefined;
   const unchecked = saysUnchecked(ctx, rule, m, def, wanted, performer) && typeof full.text === "string";
   if (unchecked) { const { text } = ctx.render({ pattern: NOT_CHECKED, place, facts, language: rendered?.language ?? "en" }); if (!full.text.includes(text)) full.text = `${full.text} ${text}`; }
   // A request about the same report waits for the same person: then this message says so, never what it is for (59).
@@ -82,8 +84,8 @@ export function proposeInside(ctx, { action, input, by, match, callerLevel, posi
 }
 
 /** Writes action.proposed and its outcome. */
-export function record(ctx, { id, def, d, data, performer, rule, causes, match, kind, extra = {}, unlimited = false }) {
-  const actor = { kind: performer?.kind ?? "rule", id: performer?.id ?? "unknown", ...(performer && { role: performer.role }) };
+export function record(ctx, { id, def, d, data, performer, rule, causes, match, kind, extra = {}, unlimited = false, actor: person }) {
+  const actor = person ?? { kind: performer?.kind ?? "rule", id: performer?.id ?? "unknown", ...(performer && { role: performer.role }) };
   const own = Boolean(match && data.action === "message.staff" && !extra.again_of && wrote(ctx.core.get(match.data.event), data.to)); // set on the proposal too, so that nobody takes it for a new sign
   if (own) extra = { ...extra, own_answer: true };
   const place = data.place, proposed = ctx.emit("action.proposed", { causes, key: `proposed:${id}`, place, actor, data: { ...data, ...extra } });
@@ -93,12 +95,14 @@ export function record(ctx, { id, def, d, data, performer, rule, causes, match, 
     const first = !extra.again_of && !extra.for_request && data.action === "message.staff" && toldOfHealth(ctx, match?.data.report, data.to, id);
     if (first) { ctx.emit("action.logged_only", { causes: cause, key: `outcome:${id}`, place, data: { ...say, level: "log", decided_by: "rule", told_by: first.id, reason: "This person already got a message about the same report, because it may be about somebody's health." } }); return result(ctx.ledger.action(id)); }
     const hit = reached(ctx, { performer, rule, place, chains: proposed.chains, to: d.level === "act" ? data.to : null, own: id, match: match?.id, kind, byPerson: Boolean(extra.again_of) });
+    // A person is told at once, and can try again. Nothing of it waits for the collected message.
+    if (hit && person) { ctx.emit("action.refused", { causes: cause, key: `outcome:${id}`, place, data: { ...say, level: "never", decided_by: "limit", reason: limitText(hit) } }); return result(ctx.ledger.action(id)); }
     if (hit) return hold(ctx, { id, hit, say, cause, place, performer, to: data.to });
   }
   if (d.level === "act") { startInside(ctx, id, say, cause); return result(ctx.ledger.action(id)); }
-  const boss = performer && ctx.directory.find(performer.reports_to.role, performer.reports_to.place);
+  const boss = performer?.reports_to && ctx.directory.find(performer.reports_to.role, performer.reports_to.place);
   const asked = d.level === "ask" && { expires_at: expiry(ctx, def), waits_for: who(boss) };
-  if (asked && !boss) Object.assign(say, { level: "never", decided_by: "access", reason: "There is nobody who could give permission." });
+  if (asked && !boss) Object.assign(say, { level: "never", decided_by: "access", reason: NOBODY });
   const type = OUTCOME[say.level];
   ctx.emit(type, { causes: cause, key: `outcome:${id}`, place, data: { ...say, ...(type === "action.asked" && { ...asked, contents_hash: hashOf(data, asked.expires_at) }), ...(type === "action.alerted" && { told: who(boss) }) } });
   return result(ctx.ledger.action(id));
@@ -113,12 +117,11 @@ export function readerOf(ctx, rule, m, to, list) {
 }
 /** One report about somebody's health, one message to a person: the first one about its health, if it is out or waits. */
 const toldOfHealth = (ctx, report, to, own) => (report && to ? ctx.ledger.reports().get(report)?.matches.flatMap((m) => m.actions).map((x) => ctx.ledger.action(x))
-  .find((a) => a.id !== own && a.proposed.data.urgent === "health" && a.proposed.data.to?.id === to.id && (a.started ? a.state !== "failed" : a.state === "waiting")) : undefined);
+  .find((a) => a.id !== own && ["health", "unclear"].includes(a.proposed.data.urgent) && a.proposed.data.to?.id === to.id && (a.started ? a.state !== "failed" : a.state === "waiting")) : undefined);
 
 /** What a limit holds back is kept, with the event of the limit. The collected message lists it once the hour is over. */
 function hold(ctx, { id, hit, say, cause, place, performer, to }) {
-  const hour = hourOf(ctx.core.now().at), tell = ["person", "health", "not_checked"].includes(hit.limit) ? to : ctx.directory.find(performer.reports_to.role, performer.reports_to.place);
-  const urgent = ["health", "not_checked"].includes(hit.limit);
+  const hour = hourOf(ctx.core.now().at), urgent = URGENT.has(hit.limit), tell = urgent || hit.limit === "person" ? to : ctx.directory.find(performer.reports_to.role, performer.reports_to.place);
   const limit = ctx.emit("limit.reached", { causes: cause, key: `limit:${hit.limit}:${hit.scope}:${hour}`, place, data: { limit: hit.limit, scope: hit.scope, hour, reason: hit.reason ?? REASONS[hit.limit], tell, by: performerData(performer), rule: say.rule } });
   ctx.emit("action.logged_only", { causes: cause, key: `outcome:${id}`, place, data: { ...say, level: "log", decided_by: "limit", limit_event: limit.id, ...(urgent ? { held_as: hit.limit, reason: `${REASONS[hit.limit]} The report stands on the page.` } : { reason: `${hit.reason ?? REASONS[hit.limit]} It is listed in the collected message.` }) } });
   if (urgent) tellFlood(ctx, hit.limit, to);
@@ -128,10 +131,12 @@ function hold(ctx, { id, hit, say, cause, place, performer, to }) {
 export function contents(ctx, { id, action, def, to, input, place, performer, by, rule, facts = [], rendered, unconfirmed: open }) {
   const connector = !def ? null : def.connector === "recipient" ? to?.channel ?? null : def.connector;
   const fields = Object.entries(input).filter(([k]) => !["to", "place", "text"].includes(k)).map(([k, value]) => ({ key: k, label: LABELS[k]?.[0] ?? k, value, ...(LABELS[k] && { unit: LABELS[k][1] }) }));
-  return { action_id: id, action: def ? action : "unknown", label: def?.label ?? "Unknown action", agent_name: performer?.name ?? "Unknown", by: { kind: performer?.kind ?? "rule", id: performer?.id ?? "unknown" },
+  return { action_id: id, action: def ? action : "unknown", label: def?.label ?? "Unknown action", ...(performer?.proposed_by ? { proposed_by: performer.proposed_by } : { agent_name: performer?.name ?? "Unknown" }), by: { kind: performer?.kind ?? "rule", id: performer?.id ?? "unknown" },
     rule: rule?.id ?? null, to: to && { ...who(to), id: to.id, holder: to.holder }, place, text: input.text ?? "", lang: rendered?.language ?? "en", native_read: rendered?.native_read ?? true, fields, connector,
     stand_in_connector: connector === "none" || (ctx.connectors[connector]?.stand_in ?? false), audience: def?.audience, reversible: def?.reversible, facts, ...(rule && aboutHealth(rule) && { health: true }), ...(open && { unconfirmed: true }) };
 }
+/** Is email, and email that really leaves, the only way to this recipient? Then a text a person typed can't reach them (readable.mjs). */
+export const onlyByEmail = (ctx, def, to) => (def.connector === "recipient" ? to.channel : def.connector) === "email" && ctx.connectors.email?.stand_in !== true;
 export const performerData = ({ kind, id, name, role, place, reports_to }) => ({ kind, id, agent_name: name, role, place, reports_to });
 
 /** Whose rights count: the agent that handles the match, or the rule in the name of `as`. Anybody else gets null, so nothing happens. */

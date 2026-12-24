@@ -1,7 +1,7 @@
 // Access rules published while the engine runs, with a new reader the running engine doesn't have. In a copy of all files.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -16,7 +16,9 @@ test("rules and reader published together: refused, said so, restarted by itself
   for (const d of [join(access, "compiled"), engine, share]) mkdirSync(d, { recursive: true });
   for (const f of ["index.mjs", "package.json", "core", "gate", "agents", "ui"]) cpSync(join(HOME, f), join(engine, f), { recursive: true });
   for (const f of ["package.json", "policy.yaml", "policy.schema.json", "lib", "compiled/share-rights.json"].filter((x) => existsSync(join(CASE, "platform/access", x)))) cpSync(join(CASE, "platform/access", f), join(access, f), { recursive: true });
-  chmodSync(join(access, "policy.yaml"), 0o600); // the live one may be write-protected, and the copy takes that over
+  /** Only ever a file in this test's own folder: through a link a test once wrote broken rules into live (23 December). */
+  const own = (name) => { const f = realpathSync(join(access, name)); assert.ok(f.startsWith(`${realpathSync(box)}/`), `${f} is outside the test's own folder`); return f; };
+  chmodSync(own("policy.yaml"), 0o600); // the live one may be write-protected, and the copy takes that over
   for (const f of readdirSync(join(CASE, "services/share")).filter((f) => f.endsWith(".mjs"))) cpSync(join(CASE, "services/share", f), join(share, f));
   symlinkSync(join(HOME, "node_modules"), join(engine, "node_modules")); symlinkSync(join(CASE, "platform/access/node_modules"), join(access, "node_modules"));
   symlinkSync(join(CASE, "platform/identity"), join(box, "platform/identity")); symlinkSync(join(CASE, "ui"), join(box, "ui"));
@@ -26,7 +28,7 @@ test("rules and reader published together: refused, said so, restarted by itself
   const health = () => fetch(`${B}/health`).then((r) => r.json(), () => null);
   const well = () => until("a healthy engine", async () => { if (ended) assert.fail(out); return (await health())?.ok; });
   const signIn = (person) => fetch(`${B}/api/sign-in`, { method: "POST", headers: { origin: B, "content-type": "application/json" }, body: JSON.stringify({ person }) });
-  const publish = (name, change) => { const f = join(access, name), text = readFileSync(f, "utf8"), next = change(text); assert.notEqual(next, text); writeFileSync(f, next); return text; };
+  const publish = (name, change) => { const f = own(name), text = readFileSync(f, "utf8"), next = change(text); assert.notEqual(next, text); writeFileSync(f, next); return text; };
 
   run(); await well();
   const s = await signIn("supervisor"), cookie = s.headers.get("set-cookie").split(";")[0]; assert.equal(s.status, 200);
@@ -36,7 +38,7 @@ test("rules and reader published together: refused, said so, restarted by itself
   assert.equal((await signIn("national")).status, 503);
   const bad = await until("/health says it isn't well", async () => { const h = await health(); return h && !h.ok && h; }); assert.match(bad.reason, /everything is refused/);
   await wait(6000); assert.equal(ended, null, out);
-  writeFileSync(join(access, "policy.yaml"), good); await well(); assert.equal((await signIn("national")).status, 200);
+  writeFileSync(own("policy.yaml"), good); await well(); assert.equal((await signIn("national")).status, 200);
 
   // The publication of that morning: the rules carry something new that only the new reader knows.
   publish("policy.schema.json", (x) => { const j = JSON.parse(x); j.required.push("new_part"); j.properties.new_part = { type: "string" }; return JSON.stringify(j); });

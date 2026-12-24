@@ -12,7 +12,8 @@ import { shown } from "./texts.mjs";
 
 /** What a person reports or answers. A rule on these needs `if_unsure`, so that a report never vanishes. */
 /** The types made for what a person reports. The ordinary rules work with these. */
-export const REPORTS = FREE_TEXT;
+/** What a person proposes by hand isn't a report: no ordinary rule acts on it. Its text gets the health question like any other text (`type: "*"`). */
+export const REPORTS = new Set([...FREE_TEXT].filter((t) => t !== "proposal.made"));
 export const isReport = (e) => REPORTS.has(e.type) && (e.actor.kind === "person" || freeText(e) !== null);
 /** Did a person write something here, whatever the type and whoever delivered it? Then it gets the health question, and somebody hears of it (CONTRACT.md, 58).
  *  In any other type the event stays a record for the ordinary rules: a figure with a note is no report that the figures could contradict. */

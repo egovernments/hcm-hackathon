@@ -35,12 +35,20 @@ export function makeServer(core, { session, streamEvery, hosts, pages, shared, h
   const withCare = (me) => me.may.see && CARES.has(me.person.role) && core.parts.gate?.care ? { ...me, may: { ...me.may, care: true } } : me;
   const items = (x, name) => Array.isArray(x) ? { [name]: x } : x;
 
+  // A person proposes an action by hand. The gate decides everything, as for an agent; here only the form is checked, and a story's stand-in id is turned back.
+  const BY_HAND = ["action", "place", "to", "text", "hours", "chain", "key"], campaign = () => ({ campaign: core.parts.feeder?.feed.campaign ?? null }), byHand = (b) => {
+    const strange = Object.keys(b).find((k) => !BY_HAND.includes(k)); if (strange) no(400, "form", `"${strange.slice(0, 40)}" isn't known here.`);
+    if (b.chain !== undefined && typeof b.chain !== "string") no(400, "form", '"chain" is the id of a story.');
+    return { ...b, ...(b.chain !== undefined && { chain: view.idOf(b.chain) ?? b.chain }) };
+  };
+
   const GET = {
     "/api/status": (who) => core.status(who),
     "/api/events": (who, q) => reading.events(who, { after: q.get("after"), limit: q.get("limit") }),
     "/api/stories": (who, q) => reading.stories(who, q.get("last")),
     "/api/approvals": (who) => gate().waiting(who),
     "/api/unseen": (who) => ({ items: gate().unseen(who).filter((x) => visible(x.event, who)).map((x) => ({ ...x, event: reading.show(x.event, who) })) }),
+    "/api/proposals/options": (who, q) => gate().canPropose(who, q.get("chain") ? { chain: view.idOf(q.get("chain")) ?? q.get("chain") } : {}),
     "/api/agents": async (who) => items(await agents().agents(who), "agents"),
     "/api/rules": async (who) => items(await gate().rules(who), "rules"),
     "/api/actions": async (who) => items(await gate().actions(who), "actions"),
@@ -50,6 +58,8 @@ export function makeServer(core, { session, streamEvery, hosts, pages, shared, h
   const POST = {
     "/api/capture": (who, b) => [202, writing.capture(who, b)],
     "/api/reply": (who, b) => [202, writing.reply(who, b)],
+    "/api/proposals/check": (who, b) => [200, gate().checkByHand(who, byHand(b), campaign())], // what would happen; writes nothing
+    "/api/proposals": (who, b) => { const x = byHand(b); if (!(typeof x.key === "string" && /^[\w.:-]{8,100}$/.test(x.key))) no(400, "form", '"key" is missing: 8 to 100 letters and digits, a new one for each proposal.'); if (!mayStore()) no(503, "no_room", "This can't be stored right now. Nothing was proposed; please try again later."); return [200, gate().proposeByHand(who, x, campaign())]; },
     "/api/mode": (who, b) => { run(who); const { in_flight } = gate().setMode(b.mode, who), m = core.modeOf(); return [200, { mode: m.value, since: m.since, in_flight: in_flight ?? [] }]; },
     "/api/clock": (who, b) => { run(who); core.setClock({ at: b.at, speed: b.speed }, actor(who)); return [200, { clock: core.status(who).clock }]; },
   };

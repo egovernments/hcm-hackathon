@@ -73,3 +73,11 @@ test("a high figure for all medicines together doesn't stop the request: it wait
     const [r] = gate.waiting(people.district).items; assert.equal(r?.action.id, "stock.request", think); assert.ok(r.facts.some((f) => f.value === 318 && /all medicines together/.test(f.label)), think); assert.ok(e.outbox().every((x) => x.to === "district@Zemebodor/Belepim")); e.end();
   }
 });
+test("a proposal by hand through the api, as Core's addresses use it: with the model off its text waits to be read, and errors have a status", async () => {
+  const e = await engine("off"), at = { campaign: "SMC 2026" }, body = { action: "message.staff", place: BELOZU, to: { role: "supervisor", place: BELOZU }, text: "He looks strange, please go there", key: "hand-0001" };
+  assert.deepEqual(gate.checkByHand(people.district, { ...body, key: undefined }, at), { level: "act", reason: "You may do this yourself.", sending: "preview" }); assert.ok(gate.canPropose(people.district, {}).actions.length);
+  const r = gate.proposeByHand(people.district, body, at); await e.rest(); assert.equal(gate.proposeByHand(people.district, body, at).state, "done"); assert.equal(core.read({ type: "proposal.made" })[0].chain, r.chain);
+  assert.deepEqual(gate.unseen(people.state).map((x) => [x.event.type, x.why]), [["proposal.made", "unclear"]], "the district officer wrote it, so it waits for the next boss up"); assert.equal(gate.waiting(people.state).items.length, 0);
+  for (const [who, more, status, code] of [["partner", {}, 403, "role"], ["other", { key: "hand-0002" }, 404, "place"], ["district", { key: "hand-0002", text: "" }, 400, "form"], ["district", { key: "hand-0002", chain: "ev_x" }, 404, "story"], ["district", { text: "Other" }, 409, "key"]])
+    assert.throws(() => gate.proposeByHand(people[who], { ...body, ...more }, at), { status, code }, code); e.end();
+});

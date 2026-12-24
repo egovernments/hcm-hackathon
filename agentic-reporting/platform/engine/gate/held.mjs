@@ -1,7 +1,7 @@
 // What the limits held back: one collected message once the hour is over, the complete list for the page,
 // and what may be about somebody's health, which is never collected but told at once as a number (CONTRACT.md, 48 and 49).
 import { decide } from "./levels.mjs";
-import { hourIsOver, since } from "./limits.mjs";
+import { URGENT, hourIsOver, since } from "./limits.mjs";
 import { contents, isUntrusted, record } from "./propose.mjs";
 import { placeName } from "./texts.mjs";
 import { unconfirmed, withSentence } from "./calls.mjs";
@@ -10,7 +10,6 @@ import { matter } from "../agents/patterns.mjs";
 const HOUR = 3600_000, EVERY = 10 * 60_000;
 /** Characters for the list. With the longest sentences around it, in every language, the message stays within 480; a longer one would be refused. */
 export const ROOM = 260;
-const URGENT = new Set(["health", "not_checked"]);
 
 /** One message of the gate itself, through the same door as every other. */
 function send(ctx, { id, to, performer, place, pattern, values, causes, campaign, extra }) {
@@ -52,7 +51,7 @@ export function heldIn(ctx, id, who) {
   return { total: all.length, outside: all.length - mine.length, items: mine.map((x) => ({ action_id: x.id, matter: matterOf(ctx, x), place: x.proposed.place, at: x.end.at, action: x.proposed.data.label, chain: x.proposed.chain })) };
 }
 
-const FLOOD = { health: "health-flood", not_checked: "not-checked-flood" };
+const FLOOD = { health: "health-flood", unclear: "unclear-flood", not_checked: "not-checked-flood" };
 /** Too many urgent messages for one person: at once a number instead, to them and to the next boss up, then every 10 minutes while more arrive. Inside a transaction. */
 export function tellFlood(ctx, kind, to) {
   const run = ctx.core.now().run, all = ctx.ledger.actions().filter((a) => a.run === run);

@@ -1,8 +1,8 @@
 // Events in plain words. The only file that knows event types; no other page shows a type, a code or an id.
 import { moment, day, clock } from "./time.js";
 import { isPreview } from "./sending.js";
-import { aboutHealth, asksHealth, careOf, healthOpen } from "./health.js";
-export { aboutHealth, HEALTH, healthOpen } from "./health.js";
+import { UNSURE, aboutHealth, asksHealth, byAsked, careOf, healthOpen, isSeen } from "./health.js";
+export { aboutHealth, byAsked, HEALTH, healthOpen, notAnswered } from "./health.js";
 
 /** Counts belong in "Today so far", not in the list of what is happening. */
 export const COUNTS = new Set(["delivery.recorded_batch", "visit.recorded_batch", "stock.received", "stock.level", "sync.up", "sync.down", "login",
@@ -63,6 +63,8 @@ export function areaLine(list, at) {
 /** The same at the beginning of a sentence. */
 export const Who = (w) => who(w).replace(/^./, (c) => c.toUpperCase());
 const the = (name) => name || "An agent";
+/** Whoever proposed an action: a person by role and place, or an agent by name. */
+const proposer = (d) => (d.proposed_by ? Who(d.proposed_by) : the(d.agent_name));
 export const lower = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 const action = (d) => d.label || "An action";
 /** What an action does, with its recipient, as one sentence part: "Send a message to Field supervisor in Belozu". */
@@ -116,11 +118,12 @@ const STEPS = {
   "agent.called": (d) => ({ text: `${the(d.agent_name)} is checking it`, quiet: true }),
   "agent.answered": (d) => (d.purpose === "judge" ? { text: `${d.agent_name === "Judge" ? "An agent" : the(d.agent_name)} read the message. ${(asksHealth({ data: d }) ? JUDGED_HEALTH : JUDGED)[d.answer] ?? "The answer isn't known."}`, quiet: d.answer === "yes" } : { text: `${the(d.agent_name)}: ${stop(d.finding) || "checked it."}`, why: d.reason, facts: d.facts }),
   "agent.failed": (d) => (d.result === "no_pattern" ? { text: `${the(d.agent_name)} couldn't put its finding into words`, why: "A fixed message goes out instead." } : d.last === false ? { text: `${the(d.agent_name)} is trying a second time`, quiet: true } : { text: `${the(d.agent_name)} couldn't check it`, why: d.reason ?? FAILED[d.result] }),
-  "action.proposed": (d) => ({ text: `${the(d.agent_name)} suggests: ${doing(d)}`, quiet: true }),
+  "proposal.made": (d, e) => ({ text: d.proposed_by ? `${Who(d.proposed_by)} proposed something by hand` : `Somebody proposed something by hand for ${place(e.place)}`, quote: d.text }),
+  "action.proposed": (d) => ({ text: d.proposed_by ? `Proposed by hand: ${doing(d)}` : `${the(d.agent_name)} suggests: ${doing(d)}`, quiet: true }),
   "action.refused": (d) => ({ text: `Not done: ${doing(d)}`, why: d.reason, quote: d.text }),
-  "action.logged_only": (d) => (d.own_answer ? { text: "Kept here only, because the person who would be told wrote it", quiet: true } : d.told_by ? { text: `Not sent: ${who(d.to)} already got a message about this report` } : d.held_as === "health" ? { text: `Not sent as a message of its own, because too many came at once. ${Who(d.to)} ${verb(d.to, "finds", "find")} the report under "Waiting for you".`, quote: d.text } : d.limit_event || d.decided_by === "limit" ? { text: `Held back, because too much went out in a short time: ${doing(d)}. It is listed in the next collected message.`, quote: d.text } : { text: `Only written down, not done: ${doing(d)}`, quote: d.text }),
+  "action.logged_only": (d) => (d.own_answer ? { text: "Kept here only, because the person who would be told wrote it", quiet: true } : d.told_by ? { text: `Not sent: ${who(d.to)} already got a message about this report` } : d.held_as ? { text: `Not sent as a message of its own, because too many came at once. ${Who(d.to)} ${verb(d.to, "finds", "find")} the report under "Waiting for you".`, quote: d.text } : d.limit_event || d.decided_by === "limit" ? { text: `Held back, because too much went out in a short time: ${doing(d)}. It is listed in the next collected message.`, quote: d.text } : { text: `Only written down, not done: ${doing(d)}`, quote: d.text }),
   "action.alerted": (d) => ({ text: d.told ? `${Who(d.told)} ${verb(d.told, "is", "are")} told about it here. Nothing was sent.` : `${Who(d.to)} ${verb(d.to, "was", "were")} told`, quote: d.text }),
-  "action.asked": (d) => ({ text: `${the(d.agent_name)} asks ${who(d.waits_for)} for a yes: ${doing(d)}`, quote: d.text }),
+  "action.asked": (d) => ({ text: `${proposer(d)} ${verb(d.proposed_by, "asks", "ask")} ${who(d.waits_for)} for a yes: ${doing(d)}`, quote: d.text }),
   "action.approved": (d) => ({ text: `${Who(d.by)} said yes` }),
   "action.rejected": (d) => ({ text: `${Who(d.by)} said no. Nothing was sent.` }),
   "action.expired": (d) => ({ text: "Nobody answered in time, so nothing was done", why: d.reason }),
@@ -132,7 +135,7 @@ const STEPS = {
   "action.settled": (d) => ({ text: `${RESULTS[d.result] ?? "Settled"}, ${verb(d.by, "says", "as")} ${who(d.by)}${verb(d.by, "", " say")}` }),
   "answer.refused": (d) => ({ text: "An answer was not accepted", why: d.reason }),
   "reply.received": (d) => ({ text: `${Who(d.by)} answered`, quote: d.text }),
-  "report.seen": (d) => ({ text: `${Who(d.by)} ${verb(d.by, "has", "have")} seen this report` }),
+  "report.seen": (d) => ({ text: `${Who(d.by)} ${verb(d.by, "has", "have")} ${d.read_only === true ? "read the answer" : "seen this report"}` }),
   "report.taken": (d) => ({ text: `${Who(d.by)} ${verb(d.by, "is", "are")} looking after this` }),
   "follow_up.due": (d) => ({ text: "Time to ask again", why: d.reason }),
   "follow_up.closed": (d) => ({ text: "Closed", why: d.reason }),
@@ -152,6 +155,7 @@ export function step(e) {
 /** How the story came in, if a person wrote its first event: "A message that came in by SMS". null: nobody wrote it. */
 export function cameIn(events) {
   const e = events.find((x) => x.id === x.chain) ?? events[0], by = CHANNEL[e?.data?.channel];
+  if (e?.type === "proposal.made") return "A proposal by a person, without the AI";
   if (!e || written(e) === null) return null;
   return e.data.channel === "call" ? "A phone call that was written down" : by ? `A message that came in by ${by}` : "Something a person wrote";
 }
@@ -159,7 +163,7 @@ const forRequest = (e, events) => e.data?.for_request ?? events.find((x) => x.ty
 /** Only the inner workings: nothing was found, asked, held back or gone wrong here, and it isn't a health message. */
 export function minor(s, events) {
   const e = s.event, d = e.data ?? {};
-  if (s.open || s.note || s.foreign || d.health === true) return false;
+  if (s.open || s.note || s.foreign || d.health === true || d.proposed_by) return false; // what a person asked for is never fine print
   return e.type === "action.logged_only" ? Boolean(d.told_by || d.own_answer) : e.type === "action.done" && (d.action === "followup.set" || Boolean(forRequest(e, events)));
 }
 /** Nobody says yes to what their own message started; the gate refuses it. So no page may ask them to. */
@@ -216,9 +220,12 @@ export function decided(events) {
   const all = events.some(open) ? [] : outcomes(events);
   return all.filter((o, i) => i === all.length - 1 || AFTER_YES[o.end]);
 }
+/** Marks on a message whose sign wasn't clear, or that nobody has checked for one. */
+/** What the message is about, never more than is known: `urgent` stands on the proposal and says whether the sign was clear. */
+const aboutWhat = (e, events) => { const urgent = events.find((x) => x.type === "action.proposed" && x.data?.action_id === e.data.action_id)?.data?.urgent; return e.data.health !== true ? "about " + place(e.place) : `${UNSURE.has(urgent) ? "that may be " : ""}about somebody's health`; };
 /** Messages to this person that nobody has answered yet: { id, health, name }. */
-export const unanswered = (events) => events.filter((e) => e.type === "action.done" && isYou(e.data?.to) && !e.data.collected && !events.some((x) => x.type === "reply.received" && (x.data?.action_id === e.data.action_id || x.cause === e.id)))
-  .map((e) => ({ id: e.data.action_id, health: e.data.health === true, name: `Reply to the message about ${e.data.health === true ? "somebody's health" : place(e.place)}` }));
+export const unanswered = (events) => events.filter((e) => e.type === "action.done" && isYou(e.data?.to) && !e.data.collected && !events.some((x) => byAsked(x) && (x.data.action_id === e.data.action_id || x.cause === e.id)))
+  .map((e) => ({ id: e.data.action_id, health: e.data.health === true, name: `Reply to the message ${aboutWhat(e, events)}` }));
 /** When somebody last said yes or no in this story, as the engine's real time, or null. */
 export const answeredAt = (events) => events.findLast((e) => ["action.approved", "action.rejected"].includes(e.type) || (e.type === "action.refused" && typeof e.data?.yes === "boolean"))?.recorded_at ?? null;
 /** The steps worth reading: quiet ones only at the end, skipped rules only if nothing took the story up. */
@@ -233,9 +240,11 @@ export function steps(events) {
 }
 
 const S = (kind, word) => ({ kind, word });
+/** A report marked as seen. With `read_only`, set by the server, one person has only read an answer; that settles nothing (CONTRACT.md, 57). */
+/** An answer by the person who was asked. The server sets `asked` from the sign-in; the gate goes by the same field (CONTRACT.md, 57). Somebody else's answer settles nothing. */
 /** Where a story stands, worked out from its events. The most pressing state of its actions wins. */
 export function standing(events) {
-  const last = new Map(), has = (t) => events.some((e) => e.type === t);
+  const last = new Map(), has = (t) => events.some((e) => e.type === t), answered = events.some(byAsked);
   for (const e of events) {
     if (e.type?.startsWith("action.") && e.data?.action_id) last.set(e.data.action_id, e);
   }
@@ -249,8 +258,8 @@ export function standing(events) {
   if (any("expired")) return S("warn", "Nobody answered");
   if (end) return S("wait", "Ask again");
   if (inVain(events).some((o) => o.end === "stopped")) return S("warn", "Not done"); // nobody can reply to what never went out
-  if ([...last.values()].some((e) => e.type === "action.done" && e.data.action === "followup.set") && !has("reply.received")) return S("plain", "Waiting for a reply");
-  if (has("reply.received")) return S("good", "Answered");
+  if ([...last.values()].some((e) => e.type === "action.done" && e.data.action === "followup.set") && !answered) return S("plain", "Waiting for a reply");
+  if (answered) return S("good", "Answered");
   if ([...last.values()].some((e) => e.type === "action.settled" && e.data.result !== "arrived")) return S("warn", "Not confirmed");
   // A message that went out solves nothing; "Solved" stands only where a person or the records said so.
   const done = [...last.values()].filter((e) => e.type === "action.done").map((e) => e.data);
@@ -260,7 +269,7 @@ export function standing(events) {
   if (done.some((d) => d.to)) return S("plain", "Message sent");
   if (any("done")) return S("plain", "On the to-do list");
   if (any("settled")) return S("good", "It arrived");
-  if (has("report.seen")) return S("good", "Seen");
+  if (events.some(isSeen)) return S("good", "Seen");
   if ([...last.values()].some((e) => e.type === "action.alerted" && e.data.told)) return S("warn", "To be read");
   if (any("alerted")) return S("good", "Passed on");
   if (any("rejected")) return S("plain", "Answered with no");
@@ -271,7 +280,7 @@ export function standing(events) {
   if (events.some((e) => e.type === "agent.failed" && e.data?.last !== false)) return S("warn", "Couldn't be checked");
   if (has("agent.answered")) return S("plain", "Checked");
   if (has("rule.matched") || has("agent.called")) return S("plain", "Being checked");
-  if (has("report.seen")) return S("good", "Seen");
+  if (events.some(isSeen)) return S("good", "Seen");
   if (has("rule.skipped")) return S("plain", "Not followed up");
   return events.some((e) => e.trust === "untrusted") ? S("warn", "Not looked at yet") : S("plain", "Received");
 }
@@ -279,6 +288,8 @@ export function standing(events) {
 /** Reports that joined another story; they would stand in the list twice. */
 export const joined = (stories) => new Set([...stories.values()].flat().filter((e) => e.data?.again && e.data.report && e.chain !== e.data.report).map((e) => e.data.report));
 
+/** The state of a story for this person: an answer they haven't marked as seen isn't settled, and neither is an open health question. */
+export const stateFor = (s, unread) => (unread ? S("warn", "Answer to read") : s.state.word === "Answered" && s.healthOpen ? S("warn", "Still open") : s.state);
 const roleNames = new Map();
 export const setRoles = (roles) => { for (const r of roles ?? []) roleNames.set(r.id, r.label); };
 /** Who is responsible for a place: the district it lies in, or the state above it. */

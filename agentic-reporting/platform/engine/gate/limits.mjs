@@ -7,9 +7,11 @@ const rulePlace = (n) => `This rule already acted on ${n} reports from this plac
 const limitsOf = (ctx, rule) => ({ performer: ctx.rules.limits?.actions_per_agent ?? MAX.performer, person: ctx.rules.limits?.messages_per_person ?? MAX.person, rule_place: rule?.reports_per_hour ?? MAX.rule_place });
 /** Does a rules folder allow more than usual? Only where nothing really goes out (gate.mjs). */
 export const allowsMore = (rules) => (rules.limits?.actions_per_agent ?? 0) > MAX.performer || (rules.limits?.messages_per_person ?? 0) > MAX.person || rules.list.some((r) => (r.reports_per_hour ?? 0) > MAX.rule_place);
+/** Messages about somebody's health, each kind with its own count: a clear sign, not clear, and not checked by anybody. So what isn't clear never holds back what is. */
+export const URGENT = new Set(["health", "unclear", "not_checked"]);
 export const REASONS = {
   depth: `Rules have led to each other ${MAX.depth} times.`, story: `This story already has ${MAX.story} actions.`, performer: byAgent(MAX.performer),
-  rule_place: rulePlace(MAX.rule_place), person: toPerson(MAX.person), not_checked: `This person already got ${MAX.urgent} messages this hour that nobody has checked for illness.`, health: `This person already got ${MAX.urgent} messages about somebody's health this hour.`,
+  rule_place: rulePlace(MAX.rule_place), person: toPerson(MAX.person), not_checked: `This person already got ${MAX.urgent} messages this hour that nobody has checked for illness.`, unclear: `This person already got ${MAX.urgent} messages this hour where it isn't clear whether they are about somebody's health.`, health: `This person already got ${MAX.urgent} messages about somebody's health this hour.`,
 };
 
 /** Not longer ago than this: in campaign time, and in real time as well for a connector that isn't a stand-in. */

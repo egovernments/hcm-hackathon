@@ -119,7 +119,7 @@ test("killed while the ordinary message waits for the health question: it goes o
   assert.equal(b.of("stock.request", "action.asked").length, 1); assert.equal(b.of("followup.set", "action.started").length, 1); assert.equal(sent.length, 1); assert.doesNotMatch(sent[0].body, /health/);
 });
 test("the outcome of the health question can't be written: the ordinary message still goes out within 10 s, and the other one once it can", { timeout: 60_000 }, async () => {
-  let broken = true; const w = world({ judge: async (q) => (/health/.test(q) ? "unsure" : "yes"), guard: (c) => Object.assign(Object.create(c), { append: (e) => { if (broken && e.type === "action.proposed" && e.data.urgent === "health") throw new Error("no"); return c.append(e); } }) });
+  let broken = true; const w = world({ judge: async (q) => (/health/.test(q) ? "unsure" : "yes"), guard: (c) => Object.assign(Object.create(c), { append: (e) => { if (broken && e.type === "action.proposed" && e.data.urgent === "unclear") throw new Error("no"); return c.append(e); } }) });
   const t = Date.now(); w.add("refusal.reported", { text: "they heard a bad story" }, person); while (!w.sent.length && Date.now() - t < 15_000) await new Promise((r) => setTimeout(r, 50));
   assert.ok(Date.now() - t < 10_500); assert.equal(w.sent.length, 1); assert.equal(health(w).length, 0); broken = false; w.gate.tick(); await w.rest(); assert.equal(health(w).length, 1);
 });
@@ -169,14 +169,15 @@ test("a place that is silent only as an example for the demo says so in its stor
   w.says("out"); w.says("out", { place: "Zemebodor/Belepim/Triavizu" }); await w.rest(); for (const e of w.all("rule.matched")) assert.equal(e.data.demo_example, e.place === BELOZU ? true : undefined);
 });
 const BOSS_ID = "district@Zemebodor/Belepim", UP_ID = "state@Zemebodor", byBoss = { ...person, actor: { kind: "person", id: "d", role: "district" } };
-test("whoever would be told wrote it: a word or a clear yes goes one boss up, unsure stands on the page of the one above, and nobody gets their own words back", async () => {
-  for (const kind of ["reply.received", "report.received", "stock.reported_out", "refusal.reported"]) for (const [text, judge, up, why] of [["a child vomited", "no", 1, null], ["he looks strange", "yes", 1, null], ["he looks strange", "unsure", 0, "unclear"], ["he looks strange", "nonsense", 0, "unclear"], ["a health worker is on the way", "no", 0, null]]) {
+test("whoever would be told wrote it: a word or a clear yes goes one boss up, unsure goes there and stands on their page as well, and nobody gets their own words back", async () => {
+  for (const kind of ["reply.received", "report.received", "stock.reported_out", "refusal.reported"]) for (const [text, judge, up, why] of [["a child vomited", "no", 1, null], ["he looks strange", "yes", 1, null], ["he looks strange", "unsure", 1, "unclear"], ["he looks strange", "nonsense", 1, "unclear"], ["a health worker is on the way", "no", 0, null]]) {
     const w = world({ judge: async (q) => (/health/.test(q) ? judge : "unsure") }); w.add("side_effect.reported", { text: "x" }, person); await w.rest(); const told = w.all("action.done")[0], name = `${kind}, ${text}, ${judge}`; assert.equal(w.sent.length, 1);
     const own = w.add(kind, { text }, { ...byBoss, ...(kind === "reply.received" && { cause: told.id }) }); await w.rest();
-    assert.deepEqual(w.sent.slice(1).map((s) => s.to), up ? [UP_ID] : [], name); if (up) assert.match(w.sent[1].body, /somebody's health/);
-    for (const who of [people.district, people.state]) assert.deepEqual(w.gate.unhandled(who).items.filter((x) => x.event.id === own.id && x.why !== "told").map((x) => [x.why, x.health]), why && who === people.state ? [[why, true]] : [], `${name}, ${who.id}`);
+    const answer = kind === "reply.received", quiet = answer && why; // an unclear answer sends nothing
+    assert.deepEqual(w.sent.slice(1).map((s) => s.to), up && !quiet ? [UP_ID] : [], name); if (up && !quiet) assert.match(w.sent[1].body, /somebody's health/);
+    for (const who of [people.district, people.state]) assert.deepEqual(w.gate.unhandled(who).items.filter((x) => x.event.id === own.id && x.why !== "told").map((x) => [x.why, x.health]), why && who === people.state ? [[why, answer ? undefined : true]] : [], `${name}, ${who.id}`);
     for (const e of w.all("action.proposed").filter((x) => x.data.own_answer)) assert.equal(e.data.to.id, BOSS_ID);
-    if (up) { const e = w.all("action.proposed").find((x) => x.data.to?.id === UP_ID); assert.equal(e.data.health, true); assert.equal(e.data.own_answer, undefined); }
+    if (up && !quiet) { const e = w.all("action.proposed").find((x) => x.data.to?.id === UP_ID); assert.equal(e.data.health, true); assert.equal(e.data.own_answer, undefined); }
     if (why) { assert.equal(w.gate.markSeen({ id: own.id, who: people.district }), null); assert.ok(w.gate.markSeen({ id: own.id, who: people.state })); assert.equal(w.gate.unhandled(people.state).items.filter((x) => x.event.id === own.id).length, 0); }
   }
 });
@@ -192,9 +193,9 @@ test("a side effect that the boss reports goes one boss up, with the agent and w
     w.add("reply.received", { text: "one more child vomited" }, { ...person, cause: w.all("action.done")[0].id }); await w.rest(); assert.equal(w.sent.at(-1).to, BOSS_ID);
   }
 });
-test("the answer can't be used, and the boss wrote it themself: nothing goes back, and the page says that it isn't clear", async () => {
+test("the answer can't be used, and the boss wrote it themself: nothing goes back, the next boss up is told, and the page says that it isn't clear", async () => {
   const v = world({ judge: async () => "failed" }); // without a reason in the log: unusable, so unsure
-  const own = v.add("report.received", { text: "he looks strange" }, byBoss); await v.rest(); assert.equal(v.sent.length, 0); assert.deepEqual(v.gate.unhandled(people.state).items.map((x) => [x.event.id, x.why]), [[own.id, "unclear"]]);
+  const own = v.add("report.received", { text: "he looks strange" }, byBoss); await v.rest(); assert.deepEqual(v.sent.map((m) => m.to), [UP_ID]); assert.deepEqual(v.gate.unhandled(people.state).items.map((x) => [x.event.id, x.why]), [[own.id, "unclear"]]);
 });
 test("after the request is closed, an answer that takes it back still reaches the boss", async () => {
   const w = world({ judge: async (q) => (/health/.test(q) ? "no" : "yes") }); w.balance(12); w.says("We ran out"); await w.rest(); w.yes(w.request()); await w.rest(); const cause = w.of("stock.request", "action.done")[0].id;

@@ -14,6 +14,9 @@ export const prepared = (status) => (status?.answers === "prepared" ? "The agent
 /** A message that is shown here only; nothing left the engine by this way. What goes to HCM is no message and keeps its own words. */
 export const isPreview = (d) => d?.connector !== "hcm" && way(d?.connector) === "preview";
 
+/** The same before it is sent, for a proposal by hand. The engine names the kind; one this page doesn't know is not explained. */
+export const nextStep = (kind) => ({ test_inbox: "The email goes to our test inbox.", preview: "The message is only shown here. Nothing goes out by SMS, WhatsApp or phone.", simulated: "Sending is simulated. Nobody receives anything." })[kind] ?? null;
+
 const ALSO = {
   done: (a) => ({ text: way(a.connector) === "test_inbox" ? "Also sent by email, to our test inbox." : "Also sent by email." }),
   failed: (a) => ({ text: `The email wasn't sent: ${a.reason || "The reason isn't known."}`, bad: true }),

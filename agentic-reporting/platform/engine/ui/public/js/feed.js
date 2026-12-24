@@ -32,7 +32,7 @@ export class Book {
 export class Feed extends EventTarget {
   constructor({ load = get, Source = globalThis.EventSource, now = Date.now, later = (work, ms) => setTimeout(work, ms), cancel = (id) => clearTimeout(id) } = {}) {
     super();
-    Object.assign(this, { load, Source, now, later, cancel, book: new Book(), status: null, cursor: null, run: null, heard: now(), lostAt: null, connected: false, tries: 0, asked: new Set(), turn: 0, skew: 0 });
+    Object.assign(this, { load, Source, now, later, cancel, book: new Book(), status: null, cursor: null, run: null, heard: now(), lostAt: null, connected: false, tries: 0, asked: new Set(), turn: 0, skew: 0, unread: null, stale: true, reading: false });
   }
   tell(type, detail) { this.dispatchEvent(Object.assign(new Event(type), { detail })); }
 
@@ -47,7 +47,7 @@ export class Feed extends EventTarget {
     try {
       const [status, first] = await Promise.all([this.load("/api/status"), this.load("/api/stories?last=40")]);
       if (turn !== this.turn) return;
-      this.book.clear(); this.asked.clear();
+      this.book.clear(); this.asked.clear(); this.stale = true;
       for (const s of first.stories) this.book.whole(s.chain, s.events);
       this.cursor = first.next; this.run = status.run; this.loaded = true;
       this.gotStatus(status);
@@ -61,7 +61,7 @@ export class Feed extends EventTarget {
     const turn = ++this.turn, source = new this.Source("/api/stream?after=" + encodeURIComponent(this.cursor ?? ""));
     this.source?.close(); this.source = source;
     const on = (type, work) => source.addEventListener(type, (m) => { if (turn !== this.turn) return; this.alive(); work(m); });
-    on("log", (m) => { const e = JSON.parse(m.data); this.cursor = m.lastEventId || this.cursor; if (this.book.take(e)) { this.fill(e.chain); this.tell("stories", { event: e }); } });
+    on("log", (m) => { const e = JSON.parse(m.data); this.cursor = m.lastEventId || this.cursor; this.stale = true; if (this.book.take(e)) { this.fill(e.chain); this.tell("stories", { event: e }); } });
     on("skip", (m) => { this.cursor = m.lastEventId || this.cursor; });
     on("status", (m) => this.gotStatus(JSON.parse(m.data)));
     on("reset", () => this.reload());
@@ -93,8 +93,20 @@ export class Feed extends EventTarget {
   }
   gotStatus(status) {
     if (this.run != null && status.run !== this.run) { this.run = status.run; this.reload(); return; }
-    this.status = status; const at = Date.parse(status.real_time); if (Number.isFinite(at)) this.skew = at - this.now(); this.tell("status");
+    this.status = status; const at = Date.parse(status.real_time); if (Number.isFinite(at)) this.skew = at - this.now(); this.tell("status"); this.read();
   }
+  /** What the server keeps for this person until they mark it as seen. `unread` is null until it is known for the first time; if it can't be fetched later, the last list stays, so that no answer disappears. */
+  async read(again = false) {
+    if (again) this.stale = true;
+    if (this.reading || (!this.stale && this.unread?.length === this.status.unseen_reports)) return;
+    this.reading = true; this.stale = false;
+    try { this.unread = this.status.unseen_reports === 0 && !again ? [] : (await this.load("/api/unseen")).items ?? []; }
+    catch { this.stale = true; }
+    finally { this.reading = false; }
+    this.tell("unread");
+  }
+  /** Answers this person hasn't marked as seen; with a chain, only the ones in that story. */
+  answers(chain) { return (this.unread ?? []).filter((x) => x.event.type === "reply.received" && (!chain || x.event.chain === chain)); }
   /** A story that began with a count, such as a stock level, arrives here without its beginning. Fetch it once. */
   async fill(chain) {
     if (!this.book.lacksStart(chain) || this.asked.has(chain)) return;

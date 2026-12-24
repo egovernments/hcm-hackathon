@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { loadActions } from "./actions.mjs";
 import { answer, askAgain, find, settle, watchTime } from "./answers.mjs";
+import { canPropose, checkByHand, proposeByHand, remind } from "./byhand.mjs";
 import { standIns } from "./connectors.mjs";
 import { deliver, settleAfterRestart } from "./deliver.mjs";
 import { loadDirectory } from "./directory.mjs";
@@ -39,7 +40,11 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
   const demoRules = rules.list.filter((r) => r.once_per?.after_answer_minutes || r.reports_per_hour).map((r) => ({ rule: r.id, ...(r.once_per?.after_answer_minutes && { after_answer_minutes: r.once_per.after_answer_minutes }), ...(r.reports_per_hour && { reports_per_hour: r.reports_per_hour }) }));
   const busy = new Set(), queue = []; let depth = 0, halted = null, working = 0, lastProblem = null;
 
+  /** What becomes of a message on this way: only shown here, in our test inbox, or really sent. */
+  const kindOf = (c) => (c.stand_in === true ? "preview" : c.test_inbox === true ? "test_inbox" : "real");
+
   const ctx = {
+    connectorKind: (name) => (lines[name] ? kindOf(lines[name]) : undefined),
     core, ledger, rights, directory, actions, rules, facts, connectors: lines, agents: agents.agents(), timeZone, askExpiresSeconds, sendLimitMs, agentLimitMs, realNow, say, outgoing: [], toHandle: [], unstored: [], lookedAt: 0, asked: new Map(), track: (p) => track(p),
     askAgent: (...a) => agents.handle(...a), askJudge: (...a) => agents.judge(...a), render: (x) => agents.render({ ...x, timeZone }),
     agentTextProblems(text, { performer, facts: known, facts_used }) {
@@ -122,7 +127,7 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
     const { at, run } = core.now();
     if (ctx.mode() === "stopped") return; // due later, once the engine works again
     for (const f of ledger.followUps()) if (!f.closed && !f.due && f.run === run && f.due_at <= at)
-      ctx.tx(() => ctx.emit("follow_up.due", { causes: [f.done.id], key: `due:${f.id}`, place: f.place, campaign: f.done.campaign, data: { follow_up: f.id, reason: f.done.data.text } }));
+      ctx.tx(() => (f.hand ? remind(ctx, f) : ctx.emit("follow_up.due", { causes: [f.done.id], key: `due:${f.id}`, place: f.place, campaign: f.done.campaign, data: { follow_up: f.id, reason: f.done.data.text } })));
   }
 
   return {
@@ -130,6 +135,7 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
     /** The fast lane, a line of its own in Core: only reports, and only the rules about somebody's health. */
     onFirst(event) { if (waitsForPerson()) return; catchUpFirst(); onFirst(ctx, event); },
     propose: (p) => propose(ctx, p),
+    canPropose: (who, o) => canPropose(ctx, who, o), checkByHand: (who, body, o) => checkByHand(ctx, who, body, o), proposeByHand: (who, body, o) => proposeByHand(ctx, who, body, o),
     answer: (a) => answer(ctx, a), settle: (a) => settle(ctx, a), askAgain: (a) => askAgain(ctx, a),
     fact: facts.fact, mode: ctx.mode, modeSince: () => ledger.mode().since,
     /** A person changes the mode. The answer comes once it is stored, and names what is already with a connector. */
@@ -170,7 +176,7 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
     held: (id, who) => heldIn(ctx, id, who),
     rules: () => rules.list, actions: () => ({ actions: actions.list(), facts: facts.list(), roles: directory.roles() }),
     mayEngine: rights.mayEngine, personId,
-    status: () => ({ handling: working + queue.length, delivering: busy.size, last_problem: lastProblem, halted, policy_problem: rights.trouble(), simulated, nobody_real: nobodyReal, /* what becomes of a message: only shown here, in our test inbox, or really sent */ channels: Object.fromEntries(Object.entries(lines).map(([name, c]) => [name, c.stand_in === true ? "preview" : c.test_inbox === true ? "test_inbox" : "real"])), ...(demoRules.length && { demo_rules: demoRules }), ...(Object.keys(rules.limits).length && { demo_limits: rules.limits }), test_settings: { ...(askExpiresSeconds && { ENGINE_ASK_EXPIRES_SECONDS: askExpiresSeconds }), ...(connectorDelayMs && { ENGINE_CONNECTOR_DELAY_MS: connectorDelayMs }) } }),
+    status: () => ({ handling: working + queue.length, delivering: busy.size, last_problem: lastProblem, halted, policy_problem: rights.trouble(), simulated, nobody_real: nobodyReal, channels: Object.fromEntries(Object.entries(lines).map(([name, c]) => [name, kindOf(c)])), ...(demoRules.length && { demo_rules: demoRules }), ...(Object.keys(rules.limits).length && { demo_limits: rules.limits }), test_settings: { ...(askExpiresSeconds && { ENGINE_ASK_EXPIRES_SECONDS: askExpiresSeconds }), ...(connectorDelayMs && { ENGINE_CONNECTOR_DELAY_MS: connectorDelayMs }) } }),
     /** Until nothing of ours is under way. For tests and for a clean end. */
     async idle() { while (busy.size) await Promise.allSettled([...busy]); },
   };

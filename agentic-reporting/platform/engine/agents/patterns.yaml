@@ -298,6 +298,20 @@ patterns:
       en: "{count} reports about children's health in the last hour. Please open the page."
       fr: "{count} signalements sur la santé d'enfants au cours de la dernière heure. Merci d'ouvrir la page."
       hi: "पिछले एक घंटे में बच्चों के स्वास्थ्य के बारे में {count} सूचनाएँ। कृपया पेज खोलें।"
+  - id: unclear-flood                 # somebody or the model read them and couldn't tell; it must not say that they are about health
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "More than 20 reports in the last hour where it isn't clear whether they are about somebody's health. Please open the page."
+      fr: "Plus de 20 signalements au cours de la dernière heure, sans que l'on sache s'ils concernent la santé de quelqu'un. Merci d'ouvrir la page."
+      hi: "पिछले एक घंटे में 20 से ज़्यादा सूचनाएँ आई हैं, जिनमें यह साफ़ नहीं है कि बात किसी के स्वास्थ्य की है या नहीं। कृपया पेज खोलें।"
+  - id: unclear-flood-more
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "{count} reports in the last hour where it isn't clear whether they are about somebody's health. Please open the page."
+      fr: "{count} signalements au cours de la dernière heure, sans que l'on sache s'ils concernent la santé de quelqu'un. Merci d'ouvrir la page."
+      hi: "पिछले एक घंटे में {count} सूचनाएँ आई हैं, जिनमें यह साफ़ नहीं है कि बात किसी के स्वास्थ्य की है या नहीं। कृपया पेज खोलें।"
   - id: not-checked-flood
     kinds: []
     use: [message.staff]

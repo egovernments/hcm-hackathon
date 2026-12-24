@@ -8,6 +8,7 @@ import { needs, unansweredHealth, openFor, heldFor, health, modeWords } from "..
 test("the first sentence: requests first, then reports, and not known is never fine", () => {
   assert.equal(needs({ waiting_for_me: 2, unseen_reports: 1 }).title, "2 requests need your answer"); assert.match(needs({ waiting_for_me: 2, unseen_reports: 1 }).text, /1 report is also there/);
   assert.equal(needs({ waiting_for_me: 0, unseen_reports: 1 }).title, "1 report is there for you to read");
+  const old = { why: "nobody", event: { type: "report.received" } }; assert.equal(needs({ waiting_for_me: 0, unseen_reports: 1 }, null, undefined, [old]).text, "The engine did nothing about it."); assert.equal(needs({ waiting_for_me: 0, unseen_reports: 2 }, null, undefined, [old, old]).text, "The engine did nothing about them.");
   assert.equal(needs({ waiting_for_me: 0, unseen_reports: 0 }).title, "Nothing needs you now");
   assert.match(needs({ waiting_for_me: null, unseen_reports: 0 }).title, /Not known/); assert.match(needs({ waiting_for_me: 0, unseen_reports: null }).text, /isn't known/);
   assert.match(needs({ waiting_for_me: 0, unseen_reports: 0, log: { ok: false } }).title, /can't act/);
@@ -64,8 +65,31 @@ test("a part that had nothing to do yet is no warning; an unknown one still is",
 });
 
 test("while a report about somebody's health is unanswered, nothing says that nothing needs anybody", () => {
-  const calm = { waiting_for_me: 0, unseen_reports: 0 }, to = { role: "district", place: "Z/B" }, told = { id: "t", type: "action.done", data: { action_id: "m", health: true, rule: "health", to } }, prop = { id: "p", type: "action.proposed", data: { action_id: "m", health: true, rule: "health", to } }, said = (answer) => ({ id: "j", type: "agent.answered", data: { purpose: "judge", rule: "health", answer } }), reply = { id: "r", type: "reply.received", cause: "t", data: { by: to, action_id: "m" } };
+  const calm = { waiting_for_me: 0, unseen_reports: 0 }, to = { role: "district", place: "Z/B" }, told = { id: "t", type: "action.done", data: { action_id: "m", health: true, rule: "health", to } }, prop = { id: "p", type: "action.proposed", data: { action_id: "m", health: true, rule: "health", to } }, said = (answer) => ({ id: "j", type: "agent.answered", data: { purpose: "judge", rule: "health", answer } }), reply = { id: "r", type: "reply.received", cause: "t", data: { by: to, asked: true, action_id: "m" } };
   const count = (...list) => unansweredHealth(list.map((events, i) => [String(i), events]));
   assert.deepEqual(count([said("unsure"), prop, told]), { sure: 0, maybe: 1 }); assert.deepEqual(count([said("yes"), prop, told]), { sure: 1, maybe: 0 }); assert.deepEqual(count([prop, told]), { sure: 0, maybe: 1 }, "nobody checked"); assert.deepEqual(count([said("unsure"), prop, told, reply]), { sure: 0, maybe: 0 });
   for (const h of [{ sure: 1, maybe: 0 }, { sure: 0, maybe: 1 }, { sure: 2, maybe: 3 }]) for (const s of [calm, { ...calm, unseen_reports: null }]) assert.match(needs(s, null, h).title, /unanswered$/); assert.match(needs(calm, null, { sure: 0, maybe: 1 }).text, /may be/); assert.equal(needs({ ...calm, waiting_for_me: 1 }, null, { sure: 0, maybe: 1 }).title, "1 request needs your answer"); assert.equal(needs(calm).title, "Nothing needs you now");
+});
+
+test("what isn't clear stays as urgent, and beside an answer nobody reads that nothing was done", () => {
+  const s = (n) => ({ waiting_for_me: 0, unseen_reports: n }), field = { why: "nobody", event: { type: "report.received" } }, unclear = { why: "unclear", event: { type: "report.received" } }, answer = { why: "unclear", event: { type: "reply.received" } }, say = (...list) => needs(s(list.length), null, undefined, list);
+  const one = say(unclear); assert.equal(one.title, "1 report is there for you to read"); assert.equal(one.text, "It isn't clear whether this is about a child's health. Please read it."); assert.equal(one.urgent, true); assert.match(say(unclear, unclear).text, /they are .* read them\.$/);
+  assert.equal(say(field).text, "The engine did nothing about it."); for (const list of [[unclear, field], [answer], [answer, answer], [{ ...answer, why: "nobody" }], [answer, field], [{ ...field, answered: true }]]) assert.doesNotMatch(say(...list).text, /did nothing/);
+  assert.doesNotMatch(needs(s(1), null).text, /did nothing/, "not known yet what stands there"); assert.equal(say(answer).title, "1 answer is there for you to read"); assert.match(say(answer).text, /its own words/); assert.equal(say(answer, field).title, "2 reports are there for you to read");
+});
+test("the total of visits says that it only counts up to now, so nobody takes it for the campaign's result", async () => {
+  const { totalWords } = await import("../public/js/live.js");
+  assert.equal(totalWords({ value: 5577 }), "5,577 since the campaign began"); assert.equal(totalWords(undefined), "Total not known");
+});
+test("a request that began with a person's own message isn't said to wait for that person", async () => {
+  const { notYou } = await import("../public/js/waiting.js"), district = { role: "district", role_label: "District data officer", place: "Z/Belepim" }, r = { waits_for: district }, state = { role: "state", place: "Z" };
+  const by = (role) => [{ id: "c", chain: "c", type: "report.received", actor: { kind: "person", role } }];
+  assert.equal(notYou(r, state, by("supervisor")), "Only the district data officer in Belepim can answer.");
+  assert.equal(notYou(r, state, by("district")), "It began with a message by the district data officer in Belepim, who can't answer it themselves. If nobody does in time, the next level up is asked.");
+  assert.match(notYou(r, district, by("district")), /^It began with your own message/);
+});
+test("an answer the model found harmless is still there to be read, and nobody reads that it isn't clear", async () => {
+  const { toReadTitle, becauseOf } = await import("../public/js/waiting.js"), answer = { why: "answer", event: { type: "reply.received" } }, field = { why: "nobody", event: { type: "report.received" } }, say = (...list) => needs({ waiting_for_me: 0, unseen_reports: list.length }, null, undefined, list);
+  assert.equal(toReadTitle([answer]), "For you to read"); assert.equal(toReadTitle([field, answer]), "For you to read"); assert.equal(toReadTitle([field]), "Reports nobody has acted on"); assert.equal(becauseOf(answer), "An answer to a message");
+  assert.equal(say(answer).title, "1 answer is there for you to read"); for (const list of [[answer], [answer, answer], [answer, field]]) assert.doesNotMatch(say(...list).text, /isn't clear|did nothing/);
 });

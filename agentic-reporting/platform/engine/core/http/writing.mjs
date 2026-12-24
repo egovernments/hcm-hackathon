@@ -8,6 +8,9 @@ const CHANNELS = ["sms", "whatsapp", "call"], KINDS = ["report.received", "stock
 const FIELDS = new Set(["channel", "place", "text", "type", "key", "confirmed"]);
 const say = (o, k, max) => { const v = o[k]; if (typeof v !== "string" || !v.trim()) throw new HttpError(400, "form", `"${k}" is missing.`); if (v.length > max) throw new HttpError(413, "too_long", `"${k}" may have at most ${max} characters.`); return v; };
 
+/** Whether this person is the one the message was for. A boss may answer in the same story, but closes nobody else's question. Stored with every answer, so that gate and page go by the same check. */
+export const wasAsked = (to, who) => !!to && to.role === who.role && (to.place ?? null) === (who.place ?? null);
+
 export function makeWriting(core, { places, mayStore = () => true }) {
   const bySender = (who) => core.read({ type: [...KINDS, "reply.received"], latest: true, limit: 2 * PER_MINUTE }).filter((e) => e.source.startsWith("capture") && e.actor.id === who.id && Date.now() - Date.parse(e.recorded_at) < 60_000).length;
   function store(who, input, key) {
@@ -36,7 +39,7 @@ export function makeWriting(core, { places, mayStore = () => true }) {
       // The message that is being answered: the last thing that happened to this action, in the present run.
       const about = core.read({ run: core.now().run, type: ["action.done", "action.unsure", "action.settled"], latest: true, limit: 5000 }).find((e) => e.data.action_id === id);
       if (!about || !visible(about, who)) throw new HttpError(404, "not_found", "There is no such message.");
-      return store(who, { type: "reply.received", place: about.place, campaign: about.campaign, cause: about.id, data: { text, action_id: id, by: { role: who.role, role_label: who.role_label, place: who.place } } }, `reply:${key}`);
+      return store(who, { type: "reply.received", place: about.place, campaign: about.campaign, cause: about.id, data: { text, action_id: id, asked: wasAsked(about.data.to, who), by: { role: who.role, role_label: who.role_label, place: who.place } } }, `reply:${key}`);
     },
   };
 }

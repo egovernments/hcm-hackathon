@@ -7,7 +7,7 @@ import { loadFeed } from "../feed/file.mjs";
 
 const event = (type, data, more = {}) => ({ type, source: "hcm", key: "k", stand_in: true, trust: "trusted", actor: { kind: "system", id: "feeder" }, place: "A/B/C", data, ...more });
 test("our own data has no free text in it: no question and no 'Not looked at yet' for a count", (t) => {
-  const files = [[new URL("../feed/sample.jsonl", import.meta.url).pathname], [new URL("../../state/prepared-2.jsonl", import.meta.url).pathname], [new URL("../../state/prepared-2.jsonl", import.meta.url).pathname, "pluarambo-silent"]].filter(([f]) => existsSync(f)); // the prepared data isn't in git
+  const files = [[new URL("../feed/sample.jsonl", import.meta.url).pathname], [new URL("../../state/prepared-3.jsonl", import.meta.url).pathname], [new URL("../../state/prepared-3.jsonl", import.meta.url).pathname, "pluarambo-silent"]].filter(([f]) => existsSync(f)); // the prepared data isn't in git
   for (const [file, scenario] of files) { const { events } = loadFeed(file, scenario); assert.ok(events.length > 1000); assert.deepEqual(events.filter((e) => freeText({ ...e, source: "feeder" }) !== null).slice(0, 3), []); t.diagnostic(`${events.length} events, ${scenario ?? file.split("/").at(-1)}`); }
 });
 test("found in every type, in nested fields and unknown ones, whoever delivers it", () => {
@@ -19,6 +19,11 @@ test("found in every type, in nested fields and unknown ones, whoever delivers i
 test("a reply: only what was typed, not what Core writes beside it; elsewhere the same fields count", () => {
   const data = { text: "it arrived", action_id: "act_1", by: { role: "district", role_label: "District data officer", place: "A/B" } };
   assert.equal(freeText(event("reply.received", data, { source: "capture" })), "it arrived"); assert.match(freeText(event("reply.received", data)), /District data officer/); assert.equal(freeText(event("report.received", { channel: "sms", text: "hello" }, { source: "capture" })), "hello");
+});
+test("a proposal by hand: only what was typed, not who proposed it; elsewhere the same field counts, and so does anything else in it", () => {
+  const data = { text: "please send more", proposed_by: { role: "district", role_label: "District data officer", place: "A/B" } }, hand = { source: "by-hand" };
+  assert.equal(freeText(event("proposal.made", data, hand)), "please send more"); assert.equal(freeText(event("proposal.made", { ...data, note: "a boy is ill" }, hand)), "please send more\na boy is ill");
+  assert.match(freeText(event("proposal.made", data)), /District data officer/); assert.match(freeText(event("report.received", data, hand)), /District data officer/);
 });
 test("the engine's own events never count, but what follows from free text is marked, also when it came as trusted", () => {
   for (const source of ["core", "gate", "agents"]) assert.equal(freeText(event("rule.matched", { reason: "a boy is ill" }, { source })), null);

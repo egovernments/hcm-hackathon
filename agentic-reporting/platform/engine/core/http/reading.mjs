@@ -37,6 +37,7 @@ export function makeReading(core, { view, roleLabel, refresh = async (who) => wh
   /**
    * Stories that must be shown however many newer ones there are: about a child's health and not yet answered or seen, and the latest collected message to this person.
    * An answer counts only if it came after the matter and to the message about it: "the medicine has arrived" says nothing about a child in the same story. In doubt the story stays.
+   * Somebody who has only read an answer (`read_only`, CONTRACT.md, 57) has settled nothing.
    */
   /** A health message to the person whose own answer led to it tells them nothing new. */
   function ownAnswer(e) {
@@ -48,7 +49,7 @@ export function makeReading(core, { view, roleLabel, refresh = async (who) => wh
     for (const e of allOf(who, ["side_effect.reported", "action.proposed", "rule.skipped", "reply.received", "report.seen"])) {
       if (e.type === "rule.skipped") { if (e.data.why === "unclear") matters.set(e.chain, e.seq); } // the boss wrote it, and nobody could say whether it is about a child: it only stands on the page
       else if (e.type === "side_effect.reported" || (e.type === "action.proposed" && e.data.health === true && e.data.own_answer !== true && !ownAnswer(e))) { matters.set(e.chain, e.seq); if (e.type === "action.proposed") { about.add(e.chain); messages.add(e.data.action_id); } }
-      else if (e.type === "report.seen" || (e.type === "reply.received" && (messages.has(e.data.action_id) || !about.has(e.chain)))) seen.set(e.chain, e.seq);
+      else if ((e.type === "report.seen" && e.data.read_only !== true) || (e.type === "reply.received" && e.data.asked === true && (messages.has(e.data.action_id) || !about.has(e.chain)))) seen.set(e.chain, e.seq);
     }
     for (const [id, seq] of matters) if (!(seen.get(id) > seq)) keep.add(id);
     const day = Date.parse(core.now().at) - 24 * 3600_000; let mine = null;

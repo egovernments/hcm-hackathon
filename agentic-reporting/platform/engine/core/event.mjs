@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 export const TYPES = new Set([
-  "delivery.recorded_batch", "visit.recorded_batch", "stock.received", "stock.reported_out", "stock.level", "refusal.reported", "side_effect.reported", "report.received", "report.seen", "report.taken",
+  "delivery.recorded_batch", "visit.recorded_batch", "stock.received", "stock.reported_out", "stock.level", "refusal.reported", "side_effect.reported", "report.received", "report.seen", "report.taken", "proposal.made",
   "sync.up", "sync.down", "login",
   "rule.matched", "rule.skipped", "agent.called", "agent.answered", "agent.failed",
   "action.proposed", "action.refused", "action.logged_only", "action.alerted", "action.asked", "action.approved", "action.rejected", "action.expired", "action.escalated", "action.started", "action.done", "action.failed", "action.unsure", "action.settled", "answer.refused",
@@ -10,7 +10,7 @@ export const TYPES = new Set([
   "engine.started", "engine.heartbeat", "engine.mode_changed", "clock.changed", "clock.hour", "rules.changed", "limit.reached", "handler.parked", "handler.resumed",
 ]);
 /** The types that may carry what a person wrote, in `data.text`. Free text in any other type counts as a person's report too (CONTRACT.md, 58): see freeText. */
-export const FREE_TEXT = new Set(["report.received", "stock.reported_out", "refusal.reported", "side_effect.reported", "reply.received"]);
+export const FREE_TEXT = new Set(["report.received", "proposal.made", "stock.reported_out", "refusal.reported", "side_effect.reported", "reply.received"]);
 const OURS = new Set(["core", "gate", "agents"]); // what the engine writes itself is never a person's report, although it may quote one
 // The only fields that may hold a word without being free text, and only while the value looks like a name or a code: no sentence, not long.
 const CODE = /^[\p{L}\p{N}%][\p{L}\p{M}\p{N}._%+-]{0,23}(?: [\p{L}\p{M}\p{N}._%+-]{1,23})?$/u, KNOWN = new Set(["item", "unit", "channel"]);
@@ -25,7 +25,8 @@ export function freeText(event) {
     else if (Array.isArray(v)) for (const x of v) look(x, name);
     else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) look(x, k);
   };
-  const { by, action_id, ...rest } = event.data ?? {}; look(event.source === "capture" && event.type === "reply.received" ? rest : event.data); // these two Core wrote beside the reply
+  const { by, action_id, ...reply } = event.data ?? {}, { proposed_by, ...proposal } = event.data ?? {}; // what the engine itself wrote beside the person's words, from the sign-in
+  look(event.source === "capture" && event.type === "reply.received" ? reply : event.source === "by-hand" && event.type === "proposal.made" ? proposal : event.data);
   return found.length ? found.join("\n") : null;
 }
 export const ACTOR_KINDS = new Set(["person", "agent", "rule", "connector", "system"]);

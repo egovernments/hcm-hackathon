@@ -10,6 +10,7 @@ export const MEASURES = {
 };
 const HEALTH = "side_effects"; // a message about somebody's health, or a number of them, is for those who may see side effects
 const NO = {
+  typed: "A person typed this text. Only fixed sentences go out by email. Nothing was sent by email.",
   text: "The model wrote this text. Only fixed sentences go out by email. Nothing was sent.", place: "This person may not see something about this place. Nothing was sent.",
   figure: "This person may not see a figure in this message. Nothing was sent.", policy: "It couldn't be checked whether this person may read this. Nothing was sent.",
 };
@@ -18,6 +19,7 @@ const NO = {
 export function notReadable(ctx, id) {
   try {
     const a = ctx.ledger.action(id), p = a.proposed.data, { to, place, pattern } = p, campaign = a.proposed.campaign, claims = ctx.rights.claimsFor({ id: "recipient", role: to.role, place: to.place });
+    if (p.proposed_by) return NO.typed;
     if (p.by.kind === "agent" && p.list === "actions" && !pattern) return NO.text;
     const held = p.collected ? ctx.ledger.limits().find((l) => l.event.id === a.proposed.cause).held.map((x) => x.proposed.data.place) : [];
     for (const where of new Set([place, ...held])) if (!ctx.rights.may(claims, "view", where, campaign).ok) return NO.place;

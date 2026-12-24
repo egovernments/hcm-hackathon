@@ -29,12 +29,12 @@
  "ui/app/server/guide-model.ts": 454,
  "services/export/exporter/charts.py": 453,
  "services/export/exporter/small.py": 451,
+ "platform/engine/ui/public/js/words.js": 444,
  "ui/app/server/server.mjs": 443,
  "services/export/exporter/docx_out.py": 439,
- "platform/engine/gate/test/heard.test.mjs": 435,
+ "platform/engine/gate/test/heard.test.mjs": 437,
  "ui/app/src/lib.ts": 433,
  "platform/access/console/ui/app.js": 433,
  "platform/writer/writer/outline.py": 424,
- "platform/engine/ui/public/js/words.js": 423,
  "services/export/exporter/xlsx_out.py": 420
 }
