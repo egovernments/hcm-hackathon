@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from app.errors import invalid, not_found
 from app.geometry_footprint import GeometryStore
+from app.match_report import groups, measures, summary, villages
 from app.schemas import MatchRequest, MatchSide
 from app.settings import Settings
 from app.similarity import (
@@ -154,25 +155,46 @@ def _inside(point: Place, place: Place) -> bool:
     return south <= latitude <= north and west <= longitude <= east
 
 
-def score(first: Side, against: list[Against], settings: Settings, budget: Budget) -> None:
-    """Fills in the pairs of every other side. The candidates of all sides are counted before
-    any grid is made, so a request over the bound on pairs is refused at once."""
+def _by_distance(
+    first: Side, ours: list[Place], one: Against, every: bool, budget: Budget
+) -> list[tuple[Place, Place]]:
+    """A point has no area to overlap: only how far it is from the places around it, which
+    are those whose box holds it, or all of them when the caller named the places. These
+    pairs count towards the request's bound like any other."""
+    kept: list[tuple[Place, Place]] = []
+
+    def keep(p: Place, others: list[Place]) -> None:
+        budget.check()
+        near = [
+            (p, q)
+            for q in others
+            if every or (p.area and _inside(q, p)) or (q.area and _inside(p, q))
+        ]
+        budget.take(len(near))
+        kept.extend(near)
+
+    theirs = [q for code, q in one.other.places.items() if code not in one.shared]
+    for p in first.points(one.shared):
+        keep(p, theirs)
+    their_points = one.other.points(one.shared)
+    for p in ours if their_points else []:
+        keep(p, their_points)
+    return kept
+
+
+def score(first: Side, against: list[Against], settings: Settings, budget: Budget) -> int:
+    """Fills in the pairs of every other side and returns how many were laid on a grid. The
+    candidates of all sides are counted before any grid is made, so a request over the bound
+    on pairs is refused at once."""
     planned = []
     for one in against:
         every = first.named and one.other.named
         ours, theirs = first.drawn(one.shared), one.other.drawn(one.shared)
         planned.append((one, ours, candidates(ours, theirs, settings, budget, every), every))
-        # A point has no area to overlap: only how far it is from the places around it.
-        spots = [(p, q) for p in first.points(one.shared) for q in one.other.places.values()]
-        spots += [(p, q) for p in ours for q in one.other.points(one.shared)]
-        one.by_distance = [
-            (p, q)
-            for p, q in spots
-            if q.code not in one.shared
-            and (every or (p.area and _inside(q, p)) or (q.area and _inside(p, q)))
-        ]
+        one.by_distance = _by_distance(first, ours, one, every, budget)
     for one, ours, found, every in planned:
         one.pairs = score_candidates(ours, found, settings, budget, zeros=every)
+    return sum(len(near) for _, _, found, _ in planned for near in found)
 
 
 class Rows:
@@ -336,17 +358,24 @@ def run(
     rows = Rows(sides[0], request, settings, budget)
     # Over a bound the whole request is refused: part of an answer would read as all of it.
     try:
-        score(sides[0], against, settings, budget)
+        scored = score(sides[0], against, settings, budget)
         pairs = [row for one in against for row in rows.of(one)]
+        made = groups(sides[0], against, settings, budget)
+        # The two-side form keeps its own `villages`, of matched pairs only.
         before = as_before(sides, against[0], rows, settings) if old_form else {}
     except TooMuch as problem:
         raise invalid(f"{problem}; {NARROW}") from problem
+    figures = measures(sides, pairs, made, scored, settings)
     return {
         "tenantId": request.tenantId,
         "confidenceIs": "shared area divided by combined area; 1 is the same shape",
         "sameFrom": settings.match_same_from,
         "reviewFrom": settings.match_review_from,
+        "summary": summary(sides, pairs, figures, settings),
+        "measures": figures,
+        "villages": villages(made),
         **before,
         "sides": describe_sides(sides, pairs),
         "pairs": pairs,
+        "groups": made,
     }

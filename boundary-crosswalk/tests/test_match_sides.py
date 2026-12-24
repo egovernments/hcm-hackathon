@@ -21,7 +21,7 @@ def many(*sides, env=None, **change):
 
 def test_two_sides_give_every_pair_that_overlaps_in_one_list_with_a_band():
     answer = many(ADMIN, HEALTH)
-    assert not {"matches", "review", "villages", "withoutShape"} & set(answer)
+    assert not {"matches", "review", "unmatched", "withoutShape"} & set(answer)
     assert pairs(answer["pairs"]) == pairs(match()["matches"] + match()["review"])
     assert [row["band"] for row in answer["pairs"]] == ["same"] * 4 + ["close"]
     assert all(row["bestForBoth"] and row["side"] == 1 for row in answer["pairs"])
