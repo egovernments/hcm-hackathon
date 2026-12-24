@@ -25,7 +25,7 @@ Deployed, on real campaign data (counts only), and opened from inside the HCM Co
 - **Extension:** days can be added; the target stays and what is left is spread over the days left. Each day's target and result are kept together.
 - **Health facility areas:** everyone signed in can switch between the areas of the campaign; the one who only reads cannot open another campaign.
 - **One look for every page:** the pages share one stylesheet (`mock/ui.css`: colours, six type sizes, one form per component, [docs/audit/HACKATHON_DESIGN_SYSTEM.md](docs/audit/HACKATHON_DESIGN_SYSTEM.md)) and fit a phone screen.
-- **Checked in a browser:** 20 scripts in [tests/browser/](tests/browser/) walk the screens on the deployed service; two of them run in CI.
+- **Checked in a browser:** 25 scripts in [tests/browser/](tests/browser/) walk the screens on the deployed service; two of them run in CI.
 - **Open pages stay current:** a page left open reads the figures again within 15 seconds of anything being stored by someone else, and when its tab is looked at again after a minute away; it comes back to the same day and tab. A click on the status chip reads again at once.
 - **One frame for every page:** a left menu with Day 0 (preparation), each day and the moments of the open day (morning meeting, during the day, end of day, day summary), and one headline that says where the day stands.
 - **Team plans:** one card a team with its target and what it does first, second, third, as a draft and as sent (`team-plans.html`).

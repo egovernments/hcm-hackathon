@@ -7,10 +7,10 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 ## What this submission is today (24 December)
 
 - **One screen with a left menu.** Day 0 "Preparation", then each day. Today has the moments "Morning meeting", "During the day", "End of day" and "Day summary". Below them: "Campaign summary", "Team plans", "Rules for this campaign", "Rule sets by campaign type" and "Campaigns".
-- **The service behind it.** Nine rules in one versioned file, the daily run, stored decisions, tomorrow's plan, a plan check, follow-up, late data with plan versions, extension of the campaign, an hourly check for three rules, and both summaries. Python standard library only. 221 unit tests and 24 browser scripts in `six-pm-sharp/tests/`.
+- **The service behind it.** Nine rules in one versioned file, the daily run, stored decisions, tomorrow's plan, a plan check, follow-up, late data with plan versions, extension of the campaign, an hourly check for three rules, and both summaries. Python standard library only. 235 unit tests and 25 browser scripts in `six-pm-sharp/tests/`.
 - **Three kinds of data.** Started with no settings it runs on **made-up sample figures**. With `PRACTICE_CAMPAIGN=1` it adds a **practice campaign** (simulated, one day at a time). With a read-only database login it reads **counts from the shared HCM Postgres data** for one campaign and one supervisor's area.
 - **Which day is today.** On HCM data, today comes from the campaign's dates and the calendar (India time): Day 1 before the start, the last day after the end. `TODAY` names a day for a demonstration on a campaign that is over. With `DEMO_RESET=1` the left menu shows a "Demonstration" box with "Go to Day N" and "Back to Day N"; it moves today only and changes no data. On sample data today is fixed at Day 2 and the box is not shown.
-- **Deployed.** `spare1.hack.digit.org` runs this branch on the shared Postgres data. On 24 December its `/health` answered `postgres` with four campaign days, and the demonstration box was on. Changes made later on 24 December reach it only with a new deploy. The same screen is also a page inside our build of the HCM Console (`console-spare1.hack.digit.org/console/`, checked on 23 December): [six-pm-sharp/docs/hcm-integration.md](six-pm-sharp/docs/hcm-integration.md).
+- **Deployed.** `spare1.hack.digit.org` runs this branch on the shared Postgres data. On 24 December its `/health` answered `postgres` with four campaign days, and the demonstration box was on. It was deployed again at 13:10 on 24 December with the late-plan change; anything pushed after that reaches it only with a new deploy. The same screen is also a page inside our build of the HCM Console (`console-spare1.hack.digit.org/console/`, checked on 23 December): [six-pm-sharp/docs/hcm-integration.md](six-pm-sharp/docs/hcm-integration.md).
 - **Not built, in one line.** Nothing reaches a team's phone, a team cannot acknowledge, and nothing is written to HCM. The full list is under "Known gaps".
 
 | Document | What it settles |
@@ -47,7 +47,7 @@ This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December ever
 10. In the left menu click "Team plans for Day 3". There is one card for each team with "Confirmed" and "Notice written for the team lead". The menu of this page also shows "Morning meeting".
 11. In the left menu click "Day 2", then "Day summary": what went well, what went badly, and "What you did about it" with the two decisions.
 12. Click "Day 1". A note says "Day 1 is closed: view only".
-13. Click "Campaign summary". On sample data it is marked "Sample result. Days 3 to 5 are invented figures".
+13. Click "Campaign summary". On sample data it is marked "Sample result" and "Days 3 to 5 are invented figures".
 14. Click "Day 0 Preparation". It says "Not ready: 1 team cannot start" and lists the open points before Day 1.
 15. Click "Rules for this campaign". Under "Alerts to the supervisor" choose 16:00 and click "Run the hourly check". Three alerts appear, for Village 7, Village 3 and Village 9.
 16. Open http://localhost:8080/?prototype and scroll to "Mobile app". These twelve phone screens are pictures of a design. They are not a working app.
@@ -97,8 +97,9 @@ This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December ever
 ### Video, deck and this file
 
 - All three use the same screen names and the same line on limits: notices are **written** and kept in our service, not sent.
-- The video (4 min 58 s) follows one supervisor through "End of day" and "Team plans" on the **practice campaign**. Its situations are chosen through the API (`/api/practice`), which has no page. So the video shows three risks and this journey, on the sample day, shows nine.
-- The video and deck say 205 tests. That was the count when they were made.
+- The video in the deck (4 min 42 s) opens with drawn scenes of the problem and then follows one supervisor through "End of day" and "Team plans" on the **practice campaign**. Its situations are chosen through the API (`/api/practice`), which has no page. So the video shows three risks and this journey, on the sample day, shows nine.
+- A later cut of the video (4 min 56 s) adds one scene: the evening that was not finished, and the plan made the next day. The deck has no slide for that case; it is described above under "Messy data".
+- The video names no test count. The deck's notes say 235 tests, the count on 24 December.
 - No real field data is in the video. We claim no gain in coverage or time: nothing was measured in the field.
 
 ## Plan
@@ -161,4 +162,4 @@ This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December ever
 
 ## Team
 
-Hari Prasad, Pradeep Kumar C M
+Hari Prasad, Pradeep Kumar C M, Nikhil Mulinti
