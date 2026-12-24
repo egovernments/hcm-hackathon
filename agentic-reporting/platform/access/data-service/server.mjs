@@ -21,7 +21,9 @@ import { LEVELS, limitsOf, outsideArea, sayLimits } from "./say.mjs";
 import { PACK_FILE, headersFor, serve, sweep, writeLenspack } from "../lib/tool-lenspack.mjs";
 import { withoutStatement } from "./statement.mjs";
 import { turnHeader } from "./turn.mjs";
+import { askedLog, inAddress, lineOf, named, noStatement, noting } from "./asked.mjs";
 
+const ASKED = process.env.ASKED_DIR || null;
 const PEOPLE = process.env.PEOPLE_FILE ?? join(ROOT, "state/people.json");
 const HERE = import.meta.dirname, STATE = process.env.STATE_DIR ?? join(HERE, "../state/data-service"), LENSPACK = process.env.LENSPACK_DIR ?? join(ROOT, "../../lenspack"), CLI = join(LENSPACK, "packages/hosts/serve/dist/cli.js");
 const file = JSON.parse(readFileSync(join(HERE, "config.json"), "utf8")), cfg = { ...file, host: process.env.HOST ?? file.host, port: Number(process.env.PORT ?? file.port), acting: { ...file.acting, ...(process.env.ACTING_KEYS ? { keys: JSON.parse(process.env.ACTING_KEYS) } : {}) }, services: process.env.SERVICE_KEYS ? JSON.parse(process.env.SERVICE_KEYS) : file.services, demoHeaders: process.env.DEMO_HEADERS ? process.env.DEMO_HEADERS === "yes" : file.demoHeaders === true };
@@ -58,7 +60,7 @@ async function build() {
       await Promise.all(ports.map(async (at, n) => {
         const f = join(d, n ? `lenspack-${n}.yaml` : "lenspack.yaml");
         if (n) { const own = parse(plain); own.port = at; own.state = join(d, `state-${n}`); own.audit = join(d, `state-${n}/audit.jsonl`); mkdirSync(own.state, { recursive: true, mode: 0o700 }); writeFileSync(f, stringify(own), { mode: 0o600 }); }
-        let said = ""; const c = spawn(process.execPath, [CLI, "serve", "--config", f], { stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, HOME: process.env.HOME, LENSPACK_PROXY_SECRET: set.secret, HCM_SOURCE: readerUrl() } });
+        let said = ""; const own = noting(ASKED, P.data, readerUrl()), c = spawn(process.execPath, [...own.args, CLI, "serve", "--config", f], { stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, HOME: process.env.HOME, LENSPACK_PROXY_SECRET: set.secret, HCM_SOURCE: readerUrl(), ...own.env } });
         for (const o of [c.stdout, c.stderr]) o.on("data", (x) => { said = (said + x).slice(-2000); });
         c.on("exit", () => { set.dead = true; }); set.children.push(c);
         let up = false; for (const end = Date.now() + 60_000; !up && c.exitCode === null && Date.now() < end;) { up = await fetch(`http://127.0.0.1:${at}/readyz`).then((r) => r.ok, () => false); if (!up) await new Promise((r) => setTimeout(r, 250)); }
@@ -87,6 +89,8 @@ function current() {
 }
 
 // Who opened what. The dataset is the thing, not each question. Beside STATE, because STATE is emptied at every start.
+/** One line for each request (asked.mjs). ASKED_DIR names the folder; without it nothing is written. The line never decides about an answer. */
+const askedFiles = askedLog(ASKED);
 const note = openedLog(process.env.OPENED_DIR ?? join(STATE, "../opened-data"));
 
 // ---- Who is asking
@@ -108,9 +112,10 @@ function readTicket(ticket, req, typ) {
   return { c, key, no };
 }
 /** A program that isn't anybody: it gets the one thing its account names, and nothing else. */
-async function service(ticket, req, url, set) {
+async function service(ticket, req, url, set, known = () => {}) {
   const { c, key, no } = readTicket(ticket, req, "service+jwt");
   if (c.sub !== `service:${key.name}` || !key.tenants.includes(c.tenant) || !set.P.data.tenants[c.tenant]) throw no("it names another account or tenant", "NOT_ALLOWED", 403);
+  known(key.name, c.tenant);
   if (key.may === "words") return words(req, url, set, c.tenant, key.name, no);
   if (key.may !== "places" || req.method !== "GET" || url.pathname !== "/api/campaign/places" || url.search) throw no(`${key.name} asked for ${url.pathname}`, "PLACES_ONLY", 403);
   log({ what: "places", by: key.name, tenant: c.tenant });
@@ -143,7 +148,7 @@ function acting(ticket, req, P) {
   if (!p) throw no(`${c.sub} is nobody, or was switched off`, "NOBODY", 403);
   if (!same(p.roles, [c.role]) || !same(p.areas, c.areas) || !same(p.campaigns, c.campaigns)) throw no(`${c.sub}: the rights in the ticket aren't the rights in Keycloak`, "RIGHTS_CHANGED", 403);
   log({ what: "acting", for: c.sub, by: c.iss, run: c.run, ticket: c.jti });
-  return { how: "ticket", c: claimsOf(p, p.tenant) };
+  return { how: "ticket", c: claimsOf(p, p.tenant), run: c.run };
 }
 async function claims(req, P) {
   const h = req.headers, ticket = /^Acting +(\S+)$/.exec(h.authorization ?? "")?.[1]; if (ticket) return acting(ticket, req, P);
@@ -187,15 +192,16 @@ const count = (req, who, n) => { const a = String(req.headers["x-app"] ?? "").sl
 setInterval(() => { if (counts.size) log({ what: "asked in the last minute", fromMemory: now ? `${now.kept.hits} of ${now.kept.asked}` : null, by: Object.fromEntries([...counts].sort((a, b) => b[1].questions - a[1].questions).slice(0, 12).map(([k, x]) => [k, `${x.requests} requests, ${x.questions} questions`])) }); counts.clear(); }, 60_000).unref();
 
 createServer(async (req, res) => {
-  let who = "nobody", how = null;
+  let who = "nobody", how = null; const line = lineOf(req);
   try {
     const url = new URL(req.url, "http://x");
     if (url.pathname === "/healthz" || url.pathname === "/readyz") { let ok = true; try { current(); } catch { ok = false; } return send(res, ok || url.pathname === "/healthz" ? 200 : 503, { ok, demoHeaders: cfg.demoHeaders, ...(now ? { kept: { asked: now.kept.asked, fromMemory: now.kept.hits } } : {}), policy: now?.P.id ?? null, dataFrom: now ? new Date(Number(now.data)).toISOString() : null, ...(failed ? { why: "The last start failed. See the log." } : {}) }); }
+    if (askedFiles) res.once("finish", () => { askedFiles.answered({ ...line, who, how }, res); });
     const set = current(), program = /^Service +(\S+)$/.exec(req.headers.authorization ?? "")?.[1];
-    if (program) return send(res, 200, await service(program, req, url, set));
-    const { how: h, c } = await claims(req, set.P); how = h; who = `${c.tenant}.${c.preferred_username}`;
+    line.P = set.P; if (program) { who = "service"; how = "service"; line.self = true; const a = await service(program, req, url, set, (name, tenant) => { who = `service:${name}`; line.tenant = tenant; }); return send(res, 200, a); }
+    const { how: h, c, run } = await claims(req, set.P); how = h; who = `${c.tenant}.${c.preferred_username}`;
     const seenAs = who, isFile = /\/export\/?$/.test(url.pathname); res.once("finish", () => { const n = res.statusCode, refused = [401, 403, 404, 405].includes(n); if (n < 300 || refused) note({ tenant: c.tenant, person: seenAs, what: isFile ? "export" : "open", things: [/campaign_partner/.test(url.pathname) ? "dataset:campaign_partner" : "dataset:campaign"], refused }); });
-    const w = resolve(set.P, c); if (!w.ok) throw new No(403, w.code, w.text);
+    const w = resolve(set.P, c); line.w = w; line.run = run ?? null; line.turn = turnHeader(req.headers)["x-turn"] ?? null; if (!w.ok) throw new No(403, w.code, w.text);
     const as = headersFor(set.P, c); if (!as || !set.base[w.tenant]) throw new No(403, "NO_NUMBERS", "This role sees no campaign numbers.");
     if (!ROUTE.test(url.pathname)) throw new No(404, "NOT_FOUND", "There is no such page.");
     if (!(req.method === "GET" || (req.method === "POST" && /^\/api\/\w+\/query\/?$/.test(url.pathname)))) throw new No(405, "READ_ONLY", "This service only answers questions. It saves nothing.");
@@ -207,6 +213,7 @@ createServer(async (req, res) => {
     const path = w.version === "partner" ? url.pathname.replace(/^\/api\/campaign(?=\/|$)/, "/api/campaign_partner") : url.pathname;
     const rights = rightsKey(w.tenant, w.version, as, how === "ticket" ? "ticket" : "person", set.P.id, set.data), lim = rights && set.limits.has(rights) ? set.limits.get(rights) : limitsOf(w, set.places), asked = req.method === "POST" ? withNewWords(set.askRules, await body(req)) : null;
     if (rights) set.limits.set(rights, lim);
+    line.area = lim?.label ?? null; line.asked = asked ? { queries: { ...asked.queries } } : inAddress(url); line.cut = askedFiles && noStatement(w, line.asked.queries, new Set(set.P.data.splits.distributors.keys));
     count(req, who, Object.keys(asked?.queries ?? {}).length || 1);
     // Today's words before anything is asked or remembered. Then only the questions that split by a list-only key are refused, not their neighbours.
     newWordsInAddress(set.askRules, url); const shut = {}, open = asked?.queries;
@@ -215,33 +222,34 @@ createServer(async (req, res) => {
       const own = Object.fromEntries(Object.entries(open).filter(([, x]) => x?.kind === "data_up_to" || (w.version !== "partner" && canShowHours(x) && asksForAnHour(set.visitMeasures, x)))), ids = Object.keys(own);
       if (ids.length > 40) throw new No(400, "TOO_MANY", "That is too many questions in one request.");
       if (ids.length) { refuseOneLogin(set.P, Object.values(own)); for (const id of ids) delete open[id];
-        const asks = async (queries) => { const part = { ...(asked.now ? { now: asked.now } : {}), queries }, r = await ask(set.base[w.tenant], { path, method: "POST", headers: { ...as, ...turnHeader(req.headers), "x-hcm-gateway": set.secret, accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(part) }), text = await whole(r); if (r.statusCode !== 200) throw new No(r.statusCode === 429 ? 429 : 502, "DATA_DOWN", "The data can't be reached right now."); const a = JSON.parse(text); set.clock = a.now ?? set.clock; return sayLimits(a, part, lim, set.noPins).results; };
+        const asks = async (queries) => { const part = { ...(asked.now ? { now: asked.now } : {}), queries }, r = await ask(set.base[w.tenant], { path, method: "POST", headers: { ...as, ...turnHeader(req.headers), ...named(line), "x-hcm-gateway": set.secret, accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(part) }), text = await whole(r); if (r.statusCode !== 200) throw new No(r.statusCode === 429 ? 429 : 502, "DATA_DOWN", "The data can't be reached right now."); line.fresh += Object.keys(queries).length; const a = JSON.parse(text); set.clock = a.now ?? set.clock; return sayLimits(a, part, lim, set.noPins).results; };
         const make = async (list) => ({ results: Object.fromEntries(await Promise.all(Object.entries(list).map(async ([id, x]) => [id, x.kind !== "data_up_to" ? await byHour(asks, set.P.data.single_visits.hour_says, x) : w.version === "partner" ? NO_UPTO : await dataUpTo(asks, LEVELS, x)]))) });
         const got = rights ? Object.fromEntries((await set.kept.answers(rights, `${path}#own`, asked.now ?? null, own, make)).out.map(([id, t]) => [id, JSON.parse(t)])) : (await make(own)).results; Object.assign(shut, got); }
+      line.results = shut;
       if (Object.keys(shut).length && !Object.keys(open).length) return send(res, 200, { now: asked.now ? new Date(asked.now).toISOString() : set.clock ?? new Date().toISOString(), results: shut }); }
     else { const why = (asked ? [asked, ...(Array.isArray(open) ? open : [])] : [...url.searchParams.values()].map(parsed)).map((x) => refusedQuestion(set, x)).find(Boolean); if (why) throw new No(403, why.code, why.error); }
     refuseOneLogin(set.P, asked ? Object.values(asked.queries ?? { asked }) : [...url.searchParams.values()].map((x) => parsed(x) ?? x));
     const head = (h = {}) => ({ ...Object.fromEntries(["content-type", "content-disposition", "content-length", "retry-after"].filter((k) => h[k]).map((k) => [k, h[k]])), "cache-control": "no-store", vary: "Authorization, X-Demo-Role, X-Demo-Person", "x-content-type-options": "nosniff", "x-access": { demo: "demo role, not a sign-in", ticket: "on behalf of someone" }[how] ?? "signed in", ...(lim ? { "x-limited-to": encodeURIComponent(lim.label) } : {}), ...(lim && url.pathname.endsWith("/export") && outsideArea(lim, parsed(url.searchParams.get("q"))) ? { "x-reason": "OUTSIDE_AREA" } : {}) });
-    const up = (b) => ask(set.base[w.tenant], { path: path + url.search, method: req.method, headers: { ...as, ...turnHeader(req.headers), "x-hcm-gateway": set.secret, accept: req.headers.accept ?? "*/*", ...(b ? { "content-type": "application/json" } : {}) }, body: b });
+    const up = (b) => ask(set.base[w.tenant], { path: path + url.search, method: req.method, headers: { ...as, ...turnHeader(req.headers), ...named(line), "x-hcm-gateway": set.secret, accept: req.headers.accept ?? "*/*", ...(b ? { "content-type": "application/json" } : {}) }, body: b });
     try {
       // The usual shape: single questions, which can be kept. Anything else goes to the data server as it is.
       const q = asked?.queries, usual = rights && !url.search && q && typeof q === "object" && !Array.isArray(q) && Object.keys(asked).every((k) => k === "queries" || k === "now") && Object.keys(q).length > 0 && Object.keys(q).length <= 40;
       if (usual) {
         const got = await set.kept.answers(rights, path, asked.now ?? null, q, async (queries) => {
-          const part = { ...asked, queries }, r = await up(JSON.stringify(part)), text = await whole(r); if (r.statusCode !== 200) return { status: r.statusCode, head: r.headers, text };
+          line.fresh += Object.keys(queries).length; const part = { ...asked, queries }, r = await up(JSON.stringify(part)), text = await whole(r); if (r.statusCode !== 200) return { status: r.statusCode, head: r.headers, text };
           const a = JSON.parse(text); set.clock = a.now ?? set.clock; return sayLimits(a, part, lim, set.noPins);
         }, (x) => names(set.changing, x));
         if (got.other) { res.writeHead(got.other.status, head(got.other.head)); return void res.end(got.other.text); }
-        res.writeHead(200, head({ "content-type": "application/json; charset=utf-8" })); return void res.end(`{"now":${JSON.stringify(asked.now ? new Date(asked.now).toISOString() : set.clock)},"results":{${got.out.map(([id, t]) => `${JSON.stringify(id)}:${t}`).concat(Object.entries(shut).map(([id, x]) => `${JSON.stringify(id)}:${JSON.stringify(x)}`)).join(",")}}}`);
+        line.results = { ...shut, ...Object.fromEntries(got.out) }; res.writeHead(200, head({ "content-type": "application/json; charset=utf-8" })); return void res.end(`{"now":${JSON.stringify(asked.now ? new Date(asked.now).toISOString() : set.clock)},"results":{${got.out.map(([id, t]) => `${JSON.stringify(id)}:${t}`).concat(Object.entries(shut).map(([id, x]) => `${JSON.stringify(id)}:${JSON.stringify(x)}`)).join(",")}}}`);
       }
-      const r = await up(asked ? JSON.stringify(asked) : undefined);
+      line.fresh++; const r = await up(asked ? JSON.stringify(asked) : undefined);
       if (r.statusCode === 200 && /\/explain\/?$/.test(url.pathname)) { const { "content-length": _, ...h } = head(r.headers), out = JSON.stringify(withoutStatement(set.P, w, JSON.parse(await whole(r)))); res.writeHead(200, h); return void res.end(out); }
       if (!asked || r.statusCode !== 200) { res.writeHead(r.statusCode, head(r.headers)); r.on("error", () => res.destroy()); res.on("close", () => r.destroy()); return void r.pipe(res); }
-      const { "content-length": _, ...h } = head(r.headers), said = sayLimits(JSON.parse(await whole(r)), asked, lim, set.noPins), out = JSON.stringify(Object.keys(shut).length ? { ...said, results: { ...said.results, ...shut } } : said); res.writeHead(200, h); res.end(out);
+      const { "content-length": _, ...h } = head(r.headers), said = sayLimits(JSON.parse(await whole(r)), asked, lim, set.noPins), all = Object.keys(shut).length ? { ...said, results: { ...said.results, ...shut } } : said, out = JSON.stringify(all); line.results = all.results ?? {}; res.writeHead(200, h); res.end(out);
     } catch (e) { if (e instanceof No) throw e; log({ what: "data server", why: e.message }); if (res.headersSent) return void res.destroy(); throw new No(502, "DATA_DOWN", "The data can't be reached right now."); } // if an answer can't be read, it isn't passed on unmarked
   } catch (e) {
     const no = e instanceof No ? e : new No(500, "FAILED", "Something went wrong, so nothing is shown."); if (!(e instanceof No)) console.error(e);
-    log({ what: "refused", who, how, code: no.code }); send(res, no.status, { error: no.message, code: no.code }, no.status === 401 ? { "www-authenticate": "Bearer" } : no.status === 503 ? { "retry-after": "10" } : {});
+    line.refused = no.code; log({ what: "refused", who, how, code: no.code }); send(res, no.status, { error: no.message, code: no.code }, no.status === 401 ? { "www-authenticate": "Bearer" } : no.status === 503 ? { "retry-after": "10" } : {});
   }
 }).listen(cfg.port, cfg.host, () => { rmSync(STATE, { recursive: true, force: true }); sweep().catch((e) => log({ what: "not swept", why: e.message })).finally(refresh); log({ what: "listening", port: cfg.port, demoHeaders: cfg.demoHeaders }); });
 for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => { stop(now); process.exit(0); });

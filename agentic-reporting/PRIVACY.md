@@ -45,6 +45,7 @@ So Ask AI can send more than totals. If a role may see single visits or distribu
 | What | Holds | For how long |
 |---|---|---|
 | Who opened what: data service, access console, app, report writer, files service, SQL page, front door | time, organisation, person id, action, id of the thing, refused or not; no figures, nothing typed | 30 days |
+| Log of questions of the data service, only with `ASKED_DIR` set. Not live yet | for each request: time, organisation, person's account name, role, area, the question with its filters, answered or refused, time taken; beside it the SQL, but none of a partner's. No figures. Codes of distributors and typed searches are left out | 30 days |
 | Activity list of the share service | who did what with which report, its title, who it was sent to, and why something was refused | no end yet; it can't be changed or deleted |
 | Call page (`platform/call/state`) | words the engine didn't take yet, with the caller's id, until that person passes them on; the count of call minutes; the model's costs, without words. No sound is stored | words: until they are passed on; no other end yet |
 | Table of calls in ClickHouse, only if `platform/warehouse/calls.mjs` is started. Not live yet, waits for a decision on the access rules | one row per call: campaign, place down to the ward, day, kind, confirmed or not, what became of it. No name, role, clock time or words. In a ward with one supervisor, colleagues can still guess who called | as long as the engine's log |
