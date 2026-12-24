@@ -1,12 +1,13 @@
 // The last resort of "Ask the calendar": a question that no block in plan.js can answer. Claude writes one query,
-// and it runs on a small copy that holds only what everyone can see in the calendar, with overlaps already worked out by our rules.
+// and it runs on a small copy that holds only what the person asking can see in the calendar, with overlaps already worked out by our rules.
 // The copy lives in a separate process without our settings or files, which is stopped after a few seconds.
 import { execFile } from "node:child_process";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { given, tidy } from "./ask-add.js";
+import { daysBetween } from "./dates.js";
 import { gapBetween } from "./overlaps.js";
-import { kindOf, unclear } from "./plan.js";
+import { kindOf, progressOf, unclear } from "./plan.js";
 import { REASONS } from "./replies.js";
 
 export const MAX_TRIES = 3, MAX_ROWS = 50, MAX_SQL = 4000;
@@ -16,7 +17,7 @@ const MAX_WAIT = 40000, SECONDS = 3, MAX_RUNNING = 4, CHILD = fileURLToPath(new 
 export const TABLES = {
   today: ["day"],
   districts: ["district", "state"],
-  campaigns: ["campaign_id", "name", "type", "organisation", "is_mine", "planned_in", "status", "start_date", "end_date", "days", "added_on", "last_changed_on", "people_to_reach", "households_to_reach"],
+  campaigns: ["campaign_id", "name", "type", "organisation", "is_mine", "planned_in", "status", "progress", "start_date", "end_date", "days", "added_on", "last_changed_on", "people_to_reach", "households_to_reach"],
   campaign_districts: ["campaign_id", "district", "state"],
   overlaps: ["overlap_id", "kind", "campaign_a", "campaign_b", "start_date", "end_date", "days_apart", "decision", "decided_by", "is_settled"],
   overlap_districts: ["overlap_id", "district", "state"],
@@ -24,10 +25,14 @@ export const TABLES = {
   joint_round_campaigns: ["round_id", "campaign_id", "answer"],
   joint_round_districts: ["round_id", "district"],
   objections: ["campaign_id", "district", "reason", "note", "is_answered", "answer"],
+  past_results: ["type", "district", "state", "month", "organisation", "is_mine", "people_planned", "people_reached", "percent_reached", "how_it_went", "difficulty", "note", "what_worked"],
+  missed_places: ["type", "district", "state", "month", "who_was_missed", "organisation", "is_mine", "difficulty", "covered_by_campaign"],
+  date_changes: ["campaign_id", "old_start", "old_end", "new_start", "new_end", "days_later", "changed_on", "reason"],
+  emergency_alerts: ["title", "since", "shown_until", "district", "state"],
 };
 export const DAY_TABLES = { campaign_days: ["campaign_id", "day", "month", "week_starting", "weekday"], calendar_days: ["day", "month", "week_starting", "weekday"] };
 
-export const copyFor = ({ campaigns, districts, overlaps, rounds = [], replies = [], added = new Map(), today, me, nameOf, orgName = () => null }) => {
+export const copyFor = ({ campaigns, districts, overlaps, rounds = [], replies = [], added = new Map(), learned = { results: [], gaps: [] }, alerts = [], moves = () => ({}), today, me, nameOf, orgName = () => null }) => {
   const state = new Map(districts.map((d) => [d.code, d.state || null])), dayOf = (at) => (at ? new Date(at).toISOString().slice(0, 10) : null);
   // Two districts can share a name, and must not be counted as one
   const same = Map.groupBy(districts, (d) => d.name), place = (code) => { const name = nameOf(code); return same.get(name)?.length > 1 ? `${name} (${state.get(code)})` : name; };
@@ -36,7 +41,7 @@ export const copyFor = ({ campaigns, districts, overlaps, rounds = [], replies =
   return {
     today: [[today]],
     districts: districts.map((d) => [place(d.code), d.state || null]),
-    campaigns: campaigns.map((c) => [c.id, c.name, c.category, c.org, yes(me && c.org === me), c.source === "HCM" ? "HCM" : "partner", c.status, c.start, c.end, Math.round((Date.parse(c.end) - Date.parse(c.start)) / 86400000) + 1, dayOf(added.get(c.id)), dayOf(c.updated), reach(c, "INDIVIDUAL"), reach(c, "HOUSEHOLD")]),
+    campaigns: campaigns.map((c) => [c.id, c.name, c.category, c.org, yes(me && c.org === me), c.source === "HCM" ? "HCM" : "partner", c.status, { running: "running", not_confirmed: "start not confirmed" }[progressOf(c, today)] || null, c.start, c.end, Math.round((Date.parse(c.end) - Date.parse(c.start)) / 86400000) + 1, dayOf(added.get(c.id)), dayOf(c.updated), reach(c, "INDIVIDUAL"), reach(c, "HOUSEHOLD")]),
     campaign_districts: campaigns.flatMap((c) => c.districts.map((d) => [c.id, place(d), state.get(d) ?? null])),
     overlaps: overlaps.map((o) => [keyOf(o), kindOf(o), o.a.id, o.b.id, o.start, o.end, gapBetween(o.a, o.b), { clash: "needs a date change", dismissed: "no problem", combine: "run together" }[o.decision] || null, o.decidedBy || null, yes(o.settled)]),
     overlap_districts: overlaps.flatMap((o) => o.districts.map((d) => [keyOf(o), place(d), state.get(d) ?? null])),
@@ -44,6 +49,10 @@ export const copyFor = ({ campaigns, districts, overlaps, rounds = [], replies =
     joint_round_campaigns: rounds.flatMap((r) => r.members.map((m) => [r.id, m.campaignId, m.answer])),
     joint_round_districts: rounds.flatMap((r) => r.districts.map((d) => [r.id, place(d)])),
     objections: replies.map((r) => [r.campaign.id, place(r.district), REASONS[r.reason] || r.reason, r.note || null, yes(r.answer), r.answer || null]),
+    past_results: learned.results.map((r) => [r.category, place(r.district), state.get(r.district) ?? null, r.month, r.org, yes(me && r.org === me), r.target, r.reached, r.percent, { good: "went well", some: "some people missed", many: "many people missed" }[r.level], r.cause, r.note || null, r.worked || null]),
+    missed_places: learned.gaps.map((g) => [g.category, place(g.district), state.get(g.district) ?? null, g.month, g.missed, g.org, yes(me && g.org === me), g.cause, g.cover?.id ?? null]),
+    date_changes: campaigns.flatMap((c) => (moves(c).moves ?? []).map((m) => [c.id, ...m.from, ...m.to, daysBetween(m.from[0], m.to[0]), m.on, m.reason || null])),
+    emergency_alerts: alerts.flatMap((e) => e.districts.map((d) => [e.title, e.day, e.until ?? null, place(d), state.get(d) ?? null])),
   };
 };
 
