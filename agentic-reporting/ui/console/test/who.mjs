@@ -11,6 +11,7 @@ if (!B || !SHARE) { console.error("Nothing was started: name the services to tes
 export { SHARE };
 const trial = /identity\.work/.test(IDENTITY), live = (u) => /:(8515|8540)\b/.test(u);
 if (live(B) === trial || live(SHARE) === trial) throw new Error("Console, share and identity must all be live, or all be the rehearsal's copies."); // else a test would write where nobody expects it
+if (!trial && process.env.LIVE !== "yes") throw new Error("These tests save, plan and send. On live only with LIVE=yes.");
 const kept = new Map(), ids = new Map();
 function token(who) {
   const k = kept.get(who); if (k && Date.now() - k.at < 180_000) return k.t;

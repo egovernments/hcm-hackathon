@@ -24,3 +24,11 @@ export async function asPrinted(spec, ask) {
   flat.forEach(({ i, s }, n) => { const a = got[n], at = a?.ok ? a.columns.findIndex((c) => c.key === s.query.dimension) : -1; if (out[i] === spec.sections[i] && at >= 0 && new Set(a.rows.map((r) => r[at]).filter((x) => x && x !== "(none)")).size > 1) out[i] = s; });
   return out;
 }
+
+const DOWN = ["state", "lga", "ward", "facility", "community"];
+/** The place a whole report is about: the one every part is limited to. "" when no part names a place, null when the parts differ, so that nothing wrong is said. */
+export function areaOf(spec) {
+  const of = (q) => { const at = DOWN.map((d) => (q.filters ?? []).find((f) => f.dimension === d && (f.op ?? "eq") === "eq" && typeof f.value === "string")?.value); return at.filter(Boolean); };
+  const all = [...new Set((spec?.sections ?? []).filter((s) => s.query).map((s) => JSON.stringify(of(s.query))))];
+  return all.length === 1 ? JSON.parse(all[0]).at(-1) ?? "" : null;
+}

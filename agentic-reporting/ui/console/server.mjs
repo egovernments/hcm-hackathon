@@ -9,6 +9,7 @@
 //   OUTSIDE              the public names this page is also opened on, with commas. There, no private address reaches the page
 //                        (the sign-in is offered there once PUBLIC is that name)
 //   LOG                  folder for "who opened what" (default state/opened, kept for 30 days)
+//   EDITOR_LINK=1        offer to open one's own saved report in the reports app's editor, which leads back to #/reports/<its number>
 //   APP_OUTSIDE          the reports app's public address, for links on those names. This server itself always calls APP
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
@@ -21,14 +22,15 @@ import { promisify } from "node:util";
 import { createDoor } from "../../platform/identity/lib/node/door.mjs";
 import { load } from "../../platform/identity/lib/node/index.mjs";
 import { loadPolicy, roleRules } from "../../platform/access/lib/policy.mjs";
-import { No, catalogue, dated, lastDayOf, lastDays, pickedRange, rangeFor, roundsOf, undatedFor } from "./dates.mjs";
+import { No, catalogue, dated, lastDayOf, lastDays, movingRange, ownDates, pickedRange, rangeFor, roundsOf, undatedFor } from "./dates.mjs";
 import { chat } from "../app/server/chat.mjs";
 import { explain, marks, question, sent } from "./explain.mjs";
 import { isOpen, quiet, quietRights } from "./quiet.mjs"; // setting up without seeing figures
-import { asPrinted, below } from "./places.mjs";
+import { areaOf, asPrinted, below } from "./places.mjs";
 import { NotThis, basis, placeOf, rowsBehind } from "./rows.mjs";
 import { onDates, seesLess } from "../../services/share/said.mjs";
 import { cantSave, placesOf } from "./words.mjs";
+import { notADraft } from "./drafts.mjs";
 
 const { HOST = "127.0.0.1", PORT = "8540", SIGN_IN = "both", SHARE = process.env.SHARE_URL ?? "http://127.0.0.1:8515", APP = process.env.APP_URL ?? "http://127.0.0.1:8518" } = process.env;
 /** Opened on a public name? The Host is only compared with our own list; it never becomes part of a link. */
@@ -93,7 +95,7 @@ function rights(me) {
   return { may, others, newType: may && x.type.ok, offer: may && x.type.ok && x.offer.ok, whyOffer: x.offer.ok ? null : `Only ${plural(x.offer.who)} can offer a type to others`, partners: others && x.partners.ok, files, partnerOnly: rules?.version === "partner",
     why: `A ${role} can look at report types, but not set them up.`,
     whyOthers: others ? null : `${role[0].toUpperCase() + role.slice(1)}s set up reports for themselves only`,
-    whyPartners: x.partners.ok ? null : x.send.only ? `You can send ${x.send.only} only` : `Only ${plural(x.partners.who)} send to partners`,
+    whyPartners: x.partners.ok ? null : x.send.only ? `You can send ${x.send.only} only` : x.partners.who.length ? `Only ${plural(x.partners.who)} send to partners` : null, // nobody at all here: then partners aren't mentioned
     limits: may ? [x.build.only && `You build ${x.build.only}.`, !others ? "You set up reports for yourself only." : x.send.only && `You send ${x.send.only} only.`].filter(Boolean) : [] };
 }
 async function mustSetUp(req) { const { me } = await share(req, "/me"), can = rights(me); if (!can.may) throw new No(403, "READ_ONLY", can.why); return { me, can }; }
@@ -126,6 +128,8 @@ const small = (me) => ({ id: me.id, role: me.role, label: me.label, area: me.are
 const filled = (c, me) => ({ campaign: c, area: me.area?.code === "*" ? "" : me.area?.code ?? "", period: "all" });
 async function setup(req, q) {
   const asked = q.get("type") ?? "", [{ me }, o, templates] = await Promise.all([share(req, "/me"), share(req, "/options"), typesFor(req)]), can = rights(me), aud = can.partnerOnly ? "partner" : "internal";
+  // By its number: the report editor knows a report, not the type it was made from.
+  if (q.get("report") && !asked) { const { reports } = await share(req, "/reports"), r = reports.find((x) => x.id === q.get("report") && x.right === "own"), of = r && templates.find((x) => x.id === r.fromTemplate); if (!of) throw new No(404, "NOT_FOUND", "This report can't be set up here. It may have been deleted, or somebody else made it."); return setup(req, new URLSearchParams({ type: nameOf(of), campaign: r.campaign, report: r.id })); }
   const t = templates.find((x) => nameOf(x) === asked); if (!t) throw new No(404, "NOT_FOUND", "There is no such report type for you."); const id = t.id, forPartners = t.audience === "partner"; // "Partner summary": its copies are partner reports, whoever sets them up
   const fits = o.campaigns.filter((c) => !t.campaignTypes?.length || t.campaignTypes.includes(c.type));
   const { reports, sends } = await mine(req, me), here = sends.filter((s) => s.type === id);
@@ -135,7 +139,8 @@ async function setup(req, q) {
   // Their own copy: the one that is being sent, or else the one an earlier test left behind.
   const partner = can.partnerOnly ? [] : here.filter((s) => s.audience === "partner" && s.campaign === c.id && (!forPartners || s.to.includes("role:partner")));
   const own = reports.filter((r) => r.fromTemplate === id && r.right === "own" && r.campaign === c.id && r.audience === (forPartners ? "partner" : aud) && !partner.some((s) => s.reportId === r.id)).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-  const copy = own.find((r) => here.some((s) => s.reportId === r.id)) ?? own.find((r) => r.title === title) ?? own.find((r) => r.titleWas === title);
+  const wanted = q.get("report"), copy = wanted ? own.find((r) => r.id === wanted) : own.find((r) => here.some((s) => s.reportId === r.id)) ?? own.find((r) => r.title === title) ?? own.find((r) => r.titleWas === title);
+  if (wanted && !copy) throw new No(404, "NOT_FOUND", "This report can't be set up here. It may have been deleted, or somebody else made it.");
   const made = copy ? await share(req, `/reports/${copy.id}`) : await share(req, `/templates/${id}/use`, { method: "POST", body: { values: filled(c.id, me), title } });
   const internal = here.filter((s) => copy && s.reportId === copy.id);
   const theirs = partner[0] && (await share(req, `/reports/${partner[0].reportId}`)).report.spec;
@@ -146,8 +151,8 @@ async function setup(req, q) {
     names = x.people.filter((p) => p.role !== "partner").map((p) => ({ key: p.id, label: p.line ?? named(p.label), ...(p.name && { person: true }), away: away(p.area?.code) })); // a colleague's name is only shown here, to choose; what is saved is the id
   }
   return { type: { id: asked, real: id, title: t.title, answers: onDates(t.answers ?? t.subtitle), waiting: t.waitingForData ?? [], own: t.right === "own" && t.status === "unofficial", version: t.version, offered: t.access?.level === "everyone", usual: can.partnerOnly || forPartners ? 0 : USUAL[t.when] ?? 0, cycle: t.when === "end of cycle" }, me: small(me), can, campaign: c.id, campaigns: fits.map((x) => ({ id: x.id, label: x.label })), ended: c.ended, timezone: c.timezone,
-    lastDays: lastDays(c), lastDay: lastDayOf(c.id), rounds: can.partnerOnly || forPartners ? [] : roundsOf(c.id).map((p) => ({ name: p.cycle, from: p.from, to: p.to })), madeUpDays: c.cycles.filter((x) => x.madeUp), spec: made.report?.spec ?? made.spec, changedTexts: made.report?.changedTexts ?? [], title, saved: copy ? { id: copy.id, version: made.report.version } : null, sends: internal, partnerSends: partner, yes: [...(theirs?.titlesForPartners ?? []), ...(theirs?.titleForPartners ? [theirs.title] : [])],
-    groups, names, channels: o.channels, sending: o.sending ?? null, editText: can.may && process.env.EDIT_TEXT !== "off" && !!o.texts?.notes, asOf: o.dataAsOf, testInbox: outside(req) ? null : o.testInbox };
+    lastDays: lastDays(c), lastDay: lastDayOf(c.id), ownDates: copy && !can.partnerOnly && !forPartners ? ownDates(made.report.spec) : null, rounds: can.partnerOnly || forPartners ? [] : roundsOf(c.id).map((p) => ({ name: p.cycle, from: p.from, to: p.to })), madeUpDays: c.cycles.filter((x) => x.madeUp), spec: made.report?.spec ?? made.spec, changedTexts: made.report?.changedTexts ?? [], title, saved: copy ? { id: copy.id, version: made.report.version } : null, editor: copy && can.may && !can.partnerOnly && !forPartners ? editorOf(req, copy.id) : null, draft: !!copy && can.may && !notADraft(copy, sends), sends: internal, partnerSends: partner, yes: [...(theirs?.titlesForPartners ?? []), ...(theirs?.titleForPartners ? [theirs.title] : [])],
+    place: areaOf(made.report?.spec ?? made.spec), groups, names, channels: o.channels, sending: o.sending ?? null, editText: can.may && process.env.EDIT_TEXT !== "off" && !!o.texts?.notes, asOf: o.dataAsOf, testInbox: outside(req) ? null : o.testInbox };
 }
 
 // ---- saving: the person's own copy first, then who gets it
@@ -168,9 +173,9 @@ const fileOf = (b, can) => { if (!FILES.includes(b.format) || can.files[b.format
 /** One file goes the way it always did; several only where the sharing service puts them into one email. */
 const carried = (b, can) => { const l = [...new Set(Array.isArray(b.formats) && b.formats.length ? b.formats : [b.format])].map((format) => fileOf({ format }, can)); return l.length > 1 ? { channel: "email", formats: l } : { channels: [{ channel: "email", format: l[0] }] }; };
 async function save(req) {
-  const { me, can } = await mustSetUp(req), b = undatedFor(can, await body(req)), { range: _, ...timed } = b.when ?? {}, when = { ...timed, ...(rangeFor(b) && { range: { last: Number(b.last) } }) }, to = [...new Set(b.to ?? [])].filter((k) => k !== "role:partner"), done = [];
+  const { me, can } = await mustSetUp(req), b = undatedFor(can, await body(req)), { range: _, ...timed } = b.when ?? {}, when = { ...timed, ...movingRange(b) }, to = [...new Set(b.to ?? [])].filter((k) => k !== "role:partner"), done = [];
   if (!to.length && !b.partner) throw new No(422, "NOBODY", "Choose at least one person or role to send it to.");
-  if (b.partner && !can.partners) throw new No(403, "NO_PARTNERS", `${can.whyPartners ?? can.whyOthers}.`);
+  if (b.partner && !can.partners) throw new No(403, "NO_PARTNERS", `${can.whyPartners ?? can.whyOthers ?? "Partners get no reports here"}.`);
   if (!can.others && to.some((k) => k !== me.id)) throw new No(403, "SELF_ONLY", `${can.whyOthers}.`);
   if (when.type === "once") throw new No(422, "ONCE", "Choose how often it is sent."); const one = { when, ...carried(b, can) }, saved = await saveCopy(req, me, b), theirs = { ...one, when: timed };
   const fail = (e, what) => Object.assign(e instanceof No ? e : new No(500, "FAILED", "That didn't work."), { saved, message: `${what} ${e.message}` });
@@ -201,7 +206,7 @@ async function draft(req) {
   const { me, can } = await mustSetUp(req), b = undatedFor(can, await body(req)), to = [...new Set(b.to ?? [])].filter((k) => k !== "role:partner"); if (!can.others && to.some((k) => k !== me.id)) throw new No(403, "SELF_ONLY", `${can.whyOthers}.`);
   const saved = await saveCopy(req, me, { ...b, changed: true }); let plan = null;
   try {
-    const { range: _, ...timed } = b.when ?? {}, when = { ...timed, ...(rangeFor(b) && { range: { last: Number(b.last) } }) }, one = { when, ...carried(b, can), active: false };
+    const { range: _, ...timed } = b.when ?? {}, when = { ...timed, ...movingRange(b) }, one = { when, ...carried(b, can), active: false };
     if (to.length && when.type !== "once") {
       if (b.scheduleId) { const old = (await share(req, "/schedules")).schedules.find((s) => s.id === b.scheduleId); if (old?.active) throw new No(409, "BEING_SENT", "This report is being sent. Stop sending it first, or save your changes."); plan = (await share(req, `/schedules/${encodeURIComponent(b.scheduleId)}`, { method: "PATCH", body: { ...one, to } })).schedule; }
       else if ((await share(req, "/options")).sending?.drafts) plan = (await share(req, "/schedules", { method: "POST", body: { reportId: saved.id, name: b.spec.title, to, ...one } })).schedule;
@@ -209,13 +214,18 @@ async function draft(req) {
   } catch (e) { throw Object.assign(e instanceof No ? e : new No(500, "FAILED", "That didn't work."), { saved }); }
   return { saved, plan: !!plan };
 }
+/** The plan of a draft was never switched on; the sharing service takes it away together with the report. */
+async function removeDraft(req) {
+  const { me } = await mustSetUp(req), { id } = await body(req), { reports, sends } = await mine(req, me), r = reports.find((x) => x.id === id); if (!r) throw new No(404, "NOT_FOUND", "This draft isn't there any more.");
+  const why = notADraft(r, sends); if (why) throw new No(409, "NOT_A_DRAFT", why); await share(req, `/reports/${encodeURIComponent(r.id)}`, { method: "DELETE" }); return { ok: true };
+}
 /** Once: now, or on a date where the sharing service can plan that. A schedule that is running stays as it is. */
 async function once(req) {
   const { me, can } = await mustSetUp(req), asked = undatedFor(can, await body(req)), to = [...new Set(asked.to ?? [])], { type, date, time } = asked.when ?? {}, b = !date && to.some((k) => k !== me.id) ? { ...asked, format: "link", formats: ["link"] } : asked /* what goes to others now carries no file: the sharing service's rule */, how = carried(b, can);
   if (!to.length) throw new No(422, "NOBODY", "Choose at least one person or role to send it to."); if (to.includes("role:partner") || b.partner) throw new No(422, "PARTNERS_LATER", "Partners get their own version, and only by schedule. Choose another cadence for them.");
   if (!can.others && to.some((k) => k !== me.id)) throw new No(403, "SELF_ONLY", `${can.whyOthers}.`);
   const saved = await saveCopy(req, me, b);
-  if (date) try { const { schedule: s } = await share(req, "/schedules", { method: "POST", body: { reportId: saved.id, name: b.spec.title, to, when: { type, date, time, ...(rangeFor(b) && { range: { last: Number(b.last) } }) }, ...how } }); return { saved, planned: s.nextRunAt }; } catch (e) { throw Object.assign(e, { saved }); }
+  if (date) try { const { schedule: s } = await share(req, "/schedules", { method: "POST", body: { reportId: saved.id, name: b.spec.title, to, when: { type, date, time, ...movingRange(b) }, ...how } }); return { saved, planned: s.nextRunAt }; } catch (e) { throw Object.assign(e, { saved }); }
   try { const { share: s } = await share(req, "/shares", { method: "POST", body: { reportId: saved.id, channel: "email", to, ...(how.formats ? { formats: how.formats } : { format: how.channels[0].format }) } }), l = s.deliveries ?? []; return { saved, again: !!s.duplicate, page: pageOf(req, saved.id), sent: l.filter((d) => d.status === "sent").length, of: l.length, status: s.status, wait: stillAt(s), why: [...new Set(l.filter((d) => d.status !== "sent").map((d) => d.error).filter(Boolean))].slice(0, 3) }; }
   catch (e) { throw Object.assign(e, { saved }); }
 }
@@ -279,7 +289,8 @@ async function offer(req) {
 
 /** To the person who pressed it, and nobody else: the address is never read from the request. */
 /** The report as a page for reading, opened with the reader's own sign-in. With the organisation in it, a public name needs no second password. */
-const pageOf = (req, id) => { const p = `/r/${id}`; return !outside(req) ? APP + p : req.person?.tenant ? `${APP_OUTSIDE}/auth/login?${new URLSearchParams({ tenant: req.person.tenant, next: p })}` : null; };
+const pageOf = (req, id) => inApp(req, `/r/${id}`), editorOf = (req, id) => (process.env.EDITOR_LINK === "1" ? inApp(req, `/#/report/${id}`) : null);
+const inApp = (req, p) => { return !outside(req) ? APP + p : req.person?.tenant ? `${APP_OUTSIDE}/auth/login?${new URLSearchParams({ tenant: req.person.tenant, next: p })}` : null; };
 async function test(req) {
   const { me, can } = await mustSetUp(req), b = undatedFor(can, await body(req)), format = fileOf(b, can), saved = await saveCopy(req, me, b);
   try {
@@ -334,7 +345,7 @@ async function parts(req, q) {
 const API = {
   "GET /api/people": async (req) => ({ people: (await share(req, "/roles")).roles.flatMap((r) => r.people.map((p) => ({ id: p.id, role: r.key, label: p.label, code: p.area?.code ?? null }))), canSignIn: process.env.SIGN_IN_LINK === "1" && (!outside(req) || (req.headers.host ?? "").toLowerCase() === new URL(PUBLIC).host), outside: outside(req) }),
   "GET /api/types": (req) => types(req), "GET /api/setup": (req, q) => setup(req, q), "GET /api/parts": (req, q) => parts(req, q),
-  "POST /api/preview": (req) => preview(req), "POST /api/save": (req) => save(req), "POST /api/draft": (req) => draft(req), "POST /api/once": (req) => once(req),
+  "POST /api/preview": (req) => preview(req), "POST /api/save": (req) => save(req), "POST /api/draft": (req) => draft(req), "POST /api/draft/remove": (req) => removeDraft(req), "POST /api/once": (req) => once(req),
   "POST /api/explain": (req) => explained(req), "POST /api/rows": (req) => rows(req), "POST /api/test": (req) => test(req),
   "POST /api/pause": async (req) => { const { me } = await mustSetUp(req), b = await body(req), out = []; for (const id of b.ids ?? []) out.push(sendOf((await share(req, `/schedules/${encodeURIComponent(id)}`, { method: "PATCH", body: { active: !!b.active } })).schedule, me)); return { sends: out }; },
   "POST /api/type": (req) => newType(req), "POST /api/type/save": (req) => saveType(req), "POST /api/type/offer": (req) => offer(req),
@@ -345,7 +356,7 @@ const API = {
   "GET /api/message": async (req, q) => { const { preview: p } = await share(req, "/preview", { method: "POST", body: { reportId: q.get("report"), channel: q.get("channel") } }); return { text: p.text, notice: p.notice }; },
   "GET /api/campaigns": async (req) => { const [c, { me }] = await Promise.all([call(req, APP, "/r/campaigns.json"), share(req, "/me")]), { sends } = await mine(req, me);
     return { me: small(me), can: rights(me), area: c.area, app: outside(req) ? APP_OUTSIDE : APP, organisation: outside(req) ? req.person?.tenant ?? null : null, campaigns: c.campaigns.map((x) => ({ ...x, sends: sends.filter((s) => s.campaign === x.name && s.active) })) }; },
-  "GET /api/channels": async (req) => { const [{ me }, o] = await Promise.all([share(req, "/me"), share(req, "/options")]); return { me: small(me), channels: o.channels, testInbox: outside(req) ? null : o.testInbox }; },
+  "GET /api/channels": async (req) => { const [{ me }, o] = await Promise.all([share(req, "/me"), share(req, "/options")]); return { me: small(me), channels: o.channels, ...(outside(req) ? { testInbox: inApp(req, "/r/inbox"), own: true } /* the reports app's Inbox: what was sent to this person */ : { testInbox: o.testInbox }) }; },
 };
 // ---- the access administrator: a short list of their own, everything else is closed before anything is asked
 const DEMO_TENANT = () => { try { const T = loadPolicy().data.tenants; return Object.keys(T).find((t) => T[t].rows === DATA_TENANT); } catch { return null; } };

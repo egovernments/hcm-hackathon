@@ -8,13 +8,13 @@ const NEEDS: Record<string, string[]> = {
   sms: ["A contract with an SMS provider in the country", "A sender name the networks accept", "A budget, because each message costs money", "Agreement from the people who will get the messages"],
 };
 export function Channels() {
-  const { d, e, again } = useRead<{ me: Me; channels: Channel[]; testInbox: string | null }>("channels"), [open, setOpen] = useState("");
+  const { d, e, again } = useRead<{ me: Me; channels: Channel[]; testInbox: string | null; own?: boolean }>("channels"), [open, setOpen] = useState("");
   return <main class="dg-main" id="main" tabIndex={-1}>
     <div class="head"><Crumbs at={[["Home", "#/campaigns"], ["Integrations"]]} /><h1 class="dg-title" tabIndex={-1}>Integrations</h1><p class="dg-lead">The ways reports can leave the console. Each one is set up once, and then every report can use it.</p></div>
     {e ? <Problem e={e} again={again} /> : !d ? <Loading what="Checking what is connected" /> : <>
       <div class="dg-cards">{d.channels.map((c) => { const email = c.connected; return <section class="dg-card chan">
         <h2 class="dg-h2">{c.label}</h2><p><span class={`dg-tag${email ? "" : " dg-tag-quiet"}`} data-kind={email ? "success" : undefined}>{email ? "Connected to the test inbox" : "Not connected"}</span></p>
-        {email ? <><p>Emails go to a test inbox on this server. Nobody outside gets them.</p>{d.testInbox ? <a class="dg-btn dg-btn-small" href={d.testInbox} target="_blank" rel="noreferrer">Open Test Inbox</a> : <p class="q">Test inbox: {NOT_OUTSIDE}</p>}</>
+        {email ? <><p>Emails go to a test inbox on this server. Nobody outside gets them.</p>{d.testInbox ? <a class="dg-btn dg-btn-small" href={d.testInbox} target="_blank" rel="noreferrer">{d.own ? "Open Your Inbox" : "Open Test Inbox"}</a> : <p class="q">Test inbox: {NOT_OUTSIDE}</p>}</>
           : <><p>Reports can't be sent this way yet. In a report's setup you can see what the message would say.</p><button class="dg-btn dg-btn-small" aria-expanded={open === c.key} onClick={() => setOpen(open === c.key ? "" : c.key)}>{open === c.key ? "Hide What It Needs" : "See What It Needs"}</button>{open === c.key && <ul>{(NEEDS[c.key] ?? []).map((n) => <li>{n}</li>)}</ul>}</>}
       </section>; })}</div>
       <div class="dg-alert"><strong>This prototype takes no passwords or keys</strong><p>In real use, an administrator would enter them here once, and nobody could read them back.</p></div></>}

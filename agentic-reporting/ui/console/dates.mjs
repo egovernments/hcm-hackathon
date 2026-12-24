@@ -17,8 +17,13 @@ export function dated(spec, range) {
   if (!spec.range) return s;
   const { range: _, ...rest } = s; return { ...rest, sections: s.sections.map((x) => { if (!x.query?.time) return x; const { time, ...q } = x.query; return { ...x, query: q }; }) };
 }
-export const rangeFor = (b) => { const to = lastDayOf(b.campaign), n = Number(b.last); if (!n) return null; if (![1, 7, 30].includes(n)) throw new No(422, "DATES", "Choose which days each report covers."); return to ? endingOn(n, to) : null; };
+/** `last`: that many days up to the last one, 0 for the whole campaign, -1 for the dates the report itself names (chosen in the report editor). */
+export const rangeFor = (b) => { const to = lastDayOf(b.campaign), n = Number(b.last); if (!n) return null; if (n === -1) return ownDates(b.spec); if (![1, 7, 30].includes(n)) throw new No(422, "DATES", "Choose which days each report covers."); return to ? endingOn(n, to) : null; };
 export const pickedRange = (d) => { if (!d) return null; const ok = (x) => /^\d{4}-\d\d-\d\d$/.test(x ?? ""); if (!ok(d.from) || !ok(d.to) || d.from > d.to) throw new No(422, "DATES", "Those dates can't be used."); return { from: d.from, to: d.to }; };
+
+export const ownDates = (spec) => (spec?.range?.from && spec.range.to ? pickedRange(spec.range) : null);
+/** What a plan says about dates. Without it, each sending takes the report as it is saved. */
+export const movingRange = (b) => (Number(b.last) > 0 && rangeFor(b) ? { range: { last: Number(b.last) } } : {});
 
 /** The figures partners may read are totals of the whole campaign, without days. With dates, the data service refuses their whole report. */
 export const undatedFor = (can, b) => (can.partnerOnly || b.spec?.audience === "partner" ? { ...b, last: 0 } : b);

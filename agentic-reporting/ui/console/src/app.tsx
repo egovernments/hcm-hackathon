@@ -27,7 +27,7 @@ function Away() {
 }
 function App() {
   const [hash, setHash] = useState(location.hash || "#/reports"), me = person.value, closed = mustSignIn.value && !signedIn.value, m = closed ? null : /^#\/reports\/([\w-]+)(\/preview)?(?:\?campaign=(.+))?/.exec(hash);
-  useEffect(() => { const f = () => { setHash(location.hash || "#/reports"); scrollTo(0, 0); }; addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []);
+  useEffect(() => { const f = () => { setHash(location.hash || "#/reports"); scrollTo(0, 0); }; addEventListener("hashchange", f); f(); /* the address may have changed before anybody listened */ return () => removeEventListener("hashchange", f); }, []);
   useEffect(() => { document.body.classList.toggle("dg-focused", !!m); if (!hash.includes("reports/")) document.querySelector("h1")?.focus(); }, [hash]);
   useEffect(() => { document.body.classList.toggle("ended", ended.value || away.value); }, [ended.value, away.value]);
   const nav = me?.role === "admin" ? NAV.filter(([h]) => h === "#/reports") : NAV; // the others show figures, or need them

@@ -9,7 +9,7 @@ const role = (k: string) => k.startsWith("role:");
 
 /** Groups and "me" only. Of people chosen by name the chat learns how many there are, never who. */
 export const forChat = (d: Setup, plan: Plan, c: Choices) => ({
-  when: plan.when, last: plan.last, formats: plan.formats, others: plan.to.filter((k) => !role(k) && k !== d.me.id).length,
+  when: plan.when, ...(plan.last >= 0 && { last: plan.last }) /* the report's own dates: the chat has no word for them */, formats: plan.formats, others: plan.to.filter((k) => !role(k) && k !== d.me.id).length,
   to: plan.to.flatMap((k) => (k === d.me.id ? ["me"] : role(k) ? [k] : [])),
   choices: {
     to: [{ key: "me", label: "you" }, ...(d.can.others ? d.groups.filter((g) => role(g.key) && g.key !== "role:partner").map((g) => ({ key: g.key, label: g.label })) : [])],
