@@ -6,7 +6,7 @@ FieldWatch is three services in our team's space on the sandbox (`team-unknown`)
 |---|---|---|---|---|---|
 | `fieldwatch`: the engine (Spring Boot) | `../fieldwatch/` | `hack-deploy fieldwatch --mem 2Gi` | `https://fieldwatch-unknown.hack.digit.org` | `http://fieldwatch:8080` | 2 Gi |
 | `fieldwatch-agent`: the AI agent (Spring Boot), optional | `../fieldwatch-agent/` | `hack-deploy fieldwatch-agent` | Only the engine calls it, with a token | `http://fieldwatch-agent:8080` | 1 Gi |
-| `fieldwatch-ui`: the dashboard (React, served by nginx) | `../fieldwatch-ui/` | `hack-deploy fieldwatch-ui --mem 256Mi` | `https://fieldwatch-ui-unknown.hack.digit.org` | `http://fieldwatch-ui:8080` | 256 Mi |
+| `fieldwatch-dashboard`: the dashboard (React, served by nginx) | `../fieldwatch-ui/` | `hack-deploy fieldwatch-dashboard --mem 256Mi` | `https://fieldwatch-dashboard-unknown.hack.digit.org` | `http://fieldwatch-dashboard:8080` | 256 Mi |
 
 The dashboard's nginx passes `/api` and `/health` to `fieldwatch`, so the browser sees one address. nginx looks the
 engine up when it starts, so deploy `fieldwatch` first.
@@ -59,8 +59,8 @@ cd team-unknown/docs
    # Users with their own passwords: user_id:bcrypt_hash, comma-separated. tester's password is public, in SUBMISSION.md.
    FIELDWATCH_AUTH_USERS='tester:<hash of the published password>'
    # The addresses the dashboard runs on. It replaces the default, so keep the two localhost entries.
-   FIELDWATCH_ALLOWED_ORIGINS='https://fieldwatch-ui-unknown.hack.digit.org,http://localhost:[*],http://127.0.0.1:[*]'
-   FIELDWATCH_DASHBOARD_URL=https://fieldwatch-ui-unknown.hack.digit.org   # links in alert emails
+   FIELDWATCH_ALLOWED_ORIGINS='https://fieldwatch-dashboard-unknown.hack.digit.org,http://localhost:[*],http://127.0.0.1:[*]'
+   FIELDWATCH_DASHBOARD_URL=https://fieldwatch-dashboard-unknown.hack.digit.org   # links in alert emails
    FIELDWATCH_SALT=                         # openssl rand -hex 24; changing it later raises every flag again
    FIELDWATCH_TENANT=<state tenant>
    FIELDWATCH_CAMPAIGN=<campaign number>
@@ -120,17 +120,19 @@ cd team-unknown/docs
    It needs no secrets. Its one setting, `FIELDWATCH_ENGINE_URL`, is the engine's address inside the sandbox. The AI comment check stays off: a built site has no AI helper.
 
    ```sh
-   (cd ../fieldwatch-ui && hack-deploy fieldwatch-ui --mem 256Mi --env FIELDWATCH_ENGINE_URL=http://fieldwatch:8080)
+   (cd ../fieldwatch-ui && hack-deploy fieldwatch-dashboard --mem 256Mi --env FIELDWATCH_ENGINE_URL=http://fieldwatch:8080)
    ```
 
-   Open `https://fieldwatch-ui-unknown.hack.digit.org` and sign in as `tester`. `/health` on that address shows the engine's answer.
+   Open `https://fieldwatch-dashboard-unknown.hack.digit.org` and sign in as `tester`. `/health` on that address shows the engine's answer.
    The engine must list the dashboard's address in `FIELDWATCH_ALLOWED_ORIGINS`, and `FIELDWATCH_DASHBOARD_URL` makes
    the links in alert emails open it (step 1).
 
 To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy fieldwatch --mem 2Gi --env-file ~/fieldwatch-private/engine.env` again.
 To see whether emails go out: `hack-logs fieldwatch` shows "Handed 2 alert emails to the mail service", or "was not handed over" when the mail server refuses.
 Without `--env-file`, `hack-deploy` keeps the variables of the last deploy. After changing the file, deploy again with it.
-To update the dashboard, `cd team-unknown/fieldwatch-ui && hack-deploy fieldwatch-ui --mem 256Mi`.
+To update the dashboard, `cd team-unknown/fieldwatch-ui && hack-deploy fieldwatch-dashboard --mem 256Mi --env FIELDWATCH_ENGINE_URL=http://fieldwatch:8080`.
+
+Do not `hack-remove` a service just to redeploy it: removing deletes its certificate, and Let's Encrypt gives one address only 5 certificates a week. The dashboard moved from `fieldwatch-ui` to `fieldwatch-dashboard` on 24 December for that reason. Remove a service only when its new pod stays Pending.
 If your `engine.env` is older than this guide, go through step 1 again first: the tester needs its own entry in `FIELDWATCH_AUTH_USERS`,
 and the demo password must not be the published one. Repeat the checks of step 3 after every update.
 
