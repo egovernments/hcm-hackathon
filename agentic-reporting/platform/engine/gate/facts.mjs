@@ -7,19 +7,22 @@ const HOUR = 3600_000, DAY = 24 * HOUR;
 const latest = (type) => (x) => { const e = x.last(type); return e && { value: e.data.value, unit: e.data.unit, event: e }; };
 const today = (type) => (x) => { const all = x.today(type).filter((e) => Number.isFinite(e.data.count)); return all.length ? { value: all.reduce((n, e) => n + e.data.count, 0), event: all.at(-1) } : null; };
 const FIELD_TYPES = ["stock.level", "stock.received", "sync.up", "refusal.reported", "side_effect.reported", "delivery.recorded_batch", "agent.answered"];
+/** Why there is no value although records of this kind have come. Without any record it stays "Nobody has told us." (CONTRACT.md 72). */
+const notToday = (type, none, counted = none) => (x) => (x.today(type).length ? counted : x.all(type).length ? none : null);
+const DELIVERED = "delivery.recorded_batch", noneYet = (x) => (x.all("sync.up").length ? "No records have arrived from this place so far." : null);
 /** max_age: older than this, in campaign time, it no longer counts. */
 export const FACTS = {
   "stock.balance": { label: "Stock recorded", unit: "doses", max_age: 48 * HOUR, source: "Stock records", get: (x) => { const got = latest("stock.level")(x); return got && { ...got, label: got.event.data.item ? `Stock recorded, ${got.event.data.item}` : "Stock recorded, all medicines together" }; } },
   "stock.last_received": { label: "Last delivery received", unit: "doses", max_age: 14 * DAY, source: "Stock records", get: latest("stock.received") },
-  "sync.up_today": { label: "Syncs up today", unit: "syncs", max_age: DAY, source: "Records received", get: today("sync.up") },
-  "sync.last_up": { label: "Last sync up", unit: null, max_age: 30 * DAY, source: "Records received", get: (x) => { const e = x.last("sync.up", (d) => d.count > 0); return e && { value: e.at, event: e }; } },
+  "sync.up_today": { label: "Syncs up today", unit: "syncs", max_age: DAY, source: "Records received", get: today("sync.up"), why: notToday("sync.up", "No records received today.") },
+  "sync.last_up": { label: "Last sync up", unit: null, max_age: 30 * DAY, source: "Records received", get: (x) => { const e = x.last("sync.up", (d) => d.count > 0); return e && { value: e.at, event: e }; }, why: noneYet },
   "sync.hours_since_up": { label: "Hours since the last sync up, on working days", unit: "hours", max_age: 30 * DAY, source: "Records received",
-    get: (x) => { const e = x.last("sync.up", (d) => d.count > 0); return e && { value: Math.floor(x.workTime(Date.parse(e.at)) / HOUR), event: e }; } },
+    get: (x) => { const e = x.last("sync.up", (d) => d.count > 0); return e && { value: Math.floor(x.workTime(Date.parse(e.at)) / HOUR), event: e }; }, why: noneYet },
   "campaign.rest_day": { label: "A day without planned work", unit: null, max_age: Infinity, source: "Campaign plan", get: (x) => ({ value: x.rests(x.at), as_of: new Date(x.at).toISOString() }) },
-  "refusals.today": { label: "Refusals today", unit: "refusals", max_age: DAY, source: "Visit records", get: today("refusal.reported") },
-  "side_effects.today": { label: "Side effects reported today", unit: "reports", max_age: DAY, source: "Reports", get: (x) => { const all = x.today("side_effect.reported"); return all.length ? { value: all.length, event: all.at(-1) } : null; } },
-  "coverage.today": { label: "Share of today's target reached", unit: "percent", max_age: DAY, source: "Delivery records", get: (x) => x.share(x.today("delivery.recorded_batch"), x.target?.day) },
-  "coverage.campaign": { label: "Share of the campaign's target reached", unit: "percent", max_age: 2 * DAY, source: "Delivery records", get: (x) => x.share(x.all("delivery.recorded_batch"), x.target?.campaign) },
+  "refusals.today": { label: "Refusals today", unit: "refusals", max_age: DAY, source: "Visit records", get: today("refusal.reported"), why: notToday("refusal.reported", "No refusals reported today.", "Refusals were reported today, but without a number.") },
+  "side_effects.today": { label: "Side effects reported today", unit: "reports", max_age: DAY, source: "Reports", get: (x) => { const all = x.today("side_effect.reported"); return all.length ? { value: all.length, event: all.at(-1) } : null; }, why: notToday("side_effect.reported", "No side effects reported today.") },
+  "coverage.today": { label: "Share of today's target reached", unit: "percent", max_age: DAY, source: "Delivery records", get: (x) => x.share(x.today("delivery.recorded_batch"), x.target?.day), why: (x) => notToday(DELIVERED, "No deliveries recorded today.", x.target?.day > 0 ? "Deliveries were recorded today, but not all with a number." : "No daily target is set for this place.")(x) },
+  "coverage.campaign": { label: "Share of the campaign's target reached", unit: "percent", max_age: 2 * DAY, source: "Delivery records", get: (x) => x.share(x.all("delivery.recorded_batch"), x.target?.campaign), why: (x) => (!x.all(DELIVERED).length ? null : x.target?.campaign > 0 ? "Deliveries were recorded, but not all with a number." : "No campaign target is set for this place.") },
   "findings.left": { label: "Findings left to the coordinator in the last hour", unit: "findings", max_age: Infinity, source: "Event log",
     get: (x) => ({ value: x.all("agent.answered").filter((e) => e.data.left_to && x.at - Date.parse(e.at) < HOUR).length, as_of: new Date(x.at).toISOString() }) },
   "follow_up.made": { label: "Requests of this story that somebody follows up", unit: "requests", max_age: Infinity, source: "Event log", get: (x) => (x.chain ? { value: x.followUpsMade(x.chain), as_of: new Date(x.at).toISOString() } : null) },
@@ -68,15 +71,15 @@ export function createFacts({ core, ledger, rights, targets = {}, places = [], t
     const f = FACTS[name], base = { fact: name, label: f.label, unit: f.unit, source: f.source, stand_in: false, place };
     const none = (reason, as_of = null) => ({ ...base, value: null, as_of, reason });
     if (who && !rights.covers(who, place)) return none("The place is outside the area.");
-    const now = Date.parse(at), got = f.get(view(place, now, chain, item));
-    if (!got || got.value === undefined || got.value === null || Number.isNaN(got.value)) return nobody(name, none, { place, at, chain, item, kept_at });
+    const now = Date.parse(at), x = view(place, now, chain, item), got = f.get(x);
+    if (!got || got.value === undefined || got.value === null || Number.isNaN(got.value)) return nobody(name, none, { place, at, chain, item, kept_at, why: inside(kept_at, place) ? f.why?.(x) : null });
     const as_of = got.as_of ?? got.event.at;
     if (now - Date.parse(as_of) > f.max_age) return none("The last value is too old.", as_of);
     return { ...base, label: got.label ?? f.label, value: got.value, unit: got.unit ?? f.unit, as_of, stand_in: got.event?.stand_in ?? false };
   }
   /** No value: at a place with places below, how many of those directly below have one, themselves or further down. `kept_at`: the place of the event that will hold it; whoever may see only that place doesn't get the count. */
-  function nobody(name, none, { place, kept_at, ...o }) {
-    const under = places.filter((p) => p !== place && inside(place, p)); if (!under.length) return none("Nobody has told us.");
+  function nobody(name, none, { place, kept_at, why, ...o }) {
+    const under = places.filter((p) => p !== place && inside(place, p)); if (!under.length) return none(why ?? "Nobody has told us.");
     const has = (p) => fact(name, { ...o, place: p }).value !== null, next = under.filter((p) => p.split("/").length === place.split("/").length + 1);
     const below = { reported: next.filter((n) => under.some((p) => inside(n, p) && has(p))).length, of: next.length };
     return factsFor(kept_at, [{ ...none(noneAbove(place, below)), below }])[0];
