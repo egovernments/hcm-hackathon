@@ -50,7 +50,7 @@ We made a campaign in the Console, changed its rules there, and ran its five day
 | Step | Result |
 |---|---|
 | Lists | 3,234 recommendations. Each day has 344 to 518 facilities |
-| Answers | 1,634, of them 5 by a person. The others were made by a program, because we have one supervisor login |
+| Answers | 1,638, of them 9 by a person. The others were made by a program, because we have one supervisor login |
 | Penalty | The average went up from 2.0 on day 1 to 4.0 on day 5: rejected and repeated plans lose their place |
 | AI | It changed rules of this campaign after each day. Example: the program was set to reject one rule often, and the AI lowered the severity of that rule from medium to low for the next day |
 | Default rules | The AI only suggests changes for the next campaigns. The campaign manager decides |
