@@ -63,7 +63,7 @@ export function TryPage({
         <p className="note">
           {plan.status === "final"
             ? "This plan is final. To try other figures, open it again on the Final plan page."
-            : "Figures can be tried once the plan is built: finish the files and places first."}
+            : "Figures can be tried once the first plan is built."}
         </p>
       )}
     </>

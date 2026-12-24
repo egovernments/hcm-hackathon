@@ -48,7 +48,7 @@ export function BuildingsPanel({
       </div>
       <p className="muted small sub">
         {b?.dataset ? datasetCredit(b.dataset) : "Buildings seen from space"}: rooftops seen from space. Finds
-        settlements the files missed and villages too far from their site.
+        settlements your data misses and villages too far from their site.
       </p>
       <ErrorNote error={data.error ?? action.error} />
       {b?.is_on && b.dataset && (

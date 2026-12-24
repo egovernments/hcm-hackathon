@@ -255,7 +255,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
       };
     case "missed_settlement":
       return {
-        ask: "Did the files miss a village here?",
+        ask: "Is a village missing here?",
         found: withoutAdvice(issue.message),
         yes: "Yes, add it",
         no: "No, the area is uninhabited",
