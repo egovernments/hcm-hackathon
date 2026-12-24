@@ -20,7 +20,8 @@ const ok = (what, pass) => { console.log((pass ? 'ok   ' : 'FAIL ') + what); if 
   ok('today moved to the next day', (await clock()).today === start + 1);
   const menu = await p.waitForFunction((d) => { const t = document.getElementById('sps-rail').innerText.replace(/\s+/g, ' '); return t.includes('Day ' + d + ' Today') && t; }, start + 1, {timeout: 90000}).then((h) => h.jsonValue()).catch(() => '');
   ok('the menu lists the new day as today and the day before as closed', menu.includes('Day ' + start + ' Closed'));
-  ok('a decision on the day before is refused', (await p.request.post(base + 'api/days/' + start + '/decisions', {data: {key: 'x', action: 0}})).status() === 409);
+  // the day before stays open for its decisions and its plan only while no plan for today was confirmed on it (late-plan-check.js)
+  ok('starting the day before again is refused', (await p.request.post(base + 'api/days/' + start + '/reset', {data: {}})).status() === 409);
   if (shot) await p.screenshot({path: shot});
   await Promise.all([p.waitForNavigation(), p.click('#sps-backday')]);
   await p.waitForSelector('#sps-nextday');

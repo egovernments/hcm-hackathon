@@ -89,7 +89,7 @@
         const want = Number(q.get('day'));
         for (let d = 1; d <= h.today; d++) {
           tree.append(el('a', {className: 'sps-node' + (here === 'team-plans.html' && want === d - 1 && d === h.today ? ' open' : ''), href: href('./', {day: d})}, ...two('Day ' + d, d < h.today ? 'Closed' : 'Today')));
-          if (d === h.today && d > 1) tree.append(el('a', {className: 'sps-moment' + (here === 'team-plans.html' && want === d - 1 ? ' on' : ''), href: href('team-plans.html', {day: d - 1})}, ...two('Morning meeting', 'Before the teams leave')));
+          if (d === h.today && (d > 1 || (here === 'team-plans.html' && q.get('day') === '0'))) tree.append(el('a', {className: 'sps-moment' + (here === 'team-plans.html' && want === d - 1 ? ' on' : ''), href: href('team-plans.html', {day: d - 1})}, ...two('Morning meeting', 'Before the teams leave')));
         }
         if (h.campaign) camp.textContent = h.campaign;
       }).catch(() => { tree.append(el('a', {className: 'sps-node', href: href('./')}, ...two('Supervisor screen', 'The days of the campaign'))); });
@@ -136,7 +136,8 @@
     });
     const end = S.view === 'end';
     views.querySelectorAll('button').forEach((b, i) => { if (b.dataset.v !== 'end') { b.style.order = S.day * 10 + 5 + i; b.hidden = false; } });
-    morning.hidden = !(RX && S.day === TODAY && TODAY > 1 && location.protocol.startsWith('http'));
+    const prep = TODAY === 1 && RX && ((RX.missing && RX.missing()) || (RX.told && RX.told() && RX.told().day === 0)); // Day 1 is briefed from the preparation
+    morning.hidden = !(RX && S.day === TODAY && (TODAY > 1 || prep) && location.protocol.startsWith('http'));
     morning.href = href('team-plans.html', {day: TODAY - 1});
     morning.style.order = S.day * 10 + 4;
     later.hidden = TODAY >= DAYS;
@@ -199,7 +200,7 @@
     } else if (late.length && !S.refreshed && !viewer) {
       html = '<span class="sps-tag">New data available</span><b>' + (late.length === 1 ? late[0].n + ' synced' : late.length + ' teams synced') + ' after the evening run</b>' +
         '<p>The records are counted under the day the work was done, so today\u2019s figures will change.' + (sent && S.confirmed ? ' Version ' + sent.version + ' of the plan was confirmed before this data; it stays as it is until you confirm a new one.' : '') + '</p>' +
-        '<div class="sps-act"><button class="btn brand" data-do="refresh">Run again with the late data</button><span>Your decisions are kept.</span></div>';
+        '<div class="sps-act"><button class="btn brand" data-do="refresh">Run again with the latest data</button><span>Your decisions are kept.</span></div>';
     } else if (sent && S.confirmed && (sent.not_synced || []).length) {
       html = '<b>Version ' + sent.version + ' was confirmed without data from ' + esc(names(sent.not_synced)) + '</b><p>' + (sent.not_synced.length === 1 ? 'That team keeps' : 'Those teams keep') +
         ' the planned day. When the data arrives, the plan is flagged here and you choose whether to send a new version.</p>';

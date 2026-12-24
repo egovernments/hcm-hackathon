@@ -292,6 +292,13 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             day, rest = int(m.group(1)), (m.group(2) or "").rstrip("/")
             body = self._body() if method in ("POST", "PUT") else {}
             viewer = self._role() == "viewer"
+            if day == 0:  # the preparation, as the plan for Day 1
+                if (method, rest) == ("GET", ""):
+                    return days.day0(published=viewer)
+                if (method, rest) == ("POST", "/plan/confirm"):
+                    self._planner()
+                    return days.confirm_day0(by=(self.user or {}).get("id", ""))
+                raise Refused("not found", 404)
             if (method, rest) == ("GET", ""):
                 return days.view(day, published=viewer)
             if (method, rest) == ("GET", "/notices"):

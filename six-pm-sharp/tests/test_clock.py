@@ -60,6 +60,21 @@ class ClockTest(unittest.TestCase):
         self.assertFalse(d.clock()["moved"])
         self.assertGreaterEqual(len(self.store.ledger()), runs)  # nothing was removed
 
+    def test_the_next_day_has_the_plan_confirmed_after_it_was_first_opened(self):
+        d = self.days(today=1, allow_reset=True)
+        d.move_today(2)
+        self.assertIsNone(d.view(2)["told"])  # opened early: no plan was confirmed for it yet
+        d.move_today()
+        given = {t["id"]: t["target"] for t in d.confirm(1)["plan"]["teams"]}
+        d.move_today(2)
+        self.assertEqual(d.view(2)["told"], dict(day=1, version=1, targets=given))
+        day2 = next(x for x in d.schedule() if x["day"] == 2)
+        self.assertEqual({t["id"]: t["target"] for t in day2["teams"]}, given)
+        self.assertEqual({t["basis"] for t in day2["teams"]}, {"plan of Day 1, version 1"})
+        d.move_today()
+        d.reset(1)  # the plan is gone, so the day after is back on the campaign plan
+        self.assertEqual({r["basis"] for r in self.store.ledger() if r["day"] == 2}, {"campaign plan"})
+
     def test_today_cannot_be_moved_outside_a_demonstration_or_off_the_campaign(self):
         with self.assertRaises(Refused):
             self.days(today=1).move_today(2)

@@ -38,6 +38,11 @@
   }
   const snap = () => JSON.parse(JSON.stringify({own: S.own, dec: S.dec, rm: S.rm, adj: S.adj, mv: S.mv, refreshed: !!S.refreshed, confirmed: !!S.confirmed}));
   const planOf = (s) => JSON.stringify([s.adj, s.mv]);
+  function dropReset() { // the reset is asked for once: left in the address, every later reload would clear the day again
+    const u = new URL(location.href);
+    u.searchParams.delete('reset');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+  }
   const clock = (iso) => new Date(iso).toTimeString().slice(0, 5);
 
   // ---- real data: the API's day view becomes the screen's teams, risks and state ----
@@ -122,6 +127,7 @@
     S.days = {};
     if (new URLSearchParams(location.search).get('reset') === '1') {
       try { await call('POST', base + '/reset', {}); resetNote = ' · day started again'; } catch (e) { resetNote = ' · not reset: ' + e.message; }
+      dropReset();
     }
     liveOn = true;
     for (const d of days) {
@@ -154,6 +160,8 @@
         return '<span class="' + (diff >= 0 ? 'kd' : 'small') + '">' + (diff ? Math.abs(diff) + ' points ' + (diff > 0 ? 'up' : 'down') + ' on' : 'Same as') + ' Day ' + (S.day - 1) + '</span>';
       },
       before() { return views[S.day].done_before || 0; },
+      told() { return views[S.day].told || null; },
+      missing() { return views[DAY].plan_missing || null; }, // no plan was confirmed for today: it can still be made today, from this day // the targets the plan confirmed the evening before gave the teams
       arrears(t) { return (views[S.day].arrears || {})[t.id] || 0; }, // planned on earlier days and not reached
       news() { return (views[S.day].plan || {}).new_data || null; }, // targets that late data moved after the plan was confirmed
       sent() { return (views[S.day].plan || {}).published || null; }, // children reached on the days before this one
@@ -288,6 +296,14 @@
     const p = v.plan, viewer = v.role === 'viewer', pub = p.published, x = v.extension, next = DAY + 1;
     const row = (kind, bold, text, ...kids) => { const r = mk('div', {className: kind}, mk('span', {className: 'grow'}, mk('b', {textContent: bold + ' '}), text), ...kids); r.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap'; return r; };
     const rows = [];
+    // The evening before was not finished: today has no confirmed plan. It can still be made, from the day before or from the preparation.
+    if (v.plan_missing) {
+      const f = v.plan_missing.from_day, q = new URLSearchParams(location.search), to = new URLSearchParams({day: f});
+      ['c', 'embed'].forEach((k) => { if (q.get(k)) to.set(k, q.get(k)); });
+      rows.push(row('warn', 'No plan for Day ' + DAY + ' was confirmed.', f ? 'The evening of Day ' + f + ' was not finished, so the teams have no confirmed targets for today.' + (viewer ? ' The district supervisor can still make the plan today.' : ' You can still make the plan now, from the figures of Day ' + f + '.')
+        : 'The Day 0 preparation was not confirmed, so the teams have no confirmed targets for today.' + (viewer ? ' The district supervisor can still confirm it today.' : ' You can still confirm it now.'),
+        ...(viewer ? [] : [mk('button', {className: 'btn pri', id: 'sps-makeplan', type: 'button', textContent: 'Make the plan for Day ' + DAY + ' now', onclick: () => { location.href = 'team-plans.html?' + to; }})])));
+    }
     // The last day has no next day: say what is still to reach and that only more days can plan it.
     document.documentElement.classList.toggle('sps-last', !!p.last_day);
     if (p.last_day) {
@@ -408,7 +424,7 @@
   }
 
   async function loadSample() {
-    if (new URLSearchParams(location.search).get('reset') === '1') await call('POST', base + '/reset', {});
+    if (new URLSearchParams(location.search).get('reset') === '1') { await call('POST', base + '/reset', {}); dropReset(); }
     const d = await call('GET', base);
     if (S.day !== DAY) return;
     let n = 0;
@@ -417,6 +433,7 @@
       if (rec && rec.decision) { S.dec[id] = rec.decision.action; if (rec.decision.note) S.rm[id] = rec.decision.note; n++; }
     }
     window.SPS_OWED = (t) => ((d.plan.teams || []).find((x) => x.id === t.id) || {}).owed || null; // so the plan panel and the team plans show the same targets
+    window.SPS_TOLD = () => (S.day === DAY ? d.told || null : null);
     S.refreshed = S.refreshed || d.run.include_late;
     if (Object.keys(d.plan.changes.adjust).length || d.plan.changes.moves.length) { S.adj = d.plan.changes.adjust; S.mv = d.plan.changes.moves; }
     if (d.plan.confirmed) S.confirmed = true;

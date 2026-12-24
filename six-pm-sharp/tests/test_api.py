@@ -96,6 +96,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
 
     def test_earlier_day_can_be_read_but_not_changed(self):
+        self.assertEqual(self.call("POST", "/api/days/1/plan/confirm", {})[0], 200)  # yesterday closes when its plan is confirmed
         status, d = self.call("GET", "/api/days/1")
         self.assertEqual((status, d["editable"]), (200, False))
         key = d["recommendations"][0]["key"]

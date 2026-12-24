@@ -29,6 +29,7 @@ Deployed, on real campaign data (counts only), and opened from inside the HCM Co
 - **Open pages stay current:** a page left open reads the figures again within 15 seconds of anything being stored by someone else, and when its tab is looked at again after a minute away; it comes back to the same day and tab. A click on the status chip reads again at once.
 - **One frame for every page:** a left menu with Day 0 (preparation), each day and the moments of the open day (morning meeting, during the day, end of day, day summary), and one headline that says where the day stands.
 - **Team plans:** one card a team with its target and what it does first, second, third, as a draft and as sent (`team-plans.html`).
+- **Evening not finished:** when no plan was confirmed for today, the screen says so and the "Morning meeting" page makes and confirms it from the day before (on Day 1, from the Day 0 preparation). The notices say it was confirmed a day late.
 - **Late data:** a plan confirmed without a team's data says so; data that arrives later flags the plan and shows the confirmed version against the new figures. A new version is sent only when the supervisor confirms it ([docs/late-data-and-versions.md](docs/late-data-and-versions.md)).
 - **Rules:** a standard set, a set for each campaign type changed only by a system administrator, and changes for one campaign ([docs/rules-catalogue.md](docs/rules-catalogue.md)).
 - **Not done:** notices are stored and shown, not sent by SMS or push. Nothing is written back to HCM. The phone screens are still a mock.

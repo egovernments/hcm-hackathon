@@ -58,7 +58,8 @@ This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December ever
 ### Messy data
 
 - **A team sends nothing.** It is shown as "no data", unknown and not zero. Its target stays as planned and the plan says "Based on incomplete data". The plan can still be confirmed.
-- **Data arrives late.** "Run again with the late data" counts it under the day the work was done and keeps the decisions. A confirmed plan is flagged and compared, never changed silently.
+- **Data arrives late.** "Run again with the latest data" counts it under the day the work was done and keeps the decisions. A confirmed plan is flagged and compared, never changed silently.
+- **The evening was not finished.** If no plan was confirmed for today (the screen was not opened, or she waited for teams to sync), today's screen says "No plan for Day N was confirmed" with a button. The "Morning meeting" page then makes the plan from the day before, can count what synced overnight, and confirms it; the notices say it was confirmed a day late. If the plan check refuses the plan (a team far above what it can do in a day), the page offers to move the extra work to teams with room; what no team can take stays owed for the later days. On Day 1 the same page confirms the plan of the Day 0 preparation. Only yesterday stays open. Decisions on yesterday's open risks are accepted by the API but are not offered on that page.
 - **Duplicate and odd records (shared Postgres data).** A record synced twice is counted once, by its client reference id. Deleted records are left out. A record with no area stays in its team's total and the day says how many there are. A status the service does not know is counted as "other". The two campaigns we read had no such records, so this is proven by unit tests (`tests/test_read.py`), not by real cases. Stock and out-of-area figures come from prepared views whose own handling is not checked.
 - **A wrong number in the plan.** The plan check blocks a team below zero or above one and a half times the daily limit, and warns above the limit (steps 7 and 8).
 - **A wrong campaign file.** The file is checked when it is loaded. Days out of order, repeated teams or a target of zero are refused.
@@ -112,6 +113,7 @@ This runs on the made-up sample day (six teams, Day 2 of 5). On 24 December ever
 | Plan for tomorrow, plan check, confirm as a version | Works | Sample, practice, Postgres |
 | Follow-up of an action with no result | Works when the day is run again. No timer | Sample (button), practice and unit tests (by the run) |
 | Late data and plan versions | Works | Sample, practice |
+| Plan made the next day when the evening was not finished; Day 1 from the Day 0 preparation | Works. The banner shows on real and practice data, not on the built-in sample | Unit tests (`tests/test_late_plan.py`), practice in a browser |
 | Extension of the campaign, last day | Works | Practice |
 | "Team plans" and notices | Works on the supervisor's side. Written, not delivered | Sample, practice |
 | Rules for a campaign, rule sets by type | Works | Sample |

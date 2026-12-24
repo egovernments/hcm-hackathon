@@ -105,7 +105,7 @@ class Days:
         """Evaluate the hourly rules on what has arrived by the hour. A new finding becomes one alert for the supervisor."""
         if self.hour_facts_for is None:
             raise Refused("The hourly check is not available on this data source.", 404)
-        self._editable(day)
+        self._editable(day, late=False)
         try:
             hour = hourly_mod.clamp(hourly_mod.DAY_END if hour is None else hour)
         except (TypeError, ValueError, OverflowError):
@@ -138,8 +138,22 @@ class Days:
             raise Refused(f"Day {day} has not started. Today is Day {self.today}.", 404)
         return day
 
-    def _editable(self, day):
-        if self._day(day) < self.today:
+    def _late(self, day):
+        """Yesterday stays open while no plan for today was confirmed on it. The evening was not finished (the screen
+        was not opened, or teams had not synced), so the plan can still be made the next morning from that day."""
+        return 1 <= day == self.today - 1 and not self.store.versions(day)
+
+    def _plan_missing(self, day):
+        """Today has no confirmed plan: none was confirmed on the day before, or in the preparation for Day 1."""
+        if day != self.today:
+            return None
+        if day > 1:
+            return None if self.store.versions(day - 1) else dict(from_day=day - 1)
+        return None if self.plan_for is None or self.store.versions(0) else dict(from_day=0)
+
+    def _editable(self, day, late=True):
+        """Earlier days are closed. Yesterday stays open for its decisions and its plan (late) while that plan is not confirmed."""
+        if self._day(day) < self.today and not (late and self._late(day)):
             raise Refused(f"Day {day} is closed. Earlier days can be viewed, not changed.")
 
     def run(self, day, include_late=False):
@@ -233,7 +247,7 @@ class Days:
     def _keep_ledger(self, day, facts):
         """Save each team's target for the day and what it achieved, together. The target is what the team was told:
         the confirmed plan of the day before when there is one, else the day's plan."""
-        before = self.store.versions(day - 1) if day > 1 else []
+        before = self.store.versions(day - 1) if day >= 1 else []
         told = {t["id"]: t["target"] for t in before[-1]["teams"]} if before else {}
         rows = []
         for t in facts["teams"]:
@@ -242,6 +256,21 @@ class Days:
             rows.append(dict(team=t["id"], planned=t.get("planned_before", t["planned"]), target=told.get(t["id"], t["planned"]),
                              achieved=t["done"], basis=basis))
         self.store.set_ledger(day, rows)
+
+    def _told(self, day):
+        """What the plan confirmed on the day before gave each team for this day. None when no plan was confirmed."""
+        before = self.store.versions(day - 1) if day >= 1 else []
+        if not before:
+            return None
+        late = dict(late=True) if before[-1].get("late") else {}  # confirmed the day after, not the evening before
+        return dict(day=day - 1, version=before[-1]["version"], targets={t["id"]: t["target"] for t in before[-1]["teams"]}, **late)
+
+    def _hand_over(self, day):
+        """The plan for this day changed after the day was already run (a demonstration can open a day early): its kept
+        targets are written again, or they would stay those of the campaign plan."""
+        run = self.store.latest_run(day)
+        if run:
+            self._keep_ledger(day, run["facts"])
 
     def extend(self, extra, reason="", by=""):
         """Add days to the campaign from today. The target stays; what is left is spread over the days left."""
@@ -349,12 +378,13 @@ class Days:
             r["history"] = self._history(day, r)
             r["state"] = _lifecycle(r)
         return dict(
-            day=day, today=self.today, editable=day >= self.today and not published, role="viewer" if published else "planner", source=run["source"],
+            day=day, today=self.today, editable=(day >= self.today or self._late(day)) and not published,
+            late=self._late(day), plan_missing=self._plan_missing(day), role="viewer" if published else "planner", source=run["source"],
             campaign_target=facts.get("campaign_target"),
             extension=dict(day=ext["day"], extra_days=ext["extra_days"], total_days=ext["total_days"], planned_days=ext["planned_days"],
                            at=ext["at"], reason=ext["reason"]) if ext else None,
             campaign=facts.get("campaign", ""), total_days=facts.get("total_days"), not_read=facts.get("not_read", []), done_before=facts.get("done_before", 0),
-            arrears=self._arrears(day), outcomes=facts.get("outcomes"),
+            arrears=self._arrears(day), outcomes=facts.get("outcomes"), told=self._told(day),
             run=dict(number=run["run_no"], at=run["at"], include_late=run["include_late"], rules_version=run["rules_version"]),
             teams=facts["teams"],
             recommendations=shown,
@@ -371,7 +401,8 @@ class Days:
                       waiting=published and not (last and current),
                       # The last day has no next day: what is still to reach can only be planned by adding days.
                       last_day=last_day, left=self.campaign()["left"] if last_day else None,
-                      published=dict(version=last["version"], at=last["at"], total=last["total"], not_synced=last.get("not_synced", [])) if last else None,
+                      published=dict(version=last["version"], at=last["at"], total=last["total"], not_synced=last.get("not_synced", []),
+                                     late=bool(last.get("late"))) if last else None,
                       new_data=dict(version=last["version"], teams=moved) if moved else None,
                       sent=_sent(self.store.notices(day), last["version"]) if last else None,
                       confirmed=same and not moved))
@@ -471,11 +502,12 @@ class Days:
 
     def reset(self, day):
         """Start the day again: its runs, decisions and plan are removed. On real data only when the demo switch allows it."""
-        self._editable(day)
+        self._editable(day, late=False)
         run = self.store.latest_run(day)
         if run and run["source"] != "sample" and not self.allow_reset:
             raise Refused("A day on real data cannot be reset. Start the service with DEMO_RESET=1 to allow it.")
         self.store.reset(day)
+        self._hand_over(day + 1)  # the plan for the next day is gone with it
         return self.run(day)
 
     # deciding
@@ -585,18 +617,53 @@ class Days:
         version = self.store.add_version(day, dict(
             total=check["total"], warnings=check["warnings"], changes=changes, decisions=_acts(decisions), by=by,
             total_days=run["facts"].get("total_days"), run=run["run_no"],
+            late=day < self.today,  # confirmed the day after, because the evening was not finished
             not_synced=[t["id"] for t in run["facts"]["teams"] if t["sync"] == "none"],  # the plan was made without these teams' data
             teams=[dict(id=t["id"], target=t["target"], parts=t["parts"], tell=t["tell"], next=t["next"]) for t in teams]))
+        self._hand_over(day + 1)
         again = f" It replaces version {version - 1}." if version > 1 else ""
         notices = [dict(to_kind="facility", to_id="", body=dict(
             title=f"The plan for Day {day + 1} is confirmed (version {version})",
-            lines=[f"{len(teams)} teams, {check['total']} children in all. Prepared by the district supervisor.{again}",
+            lines=[f"{len(teams)} teams, {check['total']} children in all. Prepared by the district supervisor.{again}"
+                   + (f" Confirmed on Day {day + 1}, from the figures of Day {day}." if day < self.today else ""),
                    f"{len(decisions)} of {len(recs)} risks have a decision.",
                    *[f"Added by the district supervisor, for {r['place']}: {r['what']}" for r in recs if r["rule_id"] == "own"]]))]
         notices += [dict(to_kind="team", to_id=t["id"], body=dict(
             title=f"{t['name']}: your plan for Day {day + 1} (version {version})", lines=t["next"], target=t["target"])) for t in teams]
         self.store.add_notices(day, version, notices)
         return self.view(day)
+
+    def day0(self, published=False):
+        """The preparation as the plan for Day 1, in the shape of a day, so the team plans page can show and confirm it."""
+        p = self.plan()
+        versions = self.store.versions(0)
+        last = versions[-1] if versions else None
+        return dict(
+            day=0, today=self.today, prep=True, editable=self.today <= 1 and not published, role="viewer" if published else "planner",
+            campaign=p["campaign"], total_days=p["days"], recommendations=[], open=0, not_ready=p["not_ready"], uncertain=p["uncertain"],
+            plan=dict(teams=_day0_teams(p), confirmed=bool(last), waiting=published and not last,
+                      versions=[dict(version=v["version"], at=v["at"], total=v["total"]) for v in versions],
+                      published=dict(version=last["version"], at=last["at"], total=last["total"], not_synced=[]) if last else None))
+
+    def confirm_day0(self, by=""):
+        """Confirm the plan of the preparation as the plan for Day 1. It can be done on the morning of Day 1 as well:
+        nobody may have opened the preparation before."""
+        if self.today > 1:
+            raise Refused("Day 1 is over. The plan for today is made from the day before.", 409)
+        teams = self.day0()["plan"]["teams"]
+        total = sum(t["target"] for t in teams)
+        version = self.store.add_version(0, dict(
+            total=total, warnings=[], changes=dict(adjust={}, moves=[]), decisions={}, by=by, total_days=len(list(self.known_days())), run=0,
+            late=False, not_synced=[], teams=[dict(id=t["id"], target=t["target"], parts=[], tell=[], next=t["next"]) for t in teams]))
+        self._hand_over(1)
+        again = f" It replaces version {version - 1}." if version > 1 else ""
+        notices = [dict(to_kind="facility", to_id="", body=dict(
+            title=f"The plan for Day 1 is confirmed (version {version})",
+            lines=[f"{len(teams)} teams, {total} children in all. Taken from the Day 0 preparation by the district supervisor.{again}"]))]
+        notices += [dict(to_kind="team", to_id=t["id"], body=dict(
+            title=f"{t['name']}: your plan for Day 1 (version {version})", lines=t["next"], target=t["target"])) for t in teams]
+        self.store.add_notices(0, version, notices)
+        return self.day0()
 
     def notices(self, day, to=None):
         """The notices of a day, newest first. `to` narrows them: 'facility', 'team' or 'team:<id>'."""
@@ -612,6 +679,19 @@ class Days:
             raise Refused("'to' is 'facility' or 'team:<id>'.", 400)
         self.store.mark_notices_seen(self._day(day), kind, one or None)
         return self.notices(day, to)
+
+
+def _day0_teams(p):
+    """Each team's Day 1 from the preparation: the suggested target, the work moved for an open point, and what to settle first."""
+    out = []
+    for t in p["teams"]:
+        lines = [f"Reach {t['suggested']} children: {t['per_day']} planned for each day."]
+        for m in t["moves"]:
+            lines.append(f"{m['n']} of your children go to {m['name']} on Day 1." if "to" in m else f"Take {m['n']} children from {m['name']} on Day 1.")
+        lines += [pt["do"] for pt in t["points"]]
+        out.append(dict(id=t["id"], name=t["name"], target=t["suggested"], capacity=t["capacity"], planned=t["per_day"], done=0, sync="plan",
+                        parts=[], tell=[], next=lines, state=t["state"]))
+    return out
 
 
 def _sent(notices, version):

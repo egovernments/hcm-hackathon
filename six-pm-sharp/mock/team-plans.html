@@ -21,6 +21,15 @@ h1 em{font-style:normal;color:var(--serious-text)}
 .strip{margin-top:14px;padding:10px 14px;border-radius:var(--r-field);background:var(--brand-soft);font:var(--t-small);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .strip.warn{background:var(--med-soft)}
 .strip a{color:var(--ink);font-weight:600}
+.strip.late{align-items:flex-start;padding:14px 16px;border-left:4px solid var(--accent)}
+.strip.late>span{flex:1 1 320px;max-width:76ch}
+.strip.late b{display:block;font:var(--t-head);margin-bottom:2px}
+.strip .bad{margin:8px 0 6px;padding-left:18px;color:var(--serious-text)}
+.strip .acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.strip button{min-height:44px;padding:0 16px;border-radius:var(--r-field);border:1px solid var(--ink);background:#fff;color:var(--ink);font:600 14px/1 var(--font);cursor:pointer}
+.strip button.pri{background:var(--ink);color:#fff}
+.strip button:disabled{opacity:.55;cursor:default}
+.strip button:focus-visible,.strip a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .tplans{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:18px}
 .tplan{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-panel);box-shadow:var(--shadow);padding:16px 18px;display:flex;flex-direction:column}
 .tplan header{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -42,7 +51,7 @@ h1 em{font-style:normal;color:var(--serious-text)}
 .tplan ol li:first-child{font-weight:600}
 .tplan footer{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font:var(--t-small);color:var(--muted)}
 #msg{margin-top:14px;color:var(--muted)}
-@media print{#sps-rail,#sps-nav,.strip a{display:none!important}.sps-shell{display:block!important;border:0!important}.tplan{break-inside:avoid}}
+@media print{#sps-rail,#sps-nav,.strip a,.strip button{display:none!important}.sps-shell{display:block!important;border:0!important}.tplan{break-inside:avoid}}
 </style>
 <link rel="stylesheet" href="shell.css">
 <script src="embed.js"></script>
@@ -68,6 +77,22 @@ h1 em{font-style:normal;color:var(--serious-text)}
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
   const api = (path) => ROOT + (CAMP ? path.replace(/^api\//, 'api/c/' + CAMP + '/') : path);
   const get = async (path) => { const r = await fetch(api(path)); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'status ' + r.status); return r.json(); };
+  const post = async (path, body) => { const r = await fetch(api(path), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'status ' + r.status); return d; };
+  const put = async (path, body) => { const r = await fetch(api(path), {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'status ' + r.status); return d; };
+  // A plan the check refuses (a team far above what it can do) cannot be confirmed. The extra work goes to teams with
+  // room, and what no team can take stays owed for the later days. The supervisor asks for this; it is not done on its own.
+  function relief(v) {
+    const teams = v.plan.teams, bad = new Set(v.plan.check.items.filter((i) => i.level === 'problem' && i.team).map((i) => i.team));
+    const ch = v.plan.changes || {}, adjust = Object.assign({}, ch.adjust), moves = (ch.moves || []).slice();
+    const room = teams.filter((t) => t.sync !== 'none' && !bad.has(t.id) && t.capacity > t.target).map((t) => ({id: t.id, n: t.capacity - t.target})).sort((a, b) => b.n - a.n);
+    let moved = 0, kept = 0;
+    teams.filter((t) => bad.has(t.id) && t.target > t.capacity).forEach((t) => {
+      let extra = t.target - t.capacity;
+      for (const r of room) { const n = Math.min(extra, r.n); if (n > 0) { moves.push({from: t.id, to: r.id, n}); r.n -= n; extra -= n; moved += n; } }
+      if (extra > 0) { adjust[t.id] = (adjust[t.id] || 0) - extra; kept += extra; }
+    });
+    return {adjust, moves, moved, kept};
+  }
   const back = (day, view) => './?' + new URLSearchParams(Object.assign(EMBED ? {embed: '1'} : {}, CAMP ? {c: CAMP} : {}, {day}, view ? {view} : {})).toString();
   const clock = (at) => { const d = new Date(at); return isNaN(d) ? String(at || '') : d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); };
 
@@ -78,6 +103,9 @@ h1 em{font-style:normal;color:var(--serious-text)}
 
   function draw(v) {
     const p = v.plan || {}, teams = p.teams || [], pub = p.published, forDay = v.day + 1, past = v.day < v.today, viewer = v.role === 'viewer';
+    // The evening was not finished: no plan was confirmed for today. It can still be made the next day, from the day
+    // before (late), or on Day 1 from the Day 0 preparation (prep).
+    const prep = !!v.prep, late = !!v.late || (prep && v.editable && !p.confirmed), from = prep ? 'the Day 0 preparation' : 'the figures of Day ' + v.day;
     const total = teams.reduce((a, t) => a + t.target, 0), nodata = teams.filter((t) => t.sync === 'none').length;
     document.title = 'Team plans for Day ' + forDay;
     const name = document.getElementById('sps-camp');
@@ -86,39 +114,63 @@ h1 em{font-style:normal;color:var(--serious-text)}
     $('msg').hidden = true;
     if (viewer && (p.waiting || !pub)) {
       $('lead').textContent = 'The team plans for Day ' + forDay + ' are not confirmed yet.';
-      $('sub').textContent = 'The district supervisor is preparing them. You see them here once the plan is confirmed.';
+      $('sub').textContent = past ? 'No plan was confirmed before Day ' + forDay + ' started. The district supervisor can still make it today. You see it here once it is confirmed.'
+        : 'The district supervisor is preparing them. You see them here once the plan is confirmed.';
+      $('note').innerHTML = ''; $('cards').innerHTML = '';
       return;
     }
     const sent = p.confirmed || (viewer && pub);
     $('lead').innerHTML = sent ? teams.length + ' team plans are confirmed: <em>' + fmt(total) + '</em> children on Day ' + forDay + '.'
       : past ? 'Day ' + forDay + ': ' + teams.length + ' team plans, <em>' + fmt(total) + '</em> children.'
         : 'Not confirmed yet: ' + teams.length + ' team plans for Day ' + forDay + ', <em>' + fmt(total) + '</em> children.';
-    $('sub').textContent = sent ? 'Version ' + pub.version + ', confirmed at ' + clock(pub.at) + '. A notice is written for each team lead. Brief the teams from this page.'
+    $('sub').textContent = sent ? 'Version ' + pub.version + ', confirmed at ' + clock(pub.at) + (prep ? ', taken from the Day 0 preparation' : pub.late ? ' on Day ' + forDay + ', from the figures of Day ' + v.day : '') + '. A notice is written for each team lead. Brief the teams from this page.'
       : pub ? 'Version ' + pub.version + ' is the confirmed plan. What you see here has changed since and is not confirmed yet.'
+        : late ? 'Worked out from ' + from + '. It is not confirmed, so no notice has gone to the team leads.'
         : past ? 'Worked out from the figures of Day ' + v.day + '. No plan was confirmed that evening, so no notice went to the team leads: brief them in this meeting.'
         : 'Built from the day\u2019s figures and from what has been decided so far. The plans change with each decision and go out when the plan is confirmed.';
     const notes = [];
     if (nodata) notes.push('<div class="strip warn"><span><b>Built on ' + (teams.length - nodata) + ' of ' + teams.length + ' teams.</b> ' + (nodata === 1 ? 'One team has' : nodata + ' teams have') +
       ' not synced. They keep their planned day, and the plan is worked out again when their data arrives.</span></div>');
-    if (!sent && !viewer && !past) notes.push('<div class="strip"><span>' + v.open + ' of ' + v.recommendations.length + ' risks still have no next action.</span><a href="' + back(v.day, 'close') + '">Go to End of day to decide and confirm</a></div>');
+    if (late && !sent && !viewer) {
+      const open = v.open || 0, counted = prep || (v.run && v.run.include_late);
+      const bad = prep ? [] : ((p.check || {}).items || []).filter((i) => i.level === 'problem'), fix = bad.length ? relief(v) : null;
+      const ch = p.changes || {}, by = (ch.moves || []).reduce((a, m) => a + m.n, 0), cut = Object.values(ch.adjust || {}).reduce((a, n) => a + (n < 0 ? -n : 0), 0);
+      notes.push('<div class="strip warn late" id="late"><span><b>No plan for Day ' + forDay + ' was confirmed' + (prep ? ' before the campaign started.' : ' on the evening of Day ' + v.day + '.') + '</b>' +
+        'You can make it now. It is worked out from ' + from + (prep ? ': the suggested day of each team, with the open points of the preparation.' : counted ? ', with everything that has synced since.' : '. Data that synced overnight is not counted yet.') +
+        (open ? ' ' + open + ' of ' + v.recommendations.length + ' risks of Day ' + v.day + ' have no next action: for those the teams keep their planned day.' : '') +
+        (bad.length ? '<ul class="bad">' + bad.map((i) => '<li>' + esc(i.text) + '</li>').join('') + '</ul>This plan cannot be confirmed as it is. You can move ' + fmt(fix.moved) + ' children to teams with room' +
+          (fix.kept ? '; ' + fmt(fix.kept) + ' that no team can take tomorrow stay owed for the later days.' : '.')
+          : by || cut ? ' You moved ' + fmt(by) + ' children to teams with room' + (cut ? ', and ' + fmt(cut) + ' stay owed for the later days.' : '.') : '') + '</span>' +
+        '<span class="acts">' + (counted ? '' : '<button type="button" id="recount">Count what synced overnight</button>') +
+        (bad.length ? '<button type="button" class="pri" id="relieve">Move the extra work to teams with room</button>'
+          : '<button type="button" class="pri" id="confirm">Confirm plan and write the notices</button>') + '</span></div>');
+    }
+    if (!sent && !viewer && !past && !prep) notes.push('<div class="strip"><span>' + v.open + ' of ' + v.recommendations.length + ' risks still have no next action.</span><a href="' + back(v.day, 'close') + '">Go to End of day to decide and confirm</a></div>');
     $('note').innerHTML = notes.join('');
+    const act = (id, path, body, doing, send = post) => { const b = $(id); if (b) b.onclick = () => {
+      document.querySelectorAll('#late button').forEach((x) => { x.disabled = true; }); b.textContent = doing;
+      send(path, typeof body === 'function' ? body() : body).then((d) => { $('msg').hidden = true; draw(d); }, (e) => { draw(v); $('msg').hidden = false; $('msg').textContent = 'Not done: ' + e.message; }); }; };
+    act('relieve', 'api/days/' + v.day + '/plan', () => { const f = relief(v); return {adjust: f.adjust, moves: f.moves}; }, 'Moving\u2026', put);
+    act('recount', 'api/days/' + v.day + '/runs', {include_late: true}, 'Counting\u2026');
+    act('confirm', 'api/days/' + v.day + '/plan/confirm', {}, 'Confirming\u2026');
     $('cards').innerHTML = teams.map((t) => {
-      const over = t.target > t.capacity, gap = t.sync === 'none' ? 0 : t.planned - t.done, lines = order(t.next || []).map((l) => past ? l.replace(/\btoday\b/g, 'on Day ' + v.day) : l);
+      const over = t.target > t.capacity, gap = t.sync === 'none' || prep ? 0 : t.planned - t.done, lines = order(t.next || []).map((l) => past ? l.replace(/\btoday\b/g, 'on Day ' + v.day) : l);
       if (gap > t.planned * 0.05 && !lines.some((l) => l.includes(fmt(gap)) && /not reached/.test(l))) lines.push('Start with the households missed on Day ' + v.day + ': ' + fmt(gap) + ' children were not reached.');
       if (over) lines.push('Tell the supervisor by midday if the target will not be reached: it is above what a team usually does.');
       lines.push('Sync every device before leaving the field, so the evening run counts the day.');
-      return '<article class="tplan"><header><h2>' + esc(t.name) + '</h2><span class="tag ' + (sent ? 'good' : '') + '">' + (sent ? 'Confirmed, version ' + pub.version : past ? 'No notice written' : 'Not confirmed yet') + '</span></header>' +
+      return '<article class="tplan"><header><h2>' + esc(t.name) + '</h2><span class="tag ' + (sent ? 'good' : '') + '">' + (sent ? 'Confirmed, version ' + pub.version : past && !late ? 'No notice written' : 'Not confirmed yet') + '</span></header>' +
         '<div class="tnum"><div><b class="' + (over ? 'over' : '') + '">' + fmt(t.target) + '</b><span>target, Day ' + forDay + '</span></div>' +
         '<div><b>' + fmt(t.capacity) + '</b><span>capacity</span></div>' +
-        '<div><b>' + (t.sync === 'none' ? 'no data' : fmt(t.done) + ' of ' + fmt(t.planned)) + '</b><span>reached, Day ' + v.day + '</span></div></div>' +
+        (prep ? '<div><b>' + fmt(t.planned) + '</b><span>planned for each day</span></div></div>'
+          : '<div><b>' + (t.sync === 'none' ? 'no data' : fmt(t.done) + ' of ' + fmt(t.planned)) + '</b><span>reached, Day ' + v.day + '</span></div></div>') +
         '<ol>' + lines.map((l) => '<li><span>' + esc(l) + '</span></li>').join('') + '</ol>' +
-        '<footer>' + (sent ? 'Notice written for the team lead at ' + clock(pub.at) + '.' : past ? 'Brief the team lead in the meeting.' : 'A notice is written for the team lead when the plan is confirmed.') + (over ? ' Above what a team can usually do in a day.' : '') + '</footer></article>';
+        '<footer>' + (sent ? 'Notice written for the team lead at ' + clock(pub.at) + '.' : late ? 'A notice is written for the team lead when you confirm.' : past ? 'Brief the team lead in the meeting.' : 'A notice is written for the team lead when the plan is confirmed.') + (over ? ' Above what a team can usually do in a day.' : '') + '</footer></article>';
     }).join('');
   }
 
   if (!location.protocol.startsWith('http')) { $('msg').textContent = 'This page reads the service. Open it from the supervisor screen.'; return; }
-  const want = Number(q.get('day'));
-  (want ? Promise.resolve(want) : (CAMP ? get('api/days/1') : fetch(ROOT + 'health').then((r) => r.json())).then((h) => h.today))
+  const want = q.get('day') === '0' ? 0 : Number(q.get('day'));
+  (want || q.get('day') === '0' ? Promise.resolve(want) : (CAMP ? get('api/days/1') : fetch(ROOT + 'health').then((r) => r.json())).then((h) => h.today))
     .then((day) => get('api/days/' + day)).then(draw)
     .catch((e) => { $('msg').hidden = false; $('msg').textContent = 'The team plans could not be read: ' + e.message; });
 })();

@@ -205,7 +205,7 @@ class Practice:
 
     def restart(self):
         with self.lock:
-            for d in range(1, 30):
+            for d in range(0, 30):  # Day 0 too: the plan confirmed from the preparation
                 self.days_obj.store.reset(d)
             self.today, self.picked, self.plan_picked = 1, {1: []}, []
             self.days_obj.today = 1

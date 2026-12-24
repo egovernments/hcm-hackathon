@@ -26,7 +26,7 @@ The campaign: five days, six teams, 360 children a team a day, 10,800 in all.
 | Day 1, message to a team | The supervisor writes "Go to Village 7 with the mobiliser first" for Team 1 | The team gets it as a notice at once, and it is on the team's card for the morning | Works |
 | Day 1, confirm | The supervisor confirms the plan for Day 2 | Seven notices: six teams and the health facility supervisor | Works |
 | Day 2 | Team 6 never sent Day 1. Team 3 syncs late. One team is far behind | Day 1 of Team 6 is counted as owed, and the plan says why. Work moves only to a team with room | Works after fix 2 |
-| Day 2, late data | Team 3's records arrive after the plan was confirmed | The confirmed plan is not changed silently. The screen offers "Run again with the late data"; confirming again makes version 2 | Works |
+| Day 2, late data | Team 3's records arrive after the plan was confirmed | The confirmed plan is not changed silently. The screen offers "Run again with the latest data"; confirming again makes version 2 | Works |
 | Day 3 | Every team is slow. Stock count gap. One person silent | Moving work is not suggested, because no team has room. The cards suggest a person or an extra team | Works after fix 1 |
 | Day 3, extension | The supervisor adds one day | The targets are worked out again from what is left. The earlier version is marked as made before the extension | Works |
 | Day 4 | Records from outside the area, work done by another team | Excluding from payment is offered as a choice with a confirmation, never as the suggested action | Works |
