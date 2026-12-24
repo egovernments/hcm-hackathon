@@ -266,6 +266,24 @@ An assignment does not prove that someone took part, and past work does not prov
 
 HCM campaigns can only be changed in HCM. An organisation's own reference numbers are shown only to it and to coordinators.
 
+## Privacy
+
+The calendar is about campaigns, not patients. It has no fields for the people a campaign reaches, only their number. Do not type personal details into names, notes or messages: what you publish with a campaign can be seen by everyone.
+
+| Personal data | Why it is kept | Who sees it | How it goes away |
+|---|---|---|---|
+| Email an organisation signs in with | Sign-in, new passwords, alerts | The organisation and coordinators | The organisation can change it. A coordinator can remove one that nobody confirmed |
+| Email for alerts | Alerts | Whoever gave it. Organisations with an overlapping campaign see it only if the owner allows it | **Stop** in any alert email deletes it for that district or organisation |
+| Health workers' names, districts, past campaigns and emails (sample data today) | **Find workers** and emergency alerts | Coordinators see the names. No page shows an email | No button yet, see below |
+| Emails that got an emergency alert | To say when it is over | Nobody | Deleted when the alert ends |
+
+- **Passwords** are stored only as salted scrypt hashes, and sign-in tokens as SHA-256 hashes.
+- **AI** never gets the emails, workers or passwords stored here. It does get what a person types into Ask AI, and the whole text of a Word or PDF plan, so take personal details out first. See [Ask the calendar](#ask-the-calendar).
+- **HCM** is only read. Worker ids are compared in memory, and only the number of shared workers is saved.
+- **Example data** is made up. The sample workers have no contact details.
+
+**Not built yet:** deleting an organisation's account or a worker from the pages, and deleting old data after a set time. Until then, whoever runs the server does this in the database. Settle both before loading real people's data.
+
 ## The calendar page inside HCM
 
 This repo also adds a calendar page to the HCM web app, for administrators who create campaigns there. It shows HCM campaigns only. Select a campaign, or a range of days, and choose **Add campaign** to start a new HCM campaign on the same dates.
