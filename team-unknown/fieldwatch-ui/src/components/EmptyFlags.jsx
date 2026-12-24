@@ -54,7 +54,7 @@ const NoMatch = () => (
 const EMPTY = {
   open: { Picture: QuietMap, title: "No open flags", text: "Nothing in your areas is waiting for a decision." },
   high: { Picture: QuietMap, title: "No high severity flags", text: "No open flag in your areas is marked high." },
-  escalated: { Picture: QuietMap, title: "No escalated flags", text: "No open flag has been sent to a higher level." },
+  escalated: { Picture: QuietMap, title: "No escalated flags", text: "No open flag has been sent to a higher level. To see the others, choose Open above." },
   closed: { Picture: BlankRecord, title: "No closed flags yet", text: "Flags appear here once they are dealt with and closed." },
   dismissed: { Picture: EmptyTray, title: "No dismissed flags", text: "Flags that needed no action appear here, with the reason." },
   all: { Picture: QuietMap, title: "No flags yet", text: "No flag has been raised in your areas." },

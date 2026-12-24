@@ -186,7 +186,8 @@ function ViewSwitch({ view, onView, noSuggested, noGroups }) {
 export default function Home() {
   const { me, tz } = useSession();
   const nameOf = useAreaName();
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  // Above the field, the flags that were sent up come first. Someone who comes back to the groups gets Open, which has them.
+  const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, escalated: me.level > 1 && lastView[me.userId] !== "grouped" }));
   const [wanted, setView] = useListView(me.userId);
   const criteria = toQuery({ ...filters, order: wanted });
   const [offset, showOffset] = usePage("flags", me.userId, [criteria, searchText(filters.search)]);
