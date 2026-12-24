@@ -4,6 +4,30 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Chat screen: new chat
+- A small icon button in the chat header starts a new chat.
+- When the service has closed a chat after a break, the screen opens a new one, keeps the old lines and sends the message once more with the last report.
+- A form sent in the chat shows what was filled in, not the word "Send".
+
+### Chat screen: window
+- The chat window can be resized from its top left corner, by dragging or with the arrow keys, and has a bigger/normal size button. The browser remembers the size.
+- The last report stays on show after a reply without one, and the chat beside it scrolls to the newest line.
+- Fixed: Escape did not close a report window whose report had been replaced by a newer one.
+
+### Chat screen: choices
+- More than three options are a drop-down instead of a wall of buttons: opening reports and questions, the choices of a reply, the area and period questions, and the Create a report tab. A question that takes several answers has tick boxes.
+- A chat button that carries `formats` asks for the file type first. The report window starts with a file type only when the user has settled on one.
+
+### Report notifications across the dashboard
+- A new notification shows by itself on every dashboard page, and as a desktop message where the user allowed it. Several at once are one summary; none names a report or a figure.
+- Desktop messages are asked for only after a click: once under "report started", and in the notification list.
+- What was there on the first load is not announced. The list is asked for at the interval the service gives, and more often while a report just asked for is being made.
+- "Open" on a notification leads to its report.
+### Submission
+- `SUBMISSION.md`: what works, the gaps, assumptions, next steps and who did what.
+- MIT licence for this folder, and a README that describes the current state.
+### Test questions
+- `evaluation/`: 24 questions with the expected reply, a script that scores the chat for each kind of user, and queries for the time to share a report and the number of people by role.
 ### Create screen
 - No file type is chosen for the user any more: a report is created or scheduled only after they pick one.
 - My reports shows each report's file type.

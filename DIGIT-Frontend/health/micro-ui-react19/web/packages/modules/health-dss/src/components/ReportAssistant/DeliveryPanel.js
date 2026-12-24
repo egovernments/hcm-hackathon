@@ -9,8 +9,8 @@ import ScheduleForm from "./ScheduleForm";
 import { formatNumber } from "./format";
 
 /**
- * Pick a file type, which is never chosen for the user, then download now or set when the report
- * should run. `rows` is left out while it is not known.
+ * Pick a file type, preselected only when the user already chose one in the chat, then download now
+ * or set when the report should run. `rows` is left out while it is not known.
  */
 const DeliveryPanel = ({
   disabled,
@@ -23,9 +23,10 @@ const DeliveryPanel = ({
   onDownload,
   onSchedule,
   pdfLimit = PDF_ROW_LIMIT,
+  initialFormat = "",
 }) => {
   const { t, i18n } = useTranslation();
-  const [format, setFormat] = useState("");
+  const [format, setFormat] = useState(formats.includes(initialFormat) ? initialFormat : "");
   const [scheduling, setScheduling] = useState(false);
   const tooLong = rows > pdfLimit;
   // A filter change can make the report too long for the format already picked.
@@ -86,6 +87,7 @@ DeliveryPanel.propTypes = {
   formats: PropTypes.arrayOf(PropTypes.string),
   downloadLabel: PropTypes.string,
   pdfLimit: PropTypes.number,
+  initialFormat: PropTypes.string,
   canSchedule: PropTypes.bool,
   ended: PropTypes.bool,
   latestEnd: PropTypes.string,

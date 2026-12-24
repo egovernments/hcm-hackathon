@@ -12,15 +12,13 @@ const PreviewPopup = ({ title, subtitle, onClose, children }) => {
   useEffect(() => {
     const before = document.activeElement;
     panel.current.focus();
+    return () => before?.focus();
+  }, []);
+  useEffect(() => {
     const onKey = (event) => event.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      before?.focus();
-    };
-    // Focus moves in once, when the window opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   // On the page itself, so that the chat window's own box does not hold it.
   return createPortal(
