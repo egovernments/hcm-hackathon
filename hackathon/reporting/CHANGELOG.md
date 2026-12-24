@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Names in another language
+- Fixed: an area or column with no wording in the user's language shows its name in the default language, not its code.
+
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
 - A preview carries the query behind it, with placeholders and no values.
