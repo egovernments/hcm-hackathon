@@ -29,10 +29,12 @@ export function createApp({ store, sync, assistant, openTools, config, reads, us
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
+  // A visits report shown inside the usage page. Only its own address may be framed.
+  const framed = config.usage.reportUrl ? ` frame-src ${new URL(config.usage.reportUrl).origin};` : '';
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store', 'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
-      'Content-Security-Policy': `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self' ${config.allowedOrigins.join(' ')}`.trim(),
+      'Content-Security-Policy': `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;${framed} frame-ancestors 'self' ${config.allowedOrigins.join(' ')}`.trim(),
     });
     // The website sends its counts with sendBeacon, which always asks for credentials. Nothing here uses a cookie.
     const origin = req.get('Origin');

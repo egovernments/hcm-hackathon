@@ -17,7 +17,7 @@ const VIEWS = {
   places: ['Places and time', ['places', 'list:countries']],
   campaigns: ['Campaigns', ['content', 'list:campaigns', ['recent', 'health']]],
   partners: ['Partners', ['partners', 'list:organisations']],
-  use: ['Use', ['website', 'questions', 'activity']],
+  use: ['Use', ['website', 'visits', 'questions', 'activity']],
 };
 // Where a part named in an answer is found.
 const HOME = { reach: ['use', 'website'], countries: ['places', 'countries'], impact: ['today', 'impact'] };
@@ -64,7 +64,7 @@ function drawList(name, ctx) {
 function drawPart(id, ctx) {
   if (id === 'impact') return has(data, 'impact') && records ? impact.set(data.impact, records.overlaps) : wrap(id, titled(id, 'Does the calendar help?'), none('This part could not be read just now.'));
   const p = PARTS.find((x) => x.id === id); const source = p.from ?? id;
-  if (id === 'activity' && !data.activity) return null;
+  if ((id === 'activity' && !data.activity) || (id === 'visits' && !data.report)) return null;
   const deaf = Object.keys(chosen()).length > 0 && data.filters.ignoredBy.includes(source);
   return wrap(id, titled(id, p.title), p.about && el('p', { class: 'sub', text: p.about }), deaf && el('p', { class: 'sub', text: 'Filters do not change this part.' }),
     p.without || has(data, source) ? p.draw(data, ctx) : none('This part could not be read just now. The others are up to date.'));

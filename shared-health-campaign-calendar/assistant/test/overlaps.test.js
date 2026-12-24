@@ -281,3 +281,17 @@ test('website events: only known ones are counted, and nothing about a person is
   assert.equal(w.days.length, 30);
   assert.ok(!JSON.stringify(app.store.all('SELECT * FROM usage_website')).match(/secret|me@x/));
 });
+
+test('usage page: a visits report is shown only when its address is set, and only that address may be framed', async () => {
+  const plain = await fetch(`${usage}/overview`, { headers: { 'X-Api-Key': 'code' } });
+  assert.equal((await plain.json()).report, null);
+  assert.doesNotMatch(plain.headers.get('content-security-policy'), /frame-src/);
+  const env = { USAGE_PAGE: 'on', USAGE_KEY: 'code', USAGE_REPORT_URL: 'https://reports.test/embed/reporting/1' };
+  const other = await up(null, env);
+  try {
+    const res = await fetch(`${other.base.replace('/assistant/v1', '/usage/v1')}/overview`, { headers: { 'X-Api-Key': 'code' } });
+    assert.equal((await res.json()).report, env.USAGE_REPORT_URL);
+    assert.match(res.headers.get('content-security-policy'), /frame-src https:\/\/reports\.test;/);
+    assert.equal((await fetch(`${other.base.replace('/assistant/v1', '/usage/v1')}/overview`)).status, 401);
+  } finally { await other.stop(); }
+});
