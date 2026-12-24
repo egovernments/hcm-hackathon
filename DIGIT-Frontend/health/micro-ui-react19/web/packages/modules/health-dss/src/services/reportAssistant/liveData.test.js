@@ -20,6 +20,7 @@ test("a run takes its table state from its status", () => {
     state: "running",
   });
   expect(runToJob({ id: "2", templateCode: "B", status: "CANCELLED" }, {}).state).toBe("cancelled");
+  expect(runToJob({ id: "3", templateCode: "B", status: "COMPLETED" }, {}, "en_IN", false).actions).toEqual(["download", "rerun"]);
 });
 
 test("a weekly schedule names its weekday and end date", () => {

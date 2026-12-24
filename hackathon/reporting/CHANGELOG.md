@@ -8,6 +8,14 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The Create a report window talks to the real assistant, which is told the area, period and columns set there. It no longer matches keywords.
 - Where the chat is off for the role, the window says so and keeps the tags.
 
+### Straight to the Report Assistant
+- "View reports" on a campaign opens the Report Assistant. "Older reports" there leads to the campaign reports page, which stays as it was.
+- Fixed: a link carries the campaign's number, but the screen compared it with another id and opened the first campaign without a word. It now matches the number and asks the user to choose when none fits.
+
+### Clear results after sharing and saving
+- Sharing tells, by employee code, who did not get the report and which codes are not known. The form stays open with those codes until everyone has it.
+- "Saved" shows only after the service has saved the template. A template can be saved for the user alone or, for a role that may share, for the team.
+- Share is not offered to a role that may not use it.
 ### Chat screen: new chat
 - A small icon button in the chat header starts a new chat.
 - When the service has closed a chat after a break, the screen opens a new one, keeps the old lines and sends the message once more with the last report.
@@ -41,6 +49,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A report can be scheduled after its campaign has ended. A repeating one then needs an end date, and the last date the service allows is shown.
 - Where no alert or schedule can be set, the screen says why.
 - Fixed: the schedule form was emptied when the service rejected it.
+- Run again opens a form with the last run's area and dates and asks for a file type, then runs now or schedules. A large report is no longer accepted on the user's behalf.
 ### Report wording in three languages
 - Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
 - A native speaker has not checked the French and Portuguese yet.
@@ -79,6 +88,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Fixed: a channel that is not available or fails no longer stops the in-app notification, and a failure for the owner no longer stops a schedule's other recipients.
 - A share is `SENT` when at least one channel sent it, with the status of every channel. A message that was only logged does not count.
 - Only the in-app channel is offered until e-mail and SMS can really be sent.
+- A share answer names the failure code of each channel that failed.
 
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.

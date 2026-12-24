@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
@@ -9,6 +9,7 @@ import InsightsPanel from "../../../components/ReportAssistant/live/InsightsPane
 import LiveChat from "../../../components/ReportAssistant/live/LiveChat";
 import LivePopup from "../../../components/ReportAssistant/live/LivePopup";
 import { newKey } from "../../../components/ReportAssistant/live/ReportPane";
+import RerunForm from "../../../components/ReportAssistant/live/RerunForm";
 import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
 import TemplateList from "../../../components/ReportAssistant/live/TemplateList";
 import DesktopAsk from "../../../components/ReportAssistant/DesktopAsk";
@@ -22,8 +23,9 @@ import useDesktopPermission from "../../../hooks/reportAssistant/useDesktopPermi
 import useInbox, { useContexts } from "../../../hooks/reportAssistant/useInbox";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import usePolled from "../../../hooks/reportAssistant/usePolled";
+import { campaignLink, pickContext } from "../../../services/reportAssistant/campaign";
 import { saveBlob } from "../../../services/reportAssistant/files";
-import { findUsers } from "../../../services/reportAssistant/people";
+import { shareWith } from "../../../services/reportAssistant/people";
 import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
 import { createReportClient, session } from "../../../services/reportAssistant/reportService";
 import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
@@ -39,6 +41,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   const [tab, setTab] = useState("reports");
   const [choice, setChoice] = useState(null);
   const [sharing, setSharing] = useState(null);
+  const [rerunning, setRerunning] = useState(null);
   const [notice, setNotice] = useState("");
   const [highlight, setHighlight] = useState("");
   const [failure, setFailure] = useState(null);
@@ -66,7 +69,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   );
   const jobs = [
     ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale)),
-    ...(reports.data?.runs || []).map((item) => runToJob(item, names, locale)),
+    ...(reports.data?.runs || []).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
   ];
   const notifications = (inbox.data?.notifications || []).map((item) => ({
     ...item,
@@ -110,6 +113,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
 
   const finish = (message, id) => {
     setChoice(null);
+    setRerunning(null);
     setTab("reports");
     setNotice(message);
     setHighlight(id);
@@ -117,11 +121,13 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   };
 
   const share = async (run, codes) => {
-    const users = await findUsers(tenantId, codes);
-    await client.share(tenantId, run.id, users);
-    setSharing(null);
-    setNotice(t(RA.SHARED_NOTICE));
+    const result = await shareWith(client, tenantId, run.id, codes);
+    if (!result.failed.length && !result.unknown.length) {
+      setSharing(null);
+      setNotice(t(RA.SHARED_NOTICE));
+    }
     reloadInbox();
+    return result;
   };
 
   const alert = (spec, measure, value) => client.alert({ spec, measure, op: "LT", value, recipients: [session().user.uuid], channels: ["IN_APP"] }, newKey());
@@ -146,7 +152,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
       if (action === "download") await download(job.id);
       if (action === "cancel") await (job.schedule ? client.cancelSchedule(tenantId, job.id) : client.cancel(tenantId, job.id));
       if (action === "share") setSharing(job);
-      else if (action === "rerun") await create(job.run.spec, true);
+      else if (action === "rerun") setRerunning(job);
       else reports.reload();
     });
 
@@ -262,6 +268,18 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
             : undefined
         }
       />
+      {rerunning && (
+        <RerunForm
+          client={client}
+          context={context}
+          run={rerunning.run}
+          name={rerunning.name}
+          locale={locale}
+          onClose={() => setRerunning(null)}
+          onCreate={create}
+          onSchedule={schedule}
+        />
+      )}
       {choice && (
         <LivePopup
           key={choice.code}
@@ -289,10 +307,14 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
   const { t } = useTranslation();
   const { search } = useLocation();
   const client = useMemo(() => createReportClient(serviceUrl, session), [serviceUrl]);
-  const [picked, setPicked] = useState(new URLSearchParams(search).get("campaignNumber") || "");
+  const link = new URLSearchParams(search);
+  const number = link.get("campaignNumber");
+  const [picked, setPicked] = useState("");
   const { data, error, loading, reload } = useContexts(client, tenantId);
   const contexts = data?.contexts || [];
-  const context = contexts.find((item) => item.contextId === picked) || contexts[0];
+  const context = pickContext(contexts, { picked, number });
+  // Reports made before the assistant stay on their own page, for the campaign on screen or the one asked for.
+  const older = context ? [context.campaignNumber, context.campaignName] : [number, link.get("campaignName")];
 
   return (
     <div className="ra">
@@ -300,7 +322,19 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
         <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
         {loading && <p role="status">{t(RA.CAMPAIGNS_LOADING)}</p>}
         <ErrorNote error={error} onRetry={reload} />
-        {data && !context && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
+        {older[0] && <Link to={campaignLink("campaign-reports", ...older)}>{t(RA.OLDER_REPORTS)}</Link>}
+        {data && !contexts.length && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
+        {contexts.length > 0 && !context && (
+          <section className="ra-panel" aria-label={t(RA.CAMPAIGN)}>
+            <p role="alert">{t(RA.CAMPAIGN_NOT_FOUND)}</p>
+            <Select
+              label={t(RA.SELECT_CAMPAIGN)}
+              options={contexts.map((item) => ({ value: item.contextId, label: item.campaignName || item.contextId }))}
+              value=""
+              onChange={setPicked}
+            />
+          </section>
+        )}
         {context && <Campaign key={context.contextId} client={client} context={context} contexts={contexts} onCampaign={setPicked} />}
       </div>
     </div>
