@@ -7,6 +7,7 @@ import { waitsFor } from "./answers.mjs";
 import { unconfirmed } from "./calls.mjs";
 import { placeAt } from "./places.mjs";
 import { placeName } from "./texts.mjs";
+import { offerFor } from "./warehouse.mjs";
 
 const MINUTE = 60_000;
 /** Real time. What nobody was rung about for this long is no news any more; the ordinary rules have told somebody long ago. */
@@ -49,9 +50,9 @@ function isOpen(ctx, collected) {
 /** Inside a transaction: the collection, and the call that follows from it. */
 function ring(ctx, { place, to, events }) {
   const data = ctx.core.callReport({ place, ids: events.map((e) => e.id) }).reports, step = stepFor(ctx, to, data);
-  const said = words(ctx, { area: place, reports: data, step: step && { action: step.action, place: step.place }, now: ctx.core.now().at, timeZone: ctx.timeZone });
+  const said = words(ctx, { area: place, reports: data, step: step && { action: step.action, place: step.place, ...(step.again && { again: { ago_ms: step.ago_ms } }) }, now: ctx.core.now().at, timeZone: ctx.timeZone });
   const performer = { kind: "rule", id: "calls-collected", name: "Reports by call", role: "district", place, reports_to: { role: to.role, place: to.place } };
-  const extra = said.spoken ? { question: said.question, step } : {}, campaign = events.at(-1).campaign, about_health = data.some((r) => r.kind === "health");
+  const { ago_ms, ...kept } = step ?? {}, extra = said.spoken ? { question: said.question, step: step && kept } : {}, campaign = events.at(-1).campaign, about_health = data.some((r) => r.kind === "health");
   const collected = ctx.emit("call.collected", { causes: causesOf(events), key: `collected:${place}:${events.at(-1).id}`, place, campaign, actor: { kind: "rule", id: performer.id }, data: { by: performerData(performer), to: { role: to.role, role_label: to.role_label, place: to.place }, reports: events.map((e) => e.id), text: said.text, ...extra } });
   // The officer in charge is told without a yes; what they are asked for in the call still needs theirs.
   tell(ctx, { ...(said.spoken ? { id: callId(collected), action: "call.staff" } : { id: `${callId(collected)}~written`, action: "message.staff" }), to, performer, place, campaign, text: said.text, causes: [collected], ourPage: true, extra: { ...extra, ...(about_health && { about_health }) } });
@@ -64,11 +65,13 @@ function words(ctx, about) {
 /** At most 50 causes. What isn't confirmed comes first, so that the mark is never lost. */
 const causesOf = (events) => [...events].sort((a, b) => (b.data.confirmed === false) - (a.data.confirmed === false)).slice(0, CAUSES).map((e) => e.id);
 
-/** The newest request for medicine for a place in this report that waits for this very officer's yes: the one step they are asked about. */
+/** The one step the officer is asked about: the newest request for medicine for a place in this report that waits for their yes. If there is none, the desk offers to ask the warehouse, or to ask it again (warehouse.mjs); nothing is proposed before their yes. */
 function stepFor(ctx, to, reports) {
   const short = new Set(reports.filter((r) => r.kind === "shortage").map((r) => r.place)), officer = ctx.rights.claimsFor({ id: "officer", role: to.role, place: to.place });
   const a = ctx.ledger.actions().filter((x) => x.state === "waiting" && x.run === ctx.core.now().run && x.proposed.data.action === "stock.request" && short.has(x.proposed.place) && isFor(waitsFor(ctx, x), to)).at(-1);
-  return a && ctx.rights.covers(officer, a.proposed.place) ? { asked: a.asked.id, action: "stock.request", place: a.proposed.place } : null;
+  if (a && ctx.rights.covers(officer, a.proposed.place)) return { asked: a.asked.id, action: "stock.request", place: a.proposed.place };
+  const offers = [...short].reverse().map((p) => offerFor(ctx, p)).filter(Boolean);
+  return offers.find((o) => !o.again) ?? offers[0] ?? null;
 }
 const isFor = (x, to) => Boolean(x) && x.role === to.role && x.place === to.place;
 

@@ -19,6 +19,7 @@ import { collectCalls } from "./collect.mjs";
 import { createRights, personId } from "./rights.mjs";
 import { isWritten, loadRules } from "./rules.mjs";
 import { allowsMore } from "./limits.mjs";
+import { answerDesk, askWarehouse, checkWarehouse, deskStep, warehouseFor } from "./warehouse.mjs";
 
 const AT_ONCE = 8;
 const problem = (code, text) => Object.assign(new Error(text), { code });
@@ -50,7 +51,7 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
     connectorKind: (name) => (lines[name] ? kindOf(lines[name]) : undefined),
     core, ledger, rights, directory, actions, rules, facts, connectors: lines, agents: agents.agents(), timeZone, askExpiresSeconds, sendLimitMs, agentLimitMs, realNow, say, outgoing: [], toHandle: [], unstored: [], lookedAt: 0, asked: new Map(), track: (p) => track(p),
     /** Who is rung about reports by call, and when (collect.mjs); null: nobody. */
-    collecting: calls && rules.calls ? { ...rules.calls, ...(callsAfter && { callers: callsAfter }) } : null, spokenReport: (x) => agents.spokenReport(x),
+    collecting: calls && rules.calls ? { ...rules.calls, ...(callsAfter && { callers: callsAfter }) } : null, spokenReport: (x) => agents.spokenReport(x), spokenLine: (id, x) => agents.spokenLine(id, x),
     askAgent: (...a) => agents.handle(...a), askJudge: (...a) => agents.judge(...a), render: (x) => agents.render({ ...x, timeZone }),
     agentTextProblems(text, { performer, facts: known, facts_used }) {
       const used = Object.fromEntries(known.filter((f) => !facts_used || facts_used.includes(f.fact)).map((f) => [f.fact, f]));
@@ -141,6 +142,7 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
     onFirst(event) { if (waitsForPerson()) return; catchUpFirst(); onFirst(ctx, event); },
     propose: (p) => propose(ctx, p),
     canPropose: (who, o) => canPropose(ctx, who, o), checkByHand: (who, body, o) => checkByHand(ctx, who, body, o), proposeByHand: (who, body, o) => proposeByHand(ctx, who, body, o),
+    warehouse: { list: (who) => warehouseFor(ctx, who), check: (who, body, o) => checkWarehouse(ctx, who, body, o), ask: (who, body, o) => askWarehouse(ctx, who, body, o), step: (who, x) => deskStep(ctx, who, x), answer: (who, x) => answerDesk(ctx, who, x) },
     answer: (a) => answer(ctx, a), settle: (a) => settle(ctx, a), askAgain: (a) => askAgain(ctx, a),
     callArea: (who, text) => callArea(ctx, who, text), fact: facts.fact, mode: ctx.mode, modeSince: () => ledger.mode().since,
     /** A person changes the mode. The answer comes once it is stored, and names what is already with a connector. */

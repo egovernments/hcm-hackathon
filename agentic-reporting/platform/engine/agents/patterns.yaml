@@ -390,6 +390,20 @@ patterns:
       en: "{place} reports that a medicine ran out. The stock there is not known. Please ask which medicine is missing, and send it."
       fr: "{place} signale qu'un médicament est en rupture. Le stock sur place n'est pas connu. Merci de demander quel médicament manque et de l'envoyer."
       hi: "{place} से सूचना है कि एक दवा ख़त्म हो गई है। वहाँ का स्टॉक मालूम नहीं है। कृपया पूछें कि कौन-सी दवा नहीं है, और उसे भेजें।"
+  - id: desk-medicine                # the desk asks because the officer in charge wants it (gate/warehouse.mjs)
+    kinds: []
+    use: [stock.request]
+    says:
+      en: "{place} needs more medicine. Please ask the team there which medicine is missing, and send it."
+      fr: "{place} a besoin de plus de médicaments. Merci de demander à l'équipe sur place quel médicament manque et de l'envoyer."
+      hi: "{place} को और दवा चाहिए। कृपया वहाँ की टीम से पूछें कि कौन-सी दवा नहीं है, और उसे भेजें।"
+  - id: desk-medicine-again
+    kinds: []
+    use: [stock.request]
+    says:
+      en: "{place} still needs medicine. You were asked before; this is a new request. Please ask the team there which medicine is missing, and send it."
+      fr: "{place} a toujours besoin de médicaments. Vous avez déjà reçu une demande ; ceci en est une nouvelle. Merci de demander à l'équipe sur place quel médicament manque et de l'envoyer."
+      hi: "{place} को अभी भी दवा चाहिए। आपसे पहले भी कहा गया था; यह एक नया अनुरोध है। कृपया वहाँ की टीम से पूछें कि कौन-सी दवा नहीं है, और उसे भेजें।"
   - id: request-also-waits            # 12.59: the gate adds it to a message about somebody's health. It never says what the request is about
     kinds: []
     use: [message.staff]
@@ -455,3 +469,34 @@ spoken:
   reply_silent_plain: { en: "I didn't hear an answer. The report stays on your page. Goodbye." }
   reply_already: { en: "Somebody has already answered this. You can read it on your page. Goodbye." }
   reply_failed: { en: "Your yes is noted, but I couldn't ask the warehouse. Please look at your page. Goodbye." }
+  # The warehouse was asked before, or nobody has proposed it yet: the desk offers it, and proposes only after a yes.
+  ask_stock_again: { en: "The warehouse was asked for {place} {ago}. Shall I ask again?" }
+  ago_now: { en: "a moment ago" }
+  ago_minute: { en: "one minute ago" }
+  ago_minutes: { en: "{count} minutes ago" }
+  ago_hour: { en: "about an hour ago" }
+  ago_hours: { en: "about {count} hours ago" }
+  reply_yes_desk: { en: "Thank you. I'm asking the warehouse for more medicine for {place} now." }
+  simulated: { en: "The message is simulated." }
+  goodbye: { en: "Goodbye." }
+  # The officer calls the desk: "Please contact the warehouse."
+  own_asked: { en: "The warehouse was asked for {place} {ago}." }
+  own_again: { en: "Shall I ask again for {place}?" }
+  own_again_details: { en: "Shall I ask again for {place}, for {details}?" }
+  own_ask_details: { en: "Shall I ask the warehouse for more medicine for {place}, for {details}?" }
+  own_above: { en: "Nobody else has reported from {place} that medicine is running out, so the state manager decides after your yes." }
+  own_no_medicine: { en: "I can't pass on that name of a medicine." }
+  own_no_quantity: { en: "I can't pass on that amount." }
+  own_waits: { en: "A request for {place} is already waiting for your yes. Shall I send it?" }
+  own_waits_as_is: { en: "A request for {place} is already waiting for your yes. I can only send it as it is, without a medicine or an amount. Shall I send it?" }
+  own_waits_above: { en: "A request for {place} is waiting for the state manager's yes." }
+  own_told: { en: "I'm asking the warehouse for {place} now." }
+  own_told_above: { en: "I have passed it on. The state manager has to say yes before the warehouse is asked." }
+  said_none: { en: "The warehouse hasn't been asked for {place}." }
+  said_waiting: { en: "A request for {place} is waiting for the district officer's yes." }
+  said_approved: { en: "Somebody said yes for {place}. The message to the warehouse is on its way." }
+  said_done: { en: "The warehouse was asked for {place} {ago}." }
+  said_rejected: { en: "The answer for {place} was no, {ago}. The warehouse wasn't asked." }
+  said_expired: { en: "Nobody answered the request for {place} in time. The warehouse wasn't asked." }
+  said_failed: { en: "The request for {place} didn't get through to the warehouse." }
+  said_unsure: { en: "It isn't clear whether the request for {place} got through to the warehouse." }

@@ -84,7 +84,10 @@ export function makeCalls(core, { seconds = Date.now } = {}) {
 
   /** The step that waits for this person's yes. The gate says which one belongs to the call; whether it's still open, it says now. */
   function stepOf(c, who) {
-    const asked = c.event.data.step?.asked, r = asked && gate()?.waiting(who).items.find((x) => x.id === asked && x.can_answer);
+    const s = c.event.data.step, asked = s?.asked;
+    if (c.state === "over") return null;
+    if (s?.desk) { const now = gate()?.warehouse.step(who, { place: s.place, reports: collected(c.event.data.action_id)?.data.reports ?? [] }); return now; }
+    const r = asked && gate()?.waiting(who).items.find((x) => x.id === asked && x.can_answer);
     return r ? { asked, contents_hash: r.contents_hash, label: r.action.label } : null;
   }
   function show(c, who) {
@@ -131,7 +134,10 @@ export function makeCalls(core, { seconds = Date.now } = {}) {
       if (b.answer !== "understood") {
         if (!step) throw form("Nothing was asked in this call.");
         // The same door as the button in Campaign live: if it says no, nothing is written here either.
-        try { gate().answer({ asked: step.asked, who, yes: b.answer === "yes", contents_hash: b.contents_hash }); } catch (e) { throw e.status === 409 ? over(e.message) : e; }
+        try {
+          if (!step.desk) gate().answer({ asked: step.asked, who, yes: b.answer === "yes", contents_hash: b.contents_hash });
+          else if (b.answer === "yes") gate().warehouse.answer(who, { place: step.place, reports: collected(c.event.data.action_id)?.data.reports ?? [], key: `call:${c.id}`, by: b.by, contents_hash: b.contents_hash }); // after a no nothing was ever proposed
+        } catch (e) { throw e.status === 409 ? over(e.message) : e; }
       }
       write("call.answered", c, me, { answer: b.answer, by: b.by });
       return reply(step);

@@ -76,7 +76,7 @@ test("the sentences after the answer", () => {
   assert.throws(() => spokenReply("maybe", { step }), /no such reply/);
 });
 test("the sentences keep our own rules for texts, and a broken one stops the start", () => {
-  for (const [id, s] of Object.entries(spoken)) assert.deepEqual(textProblems(s.en.replace(" Goodbye.", "").replace(/^One /, "The ").replace(/\{[^}]*\}/g, "Belozu"), { places: [`${area}/Belozu`], used: {}, taint: new Set() }), [], id);
+  for (const [id, s] of Object.entries(spoken)) assert.deepEqual(textProblems(s.en.replace(/ ?Goodbye\./, "").replace(/\bone /i, "the ").replace(/\{[^}]*\}/g, "Belozu"), { places: [`${area}/Belozu`], used: {}, taint: new Set() }), [], id);
   assert.throws(() => checkSpoken(Object.fromEntries(Object.entries(spoken).filter(([k]) => k !== "more"))), /more is missing/); assert.throws(() => checkSpoken({ ...spoken, opening: { en: "Hello {name}." } }), /opening in en/);
   assert.throws(() => checkSpoken({ ...spoken, joke: { en: "x" } }), /joke is unknown/);
 });

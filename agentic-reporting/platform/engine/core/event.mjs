@@ -6,7 +6,7 @@ export const TYPES = new Set([
   "sync.up", "sync.down", "login",
   "rule.matched", "rule.skipped", "agent.called", "agent.answered", "agent.failed",
   "action.proposed", "action.refused", "action.logged_only", "action.alerted", "action.asked", "action.approved", "action.rejected", "action.expired", "action.escalated", "action.started", "action.done", "action.failed", "action.unsure", "action.settled", "answer.refused",
-  "call.sorted", "call.collected", "call.ringing", "call.busy", "call.picked_up", "call.answered", "call.not_answered", "call.missed", "call.refused",
+  "call.sorted", "call.collected", "call.ringing", "call.busy", "call.picked_up", "call.answered", "call.not_answered", "call.missed", "call.refused", "warehouse.wanted",
   "reply.received", "follow_up.due", "follow_up.closed",
   "engine.started", "engine.heartbeat", "engine.mode_changed", "clock.changed", "clock.hour", "rules.changed", "limit.reached", "handler.parked", "handler.resumed",
 ]);

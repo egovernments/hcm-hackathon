@@ -104,7 +104,7 @@ const bossOf = (ctx, me) => { const b = me.reports_to && ctx.directory.find(me.r
 export const limitText = (hit) => `${hit.limit === "performer" ? hit.reason.replace("The agent", "You") : hit.reason ?? REASONS[hit.limit]} So this doesn't go out. Please try again later.`;
 
 /** Stores the proposal and what becomes of it in one step. The same key again changes nothing and says how it stands: { action_id, chain, state, waits_for?, expires_at?, reason, sending? }. */
-export function proposeByHand(ctx, who, body, { campaign } = {}) {
+export function proposeByHand(ctx, who, body, { campaign, extra } = {}) {
   const key = body?.key; if (typeof key !== "string" || !key.trim() || key.length > 200) no("form", '"key" is missing.');
   const id = personId(who), at = `${id}:${key}`, whole = ctx.core.trustworthy();
   return ctx.tx(() => {
@@ -117,7 +117,7 @@ export function proposeByHand(ctx, who, body, { campaign } = {}) {
     const actor = { kind: "person", id, role: me.role };
     const made = ctx.emit(TYPE, { source: SOURCE, stand_in: true, trust: "untrusted", actor, key: at, place: input.place, campaign: of, ...(root && { causes: [root.id] }), data: { text: input.text, proposed_by: me.proposed_by } });
     const act = idOf(made), data = contents(ctx, { id: act, action: def.id, def, to: person, input: { ...input, text: made.data.text }, place: input.place, performer: me });
-    record(ctx, { id: act, def, d, data, performer: me, rule: null, causes: [made.id], actor, extra: { list: "by_hand" } });
+    record(ctx, { id: act, def, d, data, performer: me, rule: null, causes: [made.id], actor, extra: { ...extra, list: "by_hand" } });
     return standing(ctx, ctx.ledger.action(act));
   });
 }

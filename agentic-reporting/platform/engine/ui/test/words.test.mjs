@@ -233,3 +233,7 @@ test("an answer by phone needs no second one, except about somebody's health", (
   setViewer(DISTRICT); const answered = call("answered", { answer: "understood", by: "button" }), health = rung(answered); health[2].data.health = true;
   try { assert.equal(unanswered(rung()).length, 1); assert.equal(unanswered(rung(answered)).length, 0); assert.equal(unanswered(health).length, 1); assert.match(notAnswered(health), /by phone, but/); } finally { setViewer(null); }
 });
+test("the officer had the warehouse asked: who, how, and that it is a repeat", () => {
+  const by = { role: "district", role_label: "District data officer", place: "Z/B" }, wanted = (d) => step(ev("warehouse.wanted", { wanted_by: by, via: "voice", ...d })).text;
+  assert.match(wanted({}), /the warehouse asked, by voice$/); assert.match(wanted({ repeat: true, via: "button" }), /the warehouse asked again, with a button$/);
+});

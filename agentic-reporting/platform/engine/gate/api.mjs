@@ -60,11 +60,13 @@ export function answer({ asked, who, yes, contents_hash, result, again }) {
   return { request: g.request(event.data.action_id, who) ?? fail(409, "refused", `It can't be asked for again: ${event.data.reason}`, request()) };
 }
 /** A person's own proposal, without the model (byhand.mjs). `campaign`: the campaign the engine follows. */
-const HAND = { form: 400, role: 403, place: 404, story: 404, key: 409, stopped: 409, too_many: 429 };
+const HAND = { form: 400, role: 403, place: 404, story: 404, key: 409, stopped: 409, too_many: 429, already: 409, changed: 409, waits: 409, refused: 409, limit: 409 };
 const byHand = (work) => { try { return work(); } catch (e) { return e.plain ? fail(HAND[e.code], e.code, e.message) : (() => { throw e; })(); } };
 export const canPropose = (who, options) => the().canPropose(who, options);
 export const checkByHand = (who, body, options) => byHand(() => the().checkByHand(who, body, options));
 export const proposeByHand = (who, body, options) => byHand(() => the().proposeByHand(who, body, options));
+/** The desk asks the warehouse for the officer in charge (warehouse.mjs): what they may do and how it stands, what a yes would mean, the yes itself, and the same inside a call to them. */
+export const warehouse = { list: (who) => the().warehouse.list(who), check: (who, body, options) => byHand(() => the().warehouse.check(who, body, options)), ask: (who, body, options) => byHand(() => the().warehouse.ask(who, body, options)), step: (who, x) => the().warehouse.step(who, x), answer: (who, x) => byHand(() => the().warehouse.answer(who, x)) };
 export const waiting = (who) => the().waiting(who);
 export const unseen = (who) => the().unhandled(who).items;
 export function seen(id, who) { const e = the().markSeen({ id, who }); return e ? { seen_at: e.recorded_at } : fail(404, "not_found", "There is no such report."); }

@@ -42,6 +42,8 @@ export function makeServer(core, { session, streamEvery, hosts, pages, shared, h
     return { ...b, ...(b.chain !== undefined && { chain: view.idOf(b.chain) ?? b.chain }) };
   };
 
+  const wanted = (b, more = []) => { const strange = Object.keys(b).find((k) => !["place", "medicine", "quantity", "again", ...more].includes(k)); if (strange) no(400, "form", `"${strange.slice(0, 40)}" isn't known here.`); return b; };
+
   const GET = {
     "/api/status": (who) => core.status(who),
     "/api/events": (who, q) => reading.events(who, { after: q.get("after"), limit: q.get("limit") }),
@@ -54,6 +56,7 @@ export function makeServer(core, { session, streamEvery, hosts, pages, shared, h
     "/api/actions": async (who) => items(await gate().actions(who), "actions"),
     "/api/mode": () => { const m = core.modeOf(); return { mode: m.value, since: m.since }; },
     "/api/calls": (who) => core.parts.calls ? core.parts.calls.list(who) : { on: false, calls: [] },
+    "/api/warehouse": (who) => gate().warehouse.list(who),
     "/api/parked": (who) => ({ items: core.subscriptions.parked().filter((p) => visible({ type: p.type, place: p.place }, who)) }),
   };
   const POST = {
@@ -61,6 +64,8 @@ export function makeServer(core, { session, streamEvery, hosts, pages, shared, h
     "/api/reply": (who, b) => [202, writing.reply(who, b)],
     "/api/proposals/check": (who, b) => [200, gate().checkByHand(who, byHand(b), campaign())], // what would happen; writes nothing
     "/api/proposals": (who, b) => { const x = byHand(b); if (!(typeof x.key === "string" && /^[\w.:-]{8,100}$/.test(x.key))) no(400, "form", '"key" is missing: 8 to 100 letters and digits, a new one for each proposal.'); if (!mayStore()) no(503, "no_room", "This can't be stored right now. Nothing was proposed; please try again later."); return [200, gate().proposeByHand(who, x, campaign())]; },
+    "/api/warehouse/check": (who, b) => [200, gate().warehouse.check(who, wanted(b), campaign())], // what a yes would mean; writes nothing
+    "/api/warehouse": (who, b) => { const x = wanted(b, ["key", "by", "contents_hash"]); if (!mayStore()) no(503, "no_room", "This can't be stored right now. The warehouse wasn't asked; please try again later."); return [200, gate().warehouse.ask(who, x, campaign())]; },
     "/api/mode": (who, b) => { run(who); const { in_flight } = gate().setMode(b.mode, who), m = core.modeOf(); return [200, { mode: m.value, since: m.since, in_flight: in_flight ?? [] }]; },
     "/api/clock": (who, b) => { run(who); core.setClock({ at: b.at, speed: b.speed }, actor(who)); return [200, { clock: core.status(who).clock }]; },
   };

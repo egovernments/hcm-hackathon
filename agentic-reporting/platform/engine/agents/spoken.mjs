@@ -7,8 +7,10 @@ export const KINDS = ["health", "shortage", "refusal", "data", "other"];     // 
 export const MAX_SECONDS = 20;
 const WORDS_A_SECOND = 2.5;
 const NEEDS = { opening: "area", opening_short: "area", callers_many: "count", calls_many: "count", calls_short_many: "count", number_of_places: "count", health_one: "places", health_many: "places", confirmed: "places,what", unconfirmed: "places,what",
-  among: "count,places", ask_stock: "place", reply_yes: "place" };
-const PLAIN = ["callers_one", "calls_short_one", "and", "shortage", "refusal", "data", "other", "more", "ask_nothing", "reply_no", "reply_understood", "reply_again", "reply_unclear", "reply_unclear_plain", "reply_silent", "reply_silent_plain", "reply_already", "reply_failed"];
+  among: "count,places", ask_stock: "place", reply_yes: "place", ask_stock_again: "ago,place", ago_minutes: "count", ago_hours: "count", reply_yes_desk: "place",
+  own_asked: "ago,place", own_ask_details: "details,place", own_again_details: "details,place", own_again: "place", own_above: "place", own_waits: "place", own_waits_as_is: "place", own_waits_above: "place", own_told: "place",
+  said_none: "place", said_waiting: "place", said_approved: "place", said_done: "ago,place", said_rejected: "ago,place", said_expired: "place", said_failed: "place", said_unsure: "place" };
+const PLAIN = ["callers_one", "calls_short_one", "and", "shortage", "refusal", "data", "other", "more", "ask_nothing", "reply_no", "reply_understood", "reply_again", "reply_unclear", "reply_unclear_plain", "reply_silent", "reply_silent_plain", "reply_already", "reply_failed", "ago_now", "ago_minute", "ago_hour", "goodbye", "simulated", "own_no_medicine", "own_no_quantity", "own_told_above"];
 const REPLIES = ["yes", "no", "understood", "again", "unclear", "silent", "already", "failed"];
 
 /** Every sentence is there in English with exactly its own placeholders, or the engine doesn't start. */
@@ -44,7 +46,20 @@ function placesText(names, most) {
 }
 const time = (v, what) => { const ms = typeof v === "string" ? Date.parse(v) : NaN; if (!Number.isFinite(ms)) throw new Error(`The report needs a time: ${what}.`); return ms; };
 
-/** reports: [{ kind, place, at, confirmed, caller }], all inside `area`; anything else in them is ignored. step: null or { action: "stock.request", place }.
+/** How long ago, for the ear. No clock time: the campaign, the warehouse and the room may each have another one. */
+function agoText(ms) {
+  if (!Number.isFinite(ms) || ms < 0) throw new Error("It isn't known how long ago the warehouse was asked.");
+  const minutes = Math.floor(ms / 60_000), hours = Math.floor(minutes / 60);
+  return minutes < 1 ? say("ago_now") : minutes === 1 ? say("ago_minute") : hours < 1 ? say("ago_minutes", { count: number(minutes) }) : hours === 1 ? say("ago_hour") : say("ago_hours", { count: number(hours) });
+}
+/** One sentence of the desk about a request to the warehouse, outside a report. `details`: checked by the gate, never the caller's own words. */
+export function spokenLine(id, { place, ago_ms, details } = {}) {
+  const needs = (NEEDS[id] ?? "").split(",");
+  if (!/^(own_|said_|simulated$|ask_stock$)/.test(id) || !Object.hasOwn(spoken, id)) throw new Error("There is no such sentence.");
+  return say(id, { ...(needs.includes("place") && { place: nameOf(place) }), ...(needs.includes("ago") && { ago: agoText(ago_ms) }), ...(needs.includes("details") && { details }) });
+}
+
+/** reports: [{ kind, place, at, confirmed, caller }], all inside `area`; anything else in them is ignored. step: null or { action: "stock.request", place, again?: { ago_ms } }.
  *  -> { text, report, question, seconds, language, translated }. Whatever doesn't fit into 20 seconds is named as "more on your page", never left out silently. */
 export function spokenReport({ area, reports, step = null, now }) {
   if (!Array.isArray(reports) || !reports.length) throw new Error("Without a report there is no call.");
@@ -66,7 +81,7 @@ export function spokenReport({ area, reports, step = null, now }) {
   const each = callers.size === n && reports.every((r) => r.caller);
   const count = n === 1 ? say("callers_one") : say(each ? "callers_many" : "calls_many", { count: first(number(n)) });
   const sentence = (g, most) => { const places = placesText(g.places.map(nameOf), most) + (g.kind === "health" && most && g.places.length > most ? "," : ""); return g.kind === "health" ? say(g.calls > 1 ? "health_many" : "health_one", { places }) : say(g.confirmed ? "confirmed" : "unconfirmed", { places, what: say(g.kind) }); };
-  const question = step ? say("ask_stock", { place: nameOf(step.place) }) : say("ask_nothing");
+  const question = !step ? say("ask_nothing") : step.again ? say("ask_stock_again", { place: nameOf(step.place), ago: agoText(step.again.ago_ms) }) : say("ask_stock", { place: nameOf(step.place) });
   const brief = say(n === 1 ? "calls_short_one" : "calls_short_many", { count: first(number(n)) });
   const build = (opening, most, keep) => [say(opening, { area: nameOf(area) }), most ? count : brief, ...groups.slice(0, keep).map((g) => sentence(g, most)), ...(keep < groups.length ? [say("more")] : [])].join(" ");
   // Shorter step by step. Health and the reason for the question always stay.
@@ -80,6 +95,7 @@ export function spokenReport({ area, reports, step = null, now }) {
 export function spokenReply(which, { step = null } = {}) {
   if (!REPLIES.includes(which)) throw new Error("There is no such reply.");
   if (!step && ["yes", "no", "failed"].includes(which)) throw new Error("Without a proposed step there is no yes and no no.");
+  if (which === "yes" && step.desk) return done([say("reply_yes_desk", { place: nameOf(step.place) }), ...(step.simulated ? [say("simulated")] : []), say("goodbye")].join(" "));
   const id = `reply_${which}${!step && ["unclear", "silent"].includes(which) ? "_plain" : ""}`;
   return done(say(id, step ? { place: nameOf(step.place) } : {}));
 }
