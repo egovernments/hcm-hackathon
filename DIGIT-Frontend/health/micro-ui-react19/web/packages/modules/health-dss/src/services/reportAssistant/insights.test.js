@@ -31,6 +31,29 @@ describe("insights", () => {
     expect(headline({ rule: "STOCK_RISK" }, () => "", String)).toEqual({});
   });
 
+  it.each([
+    ["en", en],
+    ["fr", fr],
+    ["pt", pt],
+  ])("words every finding of the service in %s", (_, texts) => {
+    const cards = [
+      { rule: "BOUNDARIES_BEHIND_TARGET", values: { behindCount: 2, areaCount: 8, expectedPct: 50 } },
+      { rule: "FORECAST_TO_TARGET", values: { forecastPct: 60, coveragePct: 40, daysLeft: 5 } },
+      { rule: "STOCK_RISK", values: { lowCount: 1, negativeCount: 2, balanceCount: 12, minDays: 7 } },
+    ].map((card) =>
+      headline(
+        { ...card, boundaryCode: "S" },
+        () => "State",
+        (key) => texts[key] || key
+      )
+    );
+    cards.forEach(({ caption, sentence }) => {
+      expect(sentence).toMatch(/^State/);
+      expect(`${caption} ${sentence}`).not.toMatch(/[{}]|HCM_|undefined/);
+    });
+    expect(cards[2]).toMatchObject({ figure: "3/12", share: 25 });
+  });
+
   it("words what others ask for and leaves out a report without a name", () => {
     const texts = { HCM_RA_USAGE_MOST_REQUESTED: "{report} x{runs} {window}", HCM_RA_USAGE_LAST_6_HOURS: "lately" };
     const popular = { rule: "MOST_REQUESTED", templateCode: "STOCK", window: "LAST_6_HOURS", runs: 7, text: "" };

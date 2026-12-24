@@ -1,0 +1,40 @@
+import React from "react";
+import PropTypes from "prop-types";
+import { useTranslation } from "react-i18next";
+import { Tab } from "@egovernments/digit-ui-components";
+import { RA } from "../../configs/reportAssistant/keys";
+import { TABS, tabForKey } from "../../services/reportAssistant/tabs";
+
+const LABELS = { reports: RA.TAB_MY_REPORTS, create: RA.TAB_CREATE };
+
+/** Puts the keyboard on a tab, for a button that opens it and is then gone. */
+export const focusTab = (code) => document.getElementById(`tab-${code}`)?.focus();
+
+/** DIGIT's tabs with the arrow keys, which DIGIT leaves out: only the open tab can be reached with the Tab key. */
+const AssistantTabs = ({ active, onOpen }) => {
+  const { t } = useTranslation();
+  const onKeyDown = (event) => {
+    const next = tabForKey(event.key, active);
+    if (!next) return;
+    event.preventDefault();
+    focusTab(next);
+    onOpen(next);
+  };
+
+  return (
+    <div role="presentation" className="ra-tabs" onKeyDown={onKeyDown}>
+      <Tab
+        showNav
+        configNavItems={TABS.map((code) => ({ code, name: t(LABELS[code]) }))}
+        configItemKey="code"
+        configDisplayKey="name"
+        activeLink={active}
+        setActiveLink={onOpen}
+      />
+    </div>
+  );
+};
+
+AssistantTabs.propTypes = { active: PropTypes.oneOf(TABS).isRequired, onOpen: PropTypes.func.isRequired };
+
+export default AssistantTabs;
