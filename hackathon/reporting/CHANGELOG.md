@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Log in straight to the Report Assistant
+- The "Older reports" link is gone from the Report Assistant: that page is not set up.
+- After login the dashboard opens the Report Assistant, where a report service is set up. A link to another page still opens that page.
+- The banner that asked to turn on desktop messages when a page loaded is gone. The report window still offers them.
+
 ### No more resize error over the screen
 - The Report Assistant now reacts to a change of size one frame later, so the browser no longer reports "ResizeObserver loop completed with undelivered notifications".
 
