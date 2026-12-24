@@ -31,7 +31,7 @@ jobs:
           - name: report-api
             build: |
               docker build -f hackathon/reporting/report-service/Dockerfile -t report-service:tested hackathon/reporting
-              docker build -f hackathon/reporting/report-service/Dockerfile.sandbox --build-arg BASE=report-service:tested -t "$IMAGE" hackathon
+              docker build -f hackathon/reporting/report-service/Dockerfile.sandbox --build-arg BASE=report-service:tested --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$IMAGE" hackathon
           - name: report-ui
             build: docker build -f hackathon/reporting/ui-sandbox/Dockerfile -t "$IMAGE" .
     env:
