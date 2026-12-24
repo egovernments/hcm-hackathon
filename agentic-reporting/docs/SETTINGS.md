@@ -52,7 +52,8 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 
 - **Set at build time:** `VITE_HOME_URL` and `VITE_SUPERSET_URL`, the two links inside the web app. `VITE_SUPERSET_REPORTS=1` shows the hint about starting a report in Superset; leave it off until that link follows.
 - **Keycloak** must know each address people come back to. Set the names above when you run `./identity up`; for a running Keycloak, use `./identity sync-clients`.
-- **ClickHouse** reads files from `S3_URL` and `S3_HOST`, as its container reaches them.
+- **ClickHouse** reads files from `S3_URL` and `S3_HOST`, as its container reaches them. The data service finds ClickHouse through `CLICKHOUSE_URL`, or `HCM_CLICKHOUSE` for it alone, and its two passwords in the file `HCM_CLICKHOUSE_KEYS`, which the loader makes. `HCM_DATABASE` (`reporting`) holds the figures; `HCM_SERVING` (`serving`) is the service's own and is emptied at each start, so two services must never share it.
+- **Without Docker,** `platform/warehouse/local.sh` starts the program named in `CLICKHOUSE`, on `CLICKHOUSE_PORT` and `CLICKHOUSE_NATIVE_PORT` (8524 and 8529 unless set).
 - **`ALLOWED_ORIGINS`** and **`WRITER_FRAMES`** say which pages may call the share service and show the writer inside them.
 - **The web app's server:** `SIGN_IN` (`both`; `token` ends the demo people), `DASHBOARDS` (off; `1` shows the Dashboards page), `DASHBOARD_FRAME` and `SHARED_ORIGIN` (off; only for Superset on the app's own address), `APP_ACCOUNT` (off; `1` reads descriptions with the app's own account), `TENANT` (`HCMDEMO`), `MINE` (`state/mine`, people's unfinished work) and `OPENED` (`state/opened`, who opened what, without names).
 - **The share service:** accepts demo people only with `SHARE_SIGN_IN=both`. Without it, only a real sign-in counts.

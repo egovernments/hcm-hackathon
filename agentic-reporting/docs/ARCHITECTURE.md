@@ -48,7 +48,9 @@ What an agent may do without a person has five levels: not allowed, only log it,
 3. The data service adds the person's own limits, then answers. The app shows the figure, the formula and the query.
 4. Sentences about figures go through a checker (`platform/writer/claims`) that compares their numbers, places, dates and comparisons with the result. It doesn't catch every wrong rank or count of places ([known gaps](AGENTIC-LAYER.md#not-there-yet)).
 
-**Where the figures are kept.** In this copy the data service reads a DuckDB file, which `app/scripts/build-data.mjs` makes. ClickHouse, the database HCM uses for its analytics, holds the same data for people who write SQL. Its tables for reports can be loaded already ([how](../platform/warehouse/README.md)); the data service that reads them follows in a later push. Superset reads a copy of the DuckDB file, and the engine a file of events. `platform/reconcile` compares the figures of the parts with each other.
+**Where the figures are kept.** In ClickHouse, the database HCM uses for its analytics. The data service only reads it. At each start it also makes two kinds of tables that depend on the access policy, in a database of its own: the visits in random order, and the totals partners may see. People who write SQL have a database of their own there, with column and row rules ([how](../platform/warehouse/README.md)).
+
+**Where DuckDB is still used.** `app/scripts/build-data.mjs` makes the made-up campaign in a DuckDB file, and the loader copies it into ClickHouse. The app, its reports, files and emails never read that file. Superset still does: its dashboards read a copy of it, not ClickHouse. The files service previews uploads with DuckDB, and `app/lenspack.yaml` is optional: it serves the file without the access policy, for work on the data pack. The engine keeps its events in a file. `platform/reconcile` compares the figures of the parts with each other.
 
 ## Parts and ports
 

@@ -1,6 +1,6 @@
 # Agentic Reporting Layer
 
-Use case 06, team Null Junction. Status: 23 December 2026. All data and people are made up.
+Use case 06, team Null Junction. Status: 24 December 2026. All data and people are made up.
 
 ## What it is, and for whom
 
@@ -13,7 +13,7 @@ A district data officer needs a report during a campaign. Today that means a req
 
 ## Start it
 
-You need git, Node 24 and Python 3.12. Docker is optional; it adds a test inbox for emails.
+You need git, Node 24, Python 3.12 and ClickHouse: with Docker it comes by itself, without Docker install [the program](https://clickhouse.com/docs/install). Docker also adds a test inbox for emails.
 
 ```bash
 ./start.sh

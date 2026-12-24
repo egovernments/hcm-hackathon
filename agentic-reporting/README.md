@@ -39,12 +39,12 @@ With this copy you can start the app on the made-up data and see its figures. Th
 | Tests listed below, access policy, sentence checker, report writer's rules | Needs no service |
 | Building the web app and the console | Needs only npm packages |
 | Keycloak with the demo people | Needs Docker |
-| Figures in the app, on made-up campaign data | Needs lenspack with our changes: `./start.sh` |
+| Figures in the app, on made-up campaign data in ClickHouse | Needs ClickHouse, and lenspack with our changes: `./start.sh` |
 | Reports to read and share, and files | The same |
 | Ask AI | Not in this copy |
 | Reports from Superset dashboards | Follows in a later push |
 
-You need git, Node 24, Python 3.12 and, for some parts, Docker and [uv](https://docs.astral.sh/uv/).
+You need git, Node 24, Python 3.12 and ClickHouse 25.8, which comes with Docker or as [one program](https://clickhouse.com/docs/install). Some parts need Docker and [uv](https://docs.astral.sh/uv/).
 
 ### The app with its figures
 
@@ -52,9 +52,9 @@ You need git, Node 24, Python 3.12 and, for some parts, Docker and [uv](https://
 ./start.sh        # then open http://127.0.0.1:8518
 ```
 
-The first start takes ten to twenty minutes: it fetches lenspack with our changes, builds it, installs the packages and makes the made-up data (90 MB). Later starts take under a minute. The script is short and shows each step. It starts five programs on this machine only: the data service with the access policy, the share service, the export service, the report writer and the app. With Docker it also starts the test inbox for emails.
+The first start takes ten to twenty minutes: it fetches lenspack with our changes, builds it, installs the packages, makes the made-up data (90 MB) and loads it into ClickHouse. Every figure is read from there; DuckDB is only the tool that makes the data. Later starts take under a minute. The script is short and shows each step. It starts six programs on this machine only: ClickHouse, the data service with the access policy, the share service, the export service, the report writer and the app. With Docker it also starts the test inbox for emails.
 
-We tried it on 23 December 2026 in an empty container with only this copy, git, Node and Python, and then followed the steps in [SUBMISSION.md](SUBMISSION.md) in a browser.
+We tried the start on 24 December 2026 in a container without network, with ClickHouse as a program. Lenspack and the packages had been fetched and built before. It was ready after three minutes, the second time after half a minute, and all 74 plain measures were the same as in the file the data comes from. The whole way from nothing, with the steps in [SUBMISSION.md](SUBMISSION.md) in a browser, was last tried on 23 December, before the move to ClickHouse.
 
 `SHARE_TICKETS=off` means that a scheduled report can't fetch figures for people who sign in for real. The made-up people don't need it.
 
@@ -97,6 +97,7 @@ Other tests ask the running services the same questions as each made-up person, 
 
 - The chat engine and the link between Superset and reports are not in this copy.
 - Rewriting a sentence that holds live figures is switched off. It needs a part of the file export that isn't in this copy.
+- **Superset reads a copy of the made-up data as a DuckDB file,** not ClickHouse. The app and its reports read ClickHouse.
 - **Superset dashboards add up campaigns** when no campaign is chosen, without a warning, for example after "Clear all". A seasonal malaria campaign counts children and a bed net campaign counts households, so that sum means nothing. Choose one campaign.
 - WhatsApp and SMS are not connected. Email reaches only a test inbox.
 - One role and one area for each person. Two roles means no access.
