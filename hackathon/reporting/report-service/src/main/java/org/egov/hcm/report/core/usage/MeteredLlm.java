@@ -12,11 +12,15 @@ import org.egov.hcm.report.port.LlmPort.Tool;
 import org.egov.hcm.report.port.LlmPort.Usage;
 import org.egov.hcm.report.store.LlmCallRepository;
 import org.egov.hcm.report.store.LlmCallRepository.Call;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class MeteredLlm {
+
+    private static final Logger log = LoggerFactory.getLogger(MeteredLlm.class);
 
     public record Caller(String tenantId, String contextId, UUID userUuid, String roleCode, String scopeKey, UUID sessionId,
             String turnKey, int round, UUID runId) {
@@ -76,10 +80,14 @@ public class MeteredLlm {
 
     private void record(Caller caller, Task task, String system, String user, List<Tool> tools, Usage usage, long latencyMs, String status,
             String error) {
-        calls.append(new Call(clock.instant(), caller.tenantId(), caller.contextId(), caller.userUuid(), caller.scopeKey(), task.name(),
-                caller.sessionId(), caller.turnKey(), caller.round(), caller.runId(), llm.model(task), usage.model(), usage.fallback(),
-                usage.inputTokens(), usage.outputTokens(), usage.cacheReadTokens(), usage.cacheWriteTokens(), pricing.microUsd(usage),
-                pricing.version(), latencyMs, status, error, system.length(), tools.isEmpty() ? 0 : json.writeValueAsString(tools).length(),
-                user.length()));
+        try {
+            calls.append(new Call(clock.instant(), caller.tenantId(), caller.contextId(), caller.userUuid(), caller.scopeKey(), task.name(),
+                    caller.sessionId(), caller.turnKey(), caller.round(), caller.runId(), llm.model(task), usage.model(), usage.fallback(),
+                    usage.inputTokens(), usage.outputTokens(), usage.cacheReadTokens(), usage.cacheWriteTokens(), pricing.microUsd(usage),
+                    pricing.version(), latencyMs, status, error, system.length(), tools.isEmpty() ? 0 : json.writeValueAsString(tools).length(),
+                    user.length()));
+        } catch (RuntimeException e) {
+            log.warn("usage row not written tenant={} task={} status={} cause={}", caller.tenantId(), task, status, e.getClass().getSimpleName());
+        }
     }
 }
