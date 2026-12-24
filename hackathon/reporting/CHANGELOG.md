@@ -117,6 +117,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
 - The Report Assistant's own tests now run in the pull request checks.
 
+### Chat: one step at a time
+- The chat no longer picks Excel by itself: until the user names a file type, its buttons carry the types to choose from (`formats`).
+- A preview offers two actions at most: create it, and schedule it (or save it as a template when the role cannot schedule).
+
 ### Chat: past reports by asking
 - The chat finds and opens reports created before in the campaign (`REPORT_CHAT_PAST_REPORTS`, newest 20). A private report of somebody else is never among them.
 - Fixed: asked for a saved report when there was none, the chat said it could not check. It now says none is saved and offers to make one.

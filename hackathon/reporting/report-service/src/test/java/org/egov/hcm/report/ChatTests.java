@@ -159,7 +159,8 @@ class ChatTests {
         assertThat(message.get("type").asString()).isEqualTo("preview");
         assertThat(message.at("/preview/spec/templateCode").asString()).isEqualTo("COVERAGE_BY_BOUNDARY");
         assertThat(message.at("/preview/synthetic").asBoolean()).isTrue();
-        assertThat(message.get("actions").findValuesAsString("action")).containsExactly("GENERATE_REPORT", "SAVE_TEMPLATE", "SCHEDULE");
+        assertThat(message.get("actions").findValuesAsString("action")).containsExactly("GENERATE_REPORT", "SCHEDULE");
+        assertThat(message.at("/actions/0/formats").isEmpty()).isTrue();
         Map<String, Object> held = Map.of("spec", Map.of("tenantId", "north", "contextId", "n0", "format", "CSV",
                 "specRef", message.at("/actions/0/ref").asString()));
         call("reports/_preview", national, held).andExpect(status().isOk());
@@ -173,6 +174,23 @@ class ChatTests {
         assertThat(refined.at("/preview/columns").findValuesAsString("code")).contains("reached").doesNotContain("target");
         assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE object_id = :id AND action = 'CHAT_TURN' AND outcome = 'SUCCESS'")
                 .param("id", session).query(Long.class).single()).isEqualTo(2);
+    }
+
+    @Test
+    void theFileTypeIsNotChosenUntilTheUserPicksOne() throws Exception {
+        String session = open(district);
+        model("propose_report", coverage("sheets", List.of(), "format", null));
+        JsonNode message = say(district, session, "coverage report");
+        assertThat(message.at("/actions/0/formats").valueStream().map(JsonNode::asString)).containsExactly("XLSX", "CSV", "PDF");
+        assertThat(message.at("/preview/spec").has("format")).isFalse();
+        assertThat(message.get("actions").size()).isEqualTo(2);
+        Map<String, Object> picked = Map.of("tenantId", "north", "contextId", "n0", "format", "CSV", "specRef", message.at("/actions/0/ref").asString());
+        assertThat(body(call("reports/_create", district, Map.of("idempotencyKey", "run-" + UUID.randomUUID(), "spec", picked))
+                .andExpect(status().isOk())).at("/run/format").asString()).isEqualTo("CSV");
+        model("answer_question", coverage("column", "reached", "ask", "OVERALL"));
+        JsonNode answer = say(district, session, "how many reached overall");
+        assertThat(sent.getLast().get("currentSpec").has("format")).isFalse();
+        assertThat(answer.at("/actions/0/formats").size()).isEqualTo(3);
     }
 
     @Test
