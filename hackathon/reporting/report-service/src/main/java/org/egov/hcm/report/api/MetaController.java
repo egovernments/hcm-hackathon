@@ -32,6 +32,10 @@ import org.egov.hcm.report.model.AuditEvent.ObjectTypeEnum;
 import org.egov.hcm.report.model.AuditSearchRequest;
 import org.egov.hcm.report.model.AuditSearchRequestCriteria;
 import org.egov.hcm.report.model.AuditSearchResponse;
+import org.egov.hcm.report.model.UsageRow;
+import org.egov.hcm.report.model.UsageSearchRequest;
+import org.egov.hcm.report.model.UsageSearchRequestCriteria;
+import org.egov.hcm.report.model.UsageSearchResponse;
 import org.egov.hcm.report.model.Boundary;
 import org.egov.hcm.report.model.BoundarySearchRequest;
 import org.egov.hcm.report.model.BoundarySearchRequestCriteria;
@@ -60,6 +64,7 @@ import org.egov.hcm.report.model.ScheduleType;
 import org.egov.hcm.report.port.ConfigPort;
 import org.egov.hcm.report.port.LocalizationPort;
 import org.egov.hcm.report.store.AuditRepository;
+import org.egov.hcm.report.store.LlmCallRepository;
 import org.egov.hcm.report.store.Page;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -75,10 +80,11 @@ public class MetaController implements MetaApi {
     private final ScopeService scopes;
     private final BoundaryChildren children;
     private final LocalizationPort labels;
+    private final LlmCallRepository usage;
 
     public MetaController(ScopeResolver resolver, ConfigPort config,
             @Value("${report.notifications.poll-seconds}") int notificationPollSeconds, AuditRepository audit,
-            ScopeService scopes, BoundaryChildren children, LocalizationPort labels) {
+            ScopeService scopes, BoundaryChildren children, LocalizationPort labels, LlmCallRepository usage) {
         this.resolver = resolver;
         this.config = config;
         this.notificationPollSeconds = notificationPollSeconds;
@@ -86,6 +92,7 @@ public class MetaController implements MetaApi {
         this.scopes = scopes;
         this.children = children;
         this.labels = labels;
+        this.usage = usage;
     }
 
     @Override
@@ -118,6 +125,28 @@ public class MetaController implements MetaApi {
                 e.scopeKey(), AuditEvent.OutcomeEnum.fromValue(e.outcome()))
                 .recipients(e.recipients() == null || e.recipients().isEmpty() ? null : e.recipients())
                 .reasonCode(e.reasonCode() == null ? null : ErrorCode.fromValue(e.reasonCode()));
+    }
+
+    @Override
+    public ResponseEntity<UsageSearchResponse> searchUsage(UsageSearchRequest request) {
+        UsageSearchRequestCriteria criteria = request.getCriteria();
+        ResolvedScope scope = resolver.resolve(Identity.of(request.getRequestInfo(), criteria.getTenantId()), criteria.getContextId());
+        if (!scope.role().features().contains(Feature.AUDIT)) {
+            throw new ReportException(ErrorCode.FEATURE_NOT_ALLOWED, "Your role cannot use this feature.",
+                    "AI usage is not visible to your role.", Map.of("feature", Feature.AUDIT.getValue()));
+        }
+        Page<LlmCallRepository.Total> page = usage.search(new LlmCallRepository.Query(scope.tenantId(), scope.contextId(), scope.scopeKey(),
+                criteria.getGroupBy().getValue(), criteria.getUserUuid(),
+                criteria.getFrom() == null ? null : criteria.getFrom().toInstant(),
+                criteria.getTo() == null ? null : criteria.getTo().toInstant(),
+                request.getLimit() == null ? 20 : request.getLimit(), request.getOffset() == null ? 0 : request.getOffset()));
+        RequestInfo info = request.getRequestInfo();
+        ResponseInfo responseInfo = new ResponseInfo(ResponseInfo.StatusEnum.SUCCESSFUL)
+                .apiId(info.getApiId()).ver(info.getVer()).msgId(info.getMsgId())
+                .resMsgId(UUID.randomUUID().toString()).ts(System.currentTimeMillis());
+        return ResponseEntity.ok(new UsageSearchResponse(responseInfo, page.items().stream().map(t -> new UsageRow(t.key(), t.calls(),
+                t.inputTokens(), t.outputTokens(), t.cacheReadTokens(), t.cacheWriteTokens(), t.costMicroUsd() / 1_000_000d,
+                t.fallbackCalls(), t.failedCalls())).toList(), Math.toIntExact(page.totalCount())));
     }
 
     @Override
