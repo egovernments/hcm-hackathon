@@ -40,6 +40,18 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   arrive as two segments; a segment with both answers is the question heard
   back and counts as neither. Done or confirm with no answer recognised goes
   on as a new house and checks the visit; it never asks again.
+- The engine can deliver a two-word command as "Dastak" and then the second
+  word, after a pause or as two segments (#470). During an open visit a bare
+  "Dastak" therefore waits 1.5 s (`commandFollowMs`) before it does anything.
+  "done", "confirm", "skip", "cancel", "revisit" or "new house" in that window,
+  alone or at the start of the next segment or live partial, counts as the
+  whole command; words before it, or a segment naming more than one (the
+  earphone's own line heard back), do not. With nothing in 1.5 s it does what a
+  bare "Dastak" always did ("Visit still open..."). At the door a bare "Dastak"
+  still opens the visit at once, and while "revisit or new house" waits it
+  keeps the handling above. The test log lists every command acted on
+  (`commands`: command, joined, at); `joined` is true when it was put
+  together from a split.
 - "Cancel" hushes the voice engine first: the line being said is cut off and
   nothing queued is said; only the cancel line is.
 - "Dastak confirm" with an open reminder never heard at this door reads up to
@@ -176,5 +188,8 @@ commit's.
 - `previous` is one result, so an advisory gap dropped in round 2 could be read
   again in round 3.
 - There is no login: `workerId` is sent empty.
+- A second word joined to a split "Dastak" (#470) stays in the transcript, so
+  a joined "done" sends the word "done" to `analyse`. Harmless to the brain,
+  but visible in the Runs tab.
 - A late duplicate match whose GPS fix arrives after "Dastak done" is dropped,
   so that door is never asked "revisit or new house" (#314).
