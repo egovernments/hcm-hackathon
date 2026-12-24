@@ -48,7 +48,7 @@ describe("questionOf", () => {
     });
     expect(questionOf(gap, places)).toMatchObject({
       ask: "How many people live in Dembe?",
-      found: "Your file says 600 people. The last campaign (2025) registered 900 people.",
+      found: "Your data says 600 people. The last campaign (2025) registered 900 people.",
       yes: "Use 900",
       no: "Keep 600",
     });
@@ -79,7 +79,7 @@ describe("questionOf", () => {
       );
     expect(assumed("access", "dirt_road")).toMatchObject({
       ask: "What road leads to these sites?",
-      found: "Your file does not say what road access Site Alpha 1 has. The plan uses dirt road until you say more.",
+      found: "Your data does not say what road access Site Alpha 1 has. The plan uses dirt road until you say more.",
       yes: "Keep dirt road for it",
     });
     expect(assumed("depot_distance_km", 10)).toMatchObject({

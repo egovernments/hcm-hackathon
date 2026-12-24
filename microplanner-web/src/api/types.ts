@@ -2,6 +2,9 @@
 
 export type MicroplanStatus = "draft" | "mapping_review" | "engine_running" | "issue_review" | "final";
 
+/** Uploaded files, or answers from the field. One of the two for the whole plan. */
+export type DataSource = "files" | "collect";
+
 export interface Template {
   id: string;
   code: string;
@@ -20,6 +23,7 @@ export interface Microplan {
   boundary_type: string;
   boundary_name: string;
   status: MicroplanStatus;
+  data_source: DataSource;
   level_map: Record<string, string> | null;
   reference_sources: string[];
   created_by: string;

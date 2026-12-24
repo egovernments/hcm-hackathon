@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef } from "react";
 import type { Location, MapPoints, Outline } from "../../api/types";
 import type { Spot } from "../../lib/questions";
 import type { Position } from "../../lib/parse";
-import { config } from "../../config";
+import { baseLayers } from "../../lib/tiles";
 import { plural } from "../../labels";
 
 export const STATUS_COLOUR: Record<string, string> = {
@@ -91,7 +91,7 @@ function esc(text: string): string {
 }
 
 function siteIcon(camp: boolean): L.DivIcon {
-  const colour = camp ? "#D98E04" : "#0B0C0C";
+  const colour = camp ? "#D98E04" : "#17212F";
   return L.divIcon({
     className: "",
     html: `<span style="display:block;width:14px;height:14px;background:${colour};border:2px solid #fff;border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,.4)"></span>`,
@@ -169,11 +169,7 @@ export function PlanMap({
   useEffect(() => {
     if (!box.current || map.current) return;
     const m = L.map(box.current, { preferCanvas: true, zoomControl: true, scrollWheelZoom: false });
-    const streets = L.tileLayer(config.map.streets.url, { maxZoom: 19, attribution: config.map.streets.attribution });
-    const satellite = L.tileLayer(config.map.satellite.url, {
-      maxZoom: 19,
-      attribution: config.map.satellite.attribution,
-    });
+    const { streets, satellite } = baseLayers();
     streets.addTo(m);
     L.control.layers({ Map: streets, Satellite: satellite }, undefined, { position: "topright" }).addTo(m);
     L.control.scale({ imperial: false }).addTo(m);
@@ -214,10 +210,10 @@ export function PlanMap({
       const shape = L.geoJSON(o.shape as GeoJSON.MultiPolygon, {
         interactive,
         style: {
-          color: o.in_plan ? (o.is_village ? "#5C8CA3" : "#0B4B66") : "#9AA3AF",
+          color: o.in_plan ? (o.is_village ? "#6F8FD6" : "#2350B5") : "#9AA3AF",
           weight: o.is_village ? 1.5 : 2.5,
           dashArray: o.in_plan ? undefined : "5 5",
-          fillColor: o.in_plan ? "#0B4B66" : "#9AA3AF",
+          fillColor: o.in_plan ? "#2350B5" : "#9AA3AF",
           fillOpacity: o.in_plan && o.is_village ? 0.06 : 0.02,
         },
       }).bindTooltip(`${esc(o.name)}${o.in_plan ? "" : " (not in this plan)"}`, { sticky: true });
@@ -248,7 +244,7 @@ export function PlanMap({
             [v.latitude, v.longitude],
             [site.latitude, site.longitude],
           ],
-          { color: "#0B0C0C", weight: 1.5, opacity: 0.45, dashArray: "4 4", interactive: false },
+          { color: "#17212F", weight: 1.5, opacity: 0.45, dashArray: "4 4", interactive: false },
         ).addTo(g);
     }
     if (spot?.at)
@@ -291,7 +287,7 @@ export function PlanMap({
           radius: 6,
           color: "#fff",
           weight: 2,
-          fillColor: "#0B4B66",
+          fillColor: "#2350B5",
           fillOpacity: 1,
         })
           .on("click", () => pick.current?.(p.id))
@@ -365,15 +361,21 @@ export function PlanMap({
         aria-label="Map of the plan"
       />
       <div className="row small" style={{ gap: "4px 16px", marginTop: 8 }}>
-        <span>
-          <Swatch colour="#0B0C0C" square /> Site
-        </span>
-        <span>
-          <Swatch colour="#D98E04" square /> Camp
-        </span>
-        <span>
-          <Swatch colour="#0B4B66" /> Village
-        </span>
+        {drawn.some((p) => p.level === "site" && !p.is_temporary) && (
+          <span>
+            <Swatch colour="#17212F" square /> Site
+          </span>
+        )}
+        {drawn.some((p) => p.level === "site" && p.is_temporary) && (
+          <span>
+            <Swatch colour="#D98E04" square /> Camp
+          </span>
+        )}
+        {drawn.some((p) => p.level === "settlement") && (
+          <span>
+            <Swatch colour="#2350B5" /> Village
+          </span>
+        )}
         {spot?.at && (
           <span>
             <Swatch colour="#C0392B" ring /> {spotLabel}
@@ -396,7 +398,8 @@ export function PlanMap({
         )}
       </div>
       <p className="muted small" style={{ margin: "4px 0 0" }}>
-        Click the map to zoom with the mouse wheel.{picking ? "" : " Click a place for its numbers."}
+        <span className="with-a-mouse">Click the map to zoom with the mouse wheel.</span>
+        {picking ? "" : " Click a place for its numbers."}
       </p>
     </div>
   );

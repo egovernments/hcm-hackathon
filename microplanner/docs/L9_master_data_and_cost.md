@@ -191,7 +191,7 @@ Nets: 1,055 × 1,250 = **1,318,750**.
 
 ## 6. "Try it out" (the sandbox)
 
-A page of one plan, reachable from First plan, Decisions, Suggestions and Final check.
+A page of one plan, reachable from Finish.
 
 **Left: the master data of this plan**, grouped (workforce by area type, vehicles, unit costs, other rates), each
 with its default and its current value. Change any figure for the whole plan or one health area.

@@ -1,11 +1,24 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api/client";
-import type { AreaFound, MasterData } from "../api/types";
+import type { AreaFound, DataSource, MasterData } from "../api/types";
 import { AreaPicker } from "../components/AreaPicker";
 import { go } from "../route";
 import { ErrorNote, NotYet, useAction, useLoad } from "../components/ui";
 
-export function Setup() {
+const SOURCES: { source: DataSource; title: string; text: string }[] = [
+  {
+    source: "files",
+    title: "I have the files",
+    text: "Excel or CSV lists from the districts. Next you add them and we read them.",
+  },
+  {
+    source: "collect",
+    title: "Collect from the field",
+    text: "Next you make a form and choose one person for each health area. They fill it in by a link.",
+  },
+];
+
+export function Setup({ source, onSource }: { source: DataSource; onSource: (source: DataSource) => void }) {
   const templates = useLoad(() => api.templates(), []);
   const figures = useLoad(() => api.masterDataList(), []);
   const [name, setName] = useState("");
@@ -30,16 +43,17 @@ export function Setup() {
         campaign_template_id: templateId,
         boundary_code: area.code,
         master_data_id: figuresId || null,
+        data_source: source,
       }),
     );
-    if (plan) go({ page: "plan", id: plan.id, step: "files" });
+    if (plan) go({ page: "plan", id: plan.id, step: source === "collect" ? "form" : "files" });
   };
 
   return (
     <div className="cols">
       <form className="main" onSubmit={submit} style={{ maxWidth: 640 }}>
         <h1>New microplan</h1>
-        <p className="lead">Three things to start. You can change the numbers later.</p>
+        <p className="lead">Four things to start. You can change the numbers later.</p>
         <div className="c pad">
           <label className="f">
             Name
@@ -69,9 +83,21 @@ export function Setup() {
             <span className="hint">The district or health zone the plan covers, as HCM has it.</span>
             <AreaPicker value={area} onChange={setArea} />
           </div>
+          <fieldset className="f choices">
+            <legend>Where do the numbers come from?</legend>
+            {SOURCES.map((s) => (
+              <label key={s.source} className={`choice ${s.source === source ? "on" : ""}`}>
+                <input type="radio" name="source" checked={s.source === source} onChange={() => onSource(s.source)} />
+                <span>
+                  <strong>{s.title}</strong>
+                  <span className="muted small block">{s.text}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
           <ErrorNote error={action.error ?? templates.error ?? figures.error} />
           <button className="b" disabled={action.busy || !templateId || !area}>
-            {action.busy ? "Creating…" : "Create and add files"}
+            {action.busy ? "Creating…" : source === "collect" ? "Create and make the form" : "Create and add files"}
           </button>
         </div>
       </form>

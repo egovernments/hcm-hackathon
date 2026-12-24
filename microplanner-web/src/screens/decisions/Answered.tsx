@@ -1,5 +1,5 @@
-// What people answered and changed, newest first, with what came of it. Used by "Decisions" (with Undo) and by
-// "Final plan" (to read).
+// What people answered and changed, newest first, with what came of it. Used by "Review" (with Undo) and by
+// "Finish" (to read).
 
 import type { StoryEntry } from "../../api/types";
 import { ruleLabel } from "../../lib/issues";

@@ -7,6 +7,18 @@ import { formatValue } from "../../lib/format";
 
 const COMMAND_WORDS: Record<string, string> = {
   create_microplan: "Plan created",
+  set_form: "Form saved",
+  finish_form: "Form finished",
+  change_form: "Form opened again",
+  set_collection: "Day and message for the field",
+  assign_person: "Person for a health area",
+  assign_people: "People taken from a list",
+  new_link: "Link changed",
+  submit_answer: "Answer sent",
+  not_my_area: "Not the area of this person",
+  accept_answer: "Answer accepted",
+  send_back_answer: "Answer sent back",
+  use_answers: "Answers put in the plan",
   receive_files: "File uploaded",
   change_status: "Status changed",
   map_column: "Columns read",
@@ -38,6 +50,12 @@ const COMMAND_WORDS: Record<string, string> = {
   set_reference_sources: "Outside sources switched",
 };
 
+/** Who did it. A person in the field is not a user of HCM: only the health area is known here. */
+function actor(entry: ChangeLogEntry): string {
+  if (entry.actor_type === "user") return entry.actor_id;
+  return entry.actor_type === "field" ? "the field, by a link" : entry.actor_type;
+}
+
 export function History({ log }: { log: ChangeLogEntry[] }) {
   return (
     <ul className="log c" style={{ padding: "4px 18px" }}>
@@ -52,9 +70,7 @@ export function History({ log }: { log: ChangeLogEntry[] }) {
             {e.reason && <div className="muted">“{e.reason}”</div>}
           </span>
           <span className="muted small" style={{ textAlign: "right" }}>
-            <Chip tone={e.actor_type === "user" ? "blue" : "grey"}>
-              {e.actor_type === "user" ? e.actor_id : e.actor_type}
-            </Chip>
+            <Chip tone={e.actor_type === "user" ? "blue" : "grey"}>{actor(e)}</Chip>
             <div>{when(e.at)}</div>
           </span>
         </li>

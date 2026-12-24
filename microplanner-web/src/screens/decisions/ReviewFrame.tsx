@@ -1,4 +1,4 @@
-// Around the questions of "Decisions" and "Suggestions": what the map needs, why a plan can't be changed now, and
+// Around the questions of "Review": what the map needs, why a plan can't be changed now, and
 // what the last click did.
 
 import { useMemo, type ReactNode } from "react";
@@ -27,10 +27,12 @@ export function ReadOnlyNote({ plan }: { plan: Microplan }) {
   return (
     <div className="note info spaced">
       {plan.status === "final" ? (
-        <strong>This plan is final. To change it, open it again on the Final plan page.</strong>
+        <strong>This plan is final. To change it, open it again on the Finish page.</strong>
       ) : (
         <>
-          <strong>The files changed since this plan was made.</strong>{" "}
+          <strong>
+            {plan.data_source === "collect" ? "The answers" : "The files"} changed since this plan was made.
+          </strong>{" "}
           <button className="q" onClick={() => go({ page: "plan", id: plan.id, step: "places" })}>
             Make it again
           </button>

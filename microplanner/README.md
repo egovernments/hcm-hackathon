@@ -15,7 +15,7 @@ Needs Docker (for Postgres + PostGIS) and [uv](https://docs.astral.sh/uv/). On a
 `apt-get install libexpat1`: the library that reads WorldPop's grid needs it.
 
 **With all demo data, in one step.** Ask the team for `kimpangu_seed.zip` (real villages, buildings and population
-of a health zone in DR Congo, invented households and files; it stays out of Git), and start Docker Desktop:
+of a health zone in DR Congo, invented households, staff and files; it stays out of Git), and start Docker Desktop:
 
 ```bash
 cd microplanner
@@ -164,6 +164,30 @@ curl -OJ -H "X-User-Id: u_91c2" -F "file=@campaign.xlsx" $API/hcm-export       #
 
 `scripts/demo_L8.py --file campaign.xlsx` shows the target columns of a real file and nothing else of it.
 
+## Collecting data from the field
+
+Instead of files a plan can ask one person for each health area, by a personal link. Set `MP_LINK_SECRET` in `.env` first
+(see `.env.example`; the seed script makes one). Then, with `API` as above:
+
+```bash
+curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
+    -d '{"name": "LLIN 2026", "campaign_template_id": "<id>", "boundary_code": "TST_DIST", "data_source": "collect"}' \
+    http://localhost:8000/microplans
+curl -H "X-User-Id: u_91c2" $API/form/templates            # the forms of the campaign, and what can be asked
+curl -X PUT  ... $API/form                                  # choose the questions; POST $API/form/finish locks them
+curl -X PUT  ... $API/collection                            # the deadline and a message for everybody
+curl -X PUT  ... $API/collection/areas/<area id>            # {"person_name": "..."}: the answer has the token of the link
+curl -H "X-Fill-Token: <token>" http://localhost:8000/fill  # what the person sees; PUT saves, POST /fill/submit sends
+curl -X POST ... $API/collection/areas/<area id>/answer/accept     # or .../send-back with a comment
+curl -X POST ... $API/collection/build                      # the plan, from every accepted answer
+```
+
+The people are filled in when HCM or an earlier plan knows them: `GET $API/collection/candidates` shows who could
+answer, and `POST $API/collection/people/fill` fills in the health areas without anybody.
+
+The app sends no messages: the screens give the planner a text with the link to copy. The design is in
+[docs/database.md](docs/database.md), Chapter 14.
+
 ## HCM's tables
 
 The app reads HCM's own tables, in the schema `hcm` of the same database: boundaries with their names and outlines,
@@ -173,7 +197,11 @@ without HCM gets a copy:
 ```bash
 uv run python scripts/load_hcm_tables.py --help                 # which files it takes
 uv run python scripts/load_hcm_tables.py --boundaries tests/fixtures/boundaries.json   # the sample tree
+uv run python scripts/demo_staff.py                             # invented staff for its health areas
 ```
+
+A plan that collects its data starts with the people HCM knows for each health area. It needs HCM's staff tables in the
+same schema; without them the planner types the names. Which rights to give is in [SECURITY.md](SECURITY.md).
 
 Which area a plan is about is found by name or code: `GET /boundaries/search?q=kimpangu`. With
 `MP_HCM_BOUNDARY_FILE` the app reads only boundaries, from a JSON file, and no HCM tables: the first deployment does so.

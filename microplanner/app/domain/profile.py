@@ -6,7 +6,10 @@ New campaign type => new JSON file in ``profiles/``, no code change. What each k
   ``description`` (shown to the AI), ``type`` (text | number | enum | drop), ``values`` (allowed codes for
   an enum, e.g. vehicles), ``default`` (used when the file has no value), ``hints`` (optional header
   examples; also used offline when the AI is unavailable), ``unit``.
+  ``label``: how a form calls it.
 * ``required_columns``: plan cannot be built without these.
+* ``forms``: the forms a planner can start from to collect the data in the field (Ch 14): which columns
+  they ask for, and which of them must be answered.
 * ``assumptions``: strategy numbers (people per net...). EXAMPLES, always confirmed/edited by the user.
 * ``lookups``: small reference tables, used in formulas via ``lookup('table', key, 'column')``. Every cell a
   formula can read becomes a rate of the plan, ``vehicle.motorbike.bales_per_trip``.
@@ -42,6 +45,7 @@ class PlaceKind(StrEnum):
 class ColumnDef(BaseModel):
     model_config = ConfigDict(extra="forbid")
     description: str
+    label: str | None = None
     type: Literal["text", "number", "enum", "drop"] = "text"
     level: str | None = None  # empty: a value of the settlement
     unit: str | None = None
@@ -66,6 +70,17 @@ class RateCheck(BaseModel):
     field: str  # "households"
 
 
+class FormTemplate(BaseModel):
+    """A form to start from. The planner changes a copy of it."""
+
+    model_config = ConfigDict(extra="forbid")
+    code: str
+    label: str
+    description: str
+    fields: list[str]
+    required: list[str]
+
+
 class Profile(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -75,6 +90,7 @@ class Profile(BaseModel):
     levels: list[str]
     columns: dict[str, ColumnDef]
     required_columns: list[str]
+    forms: list[FormTemplate] = Field(default_factory=list)
     assumptions: list[dict[str, Any]]
     lookups: dict[str, dict[str, Any]] = Field(default_factory=dict)
     formulas: list[FormulaDef]

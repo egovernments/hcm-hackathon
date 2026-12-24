@@ -15,11 +15,13 @@ from sqlalchemy.orm import Session, aliased
 
 from app.adapters.db.models import (
     BoundaryMatchStatus,
+    DataSource,
     IssueSeverity,
     IssueType,
     Location,
     LocationLevel,
     LocationValue,
+    Microplan,
     PointSource,
     ReferenceDataset,
     ReferenceSource,
@@ -28,6 +30,7 @@ from app.adapters.db.models import (
 from app.adapters.hcm.boundary import BoundaryNode
 from app.core.config import get_settings
 from app.services.boundary_matching.names import SETTLEMENT, Pool, match_name
+from app.services.collecting.empty import said_empty
 from app.services.issues.commands import NewIssue, sync_issues
 from app.services.issues.wording import SHOWN, some
 from app.services.mapping.issues import uncounted_villages
@@ -92,13 +95,27 @@ class _Said:
     gap_percent: float | None
 
 
+@dataclass(frozen=True)
+class _Known:
+    """What the files or the field said about villages that are not in the plan."""
+
+    uncounted: dict[str, int]  # HCM code -> row of the file, for villages without a number of people
+    empty: set[str]  # HCM codes: the field says that nobody lives there
+    collects: bool  # the plan comes from a form, so there is no file to upload
+
+
 def check_sources(session: Session, microplan_id: str) -> None:
     said = _said(session, microplan_id)
     found: list[NewIssue] = []
     if said:
         place_villages(session, microplan_id)
         ours = _ours(session, microplan_id)
-        found = _issues(said, ours, _in_file_uncounted(session, microplan_id, said, ours))
+        known = _Known(
+            uncounted=_in_file_uncounted(session, microplan_id, said, ours),
+            empty=said_empty(session, microplan_id),
+            collects=session.get_one(Microplan, microplan_id).data_source is DataSource.COLLECT,
+        )
+        found = _issues(said, ours, known)
         _save_gaps(session, said, ours)
     sync_issues(session, microplan_id, found, rules=RULES)
 
@@ -247,7 +264,7 @@ def _in_file_uncounted(
     return rows
 
 
-def _issues(said: list[_Said], ours: dict[str, _Place], uncounted: dict[str, int]) -> list[NewIssue]:
+def _issues(said: list[_Said], ours: dict[str, _Place], known: _Known) -> list[NewIssue]:
     limit = get_settings().source_gap_percent
     golden = [s for s in said if s.source is ReferenceSource.GOLDEN_SET]
     missing: dict[str | None, list[_Said]] = defaultdict(list)  # by health area
@@ -261,9 +278,12 @@ def _issues(said: list[_Said], ours: dict[str, _Place], uncounted: dict[str, int
     for area_code, villages in missing.items():
         area = ours.get(area_code) if area_code else None
         if area is None:
-            found.append(_area_missing(villages))
+            found.append(_area_missing(villages, collects=known.collects))
         else:
-            found += [_village_missing(s, area, uncounted.get(s.code)) for s in villages]
+            found += [
+                _village_missing(s, area, known.uncounted.get(s.code), is_empty=s.code in known.empty)
+                for s in villages
+            ]
     for s in said:
         area = ours.get(s.code)
         if s.source is ReferenceSource.WORLDPOP and area and abs(_gap(s, area) or 0) > limit:
@@ -302,8 +322,8 @@ def _village_gap(s: _Said, place: _Place, limit: float) -> NewIssue:
     )
 
 
-def _village_missing(s: _Said, area: _Place, row: int | None) -> NewIssue:
-    """``row``: where the file has it, without a number of people."""
+def _village_missing(s: _Said, area: _Place, row: int | None, *, is_empty: bool) -> NewIssue:
+    """``row``: where the file has it, without a number of people. ``is_empty``: the field says so."""
     site_id, site_name = _site_for(s, area)
     where, registered = f"{s.name} ({s.detail['health_area']})", f"{_count(s.value)} people registered"
     if row is not None:
@@ -311,13 +331,18 @@ def _village_missing(s: _Said, area: _Place, row: int | None) -> NewIssue:
             f"{where}: row {row} of the file has no population for it. {registered} in {s.year}. "
             f"Accept to add it with this number, served by {site_name}."
         )
+    elif is_empty:
+        message = (
+            f"{where}: {registered} in {s.year}, but the person in the field says that nobody lives there. "
+            f"Reject if that is right. Accept to add it with this number, served by {site_name}."
+        )
     else:
         message = (
             f"{where}: {registered} in {s.year}, but the plan does not have it. "
             f"Accept to add it, served by {site_name}."
         )
     unknown = [v.name for v in area.villages if v.code is None]
-    if unknown and row is None:
+    if unknown and row is None and not is_empty:
         # The same village under another name would be counted twice.
         message += f" First make sure that it is not one of these, which HCM does not know: {some(unknown)}."
     return NewIssue(
@@ -329,7 +354,7 @@ def _village_missing(s: _Said, area: _Place, row: int | None) -> NewIssue:
         location_id=area.location_id,
         field=POPULATION,
         evidence=_evidence(s, None, None, None)
-        | {"boundary_code": s.code, "not_in_hcm": unknown, "row_in_file": row},
+        | {"boundary_code": s.code, "not_in_hcm": unknown, "row_in_file": row, "said_empty": is_empty},
         suggested_fix={
             "command": "add_settlement",
             "name": s.name,
@@ -356,17 +381,18 @@ def _distance(a: Position, b: Position) -> float:
     return hypot(a[0] - b[0], (a[1] - b[1]) * cos(radians(a[0])))
 
 
-def _area_missing(villages: list[_Said]) -> NewIssue:
+def _area_missing(villages: list[_Said], *, collects: bool) -> NewIssue:
     """Its file was forgotten, or it is not in this campaign. One question, not one per village."""
     first, people = villages[0], sum(v.value for v in villages)
     name = first.detail["health_area"] or "No health area"
+    how = "Accept its answer and build the plan again" if collects else "Upload its file"
     return NewIssue(
         type=IssueType.PROBLEM,
         severity=IssueSeverity.WARNING,
         rule=AREA_MISSING,
         message=(
             f"{name}: the plan has nothing from this health area, but {_count(people)} people in "
-            f"{len(villages)} village(s) were registered there in {first.year}. Upload its file if it is "
+            f"{len(villages)} village(s) were registered there in {first.year}. {how} if it is "
             "part of this campaign."
         ),
         dedupe_key=f"{AREA_MISSING}:{first.parent_code}",

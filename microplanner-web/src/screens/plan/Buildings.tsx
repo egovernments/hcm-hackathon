@@ -48,7 +48,7 @@ export function BuildingsPanel({
       </div>
       <p className="muted small sub">
         {b?.dataset ? datasetCredit(b.dataset) : "Buildings seen from space"}: rooftops seen from space. Finds
-        settlements the files missed and villages too far from their site.
+        settlements your data misses and villages too far from their site.
       </p>
       <ErrorNote error={data.error ?? action.error} />
       {b?.is_on && b.dataset && (
@@ -185,7 +185,12 @@ export function MapCard({
         )}
       </div>
       <ErrorNote error={data.error} />
-      {open && shown?.points && (
+      {shown && !anything && (
+        <p className="muted flush gap-above">
+          No village or site of this plan has a position yet, and there are no outlines of the area.
+        </p>
+      )}
+      {open && anything && shown?.points && (
         <div className="row tight small gap-above">
           <label className="row tight">
             Buildings shown
@@ -220,7 +225,7 @@ export function MapCard({
           {!village && <span className="muted">Or click a village on the map.</span>}
         </div>
       )}
-      {open && shown && (
+      {open && shown && anything && (
         <div className="gap-above">
           <PlanMap
             places={places}

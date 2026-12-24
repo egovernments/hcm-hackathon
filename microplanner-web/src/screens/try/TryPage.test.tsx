@@ -36,7 +36,7 @@ beforeEach(() => {
   vi.spyOn(api, "allLocations").mockResolvedValue([area]);
   vi.spyOn(api, "tryRates").mockResolvedValue(makeTried());
   vi.spyOn(api, "applyRates").mockResolvedValue(makeTried().totals);
-  window.location.hash = "#/p/mp_test/try?from=decisions";
+  window.location.hash = "#/p/mp_test/try?from=review";
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -44,7 +44,7 @@ function show(status: "issue_review" | "final" = "issue_review") {
   const onChange = vi.fn().mockResolvedValue(undefined);
   render(
     <PlanMasterData.Provider value={makeMasterData()}>
-      <TryPage plan={makePlan({ status })} from="decisions" onChange={onChange} />
+      <TryPage plan={makePlan({ status })} from="review" onChange={onChange} />
     </PlanMasterData.Provider>,
   );
   return onChange;
@@ -103,7 +103,7 @@ describe("Try it out", () => {
       ),
     );
     expect(onChange).toHaveBeenCalled();
-    expect(window.location.hash).toBe("#/p/mp_test/decisions");
+    expect(window.location.hash).toBe("#/p/mp_test/review");
   });
 
   it("keeps scenarios with the plan, compares them side by side, and resets", async () => {

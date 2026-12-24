@@ -1,4 +1,4 @@
-// "Still to check on the ground": the suggestions nobody has confirmed, and the answers that are only for now.
+// "For the field team": the suggestions nobody has confirmed, and the answers that are only for now.
 
 import type { Issue, Location } from "../../api/types";
 import { Chip } from "../../components/ui";
@@ -11,10 +11,9 @@ export function ToCheck({ planId, issues, places }: { planId: string; issues: Is
   const [shown, more] = useShown(8, "all");
   return (
     <>
-      <h2 className="gap-above-lg">Still to check on the ground</h2>
       <p>
-        The plan is complete without these. When the team knows more, choose “Change the plan” above and enter it under
-        “Suggestions”: the plan becomes a new version.
+        The plan is complete without these. When the team knows more, choose “Change the plan” and enter it in Review:
+        the plan becomes a new version.
       </p>
       <div className="c pad">
         <ul className="answers">

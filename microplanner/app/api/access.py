@@ -15,7 +15,9 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-OPEN_PATHS = frozenset({"/health"})  # says only that the server runs
+# /health says only that the server runs. The people in the field have a signed link and no password; what
+# they can open and change is checked there (Ch 14.5).
+OPEN_PATHS = frozenset({"/health", "/fill", "/fill/submit", "/fill/not-mine"})
 
 
 def password_in(authorization: str | None) -> bytes | None:

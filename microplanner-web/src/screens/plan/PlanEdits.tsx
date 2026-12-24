@@ -40,7 +40,7 @@ export function AddPlace({
       <div className="c pad">
         <h3 className="flush">Something missing?</h3>
         <p className="muted small sub">
-          A village the files left out, or a new site closer to some villages. It stays when the plan is built again.
+          A village your data left out, or a new site closer to some villages. It stays when the plan is built again.
         </p>
         <div className="row">
           <button className="s" onClick={() => setKind("settlement")}>

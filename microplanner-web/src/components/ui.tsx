@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type DependencyList, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import type { Tone } from "../labels";
+import { allSaved } from "../lib/saving";
 
 export function Chip({ tone = "grey", children }: { tone?: Tone; children: ReactNode }) {
   return <span className={`k ${tone}`}>{children}</span>;
@@ -51,6 +52,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: DependencyList, reloadW
   const reload = useCallback(async () => {
     setLoading(true);
     try {
+      await allSaved(); // of the page before this one
       setData(await run());
       setError(null);
     } catch (e) {

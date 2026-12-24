@@ -18,7 +18,7 @@ from app.services.outside_data.compare import find_dataset
 from app.services.planning.rates import RateBook
 from app.services.planning.store import as_table
 
-RULES = (*gaps.RULES, *camp_issues.RULES)
+RULES: tuple[str, ...] = (*gaps.RULES, *camp_issues.RULES)
 
 
 def check_buildings(session: Session, microplan_id: str, rates: RateBook) -> None:
