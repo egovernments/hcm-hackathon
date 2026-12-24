@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Findings in the chat
+- A new chat opens with one thing the service noticed in the campaign, with "Look closer", which asks the chat about it, and "Create report", which opens the window to check the choices first. "Show me another" goes on to the next one, then to what others ask for.
+- A finding that was dismissed, or that the greeting already told, is not told again. Without a finding the chat opens as before.
+- After a report is created from the chat, the chat button asks once whether to schedule it every week, when the role may schedule and that report has no schedule yet. "Yes" opens the schedule form with every week chosen; nothing is scheduled before it is confirmed there.
+
 ### Check a report before the chat creates it
 - "Create report" under an answer of the chat opens a window with the report's area, cycle, dates and file type, to run now or schedule. Nothing is created before the user confirms there.
 - Run again can change the cycle too. An empty cycle means all cycles.
