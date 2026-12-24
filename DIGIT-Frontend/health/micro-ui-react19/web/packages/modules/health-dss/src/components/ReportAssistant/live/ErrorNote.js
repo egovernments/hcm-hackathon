@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
+import { fill } from "../../../services/reportAssistant/insights";
 
 /** What each code of the service means to the user; other codes get the general message. */
 const MESSAGES = {
@@ -25,9 +26,10 @@ const MESSAGES = {
 const ErrorNote = ({ error, onRetry }) => {
   const { t } = useTranslation();
   if (!error) return null;
+  const latestEnd = error.params?.latestEndDate;
   return (
     <div className="ra-notice ra-error" role="alert">
-      <p>{t(MESSAGES[error.code] || RA.ERR_GENERAL)}</p>
+      <p>{latestEnd ? fill(t(RA.SCHEDULE_ENDED_UNTIL), { date: latestEnd }) : t(MESSAGES[error.code] || RA.ERR_GENERAL)}</p>
       {error.code === "INVALID_SPEC" && <p>{error.message}</p>}
       {error.correlationId && (
         <p className="ra-note">
@@ -40,7 +42,7 @@ const ErrorNote = ({ error, onRetry }) => {
 };
 
 ErrorNote.propTypes = {
-  error: PropTypes.shape({ code: PropTypes.string, message: PropTypes.string, correlationId: PropTypes.string }),
+  error: PropTypes.shape({ code: PropTypes.string, message: PropTypes.string, correlationId: PropTypes.string, params: PropTypes.object }),
   onRetry: PropTypes.func,
 };
 
