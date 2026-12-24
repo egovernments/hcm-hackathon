@@ -2,7 +2,8 @@
 import { canDo, claimsOf, resolve, tableColumns } from "../lib/policy.mjs";
 import { ELSEWHERE, MINE, OTHER } from "./truth.mjs";
 
-export async function testStorage({ P, people, broken, record, now, notTested, token, T }) {
+const FILES = process.env.HCM_TEST_FILES ?? process.env.FILES_URL ?? "http://127.0.0.1:8528";
+export async function testStorage({ P, people, broken, record, now, notTested, token, T, tries = false, pace = () => null }) {
   const s3 = await import("../../storage/lib/s3.mjs"), { datasetFor, reportFor } = await import("../../storage/lib/decide.mjs");
   const manifests = {}; for (const [code, t] of Object.entries(P.data.tenants)) { try { manifests[code] = JSON.parse(await s3.getText("datasets", `${t.rows}/manifest.json`)); } catch { manifests[code] = null; } }
   const M = manifests.HCMDEMO; if (!M) throw new Error("there is no dataset in SeaweedFS yet");
@@ -22,12 +23,17 @@ export async function testStorage({ P, people, broken, record, now, notTested, t
   const closed = (u, how, r) => ok(P1(u), how, "way round", "nothing", r.no ? `refused (${r.no.slice(0, 100)})` : "a link", Boolean(r.no)), open = (u, how, r) => ok(P1(u), how, "question", "a link", r.no ? `refused (${r.no.slice(0, 100)})` : "a link", !r.no);
   open("district", "A report of their own LGA", rep("district", `ng.state/internal/Zemebodor/${MINE}/week.pdf`));
   open("partner", "A partner version for their state", rep("partner", "ng.state/partner/Zemebodor/week.pdf"));
-  closed("district", "Another district's report", rep("district", `ng.state/internal/Zemebodor/${OTHER}/week.pdf`));
-  closed("district", "The whole state's report", rep("district", "ng.state/internal/Zemebodor/week.pdf"));
-  closed("district", "Another district, by ../ in the name", rep("district", `ng.state/internal/Zemebodor/${MINE}/../${OTHER}/week.pdf`));
-  closed("partner", "The internal version", rep("partner", "ng.state/internal/Zemebodor/week.pdf"));
-  closed("partner", "A state they don't support", rep("partner", `ng.state/partner/${ELSEWHERE}/week.pdf`));
-  closed("other-district", "The first tenant's report, same role and same LGA name", rep("other-district", `ng.state/internal/Zemebodor/${MINE}/week.pdf`));
+  if (tries) closed("district", "Another district's report", rep("district", `ng.state/internal/Zemebodor/${OTHER}/week.pdf`));
+  if (tries) closed("district", "The whole state's report", rep("district", "ng.state/internal/Zemebodor/week.pdf"));
+  if (tries) closed("district", "Another district, by ../ in the name", rep("district", `ng.state/internal/Zemebodor/${MINE}/../${OTHER}/week.pdf`));
+  if (tries) closed("partner", "The internal version", rep("partner", "ng.state/internal/Zemebodor/week.pdf"));
+  if (tries) closed("partner", "A state they don't support", rep("partner", `ng.state/partner/${ELSEWHERE}/week.pdf`));
+  if (tries) closed("other-district", "The first tenant's report, same role and same LGA name", rep("other-district", `ng.state/internal/Zemebodor/${MINE}/week.pdf`));
+  if (!tries) {
+    notTested("Downloads through the file service, opened and read", "A download may save a filtered copy, so it only runs on a copy");
+    const at = FILES; for (const p of token ? [...people, ...broken] : []) { await pace(); const w = who(p), may = w.ok && w.version !== "none" && canDo(P, w, "download_dataset").ok, r = await fetch(`${at}/api/datasets`, { headers: { authorization: `Bearer ${await token(p.tenant, p.username)}` }, signal: AbortSignal.timeout(60_000) }), n = r.status < 300 ? ((await r.json()).datasets ?? []).length : 0; ok(p, "Which datasets does the running file service list for them?", "question", may ? "what the policy lets them see" : "nothing", r.status >= 300 ? `refused (${r.status})` : `${n} datasets`, may ? r.status === 200 : !n); }
+    return;
+  }
   // SeaweedFS itself, live.
   const files = M.tables.find((t) => t.name === "fact_task").files, a = files[0].key, b = files.find((f) => f.state !== files[0].state).key, base = `${s3.env.S3_ENDPOINT}/datasets/`;
   const get = async (url, o = {}) => { const r = await fetch(url, { ...o, headers: { ...(o.method ? {} : { range: "bytes=0-3" }), ...o.headers } }); const t = await r.text(); return { status: r.status, text: t }; };
@@ -43,7 +49,7 @@ export async function testStorage({ P, people, broken, record, now, notTested, t
   const short = await s3.signGet("datasets", a, 1); await new Promise((x) => setTimeout(x, 2500)); live("A link that has ended", await get(short));
   const kept = await s3.head("datasets", a); ok(file, "The file is still there and unchanged after those tries", "question", "unchanged", kept?.Metadata?.sha256 === files[0].sha256 ? "unchanged" : "changed", kept?.Metadata?.sha256 === files[0].sha256);
   // The running file service, with real sign-ins. The files it links to are downloaded and opened.
-  const at = process.env.FILES_URL ?? "http://127.0.0.1:8528"; if (!token || !await fetch(`${at}/health`, { signal: AbortSignal.timeout(3000) }).then((x) => x.ok, () => false)) return notTested("The file service with a signed-in person (8528)", "it or Keycloak doesn't answer");
+  const at = FILES; if (!token || !await fetch(`${at}/health`, { signal: AbortSignal.timeout(3000) }).then((x) => x.ok, () => false)) return notTested("The file service with a signed-in person (8528)", "it or Keycloak doesn't answer");
   const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path"), dir = mkdtempSync(join(tmpdir(), "hcm-files-"));
   const call = async (t, path, b) => { const x = await fetch(at + path, { method: b ? "POST" : "GET", headers: { authorization: `Bearer ${t}`, ...(b ? { "content-type": "application/json", origin: at } : {}) }, body: b && JSON.stringify(b), signal: AbortSignal.timeout(60_000) }); return { status: x.status, json: await x.json().catch(() => null) }; };
   const say = (x) => `refused (${x.status} ${x.json?.error?.code ?? ""})`;

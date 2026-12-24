@@ -10,12 +10,13 @@ One file, [`policy.yaml`](policy.yaml), says who may do and see what. **It is th
 ./access plan      what would change in each tool, in plain words. Changes nothing
 ./access apply     makes it so. Safe to repeat; only touches things named hcm_
 ./access check     did anyone change something by hand? Can every service in readers.json still read the policy? Exit code 1 if not
-./access test      asks every tool the same questions as each person, and tries to get round the rules. Several minutes
+./access test      asks every tool the same ordinary questions as each made-up person, slowly. Stops as soon as somebody gets too much. Several minutes
+./access test --tries    also tries to get round the rules: forged and old sign-ins, saving, changing. Only on a copy
 ./access table     the last test, person by tool
 ./access who HCMDEMO.district      what one person may see and do
 ```
 
-`--tool superset,clickhouse` and `--tenant CODE` limit plan, apply and check; test takes `--tool` only. Unit tests: `npm test`. More tests are in `matrix/`: `saved-items.mjs` (other people's reports, schedules and drafts by address; it makes one report and one schedule and deletes both), `expired.mjs`, `whole-answers.mjs`, `as-partner.mjs`. For a trial copy with real sign-ins only: `warehouse.mjs` (who may ask the warehouse), `way-back.mjs` (where a sign-in leads), `desk.mjs` (what callers and the model get to hear), `desk-warehouse.mjs` (a request to the warehouse within a call), `partner-version.mjs` (partner versions, an old share service against a new one) and `turn-number.mjs` (a chat question's number changes no answer); `TRIAL_ID` is the path of an `identity` command such as `platform/identity/identity`. `yes.mjs` needs no copy: it checks what counts as a yes on the phone.
+`--tool superset,clickhouse` and `--tenant CODE` limit plan, apply and check; test takes `--tool` only. Unit tests: `npm test`. With `--tries` a tool is tested only at the address of a copy: `HCM_TEST_DATA`, `HCM_TEST_SHARE`, `HCM_CLICKHOUSE_COPY` or `HCM_SUPERSET_URL`. For the file service no copy can be named yet, so there `--tries` stops and says so. If your live sign-in page is reached only through a door on the same machine, set `HCM_LIVE_DOOR=127.0.0.1:PORT` with `HCM_LIVE_SIGNIN` and `HCM_LIVE_SUPERSET`. More tests are in `matrix/`: `saved-items.mjs` (other people's reports, schedules and drafts by address; it makes one report and one schedule and deletes both), `expired.mjs`, `whole-answers.mjs`, `as-partner.mjs`. For a trial copy with real sign-ins only: `warehouse.mjs` (who may ask the warehouse), `way-back.mjs` (where a sign-in leads), `desk.mjs` (what callers and the model get to hear), `desk-warehouse.mjs` (a request to the warehouse within a call), `partner-version.mjs` (partner versions, an old share service against a new one) and `turn-number.mjs` (a chat question's number changes no answer); `TRIAL_ID` is the path of an `identity` command such as `platform/identity/identity`. `yes.mjs` needs no copy: it checks what counts as a yes on the phone.
 
 | User service | What |
 |---|---|

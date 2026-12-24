@@ -9,6 +9,8 @@ function fromFiles(P) {
   const dir = join(ROOT, "../identity/tenants");
   return readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(dir, f), "utf8"))).filter((t) => P.data.tenants[t.code]).flatMap((t) => t.people.map(({ username, name, roles, areas, campaigns }) => ({ tenant: t.code, username, name, roles, areas, campaigns })));
 }
+/** Only the made-up people of the demo: tests ask as them, never as a real person who signs in with GitHub. */
+export const madeUp = (P, list) => { const known = new Set(fromFiles(P).map(idOf)); return list.filter((p) => known.has(idOf(p))); };
 /** { source, live, people, broken }: `broken` are sign-ins the policy gives nothing, and why is in resolve(). */
 export async function loadPeople(P, { live = true } = {}) {
   let all, source = "Keycloak", isLive = true;

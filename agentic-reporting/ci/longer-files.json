@@ -30,7 +30,7 @@
  "services/export/exporter/docx_out.py": 439,
  "platform/engine/gate/test/heard.test.mjs": 437,
  "ui/app/src/lib.ts": 435,
- "platform/access/console/ui/app.js": 433,
+ "platform/access/console/ui/app.js": 431,
  "platform/writer/writer/outline.py": 424,
  "services/export/exporter/xlsx_out.py": 422
 }

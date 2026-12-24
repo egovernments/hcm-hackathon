@@ -29,6 +29,8 @@ export async function planAll(P, people, keys = NAMES, o = {}) {
     try { const tool = await openTool(P, key, o); return { key, handle: tool, ...await tool.plan(people) }; } catch (e) { return { key, tool: TOOLS[key], down: e.cause?.code ?? e.message.slice(0, 200), changes: [], notes: [], total: 0 }; }
   }));
 }
+/** Where a tool is kept shut for a role although the policy would open it: the stricter answer counts, so it must refuse, and any answer is wrong. */
+export const SHUT = { superset: { partner: "Partners stay closed in the running Superset until somebody decides to open it" } };
 /** What a tool can't enforce, and what follows from it. Shown by plan, the console and MAP.md. */
 export const LIMITS = {
   keycloak: [["It knows roles and places, not what a role may see", "Each tool gets the rest compiled from the policy"], ["A changed role reaches a tool only with the next token", "Up to 10 minutes; a signed link up to 15"]],

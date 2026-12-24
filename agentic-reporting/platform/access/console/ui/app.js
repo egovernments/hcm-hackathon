@@ -1,4 +1,5 @@
 // The access console. Plain JavaScript, no build. Every word from the server is escaped by h``.
+import { GROUPS, STATE, which } from "/words.js";
 class Raw { constructor(s) { this.s = s; } }
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), out = (v) => v instanceof Raw ? v.s : Array.isArray(v) ? v.map(out).join("") : v === null || v === undefined || v === false ? "" : esc(v);
 const h = (s, ...v) => new Raw(s.reduce((a, x, i) => a + x + (i < v.length ? out(v[i]) : ""), ""));
@@ -16,10 +17,7 @@ const toast = (text, kind = "success") => { $("#toast").innerHTML = out(h`<div c
 const params = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) for (const x of [v].flat()) if (x) p.append(k, x); return p.toString(); };
 const LINE = (l) => l ? h`<span class="rule">Policy line ${l.line}: <code>${l.text.replace(/\s+#.*$/, "").slice(0, 150)}</code></span>` : "";
 const alert = (kind, title, text) => h`<div class="dg-alert" data-kind="${kind}"><strong>${title}</strong>${text ? h`<p>${text}</p>` : ""}</div>`;
-const STATE = { ok: ["success", "Agrees"], wrong: ["error", "Differs"], look: ["warning", "Look at this"], down: ["error", "Can't be reached"], unknown: ["info", "Not checked yet"] };
 const state = (s, text) => h`<span class="state" data-s="${s}">${icon(STATE[s][0])}${text ?? STATE[s][1]}</span>`;
-// "Differs" alone leaves people guessing: is a setting out of step, or did somebody get a wrong answer?
-const which = (x) => x.state !== "wrong" ? undefined : x.differ && x.failed ? "Settings and answers differ" : x.failed ? "Wrong answers in the test" : "Settings differ";
 const say = { shown: "Shown", area_totals: "Area totals", never: "Hidden" };
 
 // ---- pickers: a text box with suggestions, because there are more than a hundred numbers
@@ -41,9 +39,9 @@ function frame(tab, title, body, crumbs) {
 }
 const fail = (el, e) => { el.innerHTML = out(alert("error", "That didn't work", e.message)); };
 const statusLine = (link = true) => {
-  const t = S.status.tools, bad = t.filter((x) => ["wrong", "down"].includes(x.state)), look = t.filter((x) => x.state === "look"), un = t.filter((x) => x.state === "unknown"), names = (l) => { const n = l.map((x) => x.label); return n.length < 2 ? n[0] : `${n.slice(0, -1).join(", ")} and ${n.at(-1)}`; };
-  const [s, text] = S.status.running.includes("apply") ? ["unknown", "A change is being applied. Ask again in a minute."] : S.status.sinceCheck ? ["unknown", S.status.running.includes("check") ? "Checking: the policy has just changed." : "Not known: the policy changed after the last check."] : bad.length ? ["wrong", `No. ${names(bad)} ${bad.length === 1 ? "differs" : "differ"} from the policy.`] : un.length ? ["unknown", `${names(un)} not checked yet.`] : look.length ? ["look", `Yes, with something to look at in ${names(look)}.`] : ["ok", `Yes. All ${t.length} match the policy.`];
-  return h`<div class="statusline"><span>Do all tools agree right now?</span><span class="state" data-s="${s}">${icon(STATE[s][0])}${text}</span><span class="quiet">Checked ${ago(S.status.checkedAt)}${S.status.sinceTest ? ". The policy changed after the last full test" : ""}</span>${link && S.me.propose ? h`<a class="dg-link dg-push" href="#/tools">See each tool</a>` : ""}</div>`;
+  const t = S.status.tools, bad = t.filter((x) => ["wrong", "down"].includes(x.state)), look = t.filter((x) => x.state === "look"), un = t.filter((x) => x.state === "unknown"), old = t.filter((x) => x.state === "old"), names = (l) => { const n = l.map((x) => x.label); return n.length < 2 ? n[0] : `${n.slice(0, -1).join(", ")} and ${n.at(-1)}`; };
+  const [s, text] = S.status.running.includes("apply") ? ["unknown", "A change is being applied. Ask again in a minute."] : S.status.sinceCheck ? ["unknown", S.status.running.includes("check") ? "Checking: the policy has just changed." : "Not known: the policy changed after the last check."] : bad.length ? ["wrong", `No. ${names(bad)} ${bad.length === 1 ? "differs" : "differ"} from the policy.`] : un.length ? ["unknown", `${names(un)} not checked yet.`] : old.length ? ["old", `The settings match. The answers haven't been tested since the rules changed${old.length < t.length ? `: ${names(old)}` : ""}.`] : look.length ? ["look", `Yes, with something to look at in ${names(look)}.`] : ["ok", `Yes. All ${t.length} match the policy.`];
+  return h`<div class="statusline"><span>Do all tools agree right now?</span><span class="state" data-s="${s}">${icon(STATE[s][0])}${text}</span><span class="quiet">Settings checked ${ago(S.status.checkedAt)}${S.status.testedAt ? `, answers tested ${ago(S.status.testedAt)}` : ""}</span>${link && S.me.propose ? h`<a class="dg-link dg-push" href="#/tools">See each tool</a>` : ""}</div>`;
 };
 
 // ---- Ask
@@ -107,7 +105,6 @@ async function data(q) {
 }
 
 // ---- Roles
-const GROUPS = [["Reports", ["view", "build", "save", "edit", "save_template", "submit_template", "approve_template", "propose_metric", "approve_metric"]], ["Sharing", ["share_in_app", "share_with_everyone", "share_by_message", "share_with_partners", "schedule", "schedule_for_others"]], ["Files and data", ["export_pdf", "export_word", "export_powerpoint", "export_excel", "export_csv", "export_phone", "export_message", "export_checklist", "export_superset", "download_dataset", "see_sql", "run_sql", "publish_to_superset"]], ["Looking after access", ["see_all_activity", "manage_people", "propose_access_change", "approve_access_change"]], ["Front door", ["open_test_inbox", "open_old_demos"]]];
 async function roles(q) {
   const R = await api("roles"), tab = q.get("tab") ?? "do", short = { national: "National", state: "State", district: "District", supervisor: "Supervisor", partner: "Partner", analyst: "Analyst", admin: "Access admin" }, role = q.get("role") ?? "district";
   const tabs = [["do", "What they do"], ["see", "What they see"], ["open", "Open questions"], ["change", "Try a change"]];
@@ -162,9 +159,10 @@ async function tools() {
   const T = await api("tools"); S.status = T.status; const by = new Map(T.status.tools.map((t) => [t.key, t])), busy = T.status.running;
   const sum = (k) => T.status.tools.reduce((a, t) => a + t[k], 0), HOW = { live: "Running tool", compiled: "Test copy", "not tested": "Not tested" };
   frame("tools", "Do all tools agree?", h`${statusLine(false)}
-<p class="dg-lead">We ask every tool the same questions as each person and compare the answers with the policy, row by row. We also try to get around it. In the last tests: ${sum("passed")} right, ${sum("failed")} wrong, ${many(sum("known"), "known gap")}.</p>
-<div class="dg-row"><button class="dg-btn dg-btn-primary" id="check"${busy.includes("check") ? new Raw(" disabled") : ""}>${busy.includes("check") ? "Checking…" : "Check now"}</button><button class="dg-btn" id="test"${busy.includes("test") ? new Raw(" disabled") : ""}>${busy.includes("test") ? "Testing, about 3 minutes…" : "Run the full test"}</button></div>
+<p class="dg-lead">We ask every tool the same ordinary questions as the made-up people and compare the answers with the policy, row by row. In the last tests: ${sum("passed")} right, ${sum("failed")} wrong, ${many(sum("known"), "known gap")}.</p>
+<div class="dg-row"><button class="dg-btn dg-btn-primary" id="check"${busy.includes("check") ? new Raw(" disabled") : ""}>${busy.includes("check") ? "Checking…" : "Check now"}</button><button class="dg-btn" id="test"${busy.includes("test") ? new Raw(" disabled") : ""}>${busy.includes("test") ? "Testing, about 3 minutes…" : "Ask all questions again"}</button></div>
 <div class="dg-table-wrap"><table class="dg-table stack"><thead><tr><th>Tool<th>Now<th>Tested<th class="num">Right<th class="num">Wrong<th>Not tested</thead><tbody>${T.tools.map((t) => { const x = by.get(t.key); return h`<tr><th scope="row"><a class="dg-link" href="#/tool/${t.key}">${t.label}</a><td>${state(x.state, which(x))}<td>${x.testedAt ? h`<span class="onlyphone">Tested </span>${ago(x.testedAt)}` : "Never"}${x.how === "live" ? "" : h`<br><small class="quiet">${HOW[x.how]}</small>`}<td class="num">${x.passed}<span class="onlyphone"> right</span><td class="num">${x.failed}<span class="onlyphone"> wrong</span>${x.known ? h`<br><small class="quiet">${x.known} known</small>` : ""}<td>${x.notTested.length ? h`<a class="dg-link" href="#/tool/${t.key}">${many(x.notTested.length, "thing")}<span class="onlyphone"> not tested</span></a>` : h`<span class="onlywide">–</span>`}`; })}</table></div>
+<section class="dg-card"><h2 class="dg-h2">Attempts to get around the rules</h2><p>They aren't in the numbers above. The test now makes them only on a copy. Each tool's page says which.</p></section>
 <div class="two"><section class="dg-card"><h2 class="dg-h2">Do changes of people arrive?</h2><p>${T.status.carried ? h`${icon(!T.status.carried.ok ? "error" : S.late ? "warning" : "success", !T.status.carried.ok ? "bad" : S.late ? "" : "ok")} Roles and places from Keycloak last reached ClickHouse and Superset <b>${ago(T.status.carried.at)}</b>.` : "Not known yet."}</p>${T.status.carried && !T.status.carried.ok ? h`<p class="bad">${T.status.carried.why}</p>` : ""}<p class="quiet">This happens every 5 minutes. The other tools read the sign-in itself, so there a change counts from the next sign-in.</p></section>
 <section class="dg-card"><h2 class="dg-h2">Services that ask the policy</h2>${T.status.readers.length ? h`<ul class="rows">${T.status.readers.map((r) => h`<li class="row still">${icon(r.ok ? "success" : "error", r.ok ? "ok" : "bad")}<span>${r.name}${r.ok ? "" : h`<small>${/"error":\s*"([^"]+)"/.exec(r.said)?.[1] ?? r.said}</small>`}</span></li>`)}</ul>` : h`<p class="quiet">Not asked yet.</p>`}</section></div>`);
   const on = (id, path) => $(id).addEventListener("click", async (e) => { e.target.disabled = true; try { await api(path, {}); tools(); } catch (x) { toast(x.message, "error"); } }); on("#check", "check"); on("#test", "test");
@@ -177,7 +175,8 @@ ${t.differences.length ? h`<section class="dg-card"><h2 class="dg-h2">Not as the
 ${t.wrong.length ? h`<section class="dg-card"><h2 class="dg-h2">Answers that differ</h2><ul class="rows">${t.wrong.map((w) => h`<li class="row">${icon(w.known ? "warning" : "error", w.known ? "" : "bad")}<span><b>${w.question}</b> as ${w.who}${w.known ? " (known gap)" : ""}<small>The policy says ${w.want}. The tool gave ${w.got}. ${w.why}</small></span></li>`)}</ul></section>` : ""}
 <div class="two"><section class="dg-card"><h2 class="dg-h2">What it can't do itself</h2><ul class="rows">${t.limits.map(([a, b]) => h`<li class="row"><span><b>${a}</b><small>${b}.</small></span></li>`)}</ul></section>
 <section class="dg-card"><h2 class="dg-h2">Not tested</h2>${x.notTested.length ? h`<ul class="rows">${x.notTested.map((g) => h`<li class="row"><span><b>${g.what}</b><small>${g.why[0].toUpperCase() + g.why.slice(1)}.</small></span></li>`)}</ul>` : h`<p class="quiet">Nothing is left out.</p>`}</section></div>
-<section class="dg-card"><h2 class="dg-h2">${many(t.questions, "question")} and ${many(t.tries.length, "attempt")} to get around it</h2><ul class="rows">${t.tries.map((r) => h`<li class="row">${r.known ? icon("warning") : r.ok ? icon("success", "ok") : icon("error", "bad")}<span>${r.question}<small>As ${r.who}: ${r.got}</small></span></li>`)}</ul></section>`, [["Tools", "#/tools"], [t.label]]);
+<section class="dg-card"><h2 class="dg-h2">Only tried on a copy</h2><p>${t.onlyCopy}.</p><p class="quiet">These are attempts to get around the rules. The ${many(t.questions, "ordinary question")} counted here don't include any.</p></section>
+${t.tries.length ? h`<section class="dg-card"><details><summary>Show the ${many(t.tries.length, "answer")} in the last test that aren't counted</summary><ul class="rows">${t.tries.map((r) => h`<li class="row">${r.known ? icon("warning") : r.ok ? icon("success", "ok") : icon("error", "bad")}<span>${r.question}<small>As ${r.who}: ${r.got}</small></span></li>`)}</ul></details></section>` : ""}`, [["Tools", "#/tools"], [t.label]]);
 }
 
 // ---- start

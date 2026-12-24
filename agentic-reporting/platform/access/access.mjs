@@ -14,7 +14,7 @@ const HELP = `./access plan  [--tenant HCMDEMO] [--tool superset,clickhouse] [--
 ./access apply [--tenant …] [--tool …]                                  makes it so. Safe to repeat; only touches hcm_ things
 ./access keep                                                           for the timer: carries the policy and Keycloak's people into ClickHouse and Superset
 ./access check [--tenant …] [--tool …]                                  did anyone change something by hand? Can every service still read the policy? Exit code 1 if not
-./access test  [--tool …]                                               asks every tool the same questions as each person
+./access test  [--tool …] [--tries]                                    asks every tool the same questions as each person. --tries: also with forged, old or other people's sign-ins, and saving or changing things. Only on a copy
 ./access table                                                          the last test, person by tool
 ./access who   HCMDEMO.district                                         what one person may see and do
 Tools: ${NAMES.join(", ")}`;
@@ -25,7 +25,7 @@ try {
   const P = loadPolicy(); if (tenant && !P.data.tenants[tenant]) throw new Error(`The policy has no tenant "${tenant}".`);
   if (cmd === "test") {
     const { runMatrix } = await import("./matrix/run.mjs"); let failed = 0;
-    await runMatrix({ keys, onTool: (k, t) => { failed += t.failed + (t.down ? 1 : 0); console.log(`${t.label.padEnd(14)} ${t.passed} right, ${t.failed} wrong, ${t.known} known gap  [${t.how}, ${t.seconds}s]${t.down ? `  STOPPED: ${t.down}` : ""}`); for (const c of t.checks.filter((x) => !x.ok)) console.log(`   ${c.known ? "known gap" : "WRONG"}  ${c.person}: ${c.question}. Policy: ${c.want}. Tool: ${c.got}. ${c.why ?? ""}`); for (const g of t.notTested) console.log(`   not tested: ${g.what}: ${g.why}`); } });
+    await runMatrix({ keys, tries: rest.includes("--tries"), onTool: (k, t) => { failed += t.failed + (t.down ? 1 : 0); console.log(`${t.label.padEnd(14)} ${t.passed} right, ${t.failed} wrong, ${t.known} known gap  [${t.how}, ${t.seconds}s]${t.down ? `  STOPPED: ${t.down}` : ""}`); if (!rest.includes("--tries")) { for (const c of t.checks.filter((x) => !x.ok)) console.log(`   ${c.known ? "known gap" : "WRONG"}  ${c.role}: ${c.question}`); return; } for (const c of t.checks.filter((x) => !x.ok)) console.log(`   ${c.known ? "known gap" : "WRONG"}  ${c.person}: ${c.question}. Policy: ${c.want}. Tool: ${c.got}. ${c.why ?? ""}`); for (const g of t.notTested) console.log(`   not tested: ${g.what}: ${g.why}`); } });
     process.exit(failed ? 1 : 0);
   }
   if (cmd === "table") {

@@ -16,8 +16,10 @@ import { LIMITS, NAMES, TOOLS } from "../lib/tools.mjs";
 import { createSignIn, load } from "../../identity/lib/node/index.mjs";
 import { openStore } from "./store.mjs";
 
+import { ONLY_COPY, isOrdinary } from "../matrix/only-copy.mjs";
 const HOST = process.env.ACCESS_HOST ?? "127.0.0.1", PORT = Number(process.env.ACCESS_PORT ?? 8526), BASE = process.env.ACCESS_URL ?? `http://${HOST}:${PORT}`;
 if (HOST === "0.0.0.0") throw new Error("Bind to one address, not to all of them.");
+import { toolState } from "./state.mjs";
 const UI = join(import.meta.dirname, "ui"), SHARED = join(ROOT, "../../ui/shared"), CHECKED = join(ROOT, "state/check.json"), TESTED = join(ROOT, "state/matrix.json");
 const signIn = createSignIn({ client: load("access-console"), baseUrl: BASE, audience: "access-console" }), store = openStore();
 class No extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -46,12 +48,11 @@ const roleOnly = (P, tenant, role) => ({ ok: true, tenant, rows: P.data.tenants[
 
 function status(P) {
   const c = json(CHECKED), t = json(TESTED), tools = NAMES.map((key) => {
-    const x = c?.tools?.[key], y = t?.tools?.[key], differ = x?.changes.filter((z) => z.do !== "report").length ?? 0, look = x ? x.changes.length - differ : 0;
-    const state = !x || !y ? "unknown" : x.down || y.down ? "down" : differ || y.failed ? "wrong" : look ? "look" : "ok";
-    return { key, label: TOOLS[key], state, differ, look, down: x?.down ?? y?.down ?? null, total: x?.total ?? 0, how: y?.how ?? "not tested", passed: y?.passed ?? 0, failed: y?.failed ?? 0, known: y?.known ?? 0, notTested: y?.notTested ?? [], where: y?.where ?? null, testedAt: y?.at ?? null };
+    const x = c?.tools?.[key], y = t?.tools?.[key], asked = (y?.checks ?? []).filter(isOrdinary); // attempts to get around the rules aren't counted: they belong on a copy
+    return { key, label: TOOLS[key], ...toolState(x, y, P.id), down: x?.down ?? y?.down ?? null, total: x?.total ?? 0, how: y?.how ?? "not tested", passed: asked.filter((q) => q.ok).length, failed: asked.filter((q) => !q.ok && !q.known).length, known: y?.known ?? 0, notTested: y?.notTested ?? [], where: y?.where ?? null, testedAt: y?.at ?? null };
   });
   const k = json(join(ROOT, "state/keep.json"));
-  return { tools, readers: c?.readers ?? [], carried: k ? { at: k.lastGood ?? null, ok: Boolean(k.ok), why: k.why ?? null } : null, checkedAt: c?.at ?? null, testedAt: t ? tools.map((x) => x.testedAt).filter(Boolean).sort()[0] ?? null : null, sinceCheck: Boolean(c && c.policy !== P.id), sinceTest: Boolean(t && t.policy !== P.id), running: Object.keys(jobs) };
+  return { tools, readers: c?.readers ?? [], carried: k ? { at: k.lastGood ?? null, ok: Boolean(k.ok), why: k.why ?? null } : null, checkedAt: c?.at ?? null, testedAt: t ? tools.map((x) => x.testedAt).filter(Boolean).sort()[0] ?? null : null, sinceCheck: Boolean(c && c.policy !== P.id), sinceTest: tools.some((x) => x.old), running: Object.keys(jobs) };
 }
 const jobs = {};
 /** Runs ./access as its own process, so the console stays small and quick. */
@@ -129,7 +130,7 @@ const routes = {
   },
   "GET /api/person": async (m, q) => {
     const P = m.P, p = await subject(m, q.get("id")), w = whoOf(P, p), t = json(TESTED);
-    const tests = NAMES.map((k) => { const c = t?.tools?.[k]?.checks.filter((x) => x.person === idOf(p)) ?? []; return { key: k, label: TOOLS[k], n: c.length, wrong: c.filter((x) => !x.ok && !x.known).length, how: t?.tools?.[k]?.how ?? "not tested" }; });
+    const tests = NAMES.map((k) => { const c = t?.tools?.[k]?.checks.filter((x) => x.person === idOf(p) && isOrdinary(x)) ?? []; return { key: k, label: TOOLS[k], n: c.length, wrong: c.filter((x) => !x.ok && !x.known).length, how: t?.tools?.[k]?.how ?? "not tested" }; });
     const head = { id: idOf(p), name: p.name, role: w.label ?? null, roleKey: w.role ?? null, plain: w.plain ?? null, from: (await people(P)).source, tests, testedAt: t?.at ?? null };
     if (!w.ok) return { ...head, ok: false, trouble: w.text, line: line(P, w.path), help: HELP[w.code] ?? null, held: { roles: p.roles ?? [], areas: p.areas ?? [], campaigns: p.campaigns ?? [] } };
     const see = (kind) => Object.entries(P.data[kind]).map(([g, x]) => { const k = x.keys.map((y) => w[kind][y]), how = ["shown", "area_totals", "never"].find((h) => k.some((y) => y.how === h)), some = new Set(k.map((y) => y.how)).size > 1; return { group: g, label: x.label, how, some, hidden: some ? x.keys.filter((y) => w[kind][y].how === "never").map((y) => name(kind, y)) : [], line: line(P, (k.find((y) => y.how === how) ?? k[0]).path), examples: x.keys.slice(0, 4).map((y) => name(kind, y)) }; });
@@ -151,7 +152,7 @@ const routes = {
   "GET /api/tools": async (m) => {
     need(m.propose, "Only people who look after access may see the tools."); const c = json(CHECKED), t = json(TESTED);
     const mine = (x) => !x.tenant || x.tenant === m.tenant;
-    return { status: status(m.P), tools: NAMES.map((k) => { const checks = (t?.tools?.[k]?.checks ?? []).filter((x) => x.person.startsWith(`${m.tenant}.`)); return { key: k, label: TOOLS[k], differences: (c?.tools?.[k]?.changes ?? []).filter(mine).slice(0, 30), notes: c?.tools?.[k]?.notes ?? [], limits: LIMITS[k], questions: checks.filter((x) => x.kind === "question").length, tries: checks.filter((x) => x.kind === "way round").map((x) => ({ who: x.name, question: x.question, got: x.got, ok: x.ok, known: x.known ?? false, why: x.why ?? null })), wrong: checks.filter((x) => !x.ok).map((x) => ({ who: x.name, question: x.question, want: x.want, got: x.got, known: x.known ?? false, why: x.why ?? null })) }; }) };
+    return { status: status(m.P), tools: NAMES.map((k) => { const checks = (t?.tools?.[k]?.checks ?? []).filter((x) => x.person.startsWith(`${m.tenant}.`)); return { key: k, label: TOOLS[k], differences: (c?.tools?.[k]?.changes ?? []).filter(mine).slice(0, 30), notes: c?.tools?.[k]?.notes ?? [], limits: LIMITS[k], questions: checks.filter(isOrdinary).length, onlyCopy: ONLY_COPY[k], tries: checks.filter((x) => !isOrdinary(x)).map((x) => ({ who: x.name, question: x.question, got: x.got, ok: x.ok, known: x.known ?? false, why: x.why ?? null })), wrong: checks.filter((x) => !x.ok).map((x) => ({ who: x.name, question: x.question, want: x.want, got: x.got, known: x.known ?? false, why: x.why ?? null })) }; }) };
   },
   "POST /api/check": async (m) => { need(m.propose, "Only people who look after access may start a check."); check(); return { status: status(m.P) }; },
   "POST /api/test": async (m) => { need(m.propose, "Only people who look after access may start the test."); if (job("test", ["test"], (code, out, err) => { if (code === 2 || err) console.error("test:", err); })) store.audit(m.id, "started the test"); return { status: status(m.P) }; },
