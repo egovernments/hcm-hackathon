@@ -75,6 +75,7 @@ class AgentWorkTest {
         db.sql("TRUNCATE outbox, flag_event, flag, assignment, flag_order, usual_day, day_advice_run, day_advice").update();
         db.sql("INSERT INTO assignment VALUES ('cm','d1/',3,'cm@example.org'), ('s1','d1/b1/',1,'s1@example.org'), ('s2','d1/b2/',1,'s2@example.org')").update();
         MadeUpCampaign.run(app, DAY, "second", 1);
+        db.sql("UPDATE flag SET level = 2").update(); // reported, so the campaign manager can read the list
         reset(agent, history);
         when(agent.isOn()).thenReturn(true);
         sent.clear();

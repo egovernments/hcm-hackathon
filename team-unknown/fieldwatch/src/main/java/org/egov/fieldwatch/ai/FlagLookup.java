@@ -3,7 +3,7 @@ package org.egov.fieldwatch.ai;
 import static org.egov.fieldwatch.store.FlagScope.DISMISSAL_REASON;
 import static org.egov.fieldwatch.store.FlagScope.MOST_URGENT;
 import static org.egov.fieldwatch.store.FlagScope.OPEN;
-import static org.egov.fieldwatch.store.FlagScope.VISIBLE;
+import static org.egov.fieldwatch.store.FlagScope.READABLE;
 import static org.egov.fieldwatch.store.FlagScope.WITH_RULE;
 import static org.egov.fieldwatch.store.FlagScope.WORKER_NAME;
 
@@ -68,18 +68,18 @@ class FlagLookup {
     /** Every part of every area path in the user's areas. */
     List<String> places(Viewer viewer) {
         return scope.query("SELECT DISTINCT part FROM flag f CROSS JOIN LATERAL unnest(string_to_array(f.area_path, '/')) AS part WHERE part <> '' AND "
-                + VISIBLE, viewer).query(String.class).list();
+                + READABLE, viewer).query(String.class).list();
     }
 
     /** The names of the workers in the user's areas, as far as we have them. */
     List<String> workerNames(Viewer viewer) {
         return scope.query("SELECT DISTINCT worker FROM flag f CROSS JOIN LATERAL " + WORKER_NAME + " AS named(worker) WHERE worker IS NOT NULL AND "
-                + VISIBLE, viewer).query(String.class).list();
+                + READABLE, viewer).query(String.class).list();
     }
 
     /** The newest day with flags. In a replay the clock can stand later than the last record. */
     Optional<LocalDate> newestDay(Viewer viewer) {
-        return scope.query("SELECT max(f.day) FROM flag f WHERE " + VISIBLE, viewer).query(LocalDate.class).optional();
+        return scope.query("SELECT max(f.day) FROM flag f WHERE " + READABLE, viewer).query(LocalDate.class).optional();
     }
 
     /** What there is to ask about now. */
@@ -89,7 +89,7 @@ class FlagLookup {
                 + " mode() WITHIN GROUP (ORDER BY m.worker) FILTER (WHERE m.open) AS worker, mode() WITHIN GROUP (ORDER BY m.rule_id) FILTER (WHERE m.open) AS rule,"
                 + " mode() WITHIN GROUP (ORDER BY m.area) FILTER (WHERE m.open) AS area"
                 + " FROM (SELECT " + WORKER + " AS worker, f.rule_id, f.day, f.status, " + OPEN + " AS open, " + OVERDUE + " AS late, (" + ONE_DOWN + ") AS area FROM flag f WHERE "
-                + VISIBLE + ") m", viewer).param("places", new String[0]).param("now", day.now().atOffset(ZoneOffset.UTC))
+                + READABLE + ") m", viewer).param("places", new String[0]).param("now", day.now().atOffset(ZoneOffset.UTC))
                 .query((rs, n) -> new ReadyMade.Now(rs.getLong("overdue"), rs.getLong("dismissed"), rs.getLong("areas"), rs.getLong("days"),
                         rs.getString("worker"), rs.getString("rule"), rs.getString("area"))).single();
     }
@@ -165,7 +165,7 @@ class FlagLookup {
     private JdbcClient.StatementSpec select(String columns, String order, Search search, Viewer viewer) {
         Map<String, Object> params = new HashMap<>(Map.of("limit", search.limit(), "now", day.now().atOffset(ZoneOffset.UTC), "user", viewer.userId(),
                 "places", lower(search.areas()).toArray(String[]::new)));
-        String where = " WHERE " + VISIBLE + search.filter().conditions(params);
+        String where = " WHERE " + READABLE + search.filter().conditions(params);
         if (!search.workers().isEmpty()) {
             where += " AND (lower(f.worker_ref) IN (:workers) OR lower(" + WORKER_NAME + ") IN (:workers))";
             params.put("workers", lower(search.workers()));

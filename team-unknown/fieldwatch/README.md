@@ -33,9 +33,10 @@ uses another file. What the rules measure is in the folder `signals`; `FIELDWATC
   Only `tester` is never locked: its password is public, so a lock would just keep judges out.
 - A user sees only flags inside their areas in the `assignment` table: area `d1/` covers `d1/b1/a1/`, but `d1/b1/a1/`
   does not cover `d1/b1/a10/`. A flag outside them answers 404, as if it did not exist. A user with no areas sees nothing.
-- A user may read every flag in their areas, but change one only once it has reached their level. A district supervisor
-  (level 2) waits until a flag is escalated to level 2; until then the flag has no `allowed_actions` and a change answers
-  403 `NOT_ESCALATED`. The field supervisor keeps access after escalation.
+- A flag is with its field supervisor (level 1) until its time is up. Then it is **reported**: its level goes above 1, the district supervisor and
+  the campaign managers can read it too, and nobody can change it. It has no `allowed_actions` then, and a change answers 403 `NOT_ESCALATED`.
+- Until a flag is reported it does not exist for the people above: not in the list, by id, in groups, in live updates or in Ask FieldWatch. The
+  scoreboard and the daily summary count all flags.
 - Sessions live in memory, so restarting the engine signs everyone out.
 
 ## Calls in the style of the HCM services
@@ -56,7 +57,8 @@ has moved, and both use the same `FlagService`, so they can be mixed. `/api`, `/
 | `/supervisor/v1/_search` | The signed-in user, roles and areas |
 | `/flag/v1/_search` | List flags. With `id`, each flag comes in full. `lastChangedSince` brings only what changed |
 | `/flag/v1/_update` | Move a flag with `workflow.action`, or save its `context` |
-| `/flag/summary/v1/_search`, `/flag/activity/v1/_search` | Open flags per area; the worker's day by hour |
+| `/flag/summary/v1/_search`, `/flag/activity/v1/_search` | Open flags per area, of those the user can read; the worker's day by hour |
+| `/penalty/v1/_create` | Penalise the field supervisor who let a flag pass its time limit. District supervisor and up |
 | `/rule/v1/_search`, `/signal/v1/_search` | Rules with their status and history; what a rule can measure, with the allowed ranges |
 | `/rule/v1/_create`, `/rule/v1/_preview`, `/rule/v1/_update` | Save a draft, try it on the loaded day, approve or pause it. Campaign manager only |
 | `/flag/v1/_stream` | Live updates |
@@ -108,7 +110,7 @@ the distributors, and keeps only the flags about that team. The engine then rais
 | `tester` | 1 | The same health facility as `facility_1` | |
 | `distributor_01` ... `distributor_24` | No sign-in | The first four belong to `facility_1`, the next four to `facility_2`, and so on | |
 
-A flag is escalated up to level 3. `national_1` sees every flag of the team but never has to act on one.
+A reported flag goes to the district supervisor, `provincial_1` and `national_1` at the same time.
 
 HCM's records come to us with a pseudonym for each worker (`workerRef`), which stays the key. The API adds `workerName` when it knows a name, here
 from `team_worker`, and Ask FieldWatch understands that name. The AI gets neither. In production the name would come from HCM's project staff.
@@ -156,7 +158,7 @@ and in a comment on the pull request.
 | `web` | Shivam | The calls in the style of the HCM services: models, controllers, and the checks and errors in `web.access` |
 | `checks` | Ramya, Shivam | `RuleRunner` runs every rule, `ConfiguredSignal` every signal file. The other signals in `checks.signals` are still Java |
 | `engine`, `store`, `config` | Shivam | Reading HCM's database, campaign clock, run loop, flag store, settings |
-| `alerts` | Shivam | Decides which alert is due and hands it to HCM's mail service. Escalation is in `FindingStore` |
+| `alerts` | Shivam | Decides which alert is due and hands it to HCM's mail service. Late flags are reported in `FindingStore` |
 | `resources/rules.yaml` | Ramya | The rules and limits a new flag store starts with |
 | `resources/signals` | Shivam | What the rules measure, one file for each signal. Copy `store_counts.yaml` |
 | `resources/db/migration` | Shivam | Tables. Never edit a released file. New files: Padma V100 to V199, Shivam V200 to V299, Ramya V300 to V399 |
@@ -256,7 +258,7 @@ schema (`FIELDWATCH_DB_URL`), with a login that may write there, because the `DA
 
 ## Live updates
 
-`GET /api/stream` stays open and sends one small message for each flag that is created, escalated or updated, about a second
+`GET /api/stream` stays open and sends one small message for each flag that is created, reported (`escalated`) or updated, about a second
 after it happens. The dashboard then loads that flag with the normal calls.
 
 ```
@@ -264,22 +266,27 @@ event:flag
 data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 ```
 
-- A user hears only about flags in their own areas. The message has no details of the worker or the place.
+- A user hears only about flags they can read. The message has no details of the worker or the place.
 - The sign-in and the areas are checked again every 15 seconds. The stream ends when the user signs out.
 - It needs the `Authorization` header, which the browser's `EventSource` cannot send. Read the stream with `fetch`.
 - After a lost connection, connect again and reload the list: changes in between are not repeated.
 - At most 20 streams per user and 200 in total. More get 503 `TOO_MANY_OPEN`: refresh on a timer instead.
 - The engine looks for changes in the audit trail (`flag_event`) once a second, only while someone is connected. HCM's database is not asked.
 
-## Alerts and escalation
+## Alerts and reported flags
 
-| Severity | Email | Moves up when not opened | Stops at |
+| Severity | Email to the field supervisor | Reported when not opened | Reported when not closed |
 |---|---|---|---|
-| High | At once | After 30 minutes, then 30 more | Level 3 |
-| Medium | Next full hour, grouped | After 4 hours | Level 2 |
-| Low | In the daily summary | Never | Level 1 |
+| High | At once, one for each flag | After 30 seconds | After 4 hours |
+| Medium | At once, grouped | After 1 minute | At midnight, 2 days later |
+| Low | At once, grouped | After 2 minutes | Never |
 
-- A high or medium flag that is opened but not closed in time also goes to level 2.
+- A reported flag has level 2. Its district supervisor and campaign managers get one email with everything that was reported to them since the last run,
+  and from then on everybody can only read it. The history has a line `ESCALATED` with the time.
+- The times are campaign time: `FIELDWATCH_TUNING_REVIEW_HIGH`, `_MEDIUM` and `_LOW`, `_HIGH_CLOSE` and `_MEDIUM_CLOSE_DAYS`. In a replay at speed 120, 30 seconds
+  on the screen are one hour, so set `1h`. With an empty `_LOW` a low flag is never reported and waits for the daily summary.
+- With longer times, a medium flag waits for the next full hour and a low flag for the end of the day, if that comes before it would be reported.
+- Flags in a group keep their own times. `FIELDWATCH_CASES_REVIEW=1d` gives them at least a day.
 - People and their areas come from the `assignment` table.
 - The engine does not send email itself. It puts the message on Kafka topic `egov.core.notification.email`, and
   HCM's `egov-notification-mail` sends it. `egov-hrms` and `project-factory` send their emails the same way.
@@ -287,27 +294,37 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 - If Kafka does not accept a message, it is tried again after 1, 5 and 15 minutes, then marked `FAILED`. `SENT` means Kafka accepted it.
   What happens after that is in the log of `egov-notification-mail`.
 - Retries use real time, everything else campaign time.
-- Once the campaign day is over the clock goes on in real time, so a flag that nobody opens moves up after its real 30 minutes or 4 hours.
+- Once the campaign day is over the clock goes on in real time, so a flag that nobody opens is reported after real seconds and minutes.
   After a restart it goes on from the last entry of the audit trail. `FIELDWATCH_TUNING_ENGINE_CLOCK_GOES_ON=false` holds it.
 - To play a whole campaign day by day, list the days after `FIELDWATCH_DAY` in `FIELDWATCH_TUNING_ENGINE_NEXT_DAYS`, for example
   `2026-01-16,2026-01-17`, and set `FIELDWATCH_REPLAY_SPEED`. At midnight the engine loads the next day by itself and nobody has to sign in
   again. The clock waits while it loads, and it skips the days between two rounds. When the last late records of a day have
   arrived, a day later, the rules look at that day once more. Start with an empty flag database: a restart begins with the first day again.
-- To see escalation faster, set `FIELDWATCH_REPLAY_SPEED`, for example 600 for ten campaign minutes a second, or shorter waiting times:
-  `FIELDWATCH_TUNING_REVIEW_HIGH`, `_MEDIUM`, `_HIGH_CLOSE` and `_MEDIUM_CLOSE_DAYS`.
+
+### Penalty
+
+`POST /fieldwatch/penalty/v1/_create` with `"Penalty": {"flagId", "tenantId", "comments"}` (comments are optional, up to 500 characters). It is for the field
+supervisor who let the flag pass its time limit, never for the worker.
+
+- A district supervisor or campaign manager of the flag's area can give it, once per flag and only for a reported flag.
+- The engine finds the field supervisor: whoever has the smallest area around the flag. When two share that area, the one who worked on the flag last, or
+  else the first by user id.
+- The flag's status, level and `rowVersion` stay as they are. Its history gets a line `PENALIZED`, and `penalty` is on the flag when it is searched by id, also
+  for the field supervisor. `supervisorName` and `givenByName` are the user ids, because we have no names of supervisors.
+- Errors: `NOT_AUTHORIZED`, `NON_EXISTENT_ENTITY` (not in the user's areas), `NOT_REPORTED`, `DUPLICATE_PENALTY`, `NO_SUPERVISOR`, `MISSING_FIELD`, `INVALID_ENTITY`.
 
 ### Daily summary
 
 Each supervisor gets a short email at 07:00 and 19:00 in the campaign's time zone: new flags since the last summary by severity and kind, how many were handled, and how
 many are open. Flags waiting for the reader's own review are counted apart from those still with the supervisors below, and the ones that are late, due before the next
-summary or escalated are named first. It has counts, rule titles and the reader's own areas only, never a worker. It is sent as HTML through `egov-notification-mail`, in English only.
+summary or reported are named first. It has counts, rule titles and the reader's own areas only, never a worker. It is sent as HTML through `egov-notification-mail`, in English only.
 
-- Low flags are only in the summary. High and medium flags keep an email of their own, because they move up when nobody opens them, and their supervisor must hear of them first.
+- A flag with a time limit also has an email of its own, because its supervisor must hear of it before it is reported.
 - It is laid out as HCM's campaign emails (`project-factory`), in the colours of HCM's screens. The banner, headings, colours, logos, help address, signature and footer are the settings `fieldwatch.mail.*` in
   `application.properties`, or environment variables such as `FIELDWATCH_MAIL_BANNER_TITLE`. `EMAIL_NOTIFICATION_ID` and `EGOV_LOGO_LINK` are read as in `project-factory`.
   An empty logo, note or help address is left out. The help address is empty until `EMAIL_NOTIFICATION_ID` is set.
 - The layout is `templates/summary-mail.mustache`, which escapes every value. `SPRING_MUSTACHE_PREFIX=file:/some/folder/` takes it from another place.
-- Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. `FIELDWATCH_SUMMARY_ENABLED=false`, or no time at all, switches it off. Low flags then go out grouped at the end of the day.
+- Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. `FIELDWATCH_SUMMARY_ENABLED=false`, or no time at all, switches it off.
 - Someone with nothing new, open or handled gets no email.
 - An engine takes a summary in the table `summary_mail` before it sends it, so a restart or two engines at once do not send it twice. If an engine stops halfway, the
   summary is tried again after a minute.

@@ -142,16 +142,14 @@ class LiveUpdatesTest {
 
         long id = raise("W-1", "d1/b1/a1/");
         assertThat(field.next()).isEqualTo(message(id, "created", "NEW", 1));
-        assertThat(district.next()).isEqualTo(message(id, "created", "NEW", 1));
 
         call(token, "POST", "/api/flags/" + id + "/transition", "{\"action\":\"START_REVIEW\",\"row_version\":1}").body().close();
         assertThat(field.next()).isEqualTo(message(id, "updated", "IN_REVIEW", 2));
-        assertThat(district.next()).isEqualTo(message(id, "updated", "IN_REVIEW", 2));
 
         long far = raise("W-2", "d1/b1/a10/");
-        assertThat(district.next()).isEqualTo(message(far, "created", "NEW", 1));
         assertThat(other.next()).isEqualTo(message(far, "created", "NEW", 1));
         assertThat(field.messages).isEmpty();
+        assertThat(district.messages).as("nothing was reported").isEmpty();
         assertThat(none.messages).isEmpty();
     }
 

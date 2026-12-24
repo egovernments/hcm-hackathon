@@ -7,7 +7,7 @@ import org.egov.fieldwatch.store.FindingStore;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Escalates late flags, then sends what is waiting. */
+/** Reports late flags, then sends what is waiting. */
 @Slf4j
 @Component
 class AlertRunner {
@@ -27,7 +27,7 @@ class AlertRunner {
         try {
             Instant now = day.now();
             int late = store.escalate(now);
-            if (late > 0) log.info("Escalated {} flags", late);
+            if (late > 0) log.info("Reported {} flags", late);
             sender.send(now, Instant.now());
         } catch (Exception e) {
             log.error("Alert run failed, will retry: {}", e.getMessage());

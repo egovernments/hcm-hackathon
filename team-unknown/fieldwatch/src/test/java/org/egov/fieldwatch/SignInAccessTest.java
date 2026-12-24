@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
+import java.util.List;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -173,6 +174,8 @@ class SignInAccessTest {
         String nobody = TestUsers.signIn(mvc, "nobody");
 
         as(s1, get("/api/flags")).andExpect(jsonPath("$.total").value(1));
+        as(d, get("/api/flags/summary")).andExpect(jsonPath("$.open").value(0));
+        db.sql("UPDATE flag SET level = 2").update();
         as(d, get("/api/flags")).andExpect(jsonPath("$.total").value(1));
         as(d, get("/api/flags/summary")).andExpect(jsonPath("$.open").value(1));
         // a10 is not inside a1, even though "d1/b1/a10/" starts with "d1/b1/a1".
@@ -211,24 +214,27 @@ class SignInAccessTest {
     }
 
     @Test
-    void districtSupervisorActsOnlyOnceTheFlagIsEscalated() throws Exception {
+    void aFlagIsWithTheFieldSupervisorUntilItIsReportedAndReadOnlyAfterwards() throws Exception {
         String d = TestUsers.signIn(mvc, "d");
         String s1 = TestUsers.signIn(mvc, "s1");
         String start = "{\"action\":\"START_REVIEW\",\"row_version\":1}";
 
-        // Level 1: the district supervisor can read it, but has no buttons and cannot change it.
-        as(d, get("/api/flags/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.allowed_actions").isEmpty());
-        as(d, post("/api/flags/" + id + "/transition").contentType("application/json").content(start))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_ESCALATED"));
-        as(d, patch("/api/flags/" + id + "/context").contentType("application/json")
-                .content("{\"row_version\":1,\"context\":{\"finding\":\"x\"}}")).andExpect(status().isForbidden());
-        assertThat(db.sql("SELECT row_version FROM flag").query(Integer.class).single()).isEqualTo(1);
+        // Level 1: for the district supervisor it is not there yet.
+        as(d, get("/api/flags/" + id)).andExpect(status().isNotFound());
+        as(d, get("/api/flags")).andExpect(jsonPath("$.total").value(0));
+        as(d, post("/api/flags/" + id + "/transition").contentType("application/json").content(start)).andExpect(status().isNotFound());
+        as(s1, get("/api/flags/" + id)).andExpect(jsonPath("$.allowed_actions[0]").value("START_REVIEW"));
 
-        // Escalated to level 2: now the district supervisor can act, and the field supervisor keeps access.
+        // Reported: both read it, and nobody can change it.
         db.sql("UPDATE flag SET level = 2 WHERE id = ?").param(id).update();
-        as(d, get("/api/flags/" + id)).andExpect(jsonPath("$.allowed_actions[0]").value("START_REVIEW"));
-        as(d, post("/api/flags/" + id + "/transition").contentType("application/json").content(start))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.trail[1].actor").value("d"));
-        as(s1, get("/api/flags/" + id)).andExpect(jsonPath("$.allowed_actions[0]").value("CONFIRM"));
+        for (String user : List.of(d, s1)) {
+            as(user, get("/api/flags/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.allowed_actions").isEmpty());
+            as(user, get("/api/flags")).andExpect(jsonPath("$.total").value(1));
+            as(user, post("/api/flags/" + id + "/transition").contentType("application/json").content(start))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_ESCALATED"));
+            as(user, patch("/api/flags/" + id + "/context").contentType("application/json")
+                    .content("{\"row_version\":1,\"context\":{\"finding\":\"x\"}}")).andExpect(status().isForbidden());
+        }
+        assertThat(db.sql("SELECT status || row_version FROM flag WHERE id = ?").param(id).query(String.class).single()).isEqualTo("NEW1");
     }
 }

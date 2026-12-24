@@ -4,9 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.config.FieldWatchProperties;
@@ -69,76 +66,80 @@ public class FindingStore {
         }
         db.sql("INSERT INTO flag_event (flag_id, actor, action, to_status, at) VALUES (?, 'engine', 'RAISED', 'NEW', ?)")
                 .params(id, at(now)).update();
-        firstAlert(id, 1, f, now);
+        firstAlert(id, f, now);
         return true;
     }
 
     /**
      * A finished flag keeps the numbers the supervisor decided on. One that nobody opened follows a newer version of its rule, so a list
-     * never shows two limits or two severities for the same rule. With another severity its deadlines start again.
+     * never shows two limits or two severities for the same rule. With another severity, or without a deadline so far, its deadlines start now.
      */
     private void refresh(Finding f, Instant now, Instant ackDue, Instant closeDue) {
-        record Known(long id, int level, boolean otherSeverity) {}
+        record Known(long id, int level, boolean startsNow) {}
         db.sql("""
-                WITH known AS (SELECT id, severity FROM flag
+                WITH known AS (SELECT id, severity <> :severity OR status = 'NEW' AND ack_due_at IS NULL AND :ack::timestamptz IS NOT NULL AS starts_now
+                               FROM flag
                                WHERE fingerprint = :fp AND (rule_version = :version AND status NOT IN ('CLOSED', 'DISMISSED')
                                                             OR rule_version < :version AND status = 'NEW') FOR UPDATE)
                 UPDATE flag SET measured = :measured, evidence = :evidence::jsonb, rule_version = :version, threshold = :threshold,
                        severity = :severity,
-                       ack_due_at = CASE WHEN known.severity = :severity THEN ack_due_at ELSE :ack::timestamptz END,
-                       close_due_at = CASE WHEN known.severity = :severity THEN close_due_at ELSE :close::timestamptz END
-                FROM known WHERE flag.id = known.id RETURNING flag.id, flag.level, known.severity <> :severity""")
+                       ack_due_at = CASE WHEN known.starts_now THEN :ack::timestamptz ELSE ack_due_at END,
+                       close_due_at = CASE WHEN known.starts_now THEN :close::timestamptz ELSE close_due_at END
+                FROM known WHERE flag.id = known.id RETURNING flag.id, flag.level, known.starts_now""")
                 .param("fp", f.fingerprint()).param("version", f.rule().version()).param("measured", f.measured())
                 .param("evidence", JsonText.of(mapper, f.evidence())).param("threshold", f.threshold()).param("severity", f.rule().severity())
                 .param("ack", at(ackDue)).param("close", at(closeDue))
                 .query((rs, n) -> new Known(rs.getLong(1), rs.getInt(2), rs.getBoolean(3))).optional()
-                .filter(Known::otherSeverity).ifPresent(k -> firstAlert(k.id(), k.level(), f, now));
+                .filter(k -> k.startsNow() && k.level() == 1).ifPresent(k -> firstAlert(k.id(), f, now));
     }
 
-    /** Only a flag without a deadline can wait for the daily summary. The others move up, and their supervisor must hear of them first. */
-    private void firstAlert(long id, int level, Finding f, Instant now) {
+    /**
+     * One alert for each field supervisor of the area. Only a flag without a deadline can wait for the daily summary. The others are reported,
+     * and their supervisor must hear of them first.
+     */
+    private void firstAlert(long id, Finding f, Instant now) {
         String severity = f.rule().severity();
         if (timers.review(severity) == null && summary.isOn()) return;
-        queueAlerts(id, level, f.areaPath(), Timers.firstAlert(severity, now, properties.timezone()));
-    }
-
-    /** One alert for each person who looks after this area at this level. */
-    void queueAlerts(long id, int level, String area, Instant sendAt) {
         db.sql("""
                 INSERT INTO outbox (flag_id, level, recipient, next_try_at)
-                SELECT DISTINCT :id, level, email, :at::timestamptz FROM assignment
-                WHERE level = :level AND starts_with(:area, area_path)
+                SELECT DISTINCT :id, 1, email, :at::timestamptz FROM assignment WHERE level = 1 AND starts_with(:area, area_path)
                 ON CONFLICT DO NOTHING""")
-                .param("id", id).param("level", level).param("area", area).param("at", at(sendAt)).update();
+                .param("id", id).param("area", f.areaPath()).param("at", at(timers.firstAlert(severity, now, properties.timezone()))).update();
     }
 
-    /** Raises each late flag by one level and restarts its review timer. Returns how many went up. */
+    /**
+     * Reports each flag that nobody handled in time: it goes one level up, and its district supervisor and campaign managers are told together.
+     * In one statement, because a whole day of flags can be late at once. Returns how many were reported.
+     */
     @Transactional
     public int escalate(Instant now) {
-        record Late(long id, String area, String severity, String status, int level) {}
         Limits.Escalation up = Limits.current().escalation();
-        List<Late> late = db.sql("""
-                SELECT id, area_path, severity, status, level FROM flag
-                WHERE (status = 'NEW' AND ack_due_at <= :now
-                       AND level < CASE severity WHEN 'high' THEN :high WHEN 'medium' THEN :medium ELSE :low END)
-                   OR (status IN ('IN_REVIEW','VALIDATED','ACTION') AND close_due_at <= :now
-                       AND level < :close AND severity <> 'low')
-                ORDER BY id FOR UPDATE""").param("now", at(now)).param("high", up.highMaxLevel()).param("medium", up.mediumMaxLevel())
-                .param("low", up.lowMaxLevel()).param("close", up.closeMaxLevel())
-                .query((rs, n) -> new Late(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5))).list();
-        for (Late f : late) {
-            boolean waiting = f.status().equals("NEW");
-            int level = f.level() + 1;
-            db.sql("UPDATE flag SET level = ?, ack_due_at = ?::timestamptz WHERE id = ?")
-                    .params(Arrays.asList(level, waiting ? at(timers.reviewDue(f.severity(), now)) : null, f.id())).update();
-            db.sql("""
-                    INSERT INTO flag_event (flag_id, actor, action, from_status, to_status, note, changes, at)
-                    VALUES (?, 'engine', 'ESCALATED', ?, ?, ?, ?::jsonb, ?)""")
-                    .params(f.id(), f.status(), f.status(), waiting ? "Review not started in time" : "Not closed in time",
-                            JsonText.of(mapper, Map.of("level", level)), at(now)).update();
-            queueAlerts(f.id(), level, f.area(), now);
-        }
-        return late.size();
+        return db.sql("""
+                WITH late AS (
+                  SELECT id, area_path, severity, status, level + 1 AS level FROM flag
+                  WHERE (status = 'NEW' AND ack_due_at <= :now
+                         AND level < CASE severity WHEN 'high' THEN :high WHEN 'medium' THEN :medium ELSE :low END)
+                     OR (status IN ('IN_REVIEW','VALIDATED','ACTION') AND close_due_at <= :now
+                         AND level < :close AND severity <> 'low')
+                  ORDER BY id FOR UPDATE),
+                moved AS (
+                  UPDATE flag f SET level = late.level, ack_due_at = CASE WHEN late.status = 'NEW' THEN
+                    CASE late.severity WHEN 'high' THEN :highDue::timestamptz WHEN 'medium' THEN :mediumDue::timestamptz ELSE :lowDue::timestamptz END END
+                  FROM late WHERE f.id = late.id),
+                noted AS (
+                  INSERT INTO flag_event (flag_id, actor, action, from_status, to_status, note, changes, at)
+                  SELECT id, 'engine', 'ESCALATED', status, status,
+                         CASE status WHEN 'NEW' THEN 'Review not started in time' ELSE 'Not closed in time' END,
+                         jsonb_build_object('level', level), :now FROM late ORDER BY id),
+                told AS (
+                  INSERT INTO outbox (flag_id, level, recipient, next_try_at)
+                  SELECT DISTINCT late.id, late.level, a.email, :now
+                  FROM late JOIN assignment a ON a.level > 1 AND starts_with(late.area_path, a.area_path)
+                  ON CONFLICT DO NOTHING)
+                SELECT count(*) FROM late""").param("now", at(now)).param("high", up.highMaxLevel()).param("medium", up.mediumMaxLevel())
+                .param("low", up.lowMaxLevel()).param("close", up.closeMaxLevel()).param("highDue", at(timers.reviewDue("high", now)))
+                .param("mediumDue", at(timers.reviewDue("medium", now))).param("lowDue", at(timers.reviewDue("low", now)))
+                .query(Integer.class).single();
     }
 
     static OffsetDateTime at(Instant t) {

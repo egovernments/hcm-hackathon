@@ -68,6 +68,7 @@ class QuestionApiTest {
     void load() {
         db.sql("TRUNCATE outbox, flag_event, flag, assignment, ai_insight, ai_run").update();
         MadeUpHistory.load(db);
+        db.sql("UPDATE flag SET level = 2").update(); // reported, so everyone above can ask about them
         db.sql("INSERT INTO assignment VALUES ('busy','d1/',2,'busy@example.org'), ('boss','d1/',3,'boss@example.org')").update();
         reset(model);
         when(model.isOn()).thenReturn(true);
@@ -287,6 +288,15 @@ class QuestionApiTest {
     }
 
     @Test
+    void whatIsNotReportedYetIsOnlyForTheFieldSupervisor() throws Exception {
+        aiChooses(Show.FLAGS, State.ANY, 0);
+        int all = count("starts_with(area_path, 'd1/b1/')"), one = db.sql("SELECT min(id) FROM flag WHERE starts_with(area_path, 'd1/b1/')").query(Integer.class).single();
+        db.sql("UPDATE flag SET level = 1 WHERE id <> ?").param(one).update();
+        ask("d", "flags").andExpect(jsonPath("$.Answer.total").value(1)).andExpect(jsonPath("$.Answer.flags[0].id").value(one));
+        ask("s1", "flags").andExpect(jsonPath("$.Answer.total").value(all));
+    }
+
+    @Test
     void areasAreComparedOneLevelDown() throws Exception {
         aiChooses(Show.SUBAREAS, State.ANY, 0);
         assertThat(names("d", Map.of("text", "compare my areas"))).containsExactlyInAnyOrder("d1/b1/", "d1/b2/");
@@ -328,7 +338,7 @@ class QuestionApiTest {
 
     @Test
     void whatToCheckFirstHasTheOrderOfTheFlagList() throws Exception {
-        db.sql("UPDATE flag SET ack_due_at = timestamptz '2026-01-17 10:00Z' + id * 37 % 101 * interval '1 minute', level = 1 + id % 3").update();
+        db.sql("UPDATE flag SET ack_due_at = timestamptz '2026-01-17 10:00Z' + id * 37 % 101 * interval '1 minute'").update();
         JsonNode list = DigitCalls.body(DigitCalls.call(mvc, "d", "aa", "/flag/v1/_search?limit=10&offset=0", "'Flag':{'status':['NEW','IN_REVIEW','VALIDATED','ACTION']}"));
         JsonNode first = DigitCalls.body(send("d", Map.of("readyMade", "FIRST"))).path("Answer");
         assertThat(first.path("flags")).hasSize(10);

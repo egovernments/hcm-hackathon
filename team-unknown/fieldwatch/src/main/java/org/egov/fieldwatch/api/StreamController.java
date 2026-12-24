@@ -30,7 +30,7 @@ class StreamController {
 
     @GetMapping(value = "/api/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "Stays open and tells which flags changed",
-            description = "One message for each flag in the user's areas that is created, escalated or updated. Load the flag with GET /api/flags/{id}. "
+            description = "One message for each flag the user can read that is created, reported (escalated) or updated. Load the flag with GET /api/flags/{id}. "
                     + "Ends when the user signs out. 503 when too many are open: refresh on a timer instead.")
     @ApiResponse(responseCode = "200", content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE, schema = @Schema(type = "string"),
             examples = @ExampleObject("event:flag\ndata:{\"id\":1042,\"change\":\"updated\",\"status\":\"IN_REVIEW\",\"row_version\":2}\n\n")))
