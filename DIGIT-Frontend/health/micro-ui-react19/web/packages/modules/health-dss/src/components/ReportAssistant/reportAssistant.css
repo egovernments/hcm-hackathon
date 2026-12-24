@@ -875,6 +875,7 @@
     top: var(--ra-under-tools);
     z-index: 1;
   }
+  .ra .ra-tile,
   .ra .ra-jobs :is(button, tr) {
     scroll-margin-top: calc(var(--ra-under-tools) + var(--ra-head, 0px) + 0.5rem);
   }
@@ -1237,20 +1238,16 @@
   color: #c84c0e;
   cursor: pointer;
 }
-/* In a narrow window the tabs share the width, two in a row on a phone, so that none is cut off. */
-@media (max-width: 900px) {
-  .ra .digit-tab {
-    flex-wrap: wrap;
-  }
+/* On a phone the two tabs share the width, so the second one is not cut off. */
+@media (max-width: 640px) {
+  .ra .digit-tab,
+  .ra .digit-tab-item,
   .ra .digit-tab-list {
-    flex: 1 1 8.5rem;
+    width: 100%;
     min-width: 0;
   }
-  .ra-tabs .digit-tab .digit-tab-list .digit-tab-item {
-    width: 100%;
-    /* DIGIT writes the width of the widest name on every tab. */
-    min-width: 0 !important;
-    padding: 0.75rem 0.5rem;
+  .ra .digit-tab-item {
+    flex: 1;
   }
   .ra .ra-tabs .digit-tab .digit-tab-list .digit-tab-item .digit-tab-label {
     white-space: normal;

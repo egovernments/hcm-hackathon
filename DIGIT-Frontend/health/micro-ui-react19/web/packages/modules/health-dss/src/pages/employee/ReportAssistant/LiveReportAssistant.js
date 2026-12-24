@@ -32,7 +32,6 @@ import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAss
 import { NO_RUNS, readRows, refreshRuns } from "../../../services/reportAssistant/pages";
 import { createReportClient, session } from "../../../services/reportAssistant/reportService";
 import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
-import { LIVE_TABS } from "../../../services/reportAssistant/tabs";
 
 const RUN_POLL_MS = 3000;
 const COVERAGE = "COVERAGE_BY_BOUNDARY";
@@ -239,10 +238,6 @@ const Campaign = ({ client: service, context, contexts, heading, onCampaign, ope
     setTab(name);
     setNotice("");
   };
-  const openCreate = () => {
-    focusTab("create");
-    open("create");
-  };
 
   return (
     <>
@@ -286,7 +281,7 @@ const Campaign = ({ client: service, context, contexts, heading, onCampaign, ope
         onOpen={choose}
         onDismissed={(id) => setDismissed((all) => [...all, id])}
       />
-      <AssistantTabs tabs={LIVE_TABS} active={tab} onOpen={open} />
+      <AssistantTabs active={tab} onOpen={open} />
       {tab === "reports" && (
         <>
           <ErrorNote error={reports.error} onRetry={reports.reload} />
@@ -307,15 +302,16 @@ const Campaign = ({ client: service, context, contexts, heading, onCampaign, ope
             counts={counts}
             onMore={reports.data?.read < reports.data?.total && !reports.error ? loadMore : undefined}
             onAction={onAction}
-            onCreate={openCreate}
+            onCreate={() => {
+              focusTab("create");
+              open("create");
+            }}
             suggestions={chatChoices.slice(0, 3)}
             onPick={(item) => choose(item.code)}
           />
         </>
       )}
-      {tab !== "reports" && (
-        <TemplateList tab={tab} templates={templates} canShare={context.features.includes("SHARE")} onChoose={choose} onCreate={openCreate} />
-      )}
+      {tab === "create" && <TemplateList templates={templates} canShare={context.features.includes("SHARE")} onChoose={choose} />}
       <ChatLauncher
         choices={chatChoices}
         ready={chatChoices.length > 0}

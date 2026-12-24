@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { RA } from "../../configs/reportAssistant/keys";
-import { applyPatch, buildSpec, invalidSpecText, labelOf, readable, rerunSpec, rowLimitOf, runnable, withColumns } from "./reportSpec";
+import { applyPatch, buildSpec, invalidSpecText, labelOf, readable, rerunSpec, rowLimitOf, runnable, templateGroup, withColumns } from "./reportSpec";
 
 const template = { code: "COVERAGE", sheets: [{ key: "a", columns: ["x", "y", "z"] }] };
 const base = { tenantId: "demo", contextId: "c", template, format: "XLSX", locale: "en_IN" };
@@ -100,4 +100,14 @@ test("a rejected report says what to change", () => {
   expect(invalidSpecText({ field: "sheets[0].columns" })).toBe(RA.ERR_NEEDS_CYCLE);
   expect(invalidSpecText({ field: "sheets[0].columns[2]" })).toBe(RA.ERR_CHOICES);
   expect(invalidSpecText()).toBe(RA.ERR_CHOICES);
+});
+
+test("a template is in the group of its visibility, and one of an unknown visibility is not lost", () => {
+  expect(["SYSTEM", "USER", "TEAM", "NEW_KIND", undefined].map((visibility) => templateGroup({ visibility }))).toEqual([
+    "SYSTEM",
+    "USER",
+    "TEAM",
+    "SYSTEM",
+    "SYSTEM",
+  ]);
 });
