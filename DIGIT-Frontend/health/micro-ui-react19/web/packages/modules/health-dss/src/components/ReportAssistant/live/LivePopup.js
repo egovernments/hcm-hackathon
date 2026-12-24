@@ -38,9 +38,17 @@ const Workspace = ({ client, context, template, report, areas, findings, choice,
   const base = runnable(template);
   const flow = thread?.chat.steps.flow;
   const talked = flow?.choices && flow.spec.templateCode === base.code ? flow : null;
+  const [format, setFormat] = useState("");
+  const columnsSaid = useRef("");
   useEffect(() => {
     if (!talked) return;
-    const { answers: said, rest: others, kept: more } = forTags(talked, t);
+    const { answers: said, rest: others, kept: more, columns: named, format: type } = forTags(talked, t);
+    setFormat(type.toLowerCase());
+    // A box ticked here stays, unless the thread itself changed the columns.
+    if (named && named.join() !== columnsSaid.current) {
+      columnsSaid.current = named.join();
+      setColumns(named);
+    }
     adopt(said);
     setRest((current) => ({ ...current, ...others }));
     setKept(more);
@@ -124,6 +132,7 @@ const Workspace = ({ client, context, template, report, areas, findings, choice,
         columnName={conversation.labelOf}
         waiting={needsDates || Boolean(wrongChoice(rest))}
         choices={choices}
+        initialFormat={format}
         controls={
           // The thread asks for these while it has the word.
           !flow && (
@@ -171,7 +180,15 @@ const LivePopup = ({
   // An older error of the shared chat is not about this report.
   const [asked, setAsked] = useState(false);
   const previewed = lastPreview(lines);
-  const name = (previewed && choices.find(({ code }) => code === previewed.preview.spec.templateCode)?.name) || choice.name;
+  // The report the thread went over to, such as the totals of a list.
+  const [other, setOther] = useState("");
+  const { flow } = chat.steps;
+  useEffect(() => {
+    if (flow?.choices) setOther(flow.picked.some(({ from }) => from) ? flow.spec.templateCode : "");
+  }, [flow]);
+  const nameOf = (wanted) => choices.find(({ code }) => code === wanted)?.name;
+  const name = (previewed && nameOf(previewed.preview.spec.templateCode)) || (other && nameOf(other)) || choice.name;
+  const shownCode = other || choice.code;
   const thread = context.features.includes("CHAT") && {
     id: "report-message",
     client,
@@ -197,9 +214,9 @@ const LivePopup = ({
   const loaded = useLoad(
     useCallback(async () => {
       const criteria = { tenantId: context.tenantId, contextId: context.contextId, locale };
-      const [{ template }, areas] = await Promise.all([client.template(context.tenantId, choice.code), loadAreas(client, criteria)]);
+      const [{ template }, areas] = await Promise.all([client.template(context.tenantId, shownCode), loadAreas(client, criteria)]);
       return { template, areas, findings: await findingsFor(client, criteria, template) };
-    }, [client, context, choice.code, locale]),
+    }, [client, context, shownCode, locale]),
   );
 
   const { setClosedPreview } = chat;
@@ -246,6 +263,7 @@ const LivePopup = ({
       {!previewed && <ErrorNote error={loaded.error} onRetry={loaded.reload} />}
       {!previewed && loaded.data && (
         <Workspace
+          key={loaded.data.template.code}
           client={client}
           context={context}
           template={loaded.data.template}

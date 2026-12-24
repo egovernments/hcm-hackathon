@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button } from "@egovernments/digit-ui-components";
@@ -37,6 +37,12 @@ const DeliveryPanel = ({
 }) => {
   const { t, i18n } = useTranslation();
   const [format, setFormat] = useState(formats.includes(initialFormat) ? initialFormat : "");
+  // The chat beside this panel may ask for the file type later.
+  useEffect(() => {
+    if (formats.includes(initialFormat)) setFormat(initialFormat);
+    // The list of formats is a new one each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFormat]);
   const [scheduling, setScheduling] = useState(Boolean(initialSchedule));
   const tooLong = rows > pdfLimit;
   // A filter change can make the report too long for the format already picked.
