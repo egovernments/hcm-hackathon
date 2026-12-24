@@ -1,0 +1,129 @@
+// The match panel's words and shapes, worked out from a /match answer with no page involved.
+// Every number shown is one the service returned; nothing is measured again here.
+
+const KINDS = { 1: "first", 2: "second", 3: "both" };
+
+export const BANDS = {
+  same: { label: "Same", meaning: (answer) => `${answer.sameFrom} or above` },
+  close: { label: "Close", meaning: (answer) => `${answer.reviewFrom} up to ${answer.sameFrom}` },
+  weak: { label: "Weak", meaning: (answer) => `below ${answer.reviewFrom}` },
+};
+
+// Reasons the service gives for a place it could not measure, in words for a planner.
+const REASONS = {
+  "it has no geometry": "no shape is drawn for it on this map",
+  "its drawn area is empty": "the shape drawn for it has no area",
+  "it is drawn as a point, and no drawn place on another side holds it": "it is drawn as a point, not an area, and no place of another map holds it",
+};
+
+export const count = (number) => number.toLocaleString("en-US");
+export const far = (metres) => (metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`);
+const percent = (share) => `${Math.round(share * 100)}%`;
+const mapName = (config, hierarchyType) => {
+  const found = [config.reference, ...config.others].find((map) => map.hierarchyType === hierarchyType);
+  return found ? found.name : hierarchyType;
+};
+
+// The request for the maps ticked: the reference first, then the others in the seed's order.
+export function matchBody(config, ticked) {
+  const others = config.others.filter((map) => ticked.includes(map.hierarchyType));
+  const sides = [config.reference, ...others].map((map) => ({ hierarchyType: map.hierarchyType }));
+  return { tenantId: config.tenantId, sides, includeMatrix: true };
+}
+
+// The picture the service returns, as runs of equal squares along each row, so the page
+// draws a few rectangles and not hundreds. Squares in neither shape are left out.
+export function pictureRuns(matrix) {
+  const runs = [];
+  (matrix || []).forEach((line, row) => {
+    let start = 0;
+    while (start < line.length) {
+      let end = start + 1;
+      while (end < line.length && line[end] === line[start]) end += 1;
+      if (KINDS[line[start]]) runs.push({ row, start, length: end - start, kind: KINDS[line[start]] });
+      start = end;
+    }
+  });
+  return { columns: matrix && matrix.length ? matrix[0].length : 0, rows: (matrix || []).length, runs };
+}
+
+export function arithmetic(row) {
+  return `${count(row.cellsInBoth)} cells in both ÷ ${count(row.cellsInEither)} in either = ${row.confidence.toFixed(2)}`;
+}
+
+export function sharesLine(row) {
+  const [a, b] = [row.boundaryCode, row.similarBoundaryCode];
+  return `${percent(row.shareOfFirstInSecond)} of ${a} lies inside ${b}, and ${percent(row.shareOfSecondInFirst)} of ${b} inside ${a}.`;
+}
+
+export function distanceLine(row) {
+  return row.distanceMetres === null || row.distanceMetres === undefined ? "" : `Their centres are ${far(row.distanceMetres)} apart.`;
+}
+
+// What the picture shows, for someone who cannot see it: the same numbers as beside it.
+export function pictureText(row) {
+  const [a, b] = [row.boundaryCode, row.similarBoundaryCode];
+  return `${a} and ${b} drawn over each other on one grid. ${arithmetic(row)}. ${sharesLine(row)}`;
+}
+
+function partner(row, answer) {
+  const base = { code: row.similarBoundaryCode, basis: row.basis, distance: distanceLine(row) };
+  if (row.basis === "distance only") {
+    return { ...base, note: `${row.note}.` };
+  }
+  const band = { key: row.band, label: BANDS[row.band].label, meaning: BANDS[row.band].meaning(answer) };
+  if (row.basis === "same code") {
+    return { ...base, band, note: "The same boundary is on both maps, under one code." };
+  }
+  if (!row.cellsInEither) {
+    return { ...base, band, note: "The two shapes do not overlap at all." };
+  }
+  return { ...base, band, arithmetic: arithmetic(row), shares: sharesLine(row), picture: pictureRuns(row.matrix), pictureText: pictureText(row) };
+}
+
+function groupLine(group, maps) {
+  if (!group || maps < 3) return "";
+  const on = group.members.length;
+  if (on < maps) return `On ${on} of the ${maps} maps only, so there is no figure across all of them.`;
+  if (group.cellsInAny === null) return `Across all ${maps} maps: the same boundary on each.`;
+  return `Across all ${maps} maps: ${count(group.cellsInAll)} cells in all ÷ ${count(group.cellsInAny)} in any = ${group.confidence.toFixed(2)} (${BANDS[group.band].label.toLowerCase()}).`;
+}
+
+// One card per place of the reference map: its partners on each other map, in map order.
+export function matchCards(answer, config) {
+  const [reference, ...others] = answer.sides;
+  const unmeasured = new Map(reference.notMeasured.map((item) => [item.boundaryCode, item.reason]));
+  const codes = [...new Set([...answer.groups.map((group) => group.boundaryCode), ...answer.pairs.map((row) => row.boundaryCode), ...unmeasured.keys(), ...reference.unmatched])].sort();
+  return codes.map((code) => {
+    const maps = others.map((side) => {
+      const name = mapName(config, side.hierarchyType);
+      const rows = answer.pairs.filter((row) => row.side === side.side && row.boundaryCode === code);
+      const overlapping = rows.filter((row) => row.basis === "shape overlap" && row.confidence > 0);
+      const split = overlapping.length > 1 ? `${code} is one ${config.placeNoun || "village"} on the ${mapName(config, reference.hierarchyType)} and ${overlapping.length} on the ${name}: ${overlapping.map((row) => row.similarBoundaryCode).join(" and ")}. They are not joined here. A person has to decide.` : "";
+      return { name, partners: rows.map((row) => partner(row, answer)), split, none: rows.length ? "" : `No partner on the ${name}.` };
+    });
+    const reason = unmeasured.get(code);
+    const why = reason ? `${code} could not be measured: ${REASONS[reason] || reason}.` : "";
+    const group = answer.groups.find((item) => item.boundaryCode === code);
+    return { code, map: mapName(config, reference.hierarchyType), maps: why ? [] : maps, why, group: groupLine(group, answer.sides.length) };
+  });
+}
+
+// Places of the other maps that are in no pair, so that nothing on a map goes unmentioned.
+export function leftOver(answer, config) {
+  return answer.sides.slice(1).flatMap((side) => {
+    const name = mapName(config, side.hierarchyType);
+    const alone = side.unmatched.map((code) => `${code} on the ${name} overlaps no ${config.placeNoun || "village"} of the ${mapName(config, answer.sides[0].hierarchyType)}.`);
+    const unmeasured = side.notMeasured.map((item) => `${item.boundaryCode} on the ${name} could not be measured: ${REASONS[item.reason] || item.reason}.`);
+    return [...alone, ...unmeasured];
+  });
+}
+
+// The summary one sentence at a time, so a long one reads as a short list.
+export function sentences(summary) {
+  return (summary.match(/[^.]+(?:\.\d[^.]*)*\.(?=\s|$)/g) || [summary]).map((sentence) => sentence.trim());
+}
+
+export function villagesText(answer) {
+  return JSON.stringify(answer.villages, null, 2);
+}
