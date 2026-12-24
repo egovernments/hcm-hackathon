@@ -71,10 +71,11 @@ async function call(req, base, path, { method = "GET", body, raw } = {}) {
   catch { throw new No(502, "SERVICE_DOWN", base === SHARE ? "The service that keeps reports and schedules can't be reached just now. Try again in a minute." : "The reports app can't be reached just now. Try again in a minute."); }
   if (r.ok && raw) return Buffer.from(await r.arrayBuffer());
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new No(r.status, j.error?.code ?? "FAILED", j.error?.message ?? (typeof j.error === "string" ? j.error : "That didn't work. Try again."));
+  if (!r.ok) throw Object.assign(new No(r.status, j.error?.code ?? "FAILED", j.error?.message ?? (typeof j.error === "string" ? j.error : "That didn't work. Try again.")), Array.isArray(j.error?.texts ?? j.texts) && { texts: j.error?.texts ?? j.texts });
   return j;
 }
-const share = (req, path, o) => call(req, SHARE, path, o);
+/** `typedOk`: the texts with a number of their own that the writer said yes to, word for word. The sharing service asks for them before others can read them. */
+const share = (req, path, o) => call(req, SHARE, path, o?.body && Array.isArray(req.said?.typedOk) && /^\/(reports|shares|schedules)(\/[\w-]+)?$/.test(path) ? { ...o, body: { ...o.body, typedOk: req.said.typedOk } } : o);
 async function body(req) { if (req.said) return req.said; const l = []; let n = 0; for await (const c of req) { n += c.length; if (n > 3e6) throw new No(413, "TOO_LARGE", "This report is too large."); l.push(c); } let b; try { b = JSON.parse(Buffer.concat(l).toString() || "{}"); } catch { throw new No(400, "BAD_REQUEST", "That request can't be read."); } note(req, b); return (req.said = b); }
 
 // ---- what this person may do here
@@ -406,6 +407,6 @@ createServer(async (req, res) => {
   } catch (e) {
     if (res.headersSent) return res.destroy();
     if (!(e instanceof No)) console.error("console:", p, e.message);
-    json(res, e.status ?? 500, { error: { code: e.code ?? "FAILED", message: e instanceof No ? e.message : "Something went wrong here. Try again." }, ...(e.saved && { saved: e.saved }) });
+    json(res, e.status ?? 500, { error: { code: e.code ?? "FAILED", message: e instanceof No ? e.message : "Something went wrong here. Try again." }, ...(e.saved && { saved: e.saved }), ...(e.texts && { texts: e.texts }) });
   }
 }).listen(Number(PORT), HOST, () => console.log(`Report setup on ${PUBLIC}, sign-in: ${SIGN_IN}`));

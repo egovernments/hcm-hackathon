@@ -1,3 +1,4 @@
+import { askFirst } from "./ask.ts";
 import { signal } from "@preact/signals";
 import { credentials, people, signedIn, switchTo } from "../../app/src/access.ts";
 import type { Section, Spec } from "../../app/src/types";
@@ -16,16 +17,16 @@ export type Saved = { id: string; version: number };
 
 /** `soon`: nobody said no, something only can't be reached just now. */
 export class Refused extends Error { constructor(m: string, public code: string, public saved?: Saved, public soon = false) { super(m); }
-  /** Set by whoever really asks again by itself, so that the page says so only then. */ asksAgain = false; }
+  /** Set by whoever really asks again by itself, so that the page says so only then. */ asksAgain = false; /** Texts with a number somebody typed, which others are about to read. */ texts?: { at: string; text: string }[]; }
 export async function api(path: string, body?: unknown, signal?: AbortSignal) {
   let r: Response;
   try { r = await fetch("/api/" + path, { method: body === undefined ? "GET" : "POST", signal, headers: { ...credentials(), ...(signedIn.value && { "x-page-person": people.value[0]!.id }), ...(body !== undefined && { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) }); }
   catch (e) { if ((e as Error).name === "AbortError") throw e; throw new Refused("You seem to be offline. Try again when you are connected.", "OFFLINE", undefined, true); }
   if (r.ok) return r;
-  const j = await r.json().catch(() => ({})); if (AWAY.includes(j.error?.code)) away.value = true; if (signedIn.value && (r.status === 401 || j.error?.code === "OTHER_PERSON")) void whoNow(); const soon = [502, 503, 504].includes(r.status); throw new Refused(j.error?.message ?? (soon ? "This can't be reached just now." : "That didn't work. Try again."), j.error?.code ?? "FAILED", j.saved, soon);
+  const j = await r.json().catch(() => ({})); if (AWAY.includes(j.error?.code)) away.value = true; if (signedIn.value && (r.status === 401 || j.error?.code === "OTHER_PERSON")) void whoNow(); const soon = [502, 503, 504].includes(r.status); const no = new Refused(j.error?.message ?? (soon ? "This can't be reached just now." : "That didn't work. Try again."), j.error?.code ?? "FAILED", j.saved, soon); if (Array.isArray(j.texts)) no.texts = j.texts; throw no;
 }
 export const get = async <T,>(path: string, signal?: AbortSignal) => (await api(path, undefined, signal)).json() as Promise<T>;
-export const post = async <T,>(path: string, body: unknown, signal?: AbortSignal) => (await api(path, body, signal)).json() as Promise<T>;
+export const post = <T,>(path: string, body: unknown, signal?: AbortSignal) => askFirst(async (b) => (await api(path, b, signal)).json() as Promise<T>, body, (words) => confirm(words));
 
 export const canSignIn = signal(false);
 /** Opened on the public name: the sign-in and the test inbox have only private addresses, so they are not linked there. */
