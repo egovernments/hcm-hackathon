@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../api/client";
 import { collectApi } from "../../api/collect";
 import type { Candidate, Collection } from "../../api/collectTypes";
 import { LAYOUT, makeAnswer, makeArea, makeCollection, makeForm, OFFERED } from "../../test/collectFixtures";
-import { makePlan, makeSummary } from "../../test/fixtures";
+import { makePlan, makeRate, makeSummary } from "../../test/fixtures";
 import { AnswersStep } from "./AnswersStep";
 import { FormStep } from "./FormStep";
 
@@ -312,11 +313,20 @@ describe("the answers", () => {
     expect(window.location.hash).toBe("#/p/mp_test/answers?area=ca_a");
   });
 
-  it("makes the plan and opens it", async () => {
+  it("checks the figures once, then makes the first plan and opens it", async () => {
+    const rates = vi.spyOn(api, "rates").mockResolvedValue([makeRate("agent_day_cost", 6)]);
     load(makeCollection({ areas: [makeArea({ ...sent, state: "accepted" }), makeArea({ id: "ca_b" })] }));
     const build = vi.spyOn(collectApi, "build").mockResolvedValue(makeSummary({}));
     const { onChange } = showAnswers();
     expect(await screen.findByText(/the other 1 are marked as missing/)).toBeInTheDocument();
+    expect(rates).not.toHaveBeenCalled();
+    await userEvent.click(button("Build my first plan"));
+    expect(await screen.findByRole("heading", { name: "Check the figures" })).toBeInTheDocument();
+    await userEvent.click(button("Not yet, back to the answers"));
+    expect(screen.queryByRole("heading", { name: "Check the figures" })).toBeNull();
+    await userEvent.click(button("Build my first plan"));
+    await screen.findByRole("heading", { name: "Check the figures" });
+    expect(build).not.toHaveBeenCalled();
     await userEvent.click(button("Build my first plan"));
     expect(build).toHaveBeenCalledWith(PLAN.id);
     expect(onChange).toHaveBeenCalledOnce();
@@ -327,7 +337,9 @@ describe("the answers", () => {
     load(makeCollection({ areas: [makeArea({ ...sent, state: "accepted" })] }));
     showAnswers(undefined, makePlan({ data_source: "collect" }));
     expect(await screen.findByText("1 accepted answer not in the plan yet.")).toBeInTheDocument();
-    expect(button("Make the plan again")).toBeEnabled();
+    const build = vi.spyOn(collectApi, "build").mockResolvedValue(makeSummary({}));
+    await userEvent.click(button("Make the plan again")); // the figures were checked before the first plan
+    expect(build).toHaveBeenCalledWith(PLAN.id);
   });
 
   it("points out a site at 0 km from the depot", async () => {

@@ -7,6 +7,7 @@ import type { CollectArea, Collection } from "../../api/collectTypes";
 import type { Microplan } from "../../api/types";
 import { CopyButton } from "../../components/CopyButton";
 import { ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
+import { Working } from "../../components/Working";
 import {
   allMessages,
   GROUPS,
@@ -19,6 +20,7 @@ import {
 } from "../../lib/collect";
 import { plural } from "../../labels";
 import { go } from "../../route";
+import { CheckFigures } from "../CheckFigures";
 import { AnswerReview } from "./AnswerReview";
 import { AreaPanel } from "./AreaPanel";
 import { AreasMap } from "./AreasMap";
@@ -86,6 +88,9 @@ function Overview({
 }) {
   const { areas } = collection;
   const { nobody } = progressOf(areas);
+  const hasPlan = plan.status === "issue_review" || plan.status === "final";
+  const making = useBuild(plan, onChange);
+  const [checksFigures, setChecksFigures] = useState(false); // once, before the first plan
   const outlines = useLoad(() => collectApi.map(plan.id), [plan.id]);
   const loadedFacts = useLoad(() => collectApi.facts(plan.id), [plan.id]);
   // Who could answer changes when somebody says "not my area", so it is asked again then.
@@ -117,8 +122,25 @@ function Overview({
             <DeadlineLine deadline={collection.deadline} onChange={() => setAskDay(true)} />
           )}
         </div>
-        <Build plan={plan} areas={areas} onChange={onChange} />
+        {!checksFigures && (
+          <Build
+            {...{ plan, areas, hasPlan }}
+            busy={making.busy}
+            onBuild={() => (hasPlan ? void making.build() : setChecksFigures(true))}
+          />
+        )}
       </div>
+      {checksFigures ? (
+        <div className="spaced">
+          <CheckFigures plan={plan} onBuild={making.build} building={making.busy} />
+          <button className="q" disabled={making.busy} onClick={() => setChecksFigures(false)}>
+            Not yet, back to the answers
+          </button>
+        </div>
+      ) : (
+        making.busy && <Working title="Making the plan again…" detail="That can take up to a minute." />
+      )}
+      <ErrorNote error={making.error} />
       {whatIsMissing(collection) === "form" ? (
         <div className="spaced">
           <NobodyCanAnswer plan={plan} collection={collection} />
@@ -201,17 +223,33 @@ function Overview({
   );
 }
 
-/** Makes the plan from what is accepted, and says what that means now. */
-function Build({ plan, areas, onChange }: { plan: Microplan; areas: CollectArea[]; onChange: () => Promise<void> }) {
-  const action = useAction();
-  const { accepted, notInPlan } = progressOf(areas);
-  const hasPlan = plan.status === "issue_review" || plan.status === "final";
+/** Makes the plan from what is accepted, and opens it. */
+function useBuild(plan: Microplan, onChange: () => Promise<void>) {
+  const { busy, error, run } = useAction();
   const build = async () => {
-    const done = await action.run(() => collectApi.build(plan.id));
+    const done = await run(() => collectApi.build(plan.id));
     if (!done) return;
     await onChange();
     go({ page: "plan", id: plan.id, step: "plan" });
   };
+  return { busy, error, build };
+}
+
+/** The button for the plan, and what it means now. */
+function Build({
+  plan,
+  areas,
+  hasPlan,
+  busy,
+  onBuild,
+}: {
+  plan: Microplan;
+  areas: CollectArea[];
+  hasPlan: boolean;
+  busy: boolean;
+  onBuild: () => void;
+}) {
+  const { accepted, notInPlan } = progressOf(areas);
   const missing = areas.length - accepted;
   const say = (): string => {
     if (plan.status === "final") return "The plan is final. Open it again on the Final plan page to add more answers.";
@@ -225,13 +263,12 @@ function Build({ plan, areas, onChange }: { plan: Microplan; areas: CollectArea[
     <div className="build">
       <button
         className={!hasPlan || notInPlan ? "b" : "s"}
-        disabled={accepted === 0 || plan.status === "final" || action.busy}
-        onClick={() => void build()}
+        disabled={accepted === 0 || plan.status === "final" || busy}
+        onClick={onBuild}
       >
-        {action.busy ? "Making the plan…" : hasPlan ? "Make the plan again" : "Build my first plan"}
+        {busy ? "Making the plan…" : hasPlan ? "Make the plan again" : "Build my first plan"}
       </button>
       <p className="muted small flush">{say()}</p>
-      <ErrorNote error={action.error} />
     </div>
   );
 }
