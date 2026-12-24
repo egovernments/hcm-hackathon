@@ -42,6 +42,13 @@
 #sps-tree :focus-visible,#sps-more :focus-visible{outline:3px solid var(--accent,#F58522);outline-offset:1px}
 #sps-more{margin:14px 14px 0 0;padding-top:12px;border-top:1px solid var(--line,#D3DAE6);display:grid;gap:7px;font-size:14px}
 #sps-more a{color:var(--ink,#1A2550)}
+#sps-clock{margin:14px 14px 0 0;padding:10px 12px;border:1px dashed var(--line,#D3DAE6);border-radius:6px;display:grid;gap:6px;font-size:13px;color:var(--muted,#505A5F)}
+#sps-clock b{color:var(--ink,#1A2550)}
+#sps-clock button{justify-self:start;font:inherit;cursor:pointer}
+#sps-clock #sps-nextday{padding:5px 12px;border:1px solid var(--ink,#1A2550);border-radius:4px;background:#fff;color:var(--ink,#1A2550);font-weight:700}
+#sps-clock #sps-backday{padding:0;border:0;background:none;color:var(--ink,#1A2550);text-decoration:underline}
+#sps-clock :focus-visible{outline:3px solid var(--accent,#F58522);outline-offset:1px}
+#sps-clocknote:empty{display:none}
 #sps-more a.on{font-weight:700}
 #sps-rail #sps-nav{display:grid!important;gap:7px!important;padding:0!important;margin:0!important;border:0!important;background:none!important;border-radius:0!important;font:400 14px/1.4 "DM Sans","Segoe UI",system-ui,sans-serif!important}
 #sps-rail #sps-nav a{padding:0!important;background:none!important;color:var(--ink,#1A2550)!important;text-decoration:underline!important;border-radius:0!important}
@@ -92,6 +99,18 @@
 .sps-chg{animation:sps-mark 1.6s ease-out both}
 @media(prefers-reduced-motion:reduce){.sps-in,.sps-chg{animation:none}}
 @media(max-width:900px){.sps-shell{grid-template-columns:1fr}#sps-rail{border-right:0;border-bottom:1px solid var(--line,#D3DAE6);padding-right:16px}}
+#sps-menu{display:none}
+@media(max-width:900px){
+#sps-rail{padding-top:12px;padding-bottom:12px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 12px}
+#sps-rail>*{grid-column:1/-1}
+#sps-rail>#sps-camp{grid-column:1;margin:0}
+#sps-menu{display:block;grid-column:2;min-height:44px;padding:8px 14px;border:1px solid var(--ink,#1A2550);border-radius:6px;background:#fff;color:var(--ink,#1A2550);font:700 14px/1.2 "DM Sans","Segoe UI",system-ui,sans-serif;cursor:pointer}
+#sps-menu::after{content:" \25BE"}
+#sps-menu[aria-expanded="true"]::after{content:" \25B4"}
+#sps-menu:focus-visible{outline:3px solid var(--accent,#F58522);outline-offset:1px}
+#sps-rail.shut>#sps-tree,#sps-rail.shut>#sps-more,#sps-rail.shut>#sps-clock,#sps-rail.shut>#sps-pick,#sps-rail.shut>#sps-picklabel{display:none}
+#sps-rail:not(.shut)>#sps-tree{margin-top:12px}
+}
 /* on the pages beside the screen the menu has the days, so the page's own row of day buttons goes */
 .sps-page nav.days,.sps-page .days{display:none}
 
@@ -180,3 +199,4 @@
 #sps-inbox .sps-tag{display:none}
 .sps-shell .arr{color:#B3401A;font-weight:600}
 #sps-tree .sps-node[hidden]{display:none!important}
+@media(max-width:600px){.topbar{flex-wrap:wrap;padding:10px 16px!important}.topbar .crumb{flex:1 0 100%}}

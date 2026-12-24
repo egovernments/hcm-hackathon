@@ -33,7 +33,30 @@
     sheet.append(host);
   }
   const camp = el('p', {id: 'sps-camp', textContent: 'Campaign'}), tree = el('div', {id: 'sps-tree'}), more = el('div', {id: 'sps-more'});
-  rail.append(camp, tree, more);
+  // On a phone the menu is shut, so the headline and the work come first; one button opens it.
+  const fold = el('button', {type: 'button', id: 'sps-menu', textContent: 'Days and pages'});
+  fold.setAttribute('aria-expanded', 'false');
+  fold.onclick = () => fold.setAttribute('aria-expanded', String(!rail.classList.toggle('shut')));
+  rail.classList.add('shut');
+  rail.append(camp, fold, tree, more);
+  // A demonstration on a campaign that is over: today can be moved to the next campaign day and back. The service says when this is allowed.
+  if (location.protocol.startsWith('http')) {
+    const at = ROOT + (CAMP ? 'api/c/' + CAMP + '/' : 'api/') + 'campaign/clock';
+    fetch(at).then((r) => r.ok ? r.json() : null).then((k) => {
+      if (!k || !k.can_move) return;
+      const last = Math.max(...k.days), note = el('span', {id: 'sps-clocknote'}), box = el('div', {id: 'sps-clock'});
+      note.setAttribute('role', 'status');
+      const move = (day) => fetch(at, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(day == null ? {} : {day})})
+        .then((r) => r.json().then((d) => { if (r.ok) location.href = href('./'); else note.textContent = d.error || 'The day was not moved.'; }))
+        .catch(() => { note.textContent = 'The day was not moved.'; });
+      const next = el('button', {type: 'button', id: 'sps-nextday', textContent: 'Go to Day ' + (k.today + 1), hidden: k.today >= last});
+      const back = el('button', {type: 'button', id: 'sps-backday', className: 'link', textContent: 'Back to Day ' + k.starts_at, hidden: !k.moved});
+      next.onclick = () => move(k.today + 1);
+      back.onclick = () => move(null);
+      box.append(el('b', {textContent: 'Demonstration'}), el('span', {textContent: 'Today is Day ' + k.today + ' of ' + last + (k.today >= last ? ', the last day.' : '.') + ' The campaign is over, so the day is moved by hand.'}), next, back, note);
+      more.after(box);
+    }).catch(() => {});
+  }
   // A campaign that runs in more than one health facility area: one list under the campaign's name to switch between them.
   // The data names an area by its boundary code, not by the facility, so the code is what is shown.
   if (location.protocol.startsWith('http')) fetch(ROOT + 'api/areas').then((r) => r.ok ? r.json() : null).then((d) => { // the areas of this campaign: everyone signed in may see and switch them
