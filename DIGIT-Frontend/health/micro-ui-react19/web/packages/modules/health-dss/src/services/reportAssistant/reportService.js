@@ -16,6 +16,12 @@ export class ReportError extends Error {
   }
 }
 
+/** The signed-in user, read at the time of each call so that a new token is used. */
+export const session = () => {
+  const user = window.Digit.UserService.getUser();
+  return { token: user?.access_token, user: user?.info };
+};
+
 /** Only what the service needs to know the caller: no names, phone numbers or e-mail. */
 const identity = (user) =>
   user && { uuid: user.uuid, tenantId: user.tenantId, roles: (user.roles || []).map(({ code, tenantId }) => ({ code, tenantId })) };
