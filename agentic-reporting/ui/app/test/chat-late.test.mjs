@@ -12,13 +12,13 @@ writeFileSync(join(dir, "app.json"), JSON.stringify({ client: "app", issuers: [{
 test("the connection is already gone when the answer starts: a late time-out stays without effect", async () => {
   const engine = http.createServer((q, r) => { r.writeHead(200, { "content-type": "application/json" }); r.write("{"); }); // starts to answer and never ends
   await new Promise((r) => engine.listen(0, "127.0.0.1", r)); process.env.CHAT = `http://127.0.0.1:${engine.address().port}`;
-  const real = AbortSignal.timeout, uncaught = [], open = [engine], seen = (e) => uncaught.push(e.name); AbortSignal.timeout = () => real.call(AbortSignal, 150); // the status limit of 6 seconds, shortened
+  const real = AbortSignal.timeout, uncaught = [], open = [engine], seen = (e) => uncaught.push(e.name), late = new AbortController(); AbortSignal.timeout = () => late.signal; // the status limit of 6 seconds runs out when this test says so, however busy the machine is
   process.on("uncaughtException", seen);
   try {
     const { chat } = await import("../server/chat.mjs"); let done, reached = false;
     const front = http.createServer((req, res) => { const start = res.flushHeaders; res.flushHeaders = function () { start.call(this); reached = true; this.destroy(); }; done = chat(req, res, "status"); });
     open.push(front); await new Promise((r) => front.listen(0, "127.0.0.1", r));
     await new Promise((r) => http.get(`http://127.0.0.1:${front.address().port}/`, (a) => { a.on("error", () => {}); a.on("close", r); a.resume(); }).on("error", r));
-    await done; await new Promise((r) => setTimeout(r, 400)); assert.ok(reached, "the answer had started"); assert.deepEqual(uncaught, []);
+    await done; assert.ok(reached, "the answer had started"); late.abort(new DOMException("too late", "TimeoutError")); await new Promise((r) => setTimeout(r, 100)); assert.deepEqual(uncaught, []);
   } finally { process.off("uncaughtException", seen); AbortSignal.timeout = real; for (const s of open) { s.close(); s.closeAllConnections(); } }
 });
