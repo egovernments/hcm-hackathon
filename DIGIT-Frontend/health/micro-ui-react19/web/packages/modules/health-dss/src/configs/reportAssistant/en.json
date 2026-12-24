@@ -254,7 +254,6 @@
   "HCM_RA_CONTINUE": "Continue",
   "HCM_RA_CHAT_OFF": "Chat is not available here. Use the tags to set up your report.",
   "HCM_RA_COL_FORMAT": "File type",
-  "HCM_RA_CHOOSE_FORMAT": "Which file type do you want?",
   "HCM_RA_FORMAT_HINT": "Choose a file type to continue.",
   "HCM_RA_RERUN_HINT": "Check the choices below, then run the report now or schedule it.",
   "HCM_RA_RERUN_WHEN": "When should it run?",

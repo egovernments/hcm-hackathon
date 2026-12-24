@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Creating a report always asks first
+- Fixed: "Create report" under an answer still created the report at once in the window of a template, and beside an open report in the chat. Every chat now opens the window with the area, cycle, dates and file type first.
+- Escape closes only the window on top.
+
 ### Summary in My reports
 - A finished report has a "Summary" button that opens the service's own summary under its row.
 

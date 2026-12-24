@@ -81,7 +81,7 @@ const LiveChat = ({
       onDone(await action(...args));
     };
   const pick = (wanted) => onPick(choices.find(({ code }) => code === wanted));
-  const thread = { chat: { ...chat, send }, previewed, context, locale, userId, onGenerate: thenClose(onGenerate), onSave, onOpenReport };
+  const thread = { chat: { ...chat, send }, previewed, context, locale, userId, onCheck: setChecking, onSave, onOpenReport };
 
   return (
     <div
@@ -140,7 +140,6 @@ const LiveChat = ({
         <ChatThread
           id="chat-message"
           {...thread}
-          onCheck={setChecking}
           onOpenPreview={() => chat.setClosedPreview("")}
           intro={
             <>

@@ -67,6 +67,13 @@ export const specOfButton = (action, message, { tenantId, contextId }, locale, f
   locale,
 });
 
+/** Carries out a button of the chat. None creates a report: `onCheck` has its choices checked in a window first. */
+export const runButton = (action, spec, { onCheck, onSave, onOpenReport }) => {
+  if (action.action === "GENERATE_REPORT") return onCheck(spec);
+  if (action.action === "SAVE_TEMPLATE") return onSave(spec);
+  return onOpenReport(action.ref);
+};
+
 /** Buttons this screen can carry out. Scheduling and sharing are not offered from the chat yet. */
 export const SUPPORTED_BUTTONS = ["GENERATE_REPORT", "SAVE_TEMPLATE", "OPEN_REPORT"];
 

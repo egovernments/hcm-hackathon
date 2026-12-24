@@ -22,7 +22,12 @@ const PreviewPopup = ({ title, subtitle, onClose, children }) => {
     };
   }, []);
   useEffect(() => {
-    const onKey = (event) => event.key === "Escape" && onClose();
+    const onKey = (event) => {
+      // Under another window this one is switched off, and that window has the key to itself.
+      if (event.key !== "Escape" || panel.current.closest("[inert]")) return;
+      event.stopImmediatePropagation();
+      onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);

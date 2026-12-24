@@ -3,8 +3,7 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
-import { formReply, formText, isComplete, specOfButton, SUPPORTED_BUTTONS } from "../../../services/reportAssistant/chat";
-import { FORMATS } from "../../../services/reportAssistant/files";
+import { formReply, formText, isComplete, runButton, specOfButton, SUPPORTED_BUTTONS } from "../../../services/reportAssistant/chat";
 import { labelOf } from "../../../services/reportAssistant/reportSpec";
 import Choices from "../Choices";
 import ErrorNote from "./ErrorNote";
@@ -58,14 +57,8 @@ const ChatForm = ({ action, disabled, userId, onSend }) => {
 };
 
 /** What the last reply offers: choices, forms and buttons. Older replies keep only their words. */
-const Actions = ({ message, disabled, userId, onReply, onButton, onCheck }) => {
+const Actions = ({ message, disabled, userId, onReply, onButton }) => {
   const { t } = useTranslation();
-  // The button that was pressed and still needs a file type.
-  const [asking, setAsking] = useState(null);
-  const question = useRef(null);
-  useEffect(() => {
-    question.current?.scrollIntoView({ block: "nearest" });
-  }, [asking]);
   const buttons = (message.actions || []).map((action, index) => {
     if (action.kind === "form") {
       return <ChatForm key={action.id} action={action} disabled={disabled} userId={userId} onSend={onReply} />;
@@ -89,12 +82,6 @@ const Actions = ({ message, disabled, userId, onReply, onButton, onCheck }) => {
     // A large report can only be created on purpose, and sometimes not at all.
     const large = action.action === "GENERATE_REPORT" ? message.preview?.advisory : null;
     if (large && !large.continueAllowed) return null;
-    const press = () => {
-      // An answer shows no report, so its choices are checked in a window first.
-      if (onCheck && action.action === "GENERATE_REPORT" && !message.preview) onCheck(action, message);
-      else if (action.formats?.length) setAsking(action);
-      else onButton(action, message);
-    };
     return (
       <Button
         // A reply's buttons have no id of their own and never change order.
@@ -104,29 +91,11 @@ const Actions = ({ message, disabled, userId, onReply, onButton, onCheck }) => {
         size="medium"
         label={large ? t(RA.CHAT_CREATE_ANYWAY) : labelOf(t, action.labelCode || action.action)}
         isDisabled={disabled}
-        onClick={press}
+        onClick={() => onButton(action, message)}
       />
     );
   });
-  return (
-    <>
-      {buttons}
-      {asking && (
-        <div className="ra-turn" ref={question}>
-          <p className="ra-bubble">{t(RA.CHOOSE_FORMAT)}</p>
-          <Choices
-            label={t(RA.FILE_TYPE)}
-            options={asking.formats.map((format) => ({ value: format, label: FORMATS[format.toLowerCase()] || format }))}
-            disabled={disabled}
-            onChoose={([{ value }]) => {
-              setAsking(null);
-              onButton(asking, message, value);
-            }}
-          />
-        </div>
-      )}
-    </>
-  );
+  return <>{buttons}</>;
 };
 
 const isQuestion = ({ kind }) => kind === "form" || kind === "choice";
@@ -134,7 +103,7 @@ const isQuestion = ({ kind }) => kind === "form" || kind === "choice";
 /**
  * The words of a chat, what its last reply offers, and the text box. `previewed` is the reply whose
  * report is on show: beside that report only its questions are asked, as the pane has the buttons.
- * `onCheck` opens a window for the report behind an answer; without it the report is created at once.
+ * A thread never creates a report: `onCheck` opens the window where the choices are checked first.
  */
 const ChatThread = ({
   id,
@@ -148,7 +117,6 @@ const ChatThread = ({
   intro,
   children,
   onCheck,
-  onGenerate,
   onSave,
   onOpenReport,
 }) => {
@@ -186,19 +154,15 @@ const ChatThread = ({
   /** An answered question disappears, and would take the keyboard's place with it. */
   const toBox = () => document.getElementById(id)?.focus();
 
-  const press = async (action, message, format) => {
-    if (format) toBox();
+  const press = async (action, message) => {
     clear();
     try {
-      const spec = specOfButton(action, message, context, locale, format);
-      // The button of a large report reads "create the full file anyway": pressing it is the acknowledgement.
-      if (action.action === "GENERATE_REPORT") await onGenerate(spec, Boolean(message.preview?.advisory));
-      if (action.action === "OPEN_REPORT") await onOpenReport(action.ref);
-      if (action.action === "SAVE_TEMPLATE") {
+      const save = async (spec) => {
         const code = message.preview?.spec?.templateCode;
         await onSave(code ? labelOf(t, `HCM_REPORT_${code}_TITLE`) : t(RA.TITLE), spec);
         setDone(t(RA.CHAT_SAVED));
-      }
+      };
+      await runButton(action, specOfButton(action, message, context, locale, action.formats?.[0]), { onCheck, onSave: save, onOpenReport });
     } catch (problem) {
       setFailure(problem);
     }
@@ -236,13 +200,6 @@ const ChatThread = ({
               send({ reply }, shown);
             }}
             onButton={press}
-            onCheck={
-              onCheck &&
-              ((action, message) => {
-                clear();
-                onCheck(specOfButton(action, message, context, locale, action.formats?.[0]));
-              })
-            }
           />
         )}
         {busy && <p role="status">{t(RA.LOADING)}</p>}
@@ -268,7 +225,6 @@ Actions.propTypes = {
   message: PropTypes.object.isRequired,
   onReply: PropTypes.func.isRequired,
   onButton: PropTypes.func.isRequired,
-  onCheck: PropTypes.func,
 };
 ChatThread.propTypes = {
   id: PropTypes.string.isRequired,
@@ -281,8 +237,7 @@ ChatThread.propTypes = {
   userId: PropTypes.string.isRequired,
   intro: PropTypes.node,
   children: PropTypes.node,
-  onCheck: PropTypes.func,
-  onGenerate: PropTypes.func.isRequired,
+  onCheck: PropTypes.func.isRequired,
   onSave: PropTypes.func.isRequired,
   onOpenReport: PropTypes.func.isRequired,
 };
