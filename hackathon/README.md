@@ -137,7 +137,7 @@ want to wire it into a hook of your own. Nobody will install one for you.
 | Reusability | 15 | a real call or import against an HCM/DIGIT service in your own code — a path containing "hcm" is not integration; settings externalised; no hardcoded environment URLs |
 | Commit quality | 10 | structured messages, focused commits, issue references |
 | Hygiene | 10 | no build output or huge files committed, work goes through a PR |
-| Steady progress | 10 | work spread across the event rather than one burst |
+| Steady progress | 10 | **7** for work spread across the event rather than one burst, measured in three-hour blocks from your first commit. **3** for how much of the team was in it: the share of your listed members who have committed, counted across every branch your team works on, not only the one named after you |
 
 **Red flags are not points.** A committed credential or real personal data
 raises a flag for a judge to review. Health campaign data must be synthetic.
@@ -179,6 +179,19 @@ measurable.** Rescaling put teams on different denominators — 89 out of 90 and
 comparable, and a quarter of the rubric going unmeasured still read as near
 perfect. Points that cannot be earned yet are simply not earned; nothing is
 deducted, so adopting CI remains purely additive.
+
+**Participation counts people, not commits.** Coverage alone could not tell
+one person working through the night from six people pacing themselves: one
+team covered twelve of thirteen blocks with a single member of four doing
+every commit, and outscored teams of seven. The denominator is everyone
+listed on the team, so leaving a `github: null` in place costs you -- filling
+it in is the fix, and it is your entry to edit.
+
+**Every branch your team works on counts, not only the scored one.** A member
+with 170 commits on a second branch had been recorded as having done nothing.
+Identity is matched on the commit author name, the email local part, and the
+login inside a GitHub noreply address; checked against GitHub's own
+`author.login` for all nine teams, it agrees on every one.
 
 **Not yet ranked.** A team needs 5 commits containing code. The agreed bar is
 "5 commits + 1 build"; the build half is not enforced because no team has CI
