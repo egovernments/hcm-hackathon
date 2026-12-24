@@ -786,11 +786,45 @@
 .ra .digit-tab-list:not(.active) .digit-tab-item .digit-tab-label {
   color: #505a5f;
 }
-.ra .digit-tab-main {
+.ra-tabs {
   margin-bottom: -1rem;
 }
+/* The shell scrolls sideways parts away with "hidden", which also stops anything inside it from being pinned. */
+.body-container:has(.ra-main) {
+  overflow: clip visible;
+}
+/* The tabs, then the filters, then the column names stay under the shell's top bar. The heights are measured. */
+.ra-main {
+  --ra-under-tabs: calc(var(--ra-bar, 0px) + var(--ra-tabs, 0px));
+  --ra-under-tools: calc(var(--ra-under-tabs) + var(--ra-tools, 0px));
+}
 .ra-tabs {
-  display: contents;
+  position: sticky;
+  top: var(--ra-bar, 0);
+  z-index: 3;
+  background: #eee;
+}
+.ra-panel :is(button, input, a, tr) {
+  scroll-margin-block: calc(var(--ra-under-tabs) + 0.5rem) 5rem;
+}
+/* On a phone or a very low window the rest would take the room the reports need. */
+@media (min-width: 641px) and (min-height: 30rem) {
+  .ra-main .ra-toolbar {
+    position: sticky;
+    top: var(--ra-under-tabs);
+    z-index: 2;
+    margin: -1.5rem -1.5rem 0;
+    padding: 1rem 1.5rem;
+    background: #fff;
+  }
+  .ra .ra-jobs th {
+    position: sticky;
+    top: var(--ra-under-tools);
+    z-index: 1;
+  }
+  .ra .ra-jobs :is(button, tr) {
+    scroll-margin-top: calc(var(--ra-under-tools) + var(--ra-head, 0px) + 0.5rem);
+  }
 }
 .ra .digit-tab-list:focus-visible {
   outline: 2px solid #0b4b66;

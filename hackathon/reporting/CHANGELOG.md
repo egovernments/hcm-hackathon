@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Pinned headers
+- The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
+
 ### More room for the reports
 - The title, campaign, dates, "Older reports" and notifications share one row, and "Needs attention" is one line that opens and closes. The browser remembers the choice.
 
