@@ -69,6 +69,8 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
     preview: (spec) => post("/reports/_preview", { spec }),
     create: (spec, idempotencyKey, acknowledgeLarge) => post("/reports/_create", { spec, idempotencyKey, acknowledgeLarge }),
     runs: (tenantId, contextId) => post("/reports/_search", { criteria: { tenantId, contextId, mine: true }, limit: 50 }),
+    /** One run the user may see: their own, or one shared with them. The service checks their areas. */
+    run: (tenantId, id) => post("/reports/_get", { tenantId, id }),
     cancel: (tenantId, id) => post("/reports/_cancel", { tenantId, id }),
     download: (tenantId, id) => post("/reports/_download", { tenantId, id }),
     /** `visibility` is USER for the user alone, or TEAM. */

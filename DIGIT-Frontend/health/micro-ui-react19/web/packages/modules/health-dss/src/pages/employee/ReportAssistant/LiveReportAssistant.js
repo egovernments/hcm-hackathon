@@ -24,7 +24,7 @@ import useDesktopPermission from "../../../hooks/reportAssistant/useDesktopPermi
 import useInbox, { useContexts } from "../../../hooks/reportAssistant/useInbox";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import usePolled from "../../../hooks/reportAssistant/usePolled";
-import { campaignLink, pickContext } from "../../../services/reportAssistant/campaign";
+import { campaignLink, findReport, pickContext, withOpened } from "../../../services/reportAssistant/campaign";
 import { saveBlob } from "../../../services/reportAssistant/files";
 import { shareWith } from "../../../services/reportAssistant/people";
 import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
@@ -36,7 +36,7 @@ const COVERAGE = "COVERAGE_BY_BOUNDARY";
 const runDelay = ({ runs }) => (runs.some((run) => ACTIVE_STATUSES.includes(run.status)) ? RUN_POLL_MS : 0);
 
 /** One campaign: the user's reports, the templates, the chat button and the report window. */
-const Campaign = ({ client, context, contexts, onCampaign }) => {
+const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport }) => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language || "en_IN";
   const [tab, setTab] = useState("reports");
@@ -44,9 +44,8 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   const [sharing, setSharing] = useState(null);
   const [rerunning, setRerunning] = useState(null);
   const [notice, setNotice] = useState("");
-  const [highlight, setHighlight] = useState("");
+  const [highlight, setHighlight] = useState(opened?.id || "");
   const [failure, setFailure] = useState(null);
-  const { state: link } = useLocation();
   // The report just asked for is saved to the computer as soon as it is ready.
   const awaited = useRef("");
   const { tenantId, contextId } = context;
@@ -70,7 +69,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   );
   const jobs = [
     ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale)),
-    ...(reports.data?.runs || []).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
+    ...withOpened(reports.data?.runs || [], opened).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
   ];
   const notifications = (inbox.data?.notifications || []).map((item) => ({
     ...item,
@@ -105,12 +104,12 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
     if (run.status === "COMPLETED") download(run.id).catch(setFailure);
   }, [runs, download, reloadInbox]);
 
-  // A notification opened from anywhere in the dashboard leads to its report.
   useEffect(() => {
-    if (!link?.reportId) return;
+    if (!opened) return;
     setTab("reports");
-    setHighlight(link.reportId);
-  }, [link]);
+    setNotice("");
+    setHighlight(opened.id);
+  }, [opened]);
 
   const finish = (message, id) => {
     setChoice(null);
@@ -194,7 +193,8 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
           onOpen={(item) => {
             read(item.readAt ? [] : [item.id]);
             open("reports");
-            setHighlight(item.objectRef.id);
+            if (item.objectRef.type === "REPORT_RUN") onOpenReport(item.objectRef.id);
+            else setHighlight(item.objectRef.id);
           }}
           onReadAll={() => read(notifications.filter((item) => !item.readAt).map((item) => item.id))}
           canAsk={desktop.permission === "default"}
@@ -330,14 +330,36 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
 /** Report Assistant on the report service: the sample assistant's screen with real data. */
 const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
   const { t } = useTranslation();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
   const client = useMemo(() => createReportClient(serviceUrl, session), [serviceUrl]);
   const link = new URLSearchParams(search);
   const number = link.get("campaignNumber");
   const [picked, setPicked] = useState("");
+  const [opened, setOpened] = useState(null);
+  const [failure, setFailure] = useState(null);
+  const followed = useRef(null);
   const { data, error, loading, reload } = useContexts(client, tenantId);
   const contexts = data?.contexts || [];
   const context = pickContext(contexts, { picked, number });
+  /** Shows the report of a notification, in its own campaign. */
+  const openReport = async (id) => {
+    setFailure(null);
+    try {
+      const run = await findReport(client, tenantId, contexts, id);
+      setPicked(run.contextId);
+      setOpened(run);
+    } catch (error) {
+      setFailure(error);
+    }
+  };
+  useEffect(() => {
+    // Followed once, so that a refreshed campaign list does not pull the user back.
+    if (!data || !state?.reportId || followed.current === state) return;
+    followed.current = state;
+    openReport(state.reportId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, data]);
+
   // Reports made before the assistant stay on their own page, for the campaign on screen or the one asked for.
   const older = context ? [context.campaignNumber, context.campaignName] : [number, link.get("campaignName")];
 
@@ -347,6 +369,7 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
         <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
         {loading && <p role="status">{t(RA.CAMPAIGNS_LOADING)}</p>}
         <ErrorNote error={error} onRetry={reload} />
+        <ErrorNote error={failure} />
         {older[0] && <Link to={campaignLink("campaign-reports", ...older)}>{t(RA.OLDER_REPORTS)}</Link>}
         {data && !contexts.length && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
         {contexts.length > 0 && !context && (
@@ -360,7 +383,17 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
             />
           </section>
         )}
-        {context && <Campaign key={context.contextId} client={client} context={context} contexts={contexts} onCampaign={setPicked} />}
+        {context && (
+          <Campaign
+            key={context.contextId}
+            client={client}
+            context={context}
+            contexts={contexts}
+            onCampaign={setPicked}
+            opened={opened?.contextId === context.contextId ? opened : null}
+            onOpenReport={openReport}
+          />
+        )}
       </div>
     </div>
   );
@@ -371,6 +404,8 @@ Campaign.propTypes = {
   context: PropTypes.object.isRequired,
   contexts: PropTypes.array.isRequired,
   onCampaign: PropTypes.func.isRequired,
+  opened: PropTypes.object,
+  onOpenReport: PropTypes.func.isRequired,
 };
 LiveReportAssistant.propTypes = { serviceUrl: PropTypes.string.isRequired, tenantId: PropTypes.string.isRequired };
 
