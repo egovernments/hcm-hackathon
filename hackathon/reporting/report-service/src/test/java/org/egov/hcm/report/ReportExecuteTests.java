@@ -163,6 +163,27 @@ class ReportExecuteTests extends ReportFixture {
     }
 
     @Test
+    void listedValuesReadAsWordsInTheFile() throws Exception {
+        doReturn(Map.of("HCM_REPORT_VALUE_BENEFICIARY_REFUSED", "Refusé", "HCM_REPORT_VALUE_ADMINISTRATION_SUCCESS", "Administré"))
+                .when(localization).labels(anyString(), any(), any());
+        Run run = executed(DISTRICT, spec("sheets", List.of(Map.of("key", "data", "columns",
+                List.of("boundary", "beneficiary_id", "cycle", "gender", "administration_status")))));
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        assertThat(new String(content(run, 0), StandardCharsets.UTF_8)).contains("Refusé", "\"Administré, Visited\"", "Female", "Male")
+                .doesNotContain("BENEFICIARY_REFUSED", "ADMINISTRATION_SUCCESS", "VISITED", "FEMALE");
+    }
+
+    @Test
+    void aSheetForEachListedValueIsNamedInWords() throws Exception {
+        Run run = executed(DISTRICT, spec("format", "XLSX", "sheets", List.of(Map.of("key", "data", "splitBy", "gender",
+                "columns", List.of("boundary", "beneficiary_id", "cycle", "gender")))));
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        try (ReadableWorkbook book = new ReadableWorkbook(new ByteArrayInputStream(content(run, 0)))) {
+            assertThat(book.getSheets().map(sheet -> sheet.getName())).containsExactlyInAnyOrder("Female", "Male");
+        }
+    }
+
+    @Test
     void aReportWithDefaultFiltersRuns() throws Exception {
         Run run = executed(NATIONAL, spec("templateCode", "USER_PERFORMANCE", "filters", Map.of(), "sheets", List.of()));
         assertThat(run.failureCode()).isNull();
