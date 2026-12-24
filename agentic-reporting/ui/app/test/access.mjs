@@ -1,5 +1,6 @@
 // Calls every v1 address that gives data, as each role, and asks for somewhere else. No browser. APP= picks the copy to test.
-const APP = (process.env.APP ?? `${process.env.APP_URL ?? "http://127.0.0.1:8518"}/`).replace(/\/$/, ""), LENS = process.env.TRUTH ?? process.env.DATA_URL ?? "http://127.0.0.1:8535";
+import { place } from "./where.mjs";
+const APP = place("APP").replace(/\/$/, ""), LENS = place("TRUTH");
 const WHO = { national: [], state: ["Zemebodor"], analyst: ["Zemebodor"], partner: ["Zemebodor"], district: ["Zemebodor", "Belepim"], supervisor: ["Zemebodor", "Belepim", "Triavizu"] };
 let n = 0, bad = 0; const ok = (x, w) => { n++; if (!x) bad++; console.log(`${x ? "ok  " : "FAIL"} access: ${w}`); };
 const head = (p) => p ? { "x-demo-person": p, "x-demo-role": p } : {}, qs = (o) => new URLSearchParams(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)])));

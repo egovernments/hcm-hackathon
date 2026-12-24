@@ -1,10 +1,11 @@
 // Real sign-in through Keycloak in a browser, as each made-up person. A password goes from the identity tool straight into the form:
-// never printed, stored or pictured. It changes nothing.   node test/signin.mjs [--renew]   (--renew waits 11 minutes for a new token)
+// never printed, stored or pictured. It changes nothing.   BASE=http://127.0.0.1:<port> node test/signin.mjs [--renew]   (--renew waits 11 minutes for a new token)
 // Works in both sign-in modes.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-const { BASE: B = process.env.CONSOLE_URL ?? "http://127.0.0.1:8540", RULES } = process.env, ROOT = new URL("../../..", import.meta.url).pathname.replace(/\/$/, ""), require = createRequire(`${ROOT}/lenspack/node_modules/.pnpm/playwright-core@1.63.0/node_modules/playwright-core/`), { chromium } = require("playwright-core");
+const { BASE: B, RULES } = process.env, ROOT = new URL("../../..", import.meta.url).pathname.replace(/\/$/, ""), require = createRequire(`${ROOT}/lenspack/node_modules/.pnpm/playwright-core@1.63.0/node_modules/playwright-core/`), { chromium } = require("playwright-core");
+if (!B) { console.error("Nothing was started: name the Report setup to test in BASE, such as BASE=http://127.0.0.1:<port>"); process.exit(2); }
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: RULES ? [`--host-resolver-rules=${RULES}`] : [] });
 const secret = (u) => execFileSync(process.env.IDENTITY ?? `${ROOT}/platform/identity/identity`, ["password", "HCMDEMO", u], { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
 async function signIn(user) {

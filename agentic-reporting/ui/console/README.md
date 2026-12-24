@@ -5,9 +5,9 @@ The part of the HCM console where a programme manager chooses what goes into eac
 ## Run and test
 
     node build.mjs                      # src/ → web/, with the packages of ui/app
-    node test/flow.mjs [address]        # the whole round; also roles, types, explain, signin
+    SHARE=<sharing service> node test/flow.mjs <address>    # the whole round; also roles, types, explain. There is no default address
 
-- The tests use the running app as the made-up people with real Keycloak tokens (`test/who.mjs`) and send only to the test inbox. What they make is titled "Console test …"; `test/tidy.mjs` removes it.
+- The tests use the running copy you name as the made-up people with real Keycloak tokens (`test/who.mjs`) and send only to the test inbox. What they make is titled "Console test …"; `test/tidy.mjs` removes it.
 - All settings are explained at the top of `server.mjs`.
 - It imports `src/access.ts`, `src/chat/api.ts` and `server/chat.mjs` from `ui/app`. Rebuild and restart after they change.
 

@@ -4,9 +4,10 @@
 //   SS_USER2 SS_PASS2   one who may not (optional: that check is then marked as not run)
 //   SS_CHANGE           a shell command that changes the dashboard (optional, likewise)
 //   SS_URL SS_DASH SS_FILTER=State=Zemebodor APP OUT
+import { place } from "../../../test/where.mjs";
 import { execFileSync, execSync } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { fileURLToPath } from "node:url";
 import { launch } from "../../../test/browser.mjs";
-const E = process.env, URL_ = E.SS_URL ?? process.env.TRIAL_SUPERSET_URL ?? "http://127.0.0.1:8530", DASH = E.SS_DASH ?? "1", FILTER = (E.SS_FILTER ?? "State=Zemebodor").split("="), APP = (E.APP ?? process.env.APP_URL ?? "http://127.0.0.1:8518").replace(/\/$/, ""), OUT = E.OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), "ss-"));
+const E = process.env, URL_ = E.SS_URL ?? process.env.TRIAL_SUPERSET_URL ?? "http://127.0.0.1:8530", DASH = E.SS_DASH ?? "1", FILTER = (E.SS_FILTER ?? "State=Zemebodor").split("="), APP = place("APP").replace(/\/$/, ""), SHARE = place("SHARE_AT"), OUT = E.OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), "ss-"));
 const here = path.dirname(fileURLToPath(import.meta.url)), PY = path.resolve(here, "../../../../../services/export/.venv/bin/python");
 if (!E.SS_USER || !E.SS_PASS) { console.log("Set SS_USER and SS_PASS."); process.exit(2); } fs.mkdirSync(OUT, { recursive: true });
 let bad = 0, left = 0; const ok = (x, w) => { if (!x) bad++; console.log(x ? "ok  " : "FAIL", w); return !!x; }, skip = (w) => { left++; console.log("NOT RUN", w); };
@@ -51,7 +52,7 @@ try {
     execSync(E.SS_CHANGE, { stdio: "ignore", timeout: 60000 }); await p.reload(); await settled(p); await p.locator(".ss-news").waitFor(); const same = await read(); ok(rep.every((r) => same.some((s) => s.title === r.title && s.v === r.v)), "after the change the report keeps its figures and asks first"); await shot(p, "real-5-changed");
     await p.locator(".ss-news button", { hasText: "Update" }).click(); await Promise.any([p.waitForURL(/draft=[a-f0-9]+/, { timeout: 90000 }), p.getByText("Updated from the dashboard.").waitFor({ timeout: 90000 })]); if (!p.url().startsWith(APP)) { const d2 = /draft=([a-f0-9]+)/.exec(p.url())?.[1]; await p.goto(`${APP}/#/reports?draft=${d2}`); }
     await p.getByText("Updated from the dashboard.").waitFor({ timeout: 60000 }); await settled(p); ok((await p.locator(".paper").innerText()).includes("My own conclusion."), `updated, my words kept: ${(await p.locator(".ss-lines").innerText()).replace(/\s+/g, " ")}`); ok(p.url().endsWith(rid), "in the same saved report"); await shot(p, "real-6-updated");
-    const who = await p.evaluate(() => JSON.parse(localStorage.getItem("cr.person"))); await fetch(`${process.env.SHARE_URL ?? "http://127.0.0.1:8515"}/reports/${rid}`, { method: "DELETE", headers: { "x-demo-role": who.replace(/-\d$/, ""), "x-demo-person": who } });
+    const who = await p.evaluate(() => JSON.parse(localStorage.getItem("cr.person"))); await fetch(`${SHARE}/reports/${rid}`, { method: "DELETE", headers: { "x-demo-role": who.replace(/-\d$/, ""), "x-demo-person": who } });
   } else skip("the dashboard changing: set SS_CHANGE");
 } catch (e) { bad++; console.log("FAIL", String(e.message).slice(0, 500)); for (const c of b.contexts()) for (const [i, q] of c.pages().entries()) await shot(q, "real-fail-" + i).catch(() => {}); }
 await b.close(); console.log(bad ? `${bad} failed` : left ? "what ran agrees" : "all agree", OUT); process.exit(bad ? 1 : 0);

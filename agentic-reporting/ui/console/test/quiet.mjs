@@ -1,7 +1,8 @@
 // Setting up without seeing figures, as the access administrator with a real sign-in token. It cleans up after itself, also after an error.
 // node test/quiet.mjs http://127.0.0.1:8568   (IDENTITY=…/identity COMPOSE_PROJECT_NAME=… for a copy)
 import assert from "node:assert/strict"; import { execFileSync } from "node:child_process";
-const B = process.argv[2] ?? process.env.CONSOLE_URL ?? "http://127.0.0.1:8540", ID = process.env.IDENTITY ?? new URL("../../../platform/identity/identity", import.meta.url).pathname, made = [];
+const B = process.argv[2], ID = process.env.IDENTITY ?? new URL("../../../platform/identity/identity", import.meta.url).pathname, made = [];
+if (!B) { console.error("Nothing was started: name the Report setup to test, node test/quiet.mjs http://127.0.0.1:<port>"); process.exit(2); }
 const token = (u) => { try { return execFileSync(ID, ["token", "HCMDEMO", u], { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { throw new Error(`no sign-in for ${u}`); } };
 const T = { admin: token("admin"), state: token("state") };
 const ask = async (path, body, who = "admin") => { const r = await fetch(B + path, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${T[who]}`, "content-type": "application/json" }, body: body && JSON.stringify(body) }); const text = await r.text(); let j = null; try { j = JSON.parse(text); } catch {} return { status: r.status, j, text }; };

@@ -1,7 +1,8 @@
 // Every way between the five ways of showing a part gives a working part: for each part of the ready-made reports, from each way to each other way.
 //   APP=http://… node test/looks.mjs [district,state,…]      made-up data, reads only
+import { place } from "./where.mjs";
 import { createServer } from "vite";
-const APP = process.env.APP ?? `${process.env.APP_URL ?? "http://127.0.0.1:8518"}/`, WAYS = ["kpi", "bar", "line", "table", "map"], NAME = { kpi: "Number", bar: "Ranking", line: "Trend", table: "Table", map: "Map" };
+const APP = place("APP"), WAYS = ["kpi", "bar", "line", "table", "map"], NAME = { kpi: "Number", bar: "Ranking", line: "Trend", table: "Table", map: "Map" };
 let role = "district", bad = 0; const real = globalThis.fetch, kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }; globalThis.sessionStorage = globalThis.localStorage;
 globalThis.location = new URL(APP); globalThis.history = { replaceState() {} }; globalThis.addEventListener ??= () => {}; globalThis.document = undefined;

@@ -37,7 +37,7 @@ Don't write to `dist/` and don't restart `hack-app`. Build elsewhere and run you
 ```sh
 npx tsc --noEmit && npx vite build --outDir /tmp/your-folder/dist --emptyOutDir
 DIST=/tmp/your-folder/dist PORT=<your port> node server/server.mjs
-APP=http://127.0.0.1:<your port>/ node test/role.mjs district Excel state
+APP=http://127.0.0.1:<your port>/ SHARE_AT=http://127.0.0.1:<your sharing service> MAIL_AT=http://127.0.0.1:<your mailbox> TRUTH=http://127.0.0.1:8535 node test/role.mjs district Excel state
 ```
 
 Tell the v1 owner when it's ready. They build it into 8518 and run every journey.

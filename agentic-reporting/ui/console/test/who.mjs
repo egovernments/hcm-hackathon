@@ -1,12 +1,13 @@
 // The made-up people of the tests, with real Keycloak tokens. Works the same before and after the demo menu ends: nothing here uses it.
-//   node test/flow.mjs [http://127.0.0.1:8540]     SHARE and IDENTITY name the services beside it.
+//   node test/flow.mjs http://127.0.0.1:<port>     SHARE and IDENTITY name the services beside it. There is no default.
 // For the rehearsal copy: SHARE=http://127.0.0.1:8555 node test/flow.mjs http://127.0.0.1:8545
 // A token goes from the identity tool into a header only: never printed, stored or in an error.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-const { SHARE = process.env.SHARE_URL ?? "http://127.0.0.1:8515", IDENTITY = join(import.meta.dirname, "../../../platform/identity/identity") } = process.env;
-export const B = (process.argv[2]?.startsWith("http") && process.argv[2]) || process.env.BASE || (process.env.CONSOLE_URL ?? "http://127.0.0.1:8540");
+const { SHARE, IDENTITY = join(import.meta.dirname, "../../../platform/identity/identity") } = process.env;
+export const B = (process.argv[2]?.startsWith("http") && process.argv[2]) || process.env.BASE;
+if (!B || !SHARE) { console.error("Nothing was started: name the services to test, SHARE=http://127.0.0.1:<port> and Report setup's address behind the command."); process.exit(2); }
 export { SHARE };
 const trial = /identity\.work/.test(IDENTITY), live = (u) => /:(8515|8540)\b/.test(u);
 if (live(B) === trial || live(SHARE) === trial) throw new Error("Console, share and identity must all be live, or all be the rehearsal's copies."); // else a test would write where nobody expects it

@@ -1,7 +1,8 @@
 // What every journey needs: a page as one person, a tally, and a clean-up that leaves nothing behind.
+import { place } from "./where.mjs";
 import { launch } from "./browser.mjs";
 import { execFileSync } from "node:child_process"; import fs from "node:fs"; import path from "node:path";
-export const APP = process.env.APP ?? `${process.env.APP_URL ?? "http://127.0.0.1:8518"}/`, LENS = process.env.TRUTH ?? process.env.DATA_URL ?? "http://127.0.0.1:8535", SHARE = process.env.SHARE_AT ?? process.env.SHARE_URL ?? "http://127.0.0.1:8515", MAIL = process.env.INBOX_URL ?? "http://127.0.0.1:8516";
+export const APP = place("APP"), LENS = place("TRUTH"), SHARE = place("SHARE_AT"), MAIL = place("MAIL_AT");
 export const OUT = process.env.OUT ?? "/tmp/hcm-app/files"; fs.mkdirSync(OUT, { recursive: true });
 export const AREA = { national: [], state: ["Zemebodor"], district: ["Zemebodor", "Belepim"], supervisor: ["Zemebodor", "Belepim", "Triavizu"], partner: ["Zemebodor"], analyst: ["Zemebodor"] };
 /** Marked as a test, so Home leaves its messages out for everyone. */

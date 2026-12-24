@@ -1,5 +1,6 @@
-// The reading pages, end to end, on a port of their own. Needs 8535 and 8515; changes nothing in them.
-//   node src/read/test.mjs     (about 30 seconds; LENS=<address> to try another copy of the data service, FILES=no to leave out making a file)
+// The reading pages, end to end, on a port of their own. Changes nothing in the services it asks.
+//   SHARE_AT=http://127.0.0.1:<port> node src/read/test.mjs     (LENS=<another data service>, FILES=no: makes no file)
+import { place } from "../../test/where.mjs";
 import http from "node:http";
 import { makeFacts, n, pct } from "./facts.mjs";
 import { anomalyCard, part, partList, reportPage } from "./html.mjs";
@@ -8,7 +9,7 @@ import { placeState } from "../../../../app/catalogue/place-state.mjs";
 import { makeReading } from "../../../../services/share/reading.mjs";
 import { DEMO } from "../../../../services/share/rules.mjs";
 let bad = 0, good = 0; const ok = (what, t, more = "") => { t ? good++ : bad++; if (!t) console.log("FAILED", what, more); };
-const LENS = process.env.LENS ?? process.env.DATA_URL ?? "http://127.0.0.1:8535", SHARE = process.env.SHARE_URL ?? "http://127.0.0.1:8515";
+const LENS = process.env.LENS ?? process.env.DATA_URL ?? "http://127.0.0.1:8535", SHARE = place("SHARE_AT");
 
 // ---- rules on small made-up figures
 {

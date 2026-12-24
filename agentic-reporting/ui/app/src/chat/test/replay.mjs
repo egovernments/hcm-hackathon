@@ -1,8 +1,9 @@
 // A small stand-in for the assistant, for building and testing the panel without it. It replays the events in docs/CHAT-API.md,
 // with figures read from the running app, so no number here is made up. No AI, nothing saved, nothing sent. Not part of the app.
 //   PORT=8593 node src/chat/test/replay.mjs      then start the app's server with CHAT=http://127.0.0.1:8593
+import { place } from "../../../test/where.mjs";
 import http from "node:http";
-const PORT = Number(process.env.PORT ?? 8593), APP = process.env.DATA ?? process.env.APP_URL ?? "http://127.0.0.1:8518", MODE = { on: true, ...JSON.parse(process.env.STATUS ?? "{}") }, PACE = Number(process.env.PACE ?? 250);
+const PORT = Number(process.env.PORT ?? 8593), APP = place("DATA"), MODE = { on: true, ...JSON.parse(process.env.STATUS ?? "{}") }, PACE = Number(process.env.PACE ?? 250);
 const AREA = { national: [], state: ["Zemebodor"], district: ["Zemebodor", "Belepim"], "district-2": ["Zemebodor", "Kelodor"], supervisor: ["Zemebodor", "Belepim", "Triavizu"], partner: ["Zemebodor"], analyst: ["Zemebodor"] };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), uid = (p) => p + Math.random().toString(36).slice(2, 9), pct = (v) => (v * 100).toFixed(1) + "%";
 const talks = new Map(), props = new Map(), acts = new Map(), stops = new Map();

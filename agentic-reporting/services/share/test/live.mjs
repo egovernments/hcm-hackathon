@@ -1,7 +1,8 @@
 // One full path on the running services: saved report -> schedule at the next minute -> render -> email in the test inbox.
-//   node test/live.mjs live            (takes up to two minutes; removes its schedule and report afterwards, also when it stops half way)
+//   SHARE_URL=http://127.0.0.1:<port> node test/live.mjs live            (takes up to two minutes; removes its schedule and report afterwards, also when it stops half way)
 if (process.argv[2] !== "live") { console.log("This works on the running services, so it only starts by hand: node test/live.mjs live"); process.exit(0); }
-const api = process.env.SHARE_URL ?? "http://127.0.0.1:8515", box = (process.env.INBOX_API || (process.env.INBOX_URL ?? "http://127.0.0.1:8516")).replace(/\/+$/, "");
+const api = process.env.SHARE_URL, box = (process.env.INBOX_API || (process.env.INBOX_URL ?? "http://127.0.0.1:8516")).replace(/\/+$/, "");
+if (!api) { console.error("Nothing was started: name the sharing service in SHARE_URL. This saves a report and sends an email there."); process.exit(2); }
 const call = async (role, method, path, body) => { const r = await fetch(api + path, { method, headers: { "x-demo-role": role, ...(body && { "content-type": "application/json" }) }, body: body && JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw new Error(`${path}: ${j.error.message}`); return j; };
 const { report } = await call("district", "POST", "/templates/t_daily-progress/use", { save: true, title: "Share test, live check", values: { campaign: "SMC 2026", area: "Zemebodor|Belepim" } });
 const at = new Date(Date.now() + 70000), time = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" }).format(at);

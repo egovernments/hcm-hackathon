@@ -1,9 +1,10 @@
 // In a browser: draft, line, brought figures, definition, share, update, refusals. Starts its own stand-in bridge and its own copy of v1
 // (from DIST), both on 127.0.0.1. node src/superset/test/e2e.mjs
+import { place } from "../../../test/where.mjs";
 import { spawn } from "node:child_process"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 import { launch } from "../../../test/browser.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url)), app = process.env.V1 ?? path.resolve(here, "../../.."), OUT = process.env.OUT; if (OUT) fs.mkdirSync(OUT, { recursive: true });
-const A = "http://127.0.0.1:18518", B = "http://127.0.0.1:18521", id = (c) => c.repeat(40);
+const SHARE = place("SHARE_AT"), A = "http://127.0.0.1:18518", B = "http://127.0.0.1:18521", id = (c) => c.repeat(40);
 const kids = [spawn(process.execPath, [here + "/fake-bridge.mjs"], { stdio: "inherit" }), spawn(process.execPath, ["server/server.mjs"], { cwd: app, env: { ...process.env, HOST: "127.0.0.1", PORT: "18518", BRIDGE: B, SUPERSET: B }, stdio: ["ignore", "ignore", "inherit"] })];
 let bad = 0, n = 0; const ok = (x, w) => { n++; if (!x) bad++; console.log(x ? "ok  " : "FAIL", w); };
 const up = async (u) => { for (let i = 0; i < 80; i++) { if (await fetch(u).then((r) => r.ok).catch(() => 0)) return; await new Promise((r) => setTimeout(r, 250)); } throw new Error("not up " + u); };
@@ -54,14 +55,14 @@ try {
   // someone in another area can't see figures read for this one, in the page
   const seen = await (await fetch(B + "/seen")).json(); ok(seen.some((s) => s.p.startsWith("/api/") && s.cookie) && !seen.some((s) => s.p.startsWith("/api/") && /other=/.test(s.cookie)), "only the bridge's own ticket is passed on");
   // shared with someone in a smaller area, and with someone above
-  const api = (who, path, body) => fetch((process.env.SHARE_URL ?? "http://127.0.0.1:8515") + path, { method: "POST", headers: { "content-type": "application/json", "x-demo-role": who.split("-")[0], "x-demo-person": who }, body: JSON.stringify(body) }).then((r) => r.status);
+  const api = (who, path, body) => fetch(SHARE + path, { method: "POST", headers: { "content-type": "application/json", "x-demo-role": who.split("-")[0], "x-demo-person": who }, body: JSON.stringify(body) }).then((r) => r.status);
   for (const to of ["supervisor", "state"]) { const st = await api("district", "/shares", { reportId: rid, channel: "app", with: [{ person: to }], note: "" }); if (st >= 300) console.log("      share answered", st); }
   { const s = await open("", "supervisor"); await s.goto(`${A}/#/report/${rid}`); await settled(s); const t = await s.locator(".paper").innerText(); ok(/not open to you/.test(t) && !/43\.2%|56\.8%/.test(t), "a supervisor in the district is told the figures aren't open to them"); await s.locator(".ss-line", { hasText: "can update it" }).waitFor(); ok(!(await s.locator(".ss-news").count()), "and isn't offered an update of someone else's report"); await shot(s, "withheld"); await s.context().close(); }
   { const s = await open("", "state"); await s.goto(`${A}/#/report/${rid}`); await settled(s); ok(await has(s, "43.2%"), "the state above the district sees them"); await s.context().close(); }
   // SQL never reaches a partner's browser
   const j = await (await fetch(`${A}/from-superset/draft/${id("a")}?role=partner`, { headers: { cookie: "hack_bridge=district", "x-demo-role": "partner", "x-demo-person": "partner" } })).text(); ok(!/secret_table|COUNT\(/.test(j) && /Worked out in Superset/.test(j), "no SQL for a partner"); 
   const m = await open("district", "district", 390, 844); await fetch(B + "/set", { method: "POST", body: JSON.stringify({ v: 1, day: 10 }) }); await m.goto(`${A}/#/reports?draft=${id("a")}`); await settled(m); await m.waitForTimeout(500); ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone"); await shot(m, "phone");
-  await fetch(`${process.env.SHARE_URL ?? "http://127.0.0.1:8515"}/reports/${rid}`, { method: "DELETE", headers: { "x-demo-role": "district", "x-demo-person": "district" } });
+  await fetch(`${SHARE}/reports/${rid}`, { method: "DELETE", headers: { "x-demo-role": "district", "x-demo-person": "district" } });
   ok(!con.length, "no console errors"); con.slice(0, 5).forEach((x) => console.log("     ", x));
 } catch (e) { bad++; console.log("FAIL", String(e.message).slice(0, 700)); if (OUT) for (const c of b.contexts()) for (const p of c.pages()) await p.screenshot({ path: OUT + "/fail.png" }).catch(() => {}); }
 finally { await b.close(); kids.forEach((k) => k.kill()); } console.log(`${n - bad} of ${n}`); process.exit(bad ? 1 : 0);
