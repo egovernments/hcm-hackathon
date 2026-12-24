@@ -380,6 +380,7 @@ measures:
       typical_accuracy, distributor_rounds, distributors_to_check, distributors_not_live, distributor_days_to_check, procedure_results,
       distributor_days_checked, days_to_check_share, days_too_fast, days_one_spot, days_no_location, days_outside_hours, rounds_to_check_share,
       rounds_too_fast, rounds_one_spot, rounds_no_location, rounds_outside_hours]
+  # Not live yet, waits for a decision on the access rules: the rules our running system uses don't have this group.
   call_reports:                      # what the campaign's own staff told by phone. From the engine's event log, one row per call, without a word of what was said
     label: What people called in
     partners: never

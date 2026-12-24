@@ -2,6 +2,8 @@
 
 One file, [`policy.yaml`](policy.yaml), says who may do and see what. **It is the only place where rights are written.** This folder compiles it into every tool and tests that they match. Keycloak says who somebody is ([`../identity`](../identity/README.md)). All people and data are made up.
 
+**One group of figures here is not live yet:** "What people called in" (`call_reports`) waits for a decision on the access rules. The rules our running system uses don't have it.
+
 ## Run and test
 
 ```
