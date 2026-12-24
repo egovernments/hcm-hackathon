@@ -2,6 +2,7 @@
 // fixtures (tests/fixtures/boundaries.json): an invented district, no real place or person.
 
 import type {
+  ProposedChange,
   AreaFigures,
   Check,
   Comparison,
@@ -107,6 +108,20 @@ export function makeSummary(totals: Record<string, number>): PlanSummary {
     totals: Object.entries(totals).map(([field, value]) => ({ field, label: field, unit: null, value })),
     areas: [],
     first: null,
+  };
+}
+
+export function makeProposedChange(overrides: Partial<ProposedChange> = {}): ProposedChange {
+  return {
+    key: "people_per_net",
+    location_id: null,
+    area: null,
+    unit: "people",
+    before: 2,
+    value: 1.8181,
+    undo: 2,
+    more_nets_percent: 10,
+    ...overrides,
   };
 }
 

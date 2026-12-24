@@ -720,12 +720,25 @@ export interface VehicleOption {
 export interface Turn {
   question: string;
   answer: string;
+  /** The changes below the answer, in words, and what became of them. */
+  changes: { what: string; state: "open" | "made" | "undone" }[];
 }
 
-/** A change the assistant worked out. Nothing is stored until the user makes it (`applyRates`). */
+export interface ProposedChange extends RateChange {
+  value: number;
+  /** The name of the health area; null: the whole plan. */
+  area: string | null;
+  unit: string | null;
+  before: number;
+  /** The value that takes it back; null: the health area had no figure of its own. */
+  undo: number | null;
+  /** A buffer, as it was asked for. */
+  more_nets_percent: number | null;
+}
+
+/** Changes the assistant worked out together. Nothing is stored until the user makes them (`applyRates`). */
 export interface Proposal {
-  what: string;
-  changes: RateChange[];
+  changes: ProposedChange[];
   totals: TotalChange[];
 }
 
@@ -733,7 +746,8 @@ export interface AssistantAnswer {
   text: string;
   /** In words: "the numbers of the plan". */
   looked_at: string[];
-  proposal: Proposal | null;
+  /** More than one: alternatives. */
+  proposals: Proposal[];
   /** False: the AI was not available, the code answered by the words of the question. */
   by_ai: boolean;
 }

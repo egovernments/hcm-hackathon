@@ -1834,14 +1834,45 @@ body:has(.try-form[open]) {
   background: var(--blue-soft);
 }
 
+/* A panel whose last part stays in view */
+.drawer.with-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-block: 20px;
+  overflow: hidden;
+}
+.drawer-body {
+  flex: 1;
+  margin-right: -18px;
+  padding-right: 18px; /* room for the scrollbar */
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 640px) {
+  .drawer.with-footer {
+    padding: 12px 20px;
+  }
+}
+
 /* Ask about this plan */
+.chat-question,
+.chat-answer {
+  overflow-wrap: anywhere;
+}
 .chat-question {
   width: fit-content;
   max-width: 88%;
-  margin: 22px 0 10px auto;
+  margin: 0 0 12px auto;
   padding: 10px 14px;
   border-radius: 12px;
   background: var(--blue-soft);
+  white-space: pre-line;
+}
+.chat-answer {
+  margin-bottom: 26px;
 }
 .chat-answer p {
   margin: 0 0 10px;
@@ -1852,13 +1883,33 @@ body:has(.try-form[open]) {
 .chat-answer .note {
   margin: 12px 0;
 }
+.chat-answer .note .list,
+.chat-answer .note p {
+  margin: 6px 0 0;
+}
+.chat-answer .note p:empty {
+  display: none;
+}
+.chat-answer .fold > summary {
+  padding: 10px 0 0;
+}
+.chat-answer .fold > .list {
+  margin: 0;
+}
+.chat-change {
+  display: block;
+}
 .chat-form {
   display: flex;
+  align-items: flex-end;
   gap: 10px;
-  margin-top: 18px;
 }
-.chat-form input {
+.chat-form textarea {
   min-width: 0;
+  min-height: 48px;
+  max-height: 160px;
+  resize: none;
+  field-sizing: content; /* grows with the question */
 }
 .chat-examples {
   display: flex;
