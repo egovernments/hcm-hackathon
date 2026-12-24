@@ -25,11 +25,14 @@ export function formatDateTime(time, tz = DEFAULT_TZ) {
 /** Whether a flag is about a whole day. The engine dates those at the end of the day, which is midnight sharp. */
 export const isWholeDay = (time, tz = DEFAULT_TZ) => time != null && time !== "" && new Date(time) % 60000 === 0 && formatTime(time, tz) === "00:00";
 
+/** The day that ends at this midnight: "12 Jun". */
+const dayBefore = (midnight, tz) => fmt(tz, { day: "numeric", month: "short" }).format(new Date(new Date(midnight) - 1));
+
 /** When a flag happened: "12 Jun, 10:38", or "12 Jun, whole day". */
-export function formatHappened(time, tz = DEFAULT_TZ) {
-  if (!isWholeDay(time, tz)) return formatDateTime(time, tz);
-  return `${fmt(tz, { day: "numeric", month: "short" }).format(new Date(new Date(time) - 1))}, whole day`;
-}
+export const formatHappened = (time, tz = DEFAULT_TZ) => (isWholeDay(time, tz) ? `${dayBefore(time, tz)}, whole day` : formatDateTime(time, tz));
+
+/** A time limit: "12 Jun, 10:38", or "end of 12 Jun" when it is midnight, which reads as the start of a day too. */
+export const formatDeadline = (time, tz = DEFAULT_TZ) => (isWholeDay(time, tz) ? `end of ${dayBefore(time, tz)}` : formatDateTime(time, tz));
 
 /** The YYYY-MM-DD date of a moment, as a date field takes it. */
 export const isoDay = (time, tz = DEFAULT_TZ) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(time));
@@ -71,8 +74,8 @@ export const formatNumber = (n) => (n == null ? "–" : Number(n).toLocaleString
 export function timerFor(flag, now, tz = DEFAULT_TZ) {
   if (!flag || flag.level > 1) return null; // a reported flag waits for nobody
   if (now == null) {
-    if (flag.status === "NEW" && flag.ackDueAt) return { text: `Start review by ${formatDateTime(flag.ackDueAt, tz)}`, tone: "calm" };
-    if (flag.closeDueAt && !["CLOSED", "DISMISSED"].includes(flag.status)) return { text: `Close by ${formatDateTime(flag.closeDueAt, tz)}`, tone: "calm" };
+    if (flag.status === "NEW" && flag.ackDueAt) return { text: `Start review by ${formatDeadline(flag.ackDueAt, tz)}`, tone: "calm" };
+    if (flag.closeDueAt && !["CLOSED", "DISMISSED"].includes(flag.status)) return { text: `Close by ${formatDeadline(flag.closeDueAt, tz)}`, tone: "calm" };
     return null;
   }
   if (flag.status === "NEW" && flag.ackDueAt) {
@@ -216,8 +219,8 @@ const PHRASES = {
   days_open: () => "days without confirmation",
   hours_without_sync: () => "hours without a sync",
   uncovered_pct: () => "of expected visits missing",
-  repeats: () => "repeats in one day",
-  two_strengths: () => "record with another strength of the medicine in the same round",
+  repeats: () => "repeated records of a child in the same round",
+  two_strengths: () => "record with a different dose of the medicine in the same round",
   share_outside_pct: () => "of deliveries far from the area centre",
   homes_at_spot: () => "homes recorded at one spot",
   spot_share_pct: () => "of the worker's homes that day at that spot",

@@ -86,7 +86,7 @@ test("a rule says when it flags in one sentence", () => {
   expect(ruleSentence(rule([["deliveries_in_window", "GT", 20]], { window_minutes: 10 }))).toBe("More than 20 deliveries in 10 minutes.");
   expect(ruleSentence(rule([["deliveries_outside_hours", "GT", 4]], { start_hour: 5, end_hour: 22 }))).toBe("More than 4 deliveries outside 05:00 to 22:00.");
   expect(ruleSentence(rule([["given_over_received_pct", "GT", 5], ["packs", "GTE", 10]]))).toBe("More than 5% over what was received, and at least 10 packs.");
-  expect(ruleSentence(rule([["repeats", "GT", 0]]))).toBe("Any repeats in one day.");
+  expect(ruleSentence(rule([["repeats", "GT", 0]]))).toBe("Any repeated records of a child in the same round.");
   // Unknown metrics, other ways to compare and missing settings fall back to the plain condition.
   expect(ruleSentence(rule([["new_metric", "GT", 3]]))).toBe("New metric over 3.");
   expect(ruleSentence(rule([["packs", "LT", 3]]))).toBe("Packs involved LT 3.");
