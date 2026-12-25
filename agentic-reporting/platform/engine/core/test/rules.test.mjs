@@ -83,6 +83,13 @@ test("a release with its own reader: new values count at once, a newer reader ne
   publish("platform/access/lib/policy.mjs", `${readFileSync(own("platform/access/lib/policy.mjs"), "utf8")}\n// a repair\n`); assert.deepEqual(await until("what is behind", async () => (await health()).behind), ["the reader of the access rules"]);
   publish("platform/identity/lib/node/index.mjs", `${readFileSync(own("platform/identity/lib/node/index.mjs"), "utf8")}\n// a repair\n`); await until("the sign-in too", async () => (await health()).behind.length === 2);
   publish("services/share/health.mjs", `${readFileSync(own("services/share/health.mjs"), "utf8")}\n// a repair\n`); await until("the health check too", async () => (await health()).behind.includes("the health check"));
+  // Beside the rules there may be no health check at all, or only one of its files: what isn't there is not newer.
+  const beside = own("services/share"), theCheck = async () => (await health()).behind.includes("the health check"); rmSync(join(beside, "health.mjs")); await until("nothing newer without a check there", async () => !(await theCheck()));
+  publish("services/share/health-words.mjs", `${readFileSync(own("services/share/health-words.mjs"), "utf8")}\n// a repair\n`); await until("a newer list of words alone", theCheck);
+  rmSync(join(beside, "health-words.mjs")); await until("nothing lies there", async () => !(await theCheck())); assert.equal((await health()).behind.length, 2);
+  // The list of words is part of the check: without it the check can't be loaded.
+  const words = readFileSync(join(mine, "services/share/health-words.mjs")); rmSync(join(mine, "services/share/health-words.mjs")); await until("a missing list of words is named", async () => (await health()).behind.some((x) => /health check is missing/.test(x)));
+  writeFileSync(join(mine, "services/share/health-words.mjs"), words); await until("the list is back", async () => !(await health()).behind.some((x) => /health check is missing/.test(x)));
   rmSync(join(mine, "services/share/health.mjs")); await until("a missing one is named", async () => (await health()).behind.some((x) => /health check is missing/.test(x))); assert.equal((await health()).behind.includes("the health check"), false);
   await wait(6000); assert.equal(ended, false, out); assert.equal((await health()).ok, true); assert.equal((await signIn("national")).status, 200);
   // Rules only that newer reader knows: nobody gets in, and it says why. Never read by half.

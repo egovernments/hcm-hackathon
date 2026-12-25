@@ -4,7 +4,9 @@
 // What it can't do: a name in no list, a nickname or a misspelt name stays in the text. A name that is also an ordinary word ("May") goes only as part of the full name.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { healthOf } from "./health.mjs";
+
+// A check that can't be loaded must not stop whoever uses this file: they hold every text back without it. Until then no word counts as an everyday one, so more is taken out, never less.
+let healthOf = () => "doubtful"; try { ({ healthOf = healthOf } = await import("./health.mjs")); } catch { /* agents/keep.mjs says it */ }
 
 const ACCOUNTS = join(import.meta.dirname, "../../platform/identity/tenants");
 const tidy = (s) => String(s ?? "").normalize("NFKC").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim();
