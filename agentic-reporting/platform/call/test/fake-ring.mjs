@@ -15,7 +15,7 @@ export function warehouse(engine) {
   return me;
 }
 export function ringer(engine) {
-  const me = { on: true, call: null, did: [], words: [], keeps: true, refuses: 0, asked: 0, broken: false };
+  const me = { on: true, call: null, did: [], words: [], keeps: true, refuses: 0, asked: 0, broken: false, loses: false }; // loses: it takes the answer, and its reply never arrives
   /** Makes it ring for this person. */
   me.start = (to, { step = true, ms = 30_000 } = {}) => { me.did = []; const now = Date.now(); me.call = { to, state: "ringing", from: now, until: now + ms, key: null, id: `c${now}`, text: step ? REPORT : REPORT.replace(QUESTION, "Nothing needs your yes. Please say: understood."), question: step ? QUESTION : "Nothing needs your yes. Please say: understood.", step: step ? { asked: "a1", contents_hash: "h1", label: "Ask the warehouse for stock" } : null }; return me.call.id; };
   const show = (c) => ({ id: c.id, state: c.state, place: "Zemebodor/Belepim", since: new Date(c.from).toISOString(), rings_until: new Date(c.until).toISOString(), text: c.text, question: c.question, step: c.step, report: { items: [{ kind: "shortage", place: "Zemebodor/Belepim/Belozu", confirmed: true }, { kind: "refusal", place: "Zemebodor/Belepim/Triavizu", confirmed: false }] } });
@@ -35,7 +35,7 @@ export function ringer(engine) {
     else if (body.do === "answered") { if (body.answer !== "understood" && body.contents_hash !== c.step?.contents_hash) return over(); c.state = "answered"; }
     else c.state = "not_answered";
     if (body.words !== undefined && me.refuses) return out(me.refuses, { error: { code: me.refuses === 409 ? "key" : "too_many", text: "Not these words." } });
-    me.did.push(body.do === "answered" ? `${body.answer} by ${body.by}` : body.do); if (body.words !== undefined) me.words.push({ words: body.words, typed: body.typed }); return out(200, { ...(body.words !== undefined && me.keeps && { kept: true }), call: show(c), say: body.do !== "answered" ? null : body.answer === "yes" ? "Thank you. I'm asking the warehouse now." : body.answer === "no" ? "All right. The warehouse isn't asked." : "Thank you. Goodbye." });
+    me.did.push(body.do === "answered" ? `${body.answer} by ${body.by}` : body.do); if (body.words !== undefined) me.words.push({ words: body.words, typed: body.typed }); if (me.loses && body.do === "answered") return out(502, null); return out(200, { ...(body.words !== undefined && me.keeps && { kept: true }), call: show(c), say: body.do !== "answered" ? null : body.answer === "yes" ? "Thank you. I'm asking the warehouse now." : body.answer === "no" ? "All right. The warehouse isn't asked." : "Thank you. Goodbye." });
   };
   return me;
 }

@@ -1,4 +1,4 @@
-// For the tests: an engine of our own, a door in front of it that can answer 503, and the call server, each as its own process on a free port from 18700 to 18749.
+// For the tests: an engine of our own, a door in front of it that can answer 503, and the call server, each as its own process on a free port from 18700 to 18749, without 18745, where the trial desk runs.
 import { spawn } from "node:child_process";
 import { createServer, request } from "node:http";
 import { createServer as net } from "node:net";
@@ -11,7 +11,7 @@ import { ringer, warehouse } from "./fake-ring.mjs";
 const HERE = import.meta.dirname, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), given = new Set();
 /** Test files run side by side: a port belongs to the first process that writes its number down, until that process is gone. */
 function mine(p) { const f = join(tmpdir(), `call-port-${p}`); for (let i = 0; i < 2; i++) { try { writeFileSync(f, String(process.pid), { flag: "wx" }); return true; } catch { try { process.kill(Number(readFileSync(f, "utf8")), 0); return false; } catch { rmSync(f, { force: true }); } } } return false; }
-export async function port() { const from = Math.floor(Math.random() * 50); for (let i = 0; i < 50; i++) { const p = 18700 + (from + i) % 50; if (given.has(p) || !mine(p)) continue; if (await new Promise((r) => { const s = net().once("error", () => r(false)).listen(p, "127.0.0.1", () => s.close(() => r(true))); })) { given.add(p); return p; } } throw new Error("No free port."); }
+export async function port() { const from = Math.floor(Math.random() * 50); for (let i = 0; i < 50; i++) { const p = 18700 + (from + i) % 50; if (p === 18745 || given.has(p) || !mine(p)) continue; if (await new Promise((r) => { const s = net().once("error", () => r(false)).listen(p, "127.0.0.1", () => s.close(() => r(true))); })) { given.add(p); return p; } } throw new Error("No free port."); }
 export async function until(what, ms = 15000, why = "it didn't happen in time") { const end = Date.now() + ms; for (;;) { const v = await what(); if (v) return v; if (Date.now() > end) throw new Error(why); await sleep(25); } }
 function run(file, env) {
   const child = spawn(process.execPath, [file], { env: { PATH: process.env.PATH, HOME: process.env.HOME, ...env }, stdio: ["ignore", "pipe", "pipe"] }), p = { child, out: "" }; for (const s of [child.stdout, child.stderr]) s.on("data", (b) => { p.out += b; });

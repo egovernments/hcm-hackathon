@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
 import { fakeDeepgram, loud, silent, tones } from "./fake-deepgram.mjs";
+import { makeCalls } from "../lib/calls.mjs";
 import { call, caller, client, engine, port, until } from "./world.mjs";
 
 let door, dg, s; const FIXED = tones(mkdtempSync(join(tmpdir(), "call-tones-")), ["flux-tobi-en", "aura-2-harmonia-en"]), LOAD = `--import=${join(import.meta.dirname, "break.mjs")}`, soon = (n) => new Promise((r) => setTimeout(r, n));
@@ -32,6 +33,24 @@ test("the desk breaks while it takes in a sentence: the call ends by itself and 
   dg.words = ["We have run out of medicine in Belozu.", "zebra-final again"]; const c = await caller(s.base), line = sound(s.base, c.started.line, c.cookie); await c.phase("listening"); line.speak(); line.pause(); await c.phase("confirming"); await until(() => line.ended >= 2); line.speak(); line.pause(); await c.phase("over");
   assert.equal(c.view.ended, "fault"); await until(async () => (await door.stories()).some((e) => /run out of medicine/.test(e.data.text)), 8000, "the report from before the fault didn't arrive"); assert.equal((await fetch(`${s.base}/health`)).status, 200);
   const next = await other(); await next.act("hang_up"); await next.phase("over");
+});
+for (const how of ["timer", "promise"]) test(`an error nobody waits for (${how}): only that call ends, and the report from before arrives`, async () => {
+  const pid = s.server.child.pid, bintu = await other(), report = `We have run out of medicine in Belozu, ${how}.`; dg.words = [report, `zebra-${how} again`]; const c = await caller(s.base), line = sound(s.base, c.started.line, c.cookie); await c.phase("listening"); line.speak(); line.pause(); await c.phase("confirming"); await until(() => line.ended >= 2); line.speak(); line.pause(); await c.phase("over");
+  assert.equal(c.view.ended, "fault"); assert.equal(s.server.child.exitCode, null); assert.equal(s.server.child.pid, pid); assert.equal(bintu.view.phase, "listening"); await until(async () => (await door.stories()).some((e) => e.data.text.includes(`Belozu, ${how}`)), 8000, "the report from before the fault didn't arrive"); assert.doesNotMatch(s.server.out, /zebra|on purpose/); await bintu.act("hang_up"); await bintu.phase("over");
+});
+test("an answer whose reply got lost: the page never says that there was none, neither during the call nor after it", async () => {
+  dg.words = []; const d = await officer(); door.ring.loses = true; try {
+    await d.act("understood"); await until(async () => (await d.now()).error); assert.equal((await d.now()).unknown, true); assert.ok(door.ring.did.includes("understood by button"), String(door.ring.did));
+    await d.act("hang_up"); await until(async () => (await d.now()).phase === "over"); const v = await d.now(); assert.equal(v.result, null); assert.equal(v.unknown, true);
+  } finally { door.ring.loses = false; }
+});
+test("an answer that the engine refused for the moment, and then no other: the engine says that there was none, and so does the page", async () => {
+  dg.words = []; const d = await officer(); door.ring.broken = true; try { await d.act("understood"); await until(async () => (await d.now()).error); } finally { door.ring.broken = false; }
+  await d.act("hang_up"); await until(async () => (await d.now()).phase === "over"); const v = await d.now(); assert.equal(v.result, null); assert.equal(v.unknown, false);
+});
+test("a line that is lost before it is open leaves nothing behind: no clock goes on, and its minutes are free", async () => {
+  const real = globalThis.setTimeout, freed = []; let clocks = 0; const calls = makeCalls({ door: { mode: async () => "normal" }, unsent: { set() {}, of: () => [], done() {} }, limits: { start: () => ({ seconds: 600 }), end: (id) => freed.push(id) }, voice: { open: async ({ on }) => { on.lost(); await soon(60); throw new Error("no line"); } }, typed: {}, clean: (t) => t, log() {} });
+  try { await assert.rejects(calls.begin({ person: { id: "p", role: "supervisor" }, cookie: "c", place: "A/B", typing: false }), { code: "line" }); await soon(100); globalThis.setTimeout = (...a) => { clocks++; return real(...a); }; await new Promise((r) => real(r, 200)); assert.equal(clocks, 0); assert.equal(freed.length, 1); } finally { globalThis.setTimeout = real; await calls.close(10); }
 });
 test("after a fault the line is free again and the person can call at once", async () => { const d = (await (await fetch(`${s.base}/api/desk`)).json()); assert.equal(d.idle ?? d.free === 4, true, JSON.stringify(d).slice(0, 300)); });
 test("an error outside of every call still ends the program, so that systemd starts it afresh; the log has no words", async () => {

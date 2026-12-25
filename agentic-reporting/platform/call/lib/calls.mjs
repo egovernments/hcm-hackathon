@@ -37,15 +37,17 @@ export function makeCalls({ passed = () => {}, learn = null, door, unsent, limit
     return inside.run(c, async () => {
     let open; const parts = [...new Set([place, ...places].filter(Boolean).flatMap((p) => p.split("/")))];
     try { open = await line.open({ id, terms: incoming ? [] : parts.slice(0, 40), on: { joined: to("joined"), started: to("started"), partial: to("partial"), early: to("early"), final: to("final"), nothing: to("nothing"), deaf: to("deaf"), lost: () => void end(c, "lost") } }); }
-    catch (e) { if (!typing) limits.end(id); log("call_not_opened", { id: short(id), code: e.code ?? "error" }); throw new CallError(503, "line", "The voice line can't be reached. You can type your message instead."); }
+    catch (e) { log("call_not_opened", { id: short(id), code: e.code ?? "error" }); throw new CallError(503, "line", "The voice line can't be reached. You can type your message instead."); }
     const sorter = mind && minded() ? (o) => mind(c, o) : null;
     void may?.then((d) => { c.depot = d; if (d) changed(c); }); if (about) c.depot = await may;
-    void learn?.(c); c.attach = open.attach; c.line = open; talk = c.talk = incoming ? makeBrief({ line: open, item: incoming, clean, sorter, log: (what, more) => log(what, { id: short(id), ...more }), answer: (which, by, own) => answered(c, which, by, own), ended: async (own) => { const r = await door.act(cookie, incoming.id, { do: "ended", ...own }); return { kept: r.status === 200 && r.json?.kept === true }; }, changed: () => changed(c), note: (what, more) => log(what, { id: short(id), ...more }), ...(wait?.brief && { wait: wait.brief }) }) : makeTalk({ id, line: open, sorter, about, depot: () => c.depot ?? null, log: (what, more) => log(what, { id: short(id), ...more }), own: place ? place.split("/") : parts, places: parts, asked: (what) => log("place_asked", { id: short(id), ...what }), clean, wait, changed: () => changed(c), pass: (part) => pass(c, part) });
+    void learn?.(c); c.attach = open.attach; c.line = open; talk = c.talk = incoming ? makeBrief({ line: open, item: incoming, clean, sorter, log: (what, more) => log(what, { id: short(id), ...more }), answer: (which, by, own) => answered(c, which, by, own), ended: async (own) => { const r = await door.act(cookie, incoming.id, { do: "ended", ...own }); c.unknown = c.hanging === true && r.status !== 200; return { kept: r.status === 200 && r.json?.kept === true }; }, changed: () => changed(c), note: (what, more) => log(what, { id: short(id), ...more }), ...(wait?.brief && { wait: wait.brief }) }) : makeTalk({ id, line: open, sorter, about, depot: () => c.depot ?? null, log: (what, more) => log(what, { id: short(id), ...more }), own: place ? place.split("/") : parts, places: parts, asked: (what) => log("place_asked", { id: short(id), ...what }), clean, wait, changed: () => changed(c), pass: (part) => pass(c, part) });
     c.kind = open.browser.kind; calls.set(hold, c); for (const [name, a] of early) talk[name](...a);
     c.clocks.push(setTimeout(() => void end(c, "time"), given.seconds * 1000), setTimeout(() => { if (talk.view().phase === "calling") void end(c, "no_line"); }, NOT_ANSWERED)); left(c);
     log("call_started", { id: short(id), line: c.kind, typing, role: person.role, ...(incoming && { incoming: true }) });
     void door.mode().then((m) => { c.mode = m; changed(c); });
     return { call: hold, line: { ...open.browser, ...(open.attach && { path: `/api/calls/${hold}/sound` }) }, seconds: given.seconds };
+    }).catch((e) => { // it never began: nothing of it stays behind
+      c.failed = true; if (calls.has(hold)) fault(c, e); else { if (!typing) limits.end(id); void Promise.resolve().then(() => c.line?.finish()).catch(() => {}); } throw e;
     });
   }
   /** The engine takes a report only for a place. Said, but none of this person's places: never guessed. */
@@ -54,9 +56,10 @@ export function makeCalls({ passed = () => {}, learn = null, door, unsent, limit
   /** The answer to a call from the desk, through the same door as the button in Campaign live. by: "typed" only for an engine that names it in answered_by; an older one would refuse the answer. own: what the officer said beside it. The answer never fails because of those words. */
   async function answered(c, which, by, own = null) {
     const { id, step } = c.incoming, body = { do: "answered", answer: which, by: by === "typed" && !c.incoming.answered_by?.includes("typed") ? "voice" : by, ...(which !== "understood" && { contents_hash: step.contents_hash }) };
-    let r = await door.act(c.cookie, id, { ...body, ...own }); if (r.status === 400 && body.by === "typed") { body.by = "voice"; r = await door.act(c.cookie, id, { ...body, ...own }); } // the engine went back to an older version during this call
-    if (own && ([400, 429].includes(r.status) || (r.status === 409 && r.json?.error?.code === "key"))) r = await door.act(c.cookie, id, body);
-    if (r.status === 200) return { ok: true, say: r.json?.say ?? null, kept: r.json?.kept === true }; const later = r.status === 0 || r.status === 401 || r.status === 429 || r.status >= 500;
+    const act = async (b) => { const r = await door.act(c.cookie, id, b); if (r.status === 0 || r.status >= 500) c.hanging = true; return r; }; // it may have arrived although no reply came back
+    let r = await act({ ...body, ...own }); if (r.status === 400 && body.by === "typed") { body.by = "voice"; r = await act({ ...body, ...own }); } // the engine went back to an older version during this call
+    if (own && ([400, 429].includes(r.status) || (r.status === 409 && r.json?.error?.code === "key"))) r = await act(body);
+    if (r.status === 200) c.hanging = false; if (r.status === 200) return { ok: true, say: r.json?.say ?? null, kept: r.json?.kept === true }; const later = r.status === 0 || r.status === 401 || r.status === 429 || r.status >= 500;
     return { ok: false, later, reason: later ? "Your answer didn't get through. Please press again." : r.json?.error?.text ?? "This call is over." };
   }
   async function pass(c, part) {
@@ -71,7 +74,9 @@ export function makeCalls({ passed = () => {}, learn = null, door, unsent, limit
     if (c.told) return; c.told = true; queueMicrotask(() => { c.told = false; const data = `data: ${JSON.stringify(view(c))}\n\n`; for (const s of c.streams) s.write(data); });
   }
   const owed = (c) => { if (c.broken) try { return c.talk.owed(); } catch { return c.stored?.items ?? []; } return c.talk.owed(); };
-  const view = (c) => ({ ...(c.broken ? { ...c.seen, phase: c.over ? "over" : "ending" } : c.talk.view()), ...(c.fault && { ended: "fault", unknown: c.unknown }), place: c.place ?? c.incoming?.place ?? c.person.place, line: c.kind, mode: c.mode, seconds: Math.floor((Date.now() - c.from) / 1000) });
+  const view = (c) => ({ ...(c.broken ? { ...c.seen, phase: c.over ? "over" : "ending" } : c.talk.view()), ...(c.fault && { ended: "fault" }), ...(c.incoming && { unknown: open(c) }), place: c.place ?? c.incoming?.place ?? c.person.place, line: c.kind, mode: c.mode, seconds: Math.floor((Date.now() - c.from) / 1000) });
+  /** Was an answer given of which nobody knows whether the engine has it? Then the page must not say that there was none. */
+  const open = (c) => c.unknown ?? (c.broken && !c.seen?.result ? true : c.hanging === true);
   /** An error nobody caught, in one call: only this call ends, and its page says so. What was said stays kept as after any other end. */
   function fault(c, e) {
     log("call_fault", { id: short(c.id), name: e?.name, where: origin(e) }); if (c.fault) return; c.fault = true;
@@ -84,8 +89,8 @@ export function makeCalls({ passed = () => {}, learn = null, door, unsent, limit
   }
   function end(c, why) {
     return c.ending ??= inside.run(c, async () => {
-      while (!c.talk) await new Promise((r) => setTimeout(r, 20));
-      for (const t of c.clocks) clearTimeout(t); clearTimeout(c.away);
+      while (!c.talk && !c.failed) await new Promise((r) => setTimeout(r, 20));
+      for (const t of c.clocks) clearTimeout(t); if (!c.talk) { c.over = true; return; } clearTimeout(c.away);
       if (!c.typing) limits.end(c.id); const enough = new Promise((_, no) => { c.enough = () => no(new Error("The call didn't end.")); });
       try { await Promise.race([c.talk.hangUp(why), enough]); } catch (e) { if (!c.fault) { log("call_fault", { id: short(c.id), name: e?.name, where: origin(e) }); c.fault = true; } await force(c); } for (const t of c.clocks) clearTimeout(t); c.over = true; c.overAt = Date.now(); changed(c);
       const v = view(c); log("call_ended", { id: short(c.id), why, seconds: Math.round((c.overAt - c.from) / 1000), parts: v.sent.flatMap((s) => s.parts).length, not_passed: owed(c).length });
