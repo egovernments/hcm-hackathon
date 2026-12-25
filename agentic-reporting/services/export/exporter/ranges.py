@@ -79,6 +79,10 @@ def days(a, b):
     return fmt.span(date.fromisoformat(a), date.fromisoformat(b))
 
 
+def listed(names):
+    return fmt.one_line(" and ".join(", ".join(names).rsplit(", ", 1)), 120)
+
+
 def before(sections, dates):
     """A campaign's dates are those of its cycles, but households are registered earlier. The days on show before the first cycle, in words; "" when there are none."""
     first = min((p["from"] for p in dates.periods if p["campaign"] == dates.campaign), default="")
@@ -96,7 +100,7 @@ class Dates:
         self.report_filters = [f for f in spec.get("filters") or [] if isinstance(f, dict)]
         self.span = self.chosen(spec.get("dates"))
         self.set = self.span is not None
-        self.mixed = False
+        self.mixed, self.only = False, ()
         self.whole = self.set and is_whole(self.periods, self.campaign, self.span)
 
     def chosen(self, d):
@@ -131,17 +135,29 @@ class Dates:
             return q
         return apply_range(q, r, self.span, self.periods, self.campaign)
 
+    def cycles(self, fs):
+        """The cycles these filters leave: None for all of them, otherwise their names in order. A name the calendar doesn't know stays as it is."""
+        known = [p["cycle"] for p in self.periods if p["campaign"] == self.campaign]
+        left, told = known, False
+        for f in fs:
+            v = [str(x) for x in (f.get("value") if isinstance(f.get("value"), list) else [f.get("value")])]
+            if f.get("dimension") == "cycle" and f.get("op", "eq") in ("eq", "in"):
+                left, told = [x for x in (left if told or set(v) <= set(known) else v) if x in v], True
+            elif f.get("dimension") == "cycle":  # "not", or a comparison nobody here can read: then nothing is left, which is said as days of its own
+                left, told = [x for x in left if x not in v] if f["op"] in ("neq", "not_in") else [], True
+        return None if not told or known and left == known else left
+
     def of(self, q):
-        """What a question covers: (first day, last day), ("cycle", name), OWN for something else, or None for all dates."""
+        """What a question covers: (first day, last day), ("cycle", name), ("cycles", names), OWN for something else, or None for all dates."""
         fs = [f for f in [*(q.get("filters") or []), *self.report_filters] if isinstance(f, dict)]
         one = lambda k: next((f for f in fs if f.get("dimension") == k), None)
-        d, c = one("campaign_day"), one("cycle")
+        d, c = one("campaign_day"), self.cycles(fs)
         got = None
         if d:
             n = lambda v: int(m[1]) if (m := re.fullmatch(r"(?i)day\s*0*(\d{1,3})", str(v))) else None
             v = d.get("value") if isinstance(d.get("value"), list) else [d.get("value")]
             ds = sorted({n(x) for x in v} - {None})
-            names = [c["value"]] if c and isinstance(c.get("value"), str) else c.get("value") if c and isinstance(c.get("value"), list) else [p["cycle"] for p in self.periods if p["campaign"] == self.campaign]
+            names = c if c is not None else [p["cycle"] for p in self.periods if p["campaign"] == self.campaign]
             p = next((p for p in self.periods if p["campaign"] == self.campaign and len(names) == 1 and p["cycle"] == names[0]), None)
             if d.get("op", "eq") not in ("eq", "in", "between") or not p or not ds or (d.get("op") != "between" and ds != list(range(ds[0], ds[-1] + 1))):
                 return OWN
@@ -151,8 +167,8 @@ class Dates:
             if not r or r[0].hour or r[0].minute or (r[1].hour or r[1].minute):
                 return OWN
             got = r[0].date().isoformat(), (r[1] - timedelta(seconds=1)).date().isoformat()
-        elif c and c.get("op", "eq") == "eq":
-            return "cycle", str(c.get("value"))
+        elif c is not None:
+            return OWN if not c else ("cycle", c[0]) if len(c) == 1 else ("cycles", tuple(c))
         return got
 
     def fits(self, s, got, span, loose):
@@ -163,6 +179,8 @@ class Dates:
             return False
         if got[0] == "cycle":
             return not p or got[1] == p["cycle"]
+        if got[0] == "cycles":
+            return False
         want = apply_range({"kind": "x"}, self.rule(s), span, self.periods, self.campaign).get("time")
         ok = [want] if want else []
         if loose and p:
@@ -172,10 +190,17 @@ class Dates:
     def settle(self, parts):
         """Finds the report's dates when they are only in its parts, and whether one set of dates is true for all of them."""
         have = [(s, self.of(s["query"])) for s in parts]
-        spans = sorted({g for _, g in have if isinstance(g, tuple) and g[0] != "cycle"}, key=lambda g: (date.fromisoformat(g[1]) - date.fromisoformat(g[0]), g))
+        kinds, plain = {g for _, g in have}, lambda s: any(isinstance(f, dict) and f.get("dimension") == "cycle" and f.get("op", "eq") == "eq" for f in [*(s["query"].get("filters") or []), *self.report_filters])
+        if len(kinds) == 1 and (g := next(iter(kinds))) and g[0] in ("cycle", "cycles") and (g[0] == "cycles" or not any(plain(s) for s in parts)):  # the whole report is about these cycles, whatever dates were set around them
+            self.only, self.span, self.whole = g[1] if g[0] == "cycles" else (g[1],), None, False
+            return
+        if self.whole and len(kinds) > 1 and all(g and (g == OWN or g[0] in ("cycle", "cycles")) for g in kinds) and any(g[0] == "cycles" for g in kinds):  # no part covers the whole campaign, and no two the same
+            self.mixed, self.span, self.whole = True, None, False
+            return
+        spans = sorted({g for _, g in have if isinstance(g, tuple) and g[0] not in ("cycle", "cycles")}, key=lambda g: (date.fromisoformat(g[1]) - date.fromisoformat(g[0]), g))
         if not self.set:
             if not spans:
-                self.mixed = any(g == OWN for _, g in have) and len({json.dumps(g) for _, g in have}) > 1
+                self.mixed = len(kinds) > 1 and any(g == OWN or g and g[0] == "cycles" for g in kinds)
                 return
             self.span = next((x for loose in (False, True) for x in spans if all(self.fits(s, g, x, loose) for s, g in have)), None)
             self.mixed = self.span is None
@@ -191,12 +216,31 @@ class Dates:
         if got[0] == "cycle":
             p = next((p for p in self.periods if p["campaign"] == self.campaign and p["cycle"] == got[1]), None)
             return f"{fmt.one_line(got[1], 60)}, {days(p['from'], p['to'])}" if p else fmt.one_line(got[1], 60)
+        if got[0] == "cycles":
+            return listed(got[1])
         rule, p = self.rule(s), period_of(self.periods, self.campaign, got[1])
         if rule == "end-day" and got[0] == got[1]:
             return "on " + days(got[1], got[1])
         if p and got[0] == p["from"] and self.span and got != self.span and got[1] <= p["to"] or rule == "to-end" and p and got[0] == p["from"]:
             return "up to " + days(got[1], got[1])
         return days(*got)
+
+    def about(self, head):
+        """The days the main sentence is about, for the reading page: {"mixed": True} when no days can be named, {"cycles": [...], "from", "to"} for some
+        cycles (the days between them may hold others), a first and a last day, or {} for the whole campaign."""
+        if self.mixed:
+            return {"mixed": True}
+        got = None if self.whole else self.span or (self.of({"time": head["time"], "filters": head["filters"]}) if head else None)
+        if got == OWN:
+            return {"mixed": True}
+        if got and got[0] in ("cycle", "cycles"):
+            names = [got[1]] if got[0] == "cycle" else list(got[1])
+            mine = [p for p in self.periods if p["campaign"] == self.campaign and p["cycle"] in names]
+            if len(mine) != len(names):
+                return {"mixed": True}
+            ends = {"from": min(p["from"] for p in mine), "to": max(p["to"] for p in mine)}
+            return ends if len(names) == 1 else {"cycles": names, **ends}
+        return {"from": got[0], "to": got[1]} if got else {}
 
     def which(self):
         """The same dates as days of a cycle."""

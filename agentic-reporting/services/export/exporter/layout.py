@@ -157,4 +157,4 @@ def page(doc):
                 x["table"] = table_words(s) if b["table"] else None
             out.append(x)
     return {"title": doc["title"], "subtitle": doc["subtitle"], "campaign": doc["campaign"], "under": doc.get("under") or [], "facts": [list(x) for x in meta(doc)[1:]], "label": doc["synthetic"], "partner": doc["audience"] == "partner",
-            "bands": {k: policy.bands()[k] for k in ("low_below", "high_from")}, "blocks": out}
+            "bands": {k: policy.bands()[k] for k in ("low_below", "high_from")}, "about": doc.get("about") or {}, "blocks": out}

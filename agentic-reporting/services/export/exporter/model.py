@@ -1039,22 +1039,21 @@ def write_out(spec, role, lens, fmt, now=None):
         doc["odd"] = len(dates.odd)
         if doc["days"].lower() not in doc["title"].lower():
             doc["title"] = f"{doc['title']}: {doc['days']}"
+    elif dates.only:
+        doc["days"], doc["upto"] = ranges.listed(dates.only), f"Data for {ranges.listed(dates.only)}"
     elif not dates.mixed:
         mine = [p for p in dates.periods if p["campaign"] == dates.campaign]
-        one = {dates.of(s["query"]) for s in parts}
-        if mine and (one == {None} or None in one):
+        if mine and None in {dates.of(s["query"]) for s in parts}:
             a, b = min(p["from"] for p in mine), max(p["to"] for p in mine)
             if ranges.time(b, b)["to"] <= now_s:
                 doc["upto"], doc["whole"] = f"Data for the whole campaign, {ranges.days(a, b)}", True
-    if dates.mixed:
-        doc["upto"] = "Data for different dates: each part says which"
     doc["mixed"] = dates.mixed
+    doc["upto"] = "Data for different dates: each part says which" if dates.mixed else doc["upto"]
     norm = lambda f: json.dumps({"op": "eq", **f}, sort_keys=True)
     lists = [{norm(f) for f in s["query"].get("filters") or [] if isinstance(f, dict)} for s in parts]
     shared = [json.loads(x) for x in sorted(set.intersection(*lists) if lists else [])]
     limits = filters + [f for f in shared if norm(f) not in {norm(x) for x in filters}]
-    last = last_data(lens, spec, w, cfg, now_s, zone, limits)
-    doc["last"] = last
+    doc["last"] = last = last_data(lens, spec, w, cfg, now_s, zone, limits)
     day_iso = (data_time - timedelta(seconds=1)).date().isoformat()
     fresh = "" if last == "" else "Data up to " + (last or ranges.days(day_iso, day_iso))
     if doc["upto"].startswith("Data up to") and fresh:
@@ -1080,6 +1079,7 @@ def write_out(spec, role, lens, fmt, now=None):
                 nothing.mark(s, filters, w.noun(s["query"].get("dimension")), lambda q: lens.ask(q, now_s)["data"])
     doc["parts_first"] = changed(spec, policy.catalogue())
     head = None if dates.mixed else answer.plan(spec, defs, w, cfg, partner, area[0] if area else None, [s for s in parts if s not in dates.odd] if dates.span else parts, dates)
+    doc["about"] = dates.about(head)
     levels = ["state", *cfg["place_order"]]
     asked = [levels.index(f["dimension"]) for f in filters + (head["filters"] if head else []) if f.get("op", "eq") == "eq" and f["dimension"] in levels]
     if area and max(asked, default=-1) < levels.index(area[0]):  # the figures are this person's place only, so that is the name they carry
