@@ -101,6 +101,15 @@ class PartnerLook(unittest.TestCase):
         self.assertEqual(self.look(change=fine), "No district is under 70% of its target.")
         self.assertEqual(self.look(report([[cycle("neq", ONE)]]), change=fine), "")
 
+    def test_somebody_else_reading_the_partner_form(self):
+        """One state has to be chosen, by the reader's own area or by a filter."""
+        spec = lambda *f: {**report([list(f)]), "audience": "partner"}
+        self.assertEqual(words("national", spec(at("state", "Zemebodor")))[0]["look"], "Look first at Dovavimi: 50.9% of its target.")
+        for f in ([], [at("state", "Zemebodor", "Tovunambo")], [at("state", "Zemebodor"), at("lga", "Dovavimi")]):
+            with self.subTest(f):
+                got, asked = words("national", spec(*f))
+                self.assertEqual((got["look"], got["first"], [q for q in asked if q.get("dimension") == "lga"]), ("", None, []))
+
     def test_small_counts(self):
         def few(q, data):
             data["rows"] = [{"group": "Dovavimi", "value": .6, "values": {"treated": 12, "target": 20, "records": 14}}]
@@ -111,7 +120,7 @@ class PartnerLook(unittest.TestCase):
         self.assertEqual(self.look(refuse=lambda q: q.get("dimension") == "lga"), "")
         with mock.patch.object(sentences, "PARTNER_LOOK", False):
             got, asked = words("partner", report([[]]))
-        self.assertEqual((got["look"], got["first"], asked), ("", None, []))
+        self.assertEqual((got["look"], got["first"], [q for q in asked if q.get("dimension") == "lga"]), ("", None, []))
 
     def test_no_file_changes(self):
         """The extra answers sit in one drawer of the document that no file and no page opens, and only /words fills it."""
@@ -150,6 +159,14 @@ class Plain(unittest.TestCase):
         got = self.says(report([[at("lga", "Nowhere")]]), "Nothing recorded yet in Nowhere for SMC 2026.")
         self.assertEqual((got["trend"], got["started"], got["result"]), (None, None, None))
 
+    def test_a_ward_is_named_with_its_district(self):
+        """Where the place isn't the subject. As the subject it keeps its bare name: “Belozu reached …”."""
+        r = report([[]], [at("lga", "Belepim"), at("ward", "Belozu")])
+        r["sections"][0]["query"]["measure"] = "households_missed"
+        self.says(r, "18 enrolled households still to visit in Belozu ward, Belepim.")
+        self.assertTrue(words("national", report([[]], [at("lga", "Belepim"), at("ward", "Belozu")]))[0]["plain"].startswith("Belozu reached "))
+        self.assertEqual(sentences.spot({}, [at("ward", "Belozu"), at("facility", "F1")]), "F1, Belozu ward")
+
     def test_other_figures(self):
         r = report([[], []])
         for s, m in zip(r["sections"], ("tasks", "success_rate")):
@@ -181,10 +198,12 @@ class Trend(unittest.TestCase):
         for spec in (report([[cycle("eq", TWO)]]), report([[]], dates={"from": "2026-08-02", "to": "2026-08-31"})):
             self.assertIsNone(words("national", spec)[0]["trend"])
 
-    def test_a_partner_only_when_the_file_shows_the_cycles(self):
-        got, asked = words("partner", report([[]]))
+    def test_a_partner_reads_it_from_their_own_figures(self):
+        for spec in (report([[]]), with_cycles()):
+            self.assertEqual(words("partner", spec)[0]["trend"], "It fell from 86.9% in cycle 1 to 79.2% in cycle 3.")
+        with mock.patch.object(sentences, "PARTNER_TREND", False):
+            got, asked = words("partner", report([[]]))
         self.assertEqual((got["trend"], [q for q in asked if q.get("dimension") == "cycle"]), (None, []))
-        self.assertEqual(words("partner", with_cycles())[0]["trend"], "It fell from 86.9% in cycle 1 to 79.2% in cycle 3.")
 
     def test_a_partner_with_one_cycle_held_back(self):
         for key in ("value", "treated", "target", "records"):

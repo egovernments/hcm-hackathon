@@ -5,7 +5,7 @@ from . import policy
 from .ranges import CUT, NONE, listed
 from .silent import COUNTS, NONE_SENT, SILENT
 from .small import UNDER
-from .fmt import cell, number, one_line, status_word
+from .fmt import cell, number, one_line, parse_time, status_word
 
 
 def ratio(k, defs, w, cfg):
@@ -71,7 +71,10 @@ def scope_of(doc, p):
 
 def source(q, days):
     """Which question the main sentence comes from, for the days it covers."""
-    return {"time": q.get("time"), "filters": q.get("filters") or [], "days": days}
+    t = q.get("time")
+    if isinstance(t, dict) and "from" in t:  # one spelling for one moment, with or without “.000”
+        t = {k: parse_time(t[k]).strftime("%Y-%m-%dT%H:%M:%SZ") for k in ("from", "to")}
+    return {"time": t, "filters": q.get("filters") or [], "days": days}
 
 
 def still_to(k):

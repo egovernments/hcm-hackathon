@@ -15,7 +15,9 @@ STARTED = "coverage_where_started"
 LEFT = (("Postponed", "postponed"), ("Not started yet, as far as we can tell", "not started"), ("Starts later", "starting later"))
 KNOWN_SILENT, UNKNOWN = "Started, no data synced yet", "No records, reason unknown"
 WAITING = LEFT[1][0]
-PARTNER_LOOK = True  # partners read which of their districts is furthest behind, in messages only. False takes that sentence out everywhere
+# What partners read in messages only, as today. False takes that sentence out everywhere.
+PARTNER_LOOK = True  # which of their districts is furthest behind
+PARTNER_TREND = True  # how the cycles went, from their own figures
 SMALL = 5  # communities: under this many, no number of them is said
 AROUND = ("campaign", "campaign_type", "country", "cycle", "campaign_day")
 
@@ -135,6 +137,17 @@ def place(doc, filters):
     return one_line(v[0] if isinstance(v, list) and v else v, 60), False
 
 
+def spot(doc, filters):
+    """The same place where it isn't the subject, as messages write it: “Triavizu ward, Belepim”, “F1, Triavizu ward”."""
+    name, many = place(doc, filters)
+    at = {f["dimension"]: one_line(f["value"], 60) for f in filters if isinstance(f["value"], str)}
+    if many or name not in (at.get("ward"), at.get("facility")):
+        return name
+    if name == at.get("facility"):
+        return f"{name}, {at['ward']} ward" if "ward" in at else name
+    return f"{name} ward, {at['lga']}" if "lga" in at else f"{name} ward"
+
+
 def plain(doc, spec):
     """The main result as messages have always said it, or None when there is none."""
     filters, a = limits_of(doc, spec), doc.get("answer") or {}
@@ -149,7 +162,7 @@ def plain(doc, spec):
         done, target = of.get("top"), of.get("bottom")
         shown = (own or many) and all(isinstance(x, (int, float)) and number(x) in a.get("detail", "") for x in (done, target))
         return reached(name, of["value"], when, *((done, target) if shown else ()), many=many)
-    where = f" in {name}" if name else ""
+    where = f" in {spot(doc, filters)}" if name else ""
     if "text" in of:
         same = {str(f) for f in filters}
         facts = [(of["measure"], of["label"], of["value"], of["text"])]
@@ -164,11 +177,6 @@ def plain(doc, spec):
 
 
 # ---- what has to be asked for
-
-def shows_cycles(doc, measure):
-    """Does this file show the share by cycle? A partner is told no figure that their file doesn't have."""
-    return any(s["status"] == "ok" and "cycle" in (q.get("dimension"), q.get("by")) and measure in (q.get("measure"), *(q.get("measures") or [])) for s in doc["sections"] if (q := s.get("query")))
-
 
 def more(doc, spec, lens):
     """Adds the trend and the result where the campaign has started. Only for a message: no file asks these questions."""
@@ -205,8 +213,8 @@ def partner_look(ask, of, filters, about, doc):
     """The district of a partner's state that is furthest under the low line, as their messages have always said it. Nothing as soon as one district
     is held back, or a count is small: what is said about the others would point at it."""
     at = [f["dimension"] for f in filters if f["dimension"] in ("state", *policy.config()["place_order"])]
-    if set(at) - {"state"} or not doc.get("place"):
-        return ""
+    if set(at) - {"state"} or not doc.get("place") and not at or place(doc, filters)[1]:
+        return ""  # districts of exactly one state
     share = of["measure"]
     done, target, _ = AIMS[share]
     got = ask({"kind": "breakdown", "dimension": "lga", "measure": share, "measures": [done, target, "records"], "limit": 500, "filters": of["filters"], **({"time": of["time"]} if of.get("time") else {})})
@@ -233,7 +241,7 @@ def these(about):
 
 
 def trend_of(ask, base, some, last, share, want, every, partner, doc):
-    if partner and not shows_cycles(doc, share):
+    if partner and not PARTNER_TREND:
         return None
     done, target, unit = AIMS[share]
     rows = {r["group"]: r for r in ask({"kind": "breakdown", "dimension": "cycle", "measure": share, "measures": [done, target, "records"], "limit": 20, "filters": [*base, *some]})["rows"]}
