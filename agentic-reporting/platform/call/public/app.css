@@ -53,7 +53,7 @@ body { background: var(--bg); color: var(--text); font: 400 var(--text-base)/var
 .report { display: grid; gap: var(--space-2); }
 
 @media (min-width: 700px) {
-  body { display: grid; place-items: center; padding: var(--space-5); }
+  body { display: grid; place-items: center; height: auto; min-height: 100%; padding: var(--space-5); } /* it grows with the page: in a fixed height the top of a long page would stick out where nobody can scroll */
   .phone, .phone[data-view="call"] { width: 26rem; min-height: min(52rem, calc(100dvh - 3rem)); height: auto; border-radius: 2.500rem; padding: var(--space-6) var(--space-5) var(--space-5); box-shadow: 0 0 0 10px #1d2b32, var(--shadow-pop); }
   .phone[data-view="call"] { height: min(52rem, calc(100dvh - 3rem)); }
 }
@@ -103,3 +103,5 @@ body { background: var(--bg); color: var(--text); font: 400 var(--text-base)/var
 /* while an officer types, what the desk says needs the room */
 .middle:has(form.typed:not([hidden])) .brief-list, .phone:has(.keys.three):has(form.typed:not([hidden])) .caller .small { display: none; }
 .phone:has(.keys.three):has(form.typed:not([hidden])) .answers .answer { min-height: 3rem; font-size: 1rem; }
+/* a message above the start on a laptop's screen: "Call" must stay in sight, the big icon needn't */
+@media (min-width: 700px) and (max-height: 820px) { .phone[data-view="before"]:has(.said:not(:empty)) > .face { display: none; } }

@@ -10,6 +10,7 @@ import { masked } from "../engine/core/event.mjs";
 import { makeCalls, origin } from "./lib/calls.mjs";
 import { makeDepot } from "./lib/depot.mjs";
 import { AWAY, makeDoor } from "./lib/door.mjs";
+import { gateReady } from "./lib/gate.mjs";
 import { openEar } from "./lib/ear-flux.mjs";
 import { LANGUAGES, makeDeepgram } from "./lib/deepgram.mjs";
 import { loadFixed } from "./lib/fixed.mjs";
@@ -31,6 +32,7 @@ if (HOST !== "127.0.0.1") throw new Error("CALL_HOST can only be 127.0.0.1. Put 
 const secret = [key, modelKey].filter(Boolean);
 /** One line per event: times, lengths, results. Never words, tokens or addresses; as a last guard the key itself can't get through. */
 const log = (what, more = {}) => { let l = JSON.stringify({ at: new Date().toISOString(), what, ...more }); for (const s of secret) l = l.replaceAll(s, "[key]"); console.log(l); };
+if (!gateReady()) log("health_check_missing"); // then no word goes to the model, and the gentler advice comes in every call
 
 const real = env.CALL_LINE === "voice"; if (real && !key) throw new Error("CALL_LINE=voice needs DEEPGRAM_API_KEY in the environment.");
 const people = await makePeople({ mode: env.CALL_SIGN_IN, baseUrl: env.CALL_BASE_URL, open: (env.CALL_PUBLIC_HOSTS ?? "").split(",").filter((h) => h.trim()) }), personCookie = people.proof;
@@ -89,7 +91,7 @@ const tag = (req) => { const p = personCookie(req); return p && createHash("sha2
 async function toldFirst(told, cookie) { if (awake() ? told !== "all" : told !== true && told !== "all" && await reads(cookie)) fail(409, "told", "An AI model may read your words now. Please load this page again, then go on."); }
 async function answer(req, res) {
   const path = req.url.split("?")[0], { method } = req, [, , what, hold, rest] = path.split("/");
-  if (path === "/health" && method === "GET") return send(res, 200, { name: "call-page", ok: true, simulated: people.mode === "demo", line: voice.kind, voice_ready: voice.ready });
+  if (path === "/health" && method === "GET") return send(res, 200, { name: "call-page", ok: true, health_check: gateReady(), simulated: people.mode === "demo", line: voice.kind, voice_ready: voice.ready });
   if (!hosts.has(String(req.headers.host ?? "").toLowerCase())) fail(421, "host", "This page isn't at this address.");
   if (path.startsWith("/auth/")) { if (await people.handle(req, res)) return; fail(404, "not_found", "There is nothing here."); }
   if (!path.startsWith("/api/")) {
@@ -149,7 +151,7 @@ function once(req, res) {
     last = { seen, now }; if (seen !== known) out();
   } };
 }
-function limits() { const s = lim.state(); return { free: s.free, idle: s.idle, minutes_left: Math.floor(s.seconds_left / 60) }; }
+function limits() { const s = lim.state(); return { free: s.free, idle: s.idle && !calls.any(), minutes_left: Math.floor(s.seconds_left / 60) }; }
 const server = createServer((req, res) => {
   answer(req, res).catch((e) => {
     const known = Number.isInteger(e?.status) && typeof e.code === "string"; if (!known) log("error", { name: e?.name, code: e?.code });

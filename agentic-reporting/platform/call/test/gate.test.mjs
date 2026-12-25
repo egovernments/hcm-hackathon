@@ -1,11 +1,11 @@
 // Nothing that may be about somebody's health reaches the model, on any way there. The check is a script here (services/share/health.mjs has tests of its own): whatever holds the word "secret" isn't ordinary.
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeBrief } from "../lib/brief.mjs";
-import { forModel, isIll, maybeIll, open } from "../lib/gate.mjs";
+import { forModel, gateReady, isIll, maybeIll, open } from "../lib/gate.mjs";
 import { aboutHealth, harmless } from "../lib/health.mjs";
 import { makeMind } from "../lib/mind.mjs";
 import { makeTalk } from "../lib/talk.mjs";
@@ -89,4 +89,9 @@ test("the advice to get help never depends on a model: off, or failing, it comes
 test("a typed [name] is no pass: the check never sees the shared mark", () => {
   const seen = [], check = (x) => { seen.push(x); return "ordinary"; }; for (const w of ["This is [name], no change.", "PERSON here", "[[name]] {name} <name>"]) { isIll(w, [], check); maybeIll(w, [], check); forModel(w, [], (x) => { seen.push(x); return true; }); }
   assert.ok(seen.length >= 9); for (const x of seen) assert.doesNotMatch(x, /\[name\]|PERSON|[[\]{}<>]/); assert.equal(maybeIll("This is [name], no change."), true);
+});
+test("the shared health check is there, and a copy without it, or without a file it needs, says so instead of keeping quiet", async () => {
+  assert.equal(gateReady(), true); const root = mkdtempSync(join(tmpdir(), "gate-")), lib = join(root, "platform/call/lib"), share = join(root, "services/share"); mkdirSync(lib, { recursive: true }); mkdirSync(share, { recursive: true }); cpSync(join(import.meta.dirname, "../lib/gate.mjs"), join(lib, "gate.mjs"));
+  const none = await import(join(lib, "gate.mjs")); assert.equal(none.gateReady(), false); assert.equal(none.forModel("The road is open."), false); assert.equal(none.maybeIll("The road is open."), true);
+  writeFileSync(join(share, "health.mjs"), 'import { WORDS } from "./health-words.mjs";\nexport const forModel = () => WORDS;\n'); assert.equal((await import(`${join(lib, "gate.mjs")}?half`)).gateReady(), false);
 });

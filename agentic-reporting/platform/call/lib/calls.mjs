@@ -130,6 +130,8 @@ export function makeCalls({ passed = () => {}, learn = null, door, unsent, limit
   const waiting = (who) => { const busy = new Set([...calls.values()].filter((c) => !c.helpless && !(c.broken && c.over)).map((c) => c.id)); return unsent.of(who).filter((x) => !busy.has(x.id)); };
   return {
     begin,
+    /** Is anybody in a call here, typed ones included? A release waits for its end. */
+    any: () => [...calls.values()].some((c) => !c.over),
     /** Is this person in a call right now? */
     inCall: (who) => [...calls.values()].some((c) => c.person.id === who && !c.over && !c.ending),
     /** The caller's sound, from the page that holds this call. */
