@@ -1,0 +1,19 @@
+<!doctype html><html lang="en" data-theme="ministry"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Shared design preview</title>
+<link rel="stylesheet" href="tokens.css"><style>
+body{margin:0;background:var(--bg);color:var(--text);font:var(--text-base)/var(--leading) var(--font-sans)}
+main{max-width:1000px;margin:auto;padding:var(--space-5)}h1,h2{font-family:var(--font-head);font-weight:var(--head-weight);line-height:var(--leading-tight)}
+h1{font-size:var(--text-2xl)}h2{font-size:var(--text-lg)}
+section{background:var(--surface);border:var(--border-w) solid var(--border);border-radius:var(--radius-panel);padding:var(--space-4) var(--space-5);margin:0 0 var(--space-4)}
+button{font:600 var(--text-base) var(--font-sans);min-height:var(--control-h);padding:0 var(--space-4);border-radius:var(--radius-control);border:var(--border-w) solid var(--border-control);background:var(--surface);color:var(--text)}
+button.p{background:var(--primary);color:var(--primary-text);border-color:var(--primary-border)}button:focus-visible{outline:none;box-shadow:var(--focus-ring)}button[disabled]{background:var(--disabled-bg);color:var(--disabled-text)}
+.row{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center}.sw{width:64px;height:36px}.m{color:var(--text-muted);font-size:var(--text-sm)}
+.msg{padding:var(--space-3);margin:var(--space-2) 0}</style>
+<main><div class="row" id="t"></div>
+<h1>Which areas are behind target?</h1><p class="m">Example layout. The words and swatches are samples, not campaign data. ɓ ɗ ƙ ƴ é ç ã</p>
+<section><h2>Status</h2><div class="row"><span class="status" data-status="LOW">Low</span><span class="status" data-status="MODERATE">Moderate</span><span class="status" data-status="HIGH">High</span><span class="status" data-status="NO TARGET">No target</span><span class="status" data-status="LOW ACTIVITY">Low activity</span><span class="status" data-status="NOT REPORTED">Not reported</span></div>
+<p class="row"><span class="tag" data-tag="simulated">Simulated</span><span class="tag" data-tag="coming">Coming</span><span class="tag" data-tag="stale">Old data</span></p></section>
+<section><h2>Controls</h2><div class="row"><button class="p">Build this report</button><button>Show how it is counted</button><button disabled>Share</button><a href="#" style="color:var(--link)">Change the area</a></div></section>
+<section><h2>Messages</h2><div class="msg" style="background:var(--info-bg);color:var(--info-text)">You are looking at Ward 3 only.</div><div class="msg" style="background:var(--warn-bg);color:var(--warn-text)">Too few records to judge.</div><div class="msg" style="background:var(--error-bg);color:var(--error-text)">This question cannot be answered.</div><div class="msg" style="background:var(--stale-bg);color:var(--stale-text)">Some phones have not sent their data.</div></section>
+<section><h2>Chart colours, in order</h2><div class="row" id="c"></div><h2>Small to large</h2><div class="row" id="s"></div></section></main>
+<script>for(let i=1;i<7;i++)c.innerHTML+=`<div class=sw style="background:var(--chart-${i})"></div>`;for(let i=1;i<6;i++)s.innerHTML+=`<div class=sw style="background:var(--seq-${i})"></div>`
+const h=document.documentElement;for(const n of ["field","ministry","night"]){const b=document.createElement("button");b.textContent=n;b.onclick=()=>h.dataset.theme=n;t.append(b)}if(location.hash)h.dataset.theme=location.hash.slice(1)</script></html>

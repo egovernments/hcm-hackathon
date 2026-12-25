@@ -1,0 +1,235 @@
+{
+ "id": "cumulative-smc",
+ "title": "SMC cumulative report: Cycles 1 to 3",
+ "subtitle": "All three monthly cycles, July to August 2026",
+ "campaign": "SMC 2026",
+ "audience": "internal",
+ "filters": [
+  {
+   "dimension": "campaign",
+   "op": "eq",
+   "value": "SMC 2026"
+  }
+ ],
+ "sections": [
+  {
+   "id": "k1",
+   "title": "Children enrolled",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "children_enrolled"
+   },
+   "text": ""
+  },
+  {
+   "id": "k2",
+   "title": "Treated in all three cycles",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "full_course_rate"
+   },
+   "text": ""
+  },
+  {
+   "id": "k3",
+   "title": "Drop-off, cycle 1 to 3",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "dropoff_1_to_3"
+   },
+   "text": ""
+  },
+  {
+   "id": "k4",
+   "title": "Children never treated",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "children_never"
+   },
+   "text": ""
+  },
+  {
+   "id": "cyc",
+   "title": "Target achievement by cycle",
+   "note": "",
+   "show": "bar",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "cycle",
+    "measure": "target_achievement",
+    "measures": [
+     "target",
+     "records",
+     "treated_in_coverage",
+     "treated_without_target"
+    ],
+    "sortBy": "group",
+    "sort": "asc"
+   },
+   "text": ""
+  },
+  {
+   "id": "lga",
+   "title": "Coverage by LGA, cycle against cycle",
+   "note": "",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "lga",
+    "measure": "achievement_cycle_3",
+    "measures": [
+     "achievement_cycle_1",
+     "achievement_cycle_2",
+     "achievement_change"
+    ],
+    "sort": "asc",
+    "limit": 50
+   },
+   "text": ""
+  },
+  {
+   "id": "fac",
+   "title": "Performance by health facility",
+   "note": "All three cycles together. Each child counts once per cycle in the target.",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "facility",
+    "measure": "target_achievement",
+    "by": "lga",
+    "measures": [
+     "target",
+     "records",
+     "treated_in_coverage",
+     "treated_without_target",
+     "not_treated",
+     "spaq1",
+     "spaq2",
+     "absent",
+     "refused",
+     "ineligible",
+     "referred",
+     "died"
+    ],
+    "limit": 500
+   },
+   "text": ""
+  },
+  {
+   "id": "wardmap",
+   "title": "Drop-off, ward by ward",
+   "show": "map",
+   "mapMeasure": "dropoff_1_to_3",
+   "query": {
+    "kind": "points",
+    "entity": "facility_cycles",
+    "color": "ward"
+   }
+  },
+  {
+   "id": "facmap",
+   "title": "Facility status over three cycles",
+   "show": "map",
+   "query": {
+    "kind": "points",
+    "entity": "facility_cycles",
+    "color": "performance_status",
+    "label": "facility"
+   }
+  },
+  {
+   "id": "why",
+   "title": "Why children were not treated, by cycle",
+   "note": "",
+   "show": "bar",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "outcome",
+    "measure": "tasks",
+    "by": "cycle",
+    "filters": [
+     {
+      "dimension": "outcome",
+      "op": "neq",
+      "value": "Treated"
+     }
+    ],
+    "limit": 12
+   },
+   "text": ""
+  },
+  {
+   "id": "prog",
+   "title": "Children treated each week",
+   "note": "",
+   "show": "line",
+   "query": {
+    "kind": "series",
+    "measure": "treated",
+    "grain": "week"
+   },
+   "text": ""
+  },
+  {
+   "id": "drop",
+   "title": "Drop-off by LGA",
+   "note": "",
+   "show": "bar",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "lga",
+    "measure": "dropoff_1_to_3",
+    "limit": 20
+   },
+   "text": ""
+  },
+  {
+   "id": "look",
+   "title": "Areas that need a look",
+   "note": "",
+   "show": "table",
+   "query": {
+    "kind": "rows",
+    "entity": "issues",
+    "columns": [
+     "issue_priority",
+     "issue_theme",
+     "issue_place",
+     "issue_finding",
+     "cycle"
+    ],
+    "limit": 60
+   },
+   "text": ""
+  },
+  {
+   "id": "sync",
+   "title": "Distributors with low sync, by LGA",
+   "note": "",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "lga",
+    "measure": "distributors_low_sync",
+    "measures": [
+     "distributors",
+     "distributors_never_synced",
+     "distributors_stopped"
+    ],
+    "limit": 50
+   },
+   "text": ""
+  }
+ ],
+ "theme": "",
+ "createdBy": "demo-analyst",
+ "createdAt": "2026-12-22T09:00:00Z"
+}

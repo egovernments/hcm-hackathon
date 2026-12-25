@@ -1,0 +1,11 @@
+/* DIGIT look for one Superset 6.1 dashboard. Paste into Edit dashboard > Theme & CSS, or save it as a CSS template.
+   digit-theme.json does colours and type; this does what a theme can't: rounded cards, dark-blue titles, plain tables. */
+.dashboard-content .grid-container, .dashboard-content { background: #EEEEEE; }
+.dashboard-content .dashboard-component.dashboard-component-chart-holder { background: #FFFFFF; border: 0; border-radius: 12px; box-shadow: 0 1px 2px rgb(0 0 0 / .16); }
+[data-test="slice-header"] .header-title a, [data-test="slice-header"] .header-title { color: #0B4B66; font-weight: 700; }
+.dashboard-header-container .editable-title, .dashboard-header-container .editable-title input, .dashboard-header-container .dynamic-title,
+.dashboard-header-container [data-test="editable-title-input"] { font-family: "Roboto Condensed", Roboto, sans-serif; font-weight: 700; color: #0B4B66; }
+.dashboard-content .superset-legacy-chart-big-number .header-line { color: #0B4B66; font-weight: 700; }
+.dashboard-content .dashboard-chart table thead th, .dashboard-content table.table thead th { background: #EEEEEE; color: #0B4B66; }
+/* Plain white rows: on the row, never on the cell. A cell with a status limit has its own colour, set by a class CSS can't tell apart. */
+.dashboard-content table.table-striped tbody tr:nth-of-type(odd) { background-color: #FFFFFF; }

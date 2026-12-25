@@ -1,0 +1,10 @@
+{
+  "name": "hack-identity-node",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Checks Keycloak tokens and signs people in (OIDC code flow with PKCE), for our Node apps",
+  "exports": "./index.mjs",
+  "scripts": { "test": "node --test \"test/*.test.mjs\" ../../test/realm.test.mjs ../../test/share.live.test.mjs" },
+  "dependencies": { "jose": "6.3.1", "openid-client": "6.9.1" }
+}

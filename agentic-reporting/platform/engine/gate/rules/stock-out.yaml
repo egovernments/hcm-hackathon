@@ -1,0 +1,74 @@
+# A stock-out reported by a person: from the message to the closed request.
+# The recorded figure is often a total for all medicines, so it never decides about a report: one of them may be gone all the same.
+# `always`: when the agent leaves this out or gives no answer, the gate proposes it itself, with the sentence given here.
+# All sentences are in agents/patterns.yaml, in every language of the directory.
+- id: stock-out-reported
+  title: A place reports that a medicine ran out
+  matter: shortage
+  when: { type: stock.reported_out }
+  judge:
+    question: Does the message describe a shortage today, and not one that is already solved?
+    if_no_pattern: read-as-solved
+  handle: stock
+  actions: &handle-shortage
+    - { do: message.staff, to: agent.reports_to, level: act }
+    - &request { do: stock.request, to: role.warehouse, level: ask, always: true, pattern: [send-medicine, send-medicine-unknown] }
+    - &look-again { do: followup.set, level: act, with: { hours: 24 }, always: true, pattern: stock-look-again }
+  if_unsure: &shortage-unsure
+    - do: message.staff
+      to: agent.reports_to
+      level: act
+      pattern: unchecked-shortage
+    - *request                              # the person called it a shortage, so the request waits for a yes in any case
+    - *look-again
+  once_per: { place: true, hours: 12 }
+
+- id: message-about-shortage
+  title: A message that may be about a medicine that ran out
+  matter: message
+  when: { type: report.received }          # typed freely; nobody has said what it is about
+  judge:
+    question: Does the message describe a shortage today, and not one that is already solved?
+    if_no_pattern: read-as-no-shortage
+  handle: stock
+  actions: *handle-shortage
+  if_unsure:
+    - do: message.staff
+      to: agent.reports_to
+      level: act
+      pattern: unchecked-message
+  once_per: { place: true, hours: 12 }
+
+- id: stock-reply-arrived
+  title: Someone answers whether the medicine arrived
+  matter: reply
+  when: { type: reply.received }
+  check:
+    - { fact: follow_up.made, for: event.chain, is: ">", value: 0, otherwise: skip }   # a story without a request: not about medicine
+    - { fact: follow_up.open, for: event.chain, is: ">", value: 0 }
+  judge:
+    question: Does the reply say that the medicine has arrived at the place?
+    if_no_pattern: read-as-not-arrived
+  handle: none
+  as: { role: district, place: event.district }
+  actions:
+    - { do: followup.close, level: act, text: "The answer of {date} says that the medicine arrived at {place}." }
+  if_unsure:
+    - do: message.staff
+      to: agent.reports_to
+      level: act
+      pattern: reply-unclear
+
+- id: stock-follow-up-due
+  title: Nobody has said yet whether the medicine arrived
+  matter: still-open
+  when: { type: follow_up.due }
+  check:
+    - { fact: follow_up.open, for: event.chain, is: ">", value: 0 }
+  handle: none
+  as: { role: district, place: event.district }
+  actions:
+    - do: message.staff
+      to: agent.reports_to
+      level: act
+      pattern: request-still-open

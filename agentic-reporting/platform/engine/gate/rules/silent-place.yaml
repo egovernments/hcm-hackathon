@@ -1,0 +1,16 @@
+# A place that has sent nothing up for a day. Nobody reports this: the engine notices it, so the rule starts with the clock.
+# The data agent chooses the sentence, and the gate writes it in the recipient's language.
+- id: silent-place
+  title: A ward has sent nothing up for a day
+  matter: silent-place
+  when: { type: clock.hour, each: ward }
+  check:
+    - { fact: campaign.rest_day, for: event.place, is: "=", value: false }   # between two rounds nobody is expected to send anything
+    - { fact: sync.hours_since_up, for: event.place, is: ">=", value: 24 }
+  handle: data
+  actions:
+    - { do: message.staff, to: role.supervisor, level: act }
+    - { do: task.create, level: act }
+  if_unsure:                                  # never known, no agent for this ward, or the agent gave no answer: the text fits all three
+    - { do: task.create, level: act, text: "{place}: no recent records. Time since the last ones: {fact:sync.hours_since_up}. Please ask the team there." }
+  once_per: { place: true, hours: 24 }

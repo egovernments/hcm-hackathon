@@ -1,0 +1,84 @@
+{
+  "categories": {
+    "correctness": "error"
+  },
+  "env": {
+    "browser": true,
+    "node": true,
+    "es2024": true
+  },
+  "overrides": [
+    {
+      "files": ["**/src/read/page.js"],
+      "globals": {
+        "ME": "readonly"
+      }
+    },
+    {
+      "files": ["services/share/audit/src/page.js"],
+      "globals": {
+        "countInbox": "readonly"
+      }
+    },
+    {
+      "files": ["platform/call/public/js/sound.js"],
+      "env": {
+        "audioworklet": true
+      }
+    }
+  ],
+  "rules": {
+    "no-undef": "error",
+    "no-unused-vars": [
+      "error",
+      {
+        "args": "none",
+        "caughtErrors": "none",
+        "ignoreRestSiblings": true,
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "no-unused-expressions": [
+      "error",
+      {
+        "allowShortCircuit": true,
+        "allowTernary": true,
+        "allowTaggedTemplates": true
+      }
+    ],
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
+    "no-empty": [
+      "error",
+      {
+        "allowEmptyCatch": true
+      }
+    ],
+    "array-callback-return": "error",
+    "no-constructor-return": "error",
+    "no-eval": "error",
+    "no-extend-native": "error",
+    "no-fallthrough": "error",
+    "no-implied-eval": "error",
+    "no-redeclare": "error",
+    "no-self-compare": "error",
+    "no-template-curly-in-string": "error",
+    "no-unneeded-ternary": "error",
+    "no-unreachable": "error",
+    "no-unreachable-loop": "error",
+    "no-var": "error",
+    "preserve-caught-error": "error",
+    "radix": "error",
+    "unicorn/no-array-fill-with-reference-type": "error",
+    "no-control-regex": "off",
+    "unicorn/no-thenable": "off",
+    "unicorn/prefer-string-starts-ends-with": "off",
+    "unicorn/no-useless-spread": "off",
+    "unicorn/no-new-array": "off"
+  }
+}

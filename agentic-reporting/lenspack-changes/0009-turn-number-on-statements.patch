@@ -1,0 +1,118 @@
+diff --git a/packages/hosts/serve/src/runtime.ts b/packages/hosts/serve/src/runtime.ts
+index cd53617..1776300 100644
+--- a/packages/hosts/serve/src/runtime.ts
++++ b/packages/hosts/serve/src/runtime.ts
+@@ -1,6 +1,8 @@
++// Changed by Team Null Junction, December 2026: a request's turn number is noted on its statements.
+ import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
+ 
+ import type { Principal } from "@lenspack/policy";
++import { withNote } from "@lenspack/sql";
+ 
+ import { type AppOptions, type Host, accessOf, createApp } from "./app";
+ import { NO_STORE, json } from "./http";
+@@ -151,7 +153,8 @@ export function startRuntime(o: {
+         const r = o.ready?.() ?? { ready: true as const };
+         return json(res, r.ready ? 200 : 503, r, NO_STORE);
+       }
+-      await api(req, res);
++      // Which question of the chat this belongs to: a note on its statements, nothing else.
++      await withNote(req.headers["x-turn"], () => api(req, res));
+     } catch (e) {
+       const message = e instanceof Error ? e.message : String(e);
+       o.log(`${req.method} ${url.pathname}: ${message}`);
+diff --git a/packages/sources/sql/src/executors/clickhouse.ts b/packages/sources/sql/src/executors/clickhouse.ts
+index bd1d453..1bad066 100644
+--- a/packages/sources/sql/src/executors/clickhouse.ts
++++ b/packages/sources/sql/src/executors/clickhouse.ts
+@@ -1,6 +1,7 @@
+ // Changed by Team Null Junction, December 2026: a lost connection is told apart from a failed question.
+ import type { SourceSchema } from "@lenspack/engine";
+ 
++import { currentNote } from "../note";
+ import { type Executor, type ExecutorOptions, type Row, type Writer, DEFAULT_MAX_ROWS, capRows, collectSchema, timeoutOf } from "../executor";
+ 
+ // ClickHouse over its HTTP interface, with fetch and no client library. The
+@@ -106,6 +107,8 @@ export function clickhouseExecutor(target: Target, opts: ExecutorOptions = {}):
+         max_result_rows: String(maxRows),
+         result_overflow_mode: "throw",
+       };
++      const note = currentNote();
++      if (note) settings.log_comment = note;
+       params.forEach((v, i) => (settings[`param_p${i + 1}`] = String(v)));
+       let text: string;
+       try {
+diff --git a/packages/sources/sql/src/index.ts b/packages/sources/sql/src/index.ts
+index 2637a6d..f1cbd74 100644
+--- a/packages/sources/sql/src/index.ts
++++ b/packages/sources/sql/src/index.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026: a request's turn number is noted on its statements.
+ // The backend-neutral engine is re-exported so existing imports keep working.
+ export * from "@lenspack/engine";
+ export * from "./ast";
+@@ -11,6 +12,7 @@ export { printClickhouse, clickhouseRules } from "./print/clickhouse";
+ export * from "./dialects";
+ export * from "./compile";
+ export * from "./executor";
++export * from "./note";
+ export * from "./driver";
+ export * from "./cache";
+ export * from "./run-sql";
+diff --git a/packages/sources/sql/src/note.ts b/packages/sources/sql/src/note.ts
+new file mode 100644
+index 0000000..ee2765c
+--- /dev/null
++++ b/packages/sources/sql/src/note.ts
+@@ -0,0 +1,14 @@
++// By Team Null Junction, December 2026. A note on the statements one request causes, so that they can be found again in the database's own log.
++import { AsyncLocalStorage } from "node:async_hooks";
++
++// One store for the whole process, even if this file ends up in two bundles.
++const KEY = Symbol.for("lenspack.statement-note");
++const shared = globalThis as unknown as Record<symbol, AsyncLocalStorage<string | undefined> | undefined>;
++const store = (shared[KEY] ??= new AsyncLocalStorage<string | undefined>());
++
++/** The one form a note may have: "t_" and a UUID in lower case. Anything else is no note at all. */
++export const noteOf = (x: unknown): string | undefined => (typeof x === "string" && x.length === 38 && /^t_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x) ? x : undefined);
++/** Runs `work`; every statement it causes carries the note, if it is one. */
++export const withNote = <T>(note: unknown, work: () => T): T => store.run(noteOf(note), work);
++/** The note of the request that is being answered. Checked once more, because it goes to the database. */
++export const currentNote = (): string | undefined => noteOf(store.getStore());
+diff --git a/packages/sources/sql/test/statement-note.test.ts b/packages/sources/sql/test/statement-note.test.ts
+new file mode 100644
+index 0000000..b0236c4
+--- /dev/null
++++ b/packages/sources/sql/test/statement-note.test.ts
+@@ -0,0 +1,31 @@
++// By Team Null Junction, December 2026. The note of a request reaches the statements it causes, and only in its one form.
++import { createServer } from "node:http";
++import { afterAll, beforeAll, expect, it } from "vitest";
++
++import { openClickhouse } from "../src/executors/clickhouse";
++import { noteOf, withNote } from "../src/note";
++
++const seen: URL[] = [];
++const db = createServer((req, res) => { seen.push(new URL(req.url!, "http://x")); req.resume(); setTimeout(() => res.end('{"data":[{"n":"1"}]}'), 5); });
++let query: () => Promise<unknown>;
++beforeAll(async () => {
++  await new Promise<void>((r) => db.listen(0, "127.0.0.1", r));
++  const { executor } = await openClickhouse(`clickhouse://u@127.0.0.1:${(db.address() as { port: number }).port}/db?max_concurrent=1`);
++  query = () => executor.query("SELECT 1", []);
++});
++afterAll(() => void db.close());
++const A = "t_0f8fad5b-d9cb-469f-a165-70867728950e", B = "t_7c9e6679-7425-40de-944b-e07fc1f90ae7";
++const comments = () => seen.splice(0).map((u) => u.searchParams.get("log_comment"));
++
++it("every statement of a request carries its own note, also while they wait for one another", async () => {
++  await Promise.all([withNote(A, async () => { await query(); await query(); }), withNote(B, query), query()]);
++  expect(comments().sort()).toEqual([A, A, B, null].sort());
++});
++it("a wrong value never reaches the database, and the question is answered all the same", async () => {
++  const wrong = ["", "t_", A.toUpperCase(), A.slice(2), `${A} `, ` ${A}`, `${A}\n`, `${A}, ${B}`, `${A}&readonly=0`, "t_' OR 1=1", "Bintu", `t_${"a".repeat(36)}`, "x".repeat(9000), [A], 7, null, undefined];
++  for (const w of wrong) expect(await withNote(w, query)).toEqual([{ n: "1" }]);
++  const said = seen.map((u) => u.search).join("\n");
++  expect(comments()).toEqual(wrong.map(() => null));
++  expect(said).not.toMatch(/log_comment|Bintu|1%3D1/);
++  expect(noteOf(A)).toBe(A);
++});

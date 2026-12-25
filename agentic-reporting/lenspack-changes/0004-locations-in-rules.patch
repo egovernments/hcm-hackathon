@@ -1,0 +1,310 @@
+Change to lenspack (Apache-2.0, commit 6a63153) by Team Null Junction, December 2026
+
+access: a rule can allow or refuse locations
+
+A pack access rule may say locations: true or false. Without it, a rule with only keeps locations
+back and any other rule shows them. An entity is listed row by row only for a caller who may use at
+least one of its measures.
+
+ CHANGELOG.md                                      |  5 +++++
+ docs/access/pack-rules.md                         |  7 ++++++
+ docs/reference/config.md                          |  1 +
+ packages/kernel/agent/src/reuse/index.ts          |  2 +-
+ packages/kernel/agent/src/reuse/store.ts          |  6 ++---
+ packages/kernel/agent/src/tools.ts                |  2 +-
+ packages/kernel/engine/src/resolve.ts             |  7 ++++++
+ packages/kernel/engine/test/withheld-rows.test.ts | 51 +++++++++++++++++++++++++++++++++++++++++++
+ packages/kernel/policy/src/index.ts               | 22 ++++++++++++++-----
+ packages/kernel/policy/src/pack-rules.ts          |  4 ++++
+ packages/kernel/policy/test/policy.test.ts        | 24 ++++++++++++++++++++
+ 11 files changed, 121 insertions(+), 10 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index f92f32c..cbfff48 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -30,6 +30,11 @@ brought it.
+   what it shows in words. It needs no edit right, and every query is held to the caller's tenant, row scope and hidden
+   keys. Each request is an audit line. Off unless `lenspack.yaml` says `queries: true`. See
+   [Several queries at once](docs/reference/http-api.md#several-queries-at-once). Nothing to change to upgrade.
++- **Locations in pack access rules.** A rule may say `locations: true` or `false`: whether its callers see where a row
++  is, on a map or as coordinates. Without it, a rule with `only` keeps locations back and any other rule shows them.
++  An entity's rows are listed for a caller who may use at least one of its measures. See
++  [Pack access rules](docs/access/pack-rules.md#writing-rules). To upgrade: if callers of an `only` rule should keep
++  their maps, add `locations: true` to that rule.
+ 
+ ### 11 December 2026
+ 
+diff --git a/docs/access/pack-rules.md b/docs/access/pack-rules.md
+index ee65562..a25f96e 100644
+--- a/docs/access/pack-rules.md
++++ b/docs/access/pack-rules.md
+@@ -45,6 +45,13 @@ What a rule grants:
+   startup, so a typo cannot leave a key showing.
+ - A measure over the same column as a hidden dimension is not hidden by itself. A distinct count of it is an aggregate,
+   but a `min` or `max` of a text column returns its values. Hide such measures too, or prefer `only`.
++- An entity's rows are listed for a caller who may use at least one of its measures, with the columns they may use.
++  Otherwise the answer is `NOT_PERMITTED`.
++- `locations` says whether they may see where a row is: its latitude and longitude, which a
++  [map](../features/charts.md) draws. Without `locations`, a rule
++  with `only` keeps them back (these keys and nothing else) and any other rule shows them. `locations: false` on a rule
++  with `hide` keeps them back; `locations: true` on a rule with `only` gives them. A caller without them has every
++  `points` query refused (`NOT_PERMITTED`), and the catalogue and the chat don't say that anything has a location.
+ - `scope` adds row filters to every query the caller runs, like the row scope a sign-in gives the caller. It may filter
+   on a hidden key: the server set it, not the caller.
+ 
+diff --git a/docs/reference/config.md b/docs/reference/config.md
+index a829ccc..57b35de 100644
+--- a/docs/reference/config.md
++++ b/docs/reference/config.md
+@@ -97,6 +97,7 @@ Generated from the schema by `pnpm docs:keys`; the text above is written by hand
+ | `packs[].access[].match.attribute` | string or list of string or map of string or list of string |  |  |
+ | `packs[].access[].hide` | list of string |  |  |
+ | `packs[].access[].only` | list of string |  |  |
++| `packs[].access[].locations` | boolean |  |  |
+ | `packs[].access[].scope` | list of object |  |  |
+ | `packs[].access[].scope[].dimension` | string | yes |  |
+ | `packs[].access[].scope[].op` | `eq`, `neq`, `in`, `not_in`, `gte`, `lte`, `between`, `contains`, `subtree`, `segment` | yes |  |
+diff --git a/packages/kernel/agent/src/reuse/index.ts b/packages/kernel/agent/src/reuse/index.ts
+index 9917d6d..af7caf5 100644
+--- a/packages/kernel/agent/src/reuse/index.ts
++++ b/packages/kernel/agent/src/reuse/index.ts
+@@ -166,7 +166,7 @@ export type Reuse = ReturnType<typeof reuseLayer>;
+ // edit made under one is never served on another board, or to a caller without the same grant. Without a grant the
+ // key is as it always was.
+ const scopeOf = (ctx: KeptCtx) =>
+-  shortHash(canonical({ tenant: ctx.tenant ?? null, scope: ctx.scope ?? [], hidden: [...(ctx.hidden ?? [])].sort(), entities: [...(ctx.hiddenEntities ?? [])].sort(), ...(ctx.onBoard ? { onBoard: { board: ctx.onBoard.board, entities: [...ctx.onBoard.entities].sort() } } : {}) }));
++  shortHash(canonical({ tenant: ctx.tenant ?? null, scope: ctx.scope ?? [], hidden: [...(ctx.hidden ?? [])].sort(), entities: [...(ctx.hiddenEntities ?? [])].sort(), ...(ctx.noLocations ? { noLocations: true } : {}), ...(ctx.onBoard ? { onBoard: { board: ctx.onBoard.board, entities: [...ctx.onBoard.entities].sort() } } : {}) }));
+ const packHashes = new WeakMap<Pack, string>();
+ const packHash = (p: Pack) => {
+   let h = packHashes.get(p);
+diff --git a/packages/kernel/agent/src/reuse/store.ts b/packages/kernel/agent/src/reuse/store.ts
+index 3c8a7bb..27a5b64 100644
+--- a/packages/kernel/agent/src/reuse/store.ts
++++ b/packages/kernel/agent/src/reuse/store.ts
+@@ -66,15 +66,15 @@ export type Entry = {
+ };
+ 
+ /** onBoard: the entities read only on that board (a host's board grant, policy's boardGrant), kept so a refresh runs under the same grant. */
+-export type Access = { tenant?: string; scope?: unknown[]; hidden?: string[]; hiddenEntities?: string[]; onBoard?: { board: string; entities: string[] } };
++export type Access = { tenant?: string; scope?: unknown[]; hidden?: string[]; hiddenEntities?: string[]; noLocations?: boolean; onBoard?: { board: string; entities: string[] } };
+ 
+ /** The engine context a saved answer is made in: what the engine reads, and the board grant it was made under (policy's Scoped). */
+ export type KeptCtx = Ctx & Pick<Scoped, "onBoard">;
+ 
+ /** The access an engine context grants, as data: kept with an entry so a refresh runs under exactly it. */
+-export const accessOf = (ctx: KeptCtx): Access => ({ ...(ctx.tenant ? { tenant: ctx.tenant } : {}), ...(ctx.scope?.length ? { scope: ctx.scope } : {}), ...(ctx.hidden?.size ? { hidden: [...ctx.hidden].sort() } : {}), ...(ctx.hiddenEntities?.size ? { hiddenEntities: [...ctx.hiddenEntities].sort() } : {}), ...(ctx.onBoard ? { onBoard: { board: ctx.onBoard.board, entities: [...ctx.onBoard.entities].sort() } } : {}) });
++export const accessOf = (ctx: KeptCtx): Access => ({ ...(ctx.tenant ? { tenant: ctx.tenant } : {}), ...(ctx.scope?.length ? { scope: ctx.scope } : {}), ...(ctx.hidden?.size ? { hidden: [...ctx.hidden].sort() } : {}), ...(ctx.hiddenEntities?.size ? { hiddenEntities: [...ctx.hiddenEntities].sort() } : {}), ...(ctx.noLocations ? { noLocations: true } : {}), ...(ctx.onBoard ? { onBoard: { board: ctx.onBoard.board, entities: [...ctx.onBoard.entities].sort() } } : {}) });
+ /** An engine context from kept access, at the host's "now". */
+-export const ctxOf = (a: Access, now?: Date): KeptCtx => ({ ...(a.tenant ? { tenant: a.tenant } : {}), ...(now ? { now } : {}), ...(a.scope ? { scope: a.scope as Ctx["scope"] } : {}), ...(a.hidden ? { hidden: new Set(a.hidden) } : {}), ...(a.hiddenEntities ? { hiddenEntities: new Set(a.hiddenEntities) } : {}), ...(a.onBoard ? { onBoard: a.onBoard } : {}) });
++export const ctxOf = (a: Access, now?: Date): KeptCtx => ({ ...(a.tenant ? { tenant: a.tenant } : {}), ...(now ? { now } : {}), ...(a.scope ? { scope: a.scope as Ctx["scope"] } : {}), ...(a.hidden ? { hidden: new Set(a.hidden) } : {}), ...(a.hiddenEntities ? { hiddenEntities: new Set(a.hiddenEntities) } : {}), ...(a.noLocations ? { noLocations: true } : {}), ...(a.onBoard ? { onBoard: a.onBoard } : {}) });
+ 
+ export type BoardInfo = { edits: number[]; widgets: string[] };
+ 
+diff --git a/packages/kernel/agent/src/tools.ts b/packages/kernel/agent/src/tools.ts
+index 7ddb896..7f4c426 100644
+--- a/packages/kernel/agent/src/tools.ts
++++ b/packages/kernel/agent/src/tools.ts
+@@ -240,7 +240,7 @@ export function boardTools(opts: BoardToolsOptions): Tool[] {
+       `run_sql would read "${pack.pack}" past its tenant and row scope. Enable it as "role-scoped" only when the database role behind this connection already limits the rows it can read.`,
+     );
+   // Raw SQL does not pass through the pack, so it cannot keep a key from a caller either.
+-  if (opts.runSql && (opts.ctx?.hidden?.size || opts.ctx?.hiddenEntities?.size)) throw new Error(`run_sql would read "${pack.pack}" past the keys this caller may not use`);
++  if (opts.runSql && (opts.ctx?.hidden?.size || opts.ctx?.hiddenEntities?.size || opts.ctx?.noLocations)) throw new Error(`run_sql would read "${pack.pack}" past the keys this caller may not use`);
+   // What the model sees the compiled query called: SQL, or a search request. Shown only as the API would show it to this caller.
+   const nativeKey = connector.kind === "postgres" || connector.kind === "duckdb" ? "sql" : "request";
+   const ctx = opts.ctx ?? {};
+diff --git a/packages/kernel/engine/src/resolve.ts b/packages/kernel/engine/src/resolve.ts
+index dfc5fcd..4acc46c 100644
+--- a/packages/kernel/engine/src/resolve.ts
++++ b/packages/kernel/engine/src/resolve.ts
+@@ -26,6 +26,8 @@ export type Ctx = {
+   hidden?: ReadonlySet<string>;
+   /** Entities this caller may not read: a query that reads one is refused (NOT_PERMITTED). */
+   hiddenEntities?: ReadonlySet<string>;
++  /** This caller may not see where a row is: a points query (its rows' coordinates) is refused (NOT_PERMITTED). */
++  noLocations?: boolean;
+   /**
+    * The keys and entities above that the host keeps from this caller (their access, not the pack's rules), and why,
+    * in words for them: a refusal of one is ACCESS_HIDDEN and says why, so it is not read as "not in the pack".
+@@ -118,6 +120,8 @@ export class ResolveError extends Error {
+  * filter menu or compiled statement is ever built over a hidden key.
+  */
+ export function notPermitted(query: Query, ctx: Ctx = {}): ResolveError | null {
++  // Where a row is has a switch of its own (a rule's locations).
++  if (ctx.noLocations && query.kind === "points") return new ResolveError("NOT_PERMITTED", `the locations of "${query.entity}" are not available to you`, query.entity);
+   if (!ctx.hidden?.size && !ctx.unavailable?.size) return null;
+   const k = queryKeys(query);
+   const keys = [...k.measures, ...k.dimensions];
+@@ -350,6 +354,9 @@ export function resolve(query: Query, pack: Pack, ctx: Ctx = {}, caps: Capabilit
+     if (!pack.entities[query.entity])
+       throw new ResolveError("UNKNOWN_ENTITY", `"${query.entity}" is not an entity in pack "${pack.pack}"`, query.entity, nearest(query.entity, Object.keys(pack.entities).filter((e) => !ctx.hiddenEntities?.has(e))) ?? undefined);
+     root = query.entity;
++    // Rows are listed for a caller who may use at least one of the entity's measures.
++    const own = pack.measures.filter((m) => m.entity === root);
++    if (ctx.hidden?.size && own.length && own.every((m) => ctx.hidden!.has(m.key))) throw refusedKey(root, ctx);
+     if (query.kind === "points") {
+       if (!pack.entities[root]!.geo) throw new ResolveError("NOT_SUPPORTED", `"${root}" has no location (latitude and longitude), so it cannot be drawn as points`, root);
+       if (!caps.points) throw new ResolveError("NOT_SUPPORTED", "Maps are not available here: this source or deployment cannot list points", root);
+diff --git a/packages/kernel/engine/test/withheld-rows.test.ts b/packages/kernel/engine/test/withheld-rows.test.ts
+new file mode 100644
+index 0000000..ee4668d
+--- /dev/null
++++ b/packages/kernel/engine/test/withheld-rows.test.ts
+@@ -0,0 +1,51 @@
++import type { Query } from "@lenspack/core";
++import { parsePack } from "@lenspack/pack";
++import { describe, expect, it } from "vitest";
++
++import { type Ctx, ResolveError, resolve } from "../src";
++
++// Which rows and which locations a caller is given, by the measures and the locations switch of their rule.
++
++const pack = parsePack({
++  pack: "shop",
++  version: 1,
++  entities: {
++    order: { source: "orders", geo: { lat: "lat", lon: "lon" } },
++    complaint: { source: "complaints" },
++    note: { source: "notes" },
++  },
++  dimensions: [{ key: "region", entity: "order", field: "region", also: { complaint: { field: "region" }, note: { field: "region" } } }],
++  measures: [
++    { key: "orders", entity: "order", agg: "count" },
++    { key: "complaints", entity: "complaint", agg: "count" },
++    { key: "open_complaints", entity: "complaint", agg: "count" },
++  ],
++});
++const code = (query: Query, ctx: Ctx) => {
++  try {
++    resolve(query, pack, ctx);
++    return "ok";
++  } catch (e) {
++    if (e instanceof ResolveError) return e.code;
++    throw e;
++  }
++};
++const rows = (entity: string) => ({ kind: "rows", entity, columns: ["region"], limit: 10, sort: "newest" }) as unknown as Query;
++const points = { kind: "points", entity: "order", limit: 10 } as unknown as Query;
++
++describe("rows and locations under a rule", () => {
++  it("lists no rows of an entity whose every measure is hidden", () => {
++    expect(code(rows("complaint"), {})).toBe("ok");
++    expect(code(rows("complaint"), { hidden: new Set(["complaints", "open_complaints"]) })).toBe("NOT_PERMITTED");
++    // One left: its rows may be listed. An entity with no measures keeps nothing back.
++    expect(code(rows("complaint"), { hidden: new Set(["open_complaints"]) })).toBe("ok");
++    expect(code(rows("note"), { hidden: new Set(["complaints", "open_complaints"]) })).toBe("ok");
++  });
++
++  it("gives no coordinates to a caller who may not see locations, and everything else as before", () => {
++    expect(code(points, {})).toBe("ok");
++    expect(code(points, { noLocations: true })).toBe("NOT_PERMITTED");
++    expect(code(points, { hidden: new Set(["orders"]) })).toBe("NOT_PERMITTED");
++    expect(code({ kind: "value", measure: "orders" } as Query, { noLocations: true })).toBe("ok");
++  });
++});
+diff --git a/packages/kernel/policy/src/index.ts b/packages/kernel/policy/src/index.ts
+index 1c98d0d..5f7e27a 100644
+--- a/packages/kernel/policy/src/index.ts
++++ b/packages/kernel/policy/src/index.ts
+@@ -233,6 +233,8 @@ export type Scoped = {
+   scope?: ScopeClause[];
+   hidden?: ReadonlySet<string>;
+   hiddenEntities?: ReadonlySet<string>;
++  /** They may not see where a row is (a rule's `locations`): no points query, no map. */
++  noLocations?: boolean;
+   accessHidden?: { keys: ReadonlySet<string>; reason: string };
+   /**
+    * The entities this context reads only because it is on this board (boardGrant). Part of the access a saved answer
+@@ -266,9 +268,10 @@ export function accessNote(ctx: Pick<Scoped, "accessHidden">): string | null {
+  */
+ export const shownConfig = <C extends { widgets: Record<string, unknown> }>(config: C, ctx: Pick<Scoped, "hidden">): C => withoutHiddenValues(config, ctx.hidden);
+ 
+-/** The catalogue as the caller whose engine context this is may see it: no hidden key, and no entity kept from them, by name. */
+-export function visibleCatalogue(catalogue: Catalogue, ctx: Pick<Scoped, "hidden" | "hiddenEntities">): Catalogue {
+-  const shown = withoutKeys(catalogue, ctx.hidden);
++/** The catalogue as the caller whose engine context this is may see it: no hidden key, no entity kept from them by name, no location they may not see. */
++export function visibleCatalogue(catalogue: Catalogue, ctx: Pick<Scoped, "hidden" | "hiddenEntities" | "noLocations">): Catalogue {
++  const keys = withoutKeys(catalogue, ctx.hidden);
++  const shown = ctx.noLocations ? { ...keys, entities: keys.entities.map(({ hasLocation: _, ...e }) => e) } : keys;
+   return ctx.hiddenEntities?.size ? withoutEntities(shown, ctx.hiddenEntities) : shown;
+ }
+ 
+@@ -393,8 +396,10 @@ export function decide<C extends Scoped>(who: Principal, pack: Pack, o: { name?:
+   const host = o.host ?? ({} as C);
+   const scope = [...(host.scope ?? []), ...(who.scope ?? []), ...(onBoard?.scope ?? []), ...ruleScope];
+   const granted = onBoard ? { onBoard: { board: o.board!, entities: onBoard.entities } } : {};
+-  const ctx = { ...host, ...(who.tenant ? { tenant: who.tenant } : {}), ...(scope.length ? { scope } : {}), ...(hidden.size ? { hidden } : {}), ...(off.size ? { hiddenEntities: off } : {}), ...(accessHidden ? { accessHidden } : {}), ...granted } as C;
++  const ctx = { ...host, ...(who.tenant ? { tenant: who.tenant } : {}), ...(scope.length ? { scope } : {}), ...(hidden.size ? { hidden } : {}), ...(off.size ? { hiddenEntities: off } : {}), ...(rule && !(rule.locations ?? !rule.only) ? { noLocations: true } : {}), ...(accessHidden ? { accessHidden } : {}), ...granted } as C;
++  const noLocations = ctx.noLocations === true;
+   const uses = (q: Pack["examples"][number]["query"]) => {
++    if (noLocations && q.kind === "points") return true;
+     const k = queryKeys(q);
+     return [...k.dimensions, ...k.measures].some((x) => hidden.has(x));
+   };
+@@ -405,7 +410,14 @@ export function decide<C extends Scoped>(who: Principal, pack: Pack, o: { name?:
+     // An entity the host keeps from the caller is left out by name too.
+     catalogue: (c) => visibleCatalogue(c, ctx),
+     board: (b) => (b && hidden.size ? { ...b, config: shownConfig(b.config, ctx) } : b),
+-    pack: () => (hidden.size ? { ...pack, examples: pack.examples.filter((e) => !uses(e.query)) } : pack),
++    pack: () =>
++      hidden.size || noLocations
++        ? {
++            ...pack,
++            examples: pack.examples.filter((e) => !uses(e.query)),
++            ...(noLocations ? { entities: Object.fromEntries(Object.entries(pack.entities).map(([k, { geo: _, ...e }]) => [k, e])) } : {}),
++          }
++        : pack,
+     notice: accessHidden && pack.measures.length && pack.measures.every((m) => byHost.has(m.key)) ? `None of this assistant's data is available to you: ${accessHidden.reason}` : null,
+   };
+ }
+diff --git a/packages/kernel/policy/src/pack-rules.ts b/packages/kernel/policy/src/pack-rules.ts
+index 38e839e..90add69 100644
+--- a/packages/kernel/policy/src/pack-rules.ts
++++ b/packages/kernel/policy/src/pack-rules.ts
+@@ -68,6 +68,10 @@ export const packRuleSchema = z
+     match: ruleMatchSchema.optional(),
+     hide: z.array(name).optional(),
+     only: z.array(name).optional(),
++    /**
++     * Whether they may see where a row is: its coordinates, which a map draws. Absent: yes, except under `only` (these keys and nothing else).
++     */
++    locations: z.boolean().optional(),
+     /** Row filters; a value may name the caller: "{user}", "{attribute:<name>}". */
+     scope: z.array(filterClauseSchema).optional(),
+   })
+diff --git a/packages/kernel/policy/test/policy.test.ts b/packages/kernel/policy/test/policy.test.ts
+index c4f110d..1a5a882 100644
+--- a/packages/kernel/policy/test/policy.test.ts
++++ b/packages/kernel/policy/test/policy.test.ts
+@@ -209,6 +209,30 @@ describe("decide", () => {
+   });
+ });
+ 
++describe("locations in a rule", () => {
++  const catalogue = catalogueFrom(pack);
++  const located: Pack = { ...pack, entities: Object.fromEntries(Object.entries(pack.entities).map(([k, e]) => [k, { ...e, geo: { lat: "lat", lon: "lon" } }])) };
++  const maps = [...pack.examples, { question: "Where", query: { kind: "points", entity: "task", limit: 10 } }] as Pack["examples"];
++  const under = (rule: Partial<PackRule>) => decide(principalOf({ user: "x" }), { ...located, examples: maps }, { rules: [{ roles: ["*"], ...rule } as PackRule] })!;
++
++  it("only keeps them back; hide and a rule with neither do not; locations: says otherwise", () => {
++    expect(under({ only: ["visits"] }).ctx.noLocations).toBe(true);
++    expect(under({ only: ["visits"], locations: true }).ctx.noLocations).toBeUndefined();
++    expect(under({ hide: ["delivered_by"] }).ctx.noLocations).toBeUndefined();
++    expect(under({}).ctx.noLocations).toBeUndefined();
++    expect(under({ locations: false }).ctx.noLocations).toBe(true);
++  });
++
++  it("are left out of the catalogue and of the pack the model is shown, with the examples that map them", () => {
++    const d = under({ locations: false });
++    expect(catalogueFrom(located).entities.some((e) => e.hasLocation)).toBe(true);
++    expect(d.catalogue(catalogueFrom(located)).entities.some((e) => "hasLocation" in e)).toBe(false);
++    expect(Object.values(d.pack().entities).some((e) => e.geo)).toBe(false);
++    expect(d.pack().examples.map((e) => e.question)).toEqual(["Visits by distributor", "Visits"]);
++    expect(d.catalogue(catalogue).measures).toHaveLength(catalogue.measures.length);
++  });
++});
++
+ describe("mayDownload", () => {
+   it("no rule: everyone who can see the data; a rule: the names in any case, roles, ids and everyone", () => {
+     const ann = { user: "Ann", userId: 7, roles: ["analyst"] };

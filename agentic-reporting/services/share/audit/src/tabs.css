@@ -1,0 +1,5 @@
+.panel { display: grid; gap: var(--space-4); }
+.panel > p { margin: 0; max-width: 75ch; }
+.asked { margin: 0; padding-left: 1.5rem; }
+.more-of td > * + * { margin-top: var(--space-3); }
+.sql { overflow: auto; max-height: 24rem; padding: var(--space-3); font: .875rem/1.5 var(--font-code); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-sunk); border: 1px solid var(--border); border-radius: 4px; }

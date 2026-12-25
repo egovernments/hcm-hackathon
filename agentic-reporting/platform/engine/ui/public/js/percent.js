@@ -1,0 +1,1 @@
+../../../../../app/catalogue/figures.mjs

@@ -1,0 +1,193 @@
+{
+ "id": "bednet-stock",
+ "title": "Bed-net stock report",
+ "subtitle": "From the state warehouse to households, 22 to 31 August 2026",
+ "campaign": "Bed nets 2026",
+ "audience": "internal",
+ "filters": [
+  {
+   "dimension": "campaign",
+   "op": "eq",
+   "value": "Bed nets 2026"
+  }
+ ],
+ "sections": [
+  {
+   "id": "k1",
+   "title": "Nets given out",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "nets_distributed"
+   },
+   "text": ""
+  },
+  {
+   "id": "k2",
+   "title": "Stock accounted for by distributors",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "accountability_rate"
+   },
+   "text": ""
+  },
+  {
+   "id": "k3",
+   "title": "Nets on the way, not confirmed",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "stock_in_transit"
+   },
+   "text": ""
+  },
+  {
+   "id": "k4",
+   "title": "Places where stock does not add up",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "stock_not_adding_up"
+   },
+   "text": ""
+  },
+  {
+   "id": "chain",
+   "title": "Each step from warehouse to household",
+   "note": "The same nets pass through every step, so steps are not added together.",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "stock_leg",
+    "measure": "stock_sent",
+    "measures": [
+     "stock_received",
+     "stock_in_transit",
+     "stock_lost_in_transit"
+    ],
+    "sortBy": "group",
+    "sort": "asc"
+   },
+   "text": ""
+  },
+  {
+   "id": "ledger",
+   "title": "Ledger by stock level",
+   "note": "Left = opening + received + returned in − issued − used − returned − lost.",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "stock_level",
+    "measure": "balance_received",
+    "measures": [
+     "balance_opening",
+     "balance_returned_in",
+     "balance_issued",
+     "balance_used",
+     "balance_returned",
+     "balance_lost",
+     "balance_expected",
+     "balance_counted",
+     "balance_difference"
+    ],
+    "sortBy": "group",
+    "sort": "asc"
+   },
+   "text": ""
+  },
+  {
+   "id": "close",
+   "title": "Nets left at health facilities each day",
+   "note": "",
+   "show": "line",
+   "query": {
+    "kind": "series",
+    "measure": "closing_stock",
+    "grain": "day",
+    "filters": [
+     {
+      "dimension": "stock_level",
+      "op": "eq",
+      "value": "3 Health facility"
+     }
+    ]
+   },
+   "text": ""
+  },
+  {
+   "id": "lost",
+   "title": "Nets lost on the way, by LGA",
+   "note": "",
+   "show": "bar",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "lga",
+    "measure": "stock_lost_in_transit",
+    "limit": 20
+   },
+   "text": ""
+  },
+  {
+   "id": "gap",
+   "title": "Facilities where the count differs most",
+   "note": "Below zero: nets are missing, or visits are not synced yet.",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "stock_place",
+    "measure": "balance_difference",
+    "by": "stock_check",
+    "measures": [
+     "balance_received",
+     "balance_issued",
+     "balance_expected",
+     "balance_counted"
+    ],
+    "sort": "asc",
+    "limit": 20,
+    "filters": [
+     {
+      "dimension": "stock_level",
+      "op": "eq",
+      "value": "3 Health facility"
+     }
+    ]
+   },
+   "text": ""
+  },
+  {
+   "id": "cdd",
+   "title": "Distributors who account for the least",
+   "note": "Codes only: this service holds no names.",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "distributor",
+    "measure": "accountability_rate",
+    "by": "facility",
+    "measures": [
+     "distributor_received",
+     "distributor_accounted"
+    ],
+    "sort": "asc",
+    "limit": 40,
+    "filters": [
+     {
+      "dimension": "stock_level",
+      "op": "eq",
+      "value": "4 Distributor"
+     }
+    ]
+   },
+   "text": ""
+  }
+ ],
+ "theme": "",
+ "createdBy": "demo-analyst",
+ "createdAt": "2026-12-22T09:00:00Z"
+}

@@ -1,0 +1,12 @@
+{
+  "host": "127.0.0.1",
+  "port": 8535,
+  "demoHeaders": true,
+  "servers": { "HCMDEMO": 3 },
+  "audiences": ["app", "share", "bridge", "writer"],
+  "acting": {
+    "listMinutes": 10,
+    "keys": []
+  },
+  "services": []
+}

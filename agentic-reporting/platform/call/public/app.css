@@ -1,0 +1,107 @@
+/* A phone call in the engine's look: its dark blue as the phone, its tokens for everything else. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 400 var(--text-base)/var(--leading) var(--font-sans); overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+.phone p, .phone blockquote, .phone h1, .phone h2 { margin: 0; }
+.phone { display: flex; flex-direction: column; gap: var(--space-4); min-height: 100dvh; padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); background: var(--surface); }
+.phone h1 { font: 700 1.75rem/1.2 var(--font-title); color: var(--heading); text-align: center; } .phone h1:focus { outline: none; }
+.phone h2 { font-size: var(--text-base); color: var(--heading); }
+.phone[data-view="call"] { height: 100dvh; background: var(--heading); color: #fff; } .phone[data-view="call"] h1 { color: #fff; }
+.reads { text-align: center; font-weight: 700; }
+.lead, .demo, .language, .state-line, .time { text-align: center; }
+.small, .hint { font-size: var(--text-sm); } .hint { display: flex; justify-content: center; gap: var(--space-2); color: var(--text-2); } .hint .dg-i { margin-top: .1em; }
+.demo { margin-top: auto !important; font-size: var(--text-sm); font-weight: 700; color: var(--text-2); } [data-view="call"] .demo { margin-top: 0 !important; color: #fff; }
+.language { font-size: var(--text-sm); }
+.wide { width: 100%; min-height: 3rem; }
+.said:empty { display: none; }
+
+.ci { display: block; width: 1.75rem; height: 1.75rem; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.ci[data-i="call"], .ci[data-i="hangup"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.600 10.800a15 15 0 0 0 6.600 6.600l2.200-2.200a1 1 0 0 1 1-.200 11.400 11.400 0 0 0 3.600.600 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.500a1 1 0 0 1 1 1 11.400 11.400 0 0 0 .600 3.600 1 1 0 0 1-.300 1z'/%3E%3C/svg%3E"); }
+.ci[data-i="hangup"] { rotate: 135deg; }
+.ci[data-i="mic"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z m5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.900V21h2v-3.100A7 7 0 0 0 19 11z'/%3E%3C/svg%3E"); }
+.ci[data-i="speaker"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 9v6h4l5 5V4L7 9z m13.500 3A4.500 4.500 0 0 0 14 8v8a4.500 4.500 0 0 0 2.500-4z M14 3.200v2.100a7 7 0 0 1 0 13.400v2.100a9 9 0 0 0 0-17.600z'/%3E%3C/svg%3E"); }
+.ci[data-i="keyboard"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z m-9 3h2v2h-2z m0 3h2v2h-2z M8 8h2v2H8z m0 3h2v2H8z m-1 2H5v-2h2z m0-3H5V8h2z m9 7H8v-2h8z m0-4h-2v-2h2z m0-3h-2V8h2z m3 3h-2v-2h2z m0-3h-2V8h2z'/%3E%3C/svg%3E"); }
+.ci[data-i="desk"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a9 9 0 0 0-9 9v7a3 3 0 0 0 3 3h3v-8H5v-2a7 7 0 0 1 14 0v2h-4v8h3a3 3 0 0 0 3-3v-7a9 9 0 0 0-9-9z'/%3E%3C/svg%3E"); }
+.face { display: grid; place-items: center; align-self: center; width: 6rem; height: 6rem; color: #fff; background: var(--heading); border-radius: 50%; } .face .ci { width: 3rem; height: 3rem; }
+.small-face { width: 4rem; height: 4rem; color: var(--heading); background: #fff; } .small-face .ci { width: 2.25rem; height: 2.25rem; }
+
+.fields { display: grid; gap: var(--space-3); } .dg-field { display: grid; gap: var(--space-1); } .dg-label { font-weight: 700; } .fields .dg-label { color: var(--heading); }
+.start { display: flex; justify-content: center; gap: var(--space-7); padding-top: var(--space-2); }
+.round { display: grid; justify-items: center; gap: var(--space-2); min-width: 5rem; padding: 0; font: 500 var(--text-sm)/1.3 var(--font-sans); color: inherit; background: none; border: 0; cursor: pointer; }
+.round > .ci { box-sizing: content-box; } .round::before { content: ""; grid-area: 1 / 1; width: 4.5rem; height: 4.5rem; border-radius: 50%; background: var(--surface-sunk); border: 2px solid var(--border-control); } .round > .ci { grid-area: 1 / 1; align-self: center; color: var(--heading); z-index: 1; }
+.go::before { background: var(--ok-text); border-color: var(--ok-text); } .go > .ci { color: #fff; }
+.round:focus-visible { outline: none; } .round:focus-visible::before { outline: 3px solid var(--focus); outline-offset: 3px; }
+.round[disabled] { cursor: not-allowed; color: var(--disabled-text); } .round[disabled]::before { background: var(--disabled-bg); border-color: var(--disabled-bg); } .round[disabled] > .ci { color: var(--disabled-text); }
+
+.caller { display: grid; justify-items: center; gap: var(--space-1); } .caller .face { margin-bottom: var(--space-2); }
+.state-line { font-size: var(--text-lg); min-height: 1.900rem; } .time { min-height: 1.500rem; font-variant-numeric: tabular-nums; }
+.middle { display: flex; flex-direction: column; gap: var(--space-3); flex: 1; min-height: 0; overflow-y: auto; }
+.talk { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; } .talk li { max-width: 88%; } .talk .desk { color: #dbe8ee; } .talk .caller { display: block; align-self: end; padding: var(--space-2) var(--space-3); color: var(--text); background: #fff; border-radius: 12px; } .who-says { font-weight: 700; }
+.now, .now:empty { display: none; } .phone:has(form.typed:not([hidden])) .now:not(:empty) { display: block; } .now { align-self: end; max-width: 88%; font-style: italic; }
+.confirm, .typed { display: grid; gap: var(--space-3); padding: var(--space-4); color: var(--text); background: #fff; border-radius: var(--radius-panel); }
+.typed { gap: var(--space-2); } /* so that Send stays in view with two lines of text above it */
+.heard { padding: var(--space-3) var(--space-4); font-size: 1.125rem; white-space: pre-wrap; background: var(--surface-2); border-left: 4px solid var(--heading); max-height: 11rem; overflow-y: auto; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); } .answer { min-height: 4rem; min-width: 0; padding-inline: var(--space-2); font-weight: 700; color: var(--heading); background: #fff; border: 2px solid var(--heading); }
+.ask { font-size: 1.125rem; font-weight: 700; color: var(--heading); } .answers.places { grid-template-columns: 1fr; } .phone[data-view="call"] .depot-places .answer { min-height: 3rem; font-size: 1rem; overflow-wrap: anywhere; } .depot-places .answer:last-child { grid-column: 1 / -1; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4) var(--space-2); justify-items: center; } .stop { grid-column: 1 / -1; }
+.small-round::before { width: 3.500rem; height: 3.500rem; background: transparent; border-color: #fff; } .small-round > .ci { width: 1.500rem; height: 1.500rem; color: #fff; }
+.small-round[aria-pressed="true"]::before { background: #fff; } .small-round[aria-pressed="true"] > .ci { color: var(--heading); } .small-round[aria-pressed="true"] > span:last-child { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.small-round[disabled] { color: #b9cdd6; } .small-round[disabled]::before { background: transparent; border: 2px dashed #7fa3b3; } .small-round[disabled] > .ci { color: #b9cdd6; }
+.stop::before { background: #b91900; border-color: #fff; } .stop > .ci { color: #fff; } .stop[disabled]::before { background: #5c5c5c; }
+[data-view="call"] .round:focus-visible::before { outline-color: #fff; }
+.report { display: grid; gap: var(--space-2); }
+
+@media (min-width: 700px) {
+  body { display: grid; place-items: center; height: auto; min-height: 100%; padding: var(--space-5); } /* it grows with the page: in a fixed height the top of a long page would stick out where nobody can scroll */
+  .phone, .phone[data-view="call"] { width: 26rem; min-height: min(52rem, calc(100dvh - 3rem)); height: auto; border-radius: 2.500rem; padding: var(--space-6) var(--space-5) var(--space-5); box-shadow: 0 0 0 10px #1d2b32, var(--shadow-pop); }
+  .phone[data-view="call"] { height: min(52rem, calc(100dvh - 3rem)); }
+}
+.phone .dg-btn { min-height: 2.750rem; } .phone .answer { min-height: 3.750rem; }
+.demo { position: sticky; bottom: 0; padding: var(--space-2) 0; background: inherit; }
+@media (max-height: 820px) { /* a laptop's screen: the two answers must be in sight, so all keys stand in one row */
+  .phone[data-view="call"] { gap: var(--space-3); padding-top: var(--space-4); padding-bottom: var(--space-3); } .keys { grid-template-columns: repeat(4, 1fr); } .stop { grid-column: auto; }
+  .round.stop::before { width: 4rem; height: 4rem; }
+}
+@media (max-height: 740px) { [data-view="call"] .small-face { display: none; } .phone { gap: var(--space-3); padding-top: var(--space-4); } .face { width: 4.500rem; height: 4.500rem; } .round.stop::before, .start .round::before { width: 4rem; height: 4rem; } }
+@media (forced-colors: active) { .round::before { border: 2px solid; } .ci { background: CanvasText; } }
+.signed { text-align: center; } a.dg-btn.wide { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* Picked up: impossible to miss. The bar turns green, and what the desk says stands there in large letters. */
+[data-picked] .state-line { justify-self: stretch; margin-top: var(--space-1) !important; padding: var(--space-2) var(--space-3); font-weight: 700; color: #fff; background: #00703c; border-radius: var(--radius-panel); }
+.sound-help { display: grid; gap: var(--space-2); margin-top: auto; } .sound-toggle { justify-self: center; min-height: 2.75rem; padding: 0 var(--space-3); font: 500 var(--text-sm)/1.3 var(--font-sans); color: #fff; background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .sound-toggle:focus-visible { outline: 3px solid #fff; }
+.sound-panel { display: grid; gap: var(--space-3); padding: var(--space-4); color: var(--text); background: #fff; border-radius: var(--radius-panel); } .blocked { font-weight: 700; } .sound-on { min-height: 4rem !important; font-size: 1.125rem; }
+.ring-hint { display: grid; gap: var(--space-2); } .ring-hint:empty { display: none; }
+.calling-you { padding: var(--space-3); font-weight: 700; color: var(--text); background: #ffe9a8; border-radius: var(--radius-panel); }
+.phone[data-view="ringing"] { background: var(--surface); border: 6px solid #00703c; } .ring-face { background: #00703c; animation: ring 1s ease-in-out infinite alternate; } @keyframes ring { to { transform: scale(1.12); } } @media (prefers-reduced-motion: reduce) { .ring-face { animation: none; } }
+.phone[data-view="call"] .answers .answer { min-height: 4.5rem; font-size: 1.25rem; } .answers:has(> :only-child) { grid-template-columns: 1fr; }
+.brief-list { color: #dbe8ee; font-size: var(--text-sm); } .brief-list:empty { display: none; } .phone .brief-list h2 { font-size: var(--text-sm); color: #fff; } .brief-list ul { margin: var(--space-1) 0 0; padding-left: 1.2rem; }
+.keys.two { grid-template-columns: 1fr 1fr; } .keys.two .stop { grid-column: auto; } .keys.three .stop { grid-column: auto; }
+.you { display: block; font-weight: 400; } .phone[data-view="ringing"] .small { text-align: center; }
+[data-view="call"]:has(form.typed:not([hidden])) .small-face { display: none; } /* typing needs the room */
+/* A question to the caller: it and its buttons need the room. The big icon goes, and the help with the sound, unless it is needed right now. */
+[data-view="call"]:has(.confirm:not([hidden])) .small-face { display: none; }
+.middle:has(.confirm:not([hidden]), form.typed:not([hidden])) .sound-help:not(:has(.blocked, .sound-panel:not([hidden]))) { display: none; }
+.middle:has(form.typed:not([hidden])):has(.confirm:not([hidden])) { & .places { grid-template-columns: repeat(3, 1fr); gap: var(--space-2); } & .places .answer { min-height: 3rem; padding: 0 var(--space-1); font-size: var(--text-sm); } & .typed textarea { height: 3.25rem; min-height: 0; } & .typed .small { display: none; } & .confirm { padding: var(--space-3) var(--space-4); } }
+/* The help with the sound always stays in view, below what scrolls. */
+.middle > .sound-help { position: sticky; bottom: 0; background: var(--heading); }
+/* Subtitles: one fixed place above the keys. The desk's box never moves; the caller's stands above it while there are words. They differ by name, colour and edge. */
+.subs { display: grid; gap: var(--space-2); flex: none; } .phone:not([data-picked]) .subs { visibility: hidden; }
+.phone .sub { overflow: hidden; margin: 0; padding: var(--space-2) var(--space-3); font-size: 1.25rem; line-height: 1.3; font-weight: 700; border-radius: var(--radius-panel); }
+.desk-says { height: 6.2rem; color: #fff; background: #06202b; border-left: 6px solid #5fc3e8; } .desk-says .who-says { color: #8fd8f5; } .you-say { color: #1d1d1d; background: #ffe9a8; border-right: 6px solid #f0b400; font-size: 1.125rem !important; } .phone .you-say { display: flex; gap: var(--space-2); } .you-say > :last-child { flex: 1; height: 2.6em; overflow: hidden; } /* two whole lines; older ones move up and out */
+[data-picked] .small-face { display: none; }
+[data-view="call"] .keys:not(.two, .three) { grid-template-columns: repeat(4, 1fr); } [data-view="call"] .keys.three { grid-template-columns: repeat(3, 1fr); } [data-view="call"] .keys .stop { grid-column: auto; }
+/* While typing the words stand in the list; the box would take the room the text needs. */
+.phone:has(form.typed:not([hidden])) .subs { display: none; } .middle:has(form.typed:not([hidden])) .talk .desk:last-child { max-width: 100%; font-size: 1.25rem; font-weight: 700; color: #fff; }
+.middle:has(form.typed:not([hidden])):has(.confirm:not([hidden])) .talk { display: none; }
+.talk.read { max-height: none; } .talk.read .desk { color: var(--text); } .talk.read .caller { background: var(--surface-2); }
+.cut { visibility: hidden; } .phone[data-view="call"] .brief-list:not(:empty) { flex: none; }
+@media (max-height: 820px) { /* the subtitles take room: a long report scrolls in its box, and the places stand side by side, so that all answers stay in sight */
+  .phone[data-view="call"] { & .confirm .heard { max-height: 6.6rem; } & .places { grid-template-columns: repeat(3, 1fr); gap: var(--space-2); } & .places .answer { padding: 0 var(--space-1); font-size: 1rem; overflow-wrap: anywhere; } }
+}
+.unsure .heard { margin-block: .5rem; }
+/* while an officer types, what the desk says needs the room */
+.middle:has(form.typed:not([hidden])) .brief-list, .phone:has(.keys.three):has(form.typed:not([hidden])) .caller .small { display: none; }
+.phone:has(.keys.three):has(form.typed:not([hidden])) .answers .answer { min-height: 3rem; font-size: 1rem; }
+/* a message above the start on a laptop's screen: "Call" must stay in sight, the big icon needn't */
+@media (min-width: 700px) and (max-height: 820px) { .phone[data-view="before"]:has(.said:not(:empty)) > .face { display: none; } }

@@ -1,0 +1,367 @@
+{
+ "title": "Daily performance",
+ "ops": [
+  {
+   "op": "add_widget",
+   "id": "about",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 3
+   },
+   "widget": {
+    "kind": "text",
+    "title": "How to read this",
+    "body": "A day-by-day replay of a finished campaign. Status is for the whole cycle: **Low** under 70% of target, **Moderate** 70% to under 95%, **High** 95% and over."
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "target",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Target",
+    "query": {
+     "kind": "value",
+     "measure": "target"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "treated",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Treated",
+    "query": {
+     "kind": "value",
+     "measure": "treated"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "ach",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Target achievement (treated / target)",
+    "query": {
+     "kind": "value",
+     "measure": "target_achievement"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "no_target",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Treated where there is no target (not in the percentage)",
+    "query": {
+     "kind": "value",
+     "measure": "treated_without_target"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "tc",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Treatment coverage (treated / records)",
+    "query": {
+     "kind": "value",
+     "measure": "treatment_coverage"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "by_day",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "line",
+    "title": "Treated and target, by day",
+    "query": {
+     "kind": "series",
+     "measure": "treated",
+     "grain": "day",
+     "measures": [
+      "target"
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "by_cycle_day",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "Treated, by day of the cycle",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "campaign_day",
+     "measure": "treated",
+     "by": "cycle",
+     "sortBy": "group",
+     "sort": "asc"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "why",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "Why people were not treated",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "outcome",
+     "measure": "tasks",
+     "limit": 12,
+     "filters": [
+      {
+       "dimension": "outcome",
+       "op": "neq",
+       "value": "Treated"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "status",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "Facilities by status and cycle",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "performance_status",
+     "measure": "facilities",
+     "by": "cycle",
+     "limit": 8
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "lga_status",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 9
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Status of each LGA or district, day by day",
+    "query": {
+     "kind": "rows",
+     "entity": "lga_days",
+     "columns": [
+      "lga_when",
+      "lga_day_status",
+      "lga_day_percent",
+      "lga_status_to_date",
+      "lga_to_date_percent",
+      "lga_without_target"
+     ],
+     "limit": 300,
+     "orderBy": {
+      "key": "lga_when",
+      "dir": "asc"
+     }
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "lga",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 9
+   },
+   "widget": {
+    "kind": "table",
+    "title": "By LGA or district",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "lga",
+     "measure": "target",
+     "measures": [
+      "records",
+      "treated",
+      "treated_without_target",
+      "target_without_records",
+      "not_treated",
+      "target_achievement",
+      "population_coverage",
+      "treatment_coverage"
+     ],
+     "limit": 30
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "facility",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 12
+   },
+   "widget": {
+    "kind": "table",
+    "title": "By health facility, lowest first",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "facility",
+     "measure": "target_achievement",
+     "measures": [
+      "target",
+      "records",
+      "treated",
+      "treated_without_target",
+      "target_without_records",
+      "not_treated",
+      "absent",
+      "refused",
+      "ineligible",
+      "referred",
+      "migrated"
+     ],
+     "sort": "asc",
+     "limit": 200
+    },
+    "pageSize": 20
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "version",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 2
+   },
+   "widget": {
+    "kind": "text",
+    "title": "About the data",
+    "body": "Made-up data, **version demo-1**, frozen for the demo."
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_campaign",
+    "type": "select",
+    "label": "Campaign",
+    "field": "campaign",
+    "applies": [
+     "*"
+    ],
+    "default": {
+     "values": [
+      "SMC 2026"
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_cycle",
+    "type": "select",
+    "label": "Cycle",
+    "field": "cycle",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_lga",
+    "type": "select",
+    "label": "LGA or district",
+    "field": "lga",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_day",
+    "type": "select",
+    "label": "Campaign day",
+    "field": "campaign_day",
+    "applies": [
+     "target",
+     "treated",
+     "ach",
+     "no_target",
+     "tc",
+     "by_day",
+     "by_cycle_day",
+     "why",
+     "lga",
+     "facility"
+    ]
+   }
+  }
+ ]
+}

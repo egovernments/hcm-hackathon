@@ -1,0 +1,10 @@
+[extend]
+useDefault = true
+
+# Names of figures, such as "key": "children_lost_after_1", look like keys to one general rule. Only lower-case words joined by "_" pass, and only in these files.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+paths = ['''app/catalogue/catalogue\.json$''', '''ui/app/src/superset/test/fake-bridge\.mjs$''']
+regexes = ['''^[a-z]+(_{1,2}[a-z0-9]+)+$''']

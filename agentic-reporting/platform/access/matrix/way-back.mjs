@@ -1,0 +1,35 @@
+// Where people land after signing in at an app under a path of its own (ui/app/server/door-under.mjs): what they had open, but never anywhere else.
+//   TRIAL_ID=…/identity KEYCLOAK=http://… node matrix/way-back.mjs http://127.0.0.1:PORT
+// Only for a copy. One real trial sign-in; the others use the session at Keycloak that is there already.
+import { execFileSync } from "node:child_process";
+import http from "node:http";
+
+const AT = process.argv[2], { TRIAL_ID: ID, KEYCLOAK } = process.env, HOST = "reports.trial.test", SIGN = "signin.trial.test", local = /^http:\/\/127\.0\.0\.1:18\d{3}$/;
+if (!local.test(AT ?? "") || !ID || !KEYCLOAK) { console.error("Say a copy's address, TRIAL_ID and KEYCLOAK."); process.exit(2); }
+let right = 0, bad = 0; const say = (ok, who, what, why = "") => { if (ok) right++; else { bad++; console.log(`WRONG  ${who}: ${what}${why ? ` (${why})` : ""}`); } };
+const id = (...a) => execFileSync(ID, a, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+/** One request, with nothing followed. raw: the path goes out as it stands, not tidied up. */
+const send = (to, path, { method = "GET", headers = {}, body } = {}) => new Promise((ok, no) => { const u = new URL(to), r = http.request({ host: u.hostname, port: u.port, method, path, timeout: 20_000, headers: { ...headers, ...(body !== undefined && { "content-length": Buffer.byteLength(body) }) } }, (a) => { const b = []; a.on("data", (x) => b.push(x)); a.on("end", () => ok({ status: a.statusCode, headers: a.headers, text: Buffer.concat(b).toString() })); }); r.on("timeout", () => r.destroy(new Error("no answer"))); r.on("error", no); r.end(body); });
+const id_ = (u) => id("password", "HCMDEMO", u), jar = { [HOST]: {}, [SIGN]: {} };
+const one = async (url, o = {}) => { const x = new URL(url), cookie = Object.entries(jar[x.hostname] ?? {}).map(([k, v]) => `${k}=${v}`).join("; "), r = await send(x.hostname === SIGN ? KEYCLOAK : AT, x.pathname + x.search, { ...o, headers: { host: x.hostname, "x-forwarded-proto": "https", "x-forwarded-host": x.hostname, "x-forwarded-port": "443", accept: "text/html", ...(cookie && { cookie }), ...o.headers } }); for (const s of r.headers["set-cookie"] ?? []) { const [, k, v] = /^([^=]+)=([^;]*)/.exec(s); if (!v || /max-age=0/i.test(s)) delete jar[x.hostname][k]; else jar[x.hostname][k] = v; } return r; };
+/** From the sign-in with this next= up to the address the app sends people to, which isn't followed. query: as it stands in the address bar. */
+async function land(query) {
+  let url = `https://${HOST}/one/auth/login${query}`, o = {}; const seen = [];
+  for (let i = 0; i < 12; i++) {
+    const r = await one(url, o); o = {}; seen.push(r); if (r.status === 200 && new URL(url).hostname === SIGN) { const form = /<form[^>]*action="([^"]+)"/.exec(r.text)?.[1]?.replaceAll("&amp;", "&"); if (!form) return { to: "no form", seen }; url = form; o = { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ username: "district", password: id_("district") }).toString() }; continue; }
+    if (![301, 302, 303].includes(r.status)) return { to: `answer ${r.status}`, seen }; const from = new URL(url), next = r.headers.location; if (from.pathname === "/one/auth/callback") return { to: next, seen }; const t = new URL(next, url); if (![HOST, SIGN].includes(t.hostname)) return { to: next, seen }; url = t.href;
+  }
+  return { to: "round in circles", seen };
+}
+const e = encodeURIComponent, KEEP = [["#/reports?draft=x", "/one/#/reports?draft=x"], ["a page and a filter", "/one/people?q=a%20b#/open/3"], ["no #", "/one/reports"], ["the start", "/one/"]];
+for (const [what, to] of KEEP) { const r = await land(`?next=${e(to)}`); say(r.to === to, "a place in the app", `${what} arrives complete`, r.to); }
+{ const r = await land("?next=/one/%23/reports?draft=x"); say(r.to === "/one/#/reports?draft=x", "a place in the app", "with only # encoded, as in a plain link", r.to); }
+{ const r = await land(`?next=${e("/one/#/reports?draft=x&tab=2")}`); say(r.to === "/one/#/reports?draft=x&tab=2", "a place in the app", "a second part after & stays", r.to); }
+const OUT = ["https://evil.example/", "https://evil.example/one/", "//evil.example/one/", "///evil.example/one/", "/\\evil.example/one/", "\\\\evil.example/one/", "https:/evil.example/one/", "https:evil.example/one/", "http://x@evil.example.org/one/", "http://evil.example#/one/", "javascript:alert(1)", "javascript://x/one/%0aalert(1)", "data:text/html,/one/", "/chat-log/", "/superset/", "/one", "/onetwo/", "/ONE/", "/one/../chat-log/", "/one/..//evil.example/", "/one/%2e%2e/chat-log/", "/one/%2e%2e//evil.example/", "/one/..\\..\\chat-log/", "\t//evil.example/one/", "/\t/evil.example/one/", "/\r\n/evil.example/one/", " https://evil.example/one/", "%2F%2Fevil.example/one/", "https%3A%2F%2Fevil.example%2Fone%2F", "", "#/one/", "?next=/one/", "http://[", "/share/me"];
+const safe = (to) => { if (!/^\/one\//.test(to ?? "") || /[\r\n\\]/.test(to)) return false; const u = new URL(to, `https://${HOST}`); return u.origin === `https://${HOST}` && u.pathname.startsWith("/one/"); };
+for (const to of OUT) { const r = await land(`?next=${e(to)}`); say(safe(r.to) && !/evil|chat-log|superset|share\/me/.test(new URL(r.to, `https://${HOST}`).pathname), "somewhere else", `${JSON.stringify(to)} ends in the app`, r.to); const twice = await land(`?next=${e(e(to))}`); say(safe(twice.to), "somewhere else, encoded twice", `${JSON.stringify(to)} ends in the app`, twice.to); }
+for (const q of ["", "?next=/one/%0d%0aset-cookie:%20evil=1", "?next=/one/%23%0d%0aset-cookie:%20evil=1", "?next=/one/&next=https://evil.example/", "?next=https://evil.example/&next=/one/", "?next[]=//evil.example/"]) { const r = await land(q); say(safe(r.to), "a mangled address", `${q || "no next"} ends in the app`, r.to); say(!r.seen.some((x) => /evil/.test(JSON.stringify(x.headers["set-cookie"] ?? ""))) , "a mangled address", "sets no cookie of its own"); }
+// Nothing of next= stands in a page as HTML: the form of the sign-in and every page that asks for a choice or reports a fault
+const BAD = `/one/#"><script>alert(7)</script><img src=x onerror=alert(7)>'`; for (const q of [`?next=${e(BAD)}`, `?tenant=NONE&next=${e(BAD)}`, `?tenant=${e(BAD)}&next=/one/`]) { delete jar[HOST].hcm_tenant; const r = await land(q); say(!r.seen.some((x) => /<script>alert\(7\)|<img src=x/.test(x.text)), "HTML in next=", "never lands in a page"); say(!/[<>"\s]/.test(r.to.startsWith("/") ? r.to : ""), "HTML in next=", "goes on only in encoded form", r.to); }
+for (const path of ["/one/auth/callback", "/one/auth/callback?code=x&state=y", `/one/auth/callback?error=${e("<script>alert(7)</script>")}&state=y`]) { const r = await one(`https://${HOST}${path}`); say(r.status >= 400 && !/<script>alert/.test(r.text) && !r.headers.location, "a made-up answer of the sign-in", "opens nothing", `answer ${r.status}`); }
+await one(`https://${HOST}/one/auth/logout`).catch(() => null); console.log(`\n${right} right, ${bad} wrong`); process.exit(bad ? 1 : 0);

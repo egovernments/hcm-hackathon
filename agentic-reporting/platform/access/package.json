@@ -1,0 +1,3 @@
+{ "name": "hack-access", "private": true, "type": "module", "version": "0.1.0", "description": "Access policy, compiler, matrix test and console",
+  "scripts": { "test": "node --test test/*.test.mjs", "start": "node console/server.mjs" },
+  "dependencies": { "ajv": "8.20.0", "yaml": "2.9.1", "@duckdb/node-api": "1.4.0-r.2" } }

@@ -1,0 +1,39 @@
+# SeaweedFS: one process, every internal port on the container's own loopback. Only the small front (nginx) is reachable,
+# 8522 = S3, from the private network. 8523 = the admin screen, from this server only: its free edition has one local password.
+name: hack-storage
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    restart: unless-stopped
+    env_file: .env.seaweed          # WEED_ADMIN_USER, WEED_ADMIN_PASSWORD
+    environment: { GOMEMLIMIT: 1200MiB }
+    command: >-
+      mini -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1
+      -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -s3.iam.readOnly=true -s3.autoCreateBucket=false
+      -s3.allowedOrigins=${FILES_URL:-http://127.0.0.1:8528},${SQL_URL:-http://127.0.0.1:8525},${APP_URL:-http://127.0.0.1:8518}
+      -s3.port.iceberg=0 -s3.port.lance=0 -webdav=false -vector=false -mq.broker=false -master.telemetry=false
+      -master.volumeSizeLimitMB=256 -volume.max=28 -admin.port=12535 -admin.port.legacy=0
+    volumes:
+      - data:/data
+      - ./secrets/s3.json:/etc/seaweedfs/s3.json:ro
+    network_mode: service:front     # the front owns the network, so SeaweedFS can restart on its own
+    depends_on: [front]
+    mem_limit: 1500m
+    memswap_limit: 1500m
+    pids_limit: 512
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+  front:
+    image: nginx:1.30.6-alpine
+    restart: unless-stopped
+    ports:
+      - "${BIND:-127.0.0.1}:${S3_PORT:-8522}:18522"
+      - "127.0.0.1:${S3_ADMIN_PORT:-8523}:18523"
+    volumes: ["./seaweed/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    mem_limit: 96m
+    pids_limit: 64
+    read_only: true
+    tmpfs: [/var/cache/nginx, /var/run, /tmp]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+volumes:
+  data:

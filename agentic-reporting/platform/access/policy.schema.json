@@ -1,0 +1,649 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Access policy",
+ "description": "Shape of platform/access/policy.yaml. Anything the schema does not know is refused, so a typing mistake can't open or close something by accident. Cross-checks (every role named exists, every pack key is in one group) are in lib/policy.mjs.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "version",
+  "open_questions",
+  "place_levels",
+  "place_names",
+  "time_limits",
+  "roles",
+  "actions",
+  "measures",
+  "splits",
+  "tables",
+  "partner_table",
+  "columns",
+  "files",
+  "tenants",
+  "shared_rules_kept_by",
+  "single_visits"
+ ],
+ "definitions": {
+  "name": {
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_]*$"
+  },
+  "roleName": {
+   "enum": [
+    "national",
+    "state",
+    "district",
+    "supervisor",
+    "partner",
+    "analyst",
+    "admin"
+   ]
+  },
+  "roles": {
+   "type": "array",
+   "uniqueItems": true,
+   "items": {
+    "$ref": "#/definitions/roleName"
+   }
+  },
+  "names": {
+   "type": "array",
+   "uniqueItems": true,
+   "items": {
+    "$ref": "#/definitions/name"
+   }
+  },
+  "group": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "label",
+    "partners",
+    "keys"
+   ],
+   "properties": {
+    "label": {
+     "type": "string",
+     "minLength": 1
+    },
+    "partners": {
+     "enum": [
+      "shown",
+      "area_totals",
+      "never"
+     ]
+    },
+    "keys": {
+     "$ref": "#/definitions/names"
+    }
+   }
+  },
+  "level": {
+   "enum": [
+    "country",
+    "state",
+    "lga",
+    "ward",
+    "facility",
+    "community"
+   ]
+  },
+  "tenantCode": {
+   "type": "string",
+   "pattern": "^[A-Z][A-Z0-9]{1,30}$"
+  }
+ },
+ "properties": {
+  "version": {
+   "const": 1
+  },
+  "tenants": {
+   "type": "object",
+   "minProperties": 1,
+   "propertyNames": {
+    "$ref": "#/definitions/tenantCode"
+   },
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "label",
+     "rows",
+     "campaigns",
+     "differences"
+    ],
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "rows": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+     },
+     "campaigns": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+       "pattern": "^[A-Za-z0-9 ._-]+$"
+      },
+      "additionalProperties": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "last_day"
+       ],
+       "properties": {
+        "last_day": {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "note": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "differences": {
+      "type": "object",
+      "description": "Answers to open questions that differ here. Checked against the same shapes as open_questions.<name>.now",
+      "propertyNames": {
+       "enum": [
+        "district_may_send_to_partners",
+        "analyst_sees_all_states",
+        "national_sees_distributor_rows",
+        "partners_see_refusals_referrals_deaths",
+        "partner_smallest_count",
+        "one_role_and_one_area",
+        "supervisor_covers",
+        "when_an_owner_leaves",
+        "audit_kept_days",
+        "access_ends_with_campaign",
+        "areas_see_whole_campaign_figures_in_notes"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "open_questions": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "district_may_send_to_partners",
+    "analyst_sees_all_states",
+    "national_sees_distributor_rows",
+    "partners_see_refusals_referrals_deaths",
+    "partner_smallest_count",
+    "one_role_and_one_area",
+    "supervisor_covers",
+    "when_an_owner_leaves",
+    "audit_kept_days",
+    "access_ends_with_campaign",
+    "areas_see_whole_campaign_figures_in_notes"
+   ],
+   "patternProperties": {
+    "^[a-z_]+$": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "ask",
+      "now",
+      "looser"
+     ],
+     "properties": {
+      "ask": {
+       "type": "string",
+       "minLength": 8
+      },
+      "now": {},
+      "looser": {},
+      "set_by": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "properties": {
+    "district_may_send_to_partners": {
+     "properties": {
+      "now": {
+       "type": "boolean"
+      }
+     }
+    },
+    "analyst_sees_all_states": {
+     "properties": {
+      "now": {
+       "type": "boolean"
+      }
+     }
+    },
+    "national_sees_distributor_rows": {
+     "properties": {
+      "now": {
+       "type": "boolean"
+      }
+     }
+    },
+    "partners_see_refusals_referrals_deaths": {
+     "properties": {
+      "now": {
+       "type": "boolean"
+      }
+     }
+    },
+    "partner_smallest_count": {
+     "properties": {
+      "now": {
+       "type": "integer",
+       "minimum": 5,
+       "maximum": 100
+      }
+     }
+    },
+    "one_role_and_one_area": {
+     "properties": {
+      "now": {
+       "type": "boolean"
+      }
+     }
+    },
+    "supervisor_covers": {
+     "properties": {
+      "now": {
+       "enum": [
+        "ward",
+        "lga"
+       ]
+      }
+     }
+    },
+    "when_an_owner_leaves": {
+     "properties": {
+      "now": {
+       "enum": [
+        "stop",
+        "pass_to_next_person_up"
+       ]
+      }
+     }
+    },
+    "audit_kept_days": {
+     "properties": {
+      "now": {
+       "oneOf": [
+        {
+         "const": "forever"
+        },
+        {
+         "type": "integer",
+         "minimum": 90
+        }
+       ]
+      }
+     }
+    },
+    "access_ends_with_campaign": {
+     "properties": {
+      "now": {
+       "type": "boolean"
+      }
+     }
+    },
+    "areas_see_whole_campaign_figures_in_notes": {
+     "properties": {
+      "now": {
+       "type": "boolean"
+      }
+     }
+    }
+   }
+  },
+  "place_levels": {
+   "const": [
+    "country",
+    "state",
+    "lga",
+    "ward",
+    "facility",
+    "community"
+   ]
+  },
+  "place_names": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string"
+   },
+   "propertyNames": {
+    "$ref": "#/definitions/level"
+   }
+  },
+  "time_limits": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "sign_in_token_minutes",
+    "signed_link_minutes",
+    "approved_change_days",
+    "tools_follow_keycloak_minutes"
+   ],
+   "properties": {
+    "sign_in_token_minutes": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 60
+    },
+    "signed_link_minutes": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 60
+    },
+    "approved_change_days": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30
+    },
+    "task_file_days": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 90
+    },
+    "tools_follow_keycloak_minutes": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 60
+    }
+   }
+  },
+  "roles": {
+   "type": "object",
+   "propertyNames": {
+    "$ref": "#/definitions/roleName"
+   },
+   "minProperties": 1,
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "label",
+     "plain",
+     "covers",
+     "lowest",
+     "version",
+     "hidden"
+    ],
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "plain": {
+      "type": "string"
+     },
+     "covers": {
+      "enum": [
+       "all",
+       "state",
+       "lga",
+       "ward",
+       "facility",
+       "nothing"
+      ]
+     },
+     "lowest": {
+      "$ref": "#/definitions/level"
+     },
+     "version": {
+      "enum": [
+       "internal",
+       "partner",
+       "none"
+      ]
+     },
+     "hidden": {
+      "$ref": "#/definitions/names"
+     }
+    }
+   }
+  },
+  "actions": {
+   "type": "object",
+   "propertyNames": {
+    "$ref": "#/definitions/name"
+   },
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "label",
+     "who"
+    ],
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "who": {
+      "$ref": "#/definitions/roles"
+     },
+     "only": {
+      "type": "object",
+      "propertyNames": {
+       "$ref": "#/definitions/roleName"
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "measures": {
+   "type": "object",
+   "propertyNames": {
+    "$ref": "#/definitions/name"
+   },
+   "additionalProperties": {
+    "$ref": "#/definitions/group"
+   }
+  },
+  "splits": {
+   "type": "object",
+   "propertyNames": {
+    "$ref": "#/definitions/name"
+   },
+   "additionalProperties": {
+    "$ref": "#/definitions/group"
+   }
+  },
+  "tables": {
+   "type": "object",
+   "propertyNames": {
+    "pattern": "^fact_[a-z_]+$"
+   },
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "label",
+     "needs",
+     "superset"
+    ],
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "needs": {
+      "$ref": "#/definitions/names",
+      "minItems": 1
+     },
+     "superset": {
+      "type": "boolean"
+     }
+    }
+   }
+  },
+  "partner_table": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "from",
+    "by",
+    "counts",
+    "adds_up"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "pattern": "^hcm_[a-z_]+$"
+    },
+    "from": {
+     "type": "string"
+    },
+    "by": {
+     "$ref": "#/definitions/names"
+    },
+    "counts": {
+     "$ref": "#/definitions/names"
+    },
+    "adds_up": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/definitions/names"
+     }
+    }
+   }
+  },
+  "columns": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "nobody",
+    "exact_places",
+    "distributors",
+    "below_facility",
+    "whole_campaign_text",
+    "facility_positions_in",
+    "distributor_code_in_id_of",
+    "per_distributor",
+    "visit_tables",
+    "visit_times",
+    "visit_reasons",
+    "visit_open"
+   ],
+   "properties": {
+    "nobody": {
+     "$ref": "#/definitions/names"
+    },
+    "exact_places": {
+     "$ref": "#/definitions/names"
+    },
+    "distributors": {
+     "$ref": "#/definitions/names"
+    },
+    "below_facility": {
+     "$ref": "#/definitions/names"
+    },
+    "whole_campaign_text": {
+     "$ref": "#/definitions/names"
+    },
+    "facility_positions_in": {
+     "$ref": "#/definitions/names"
+    },
+    "distributor_code_in_id_of": {
+     "$ref": "#/definitions/names"
+    },
+    "per_distributor": {
+     "$ref": "#/definitions/names"
+    },
+    "visit_tables": {
+     "$ref": "#/definitions/names"
+    },
+    "visit_times": {
+     "$ref": "#/definitions/names"
+    },
+    "visit_reasons": {
+     "$ref": "#/definitions/names"
+    },
+    "visit_open": {
+     "$ref": "#/definitions/names"
+    }
+   }
+  },
+  "files": {
+   "type": "object",
+   "propertyNames": {
+    "$ref": "#/definitions/name"
+   },
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "label",
+     "folders"
+    ],
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "folders": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "action",
+        "version"
+       ],
+       "properties": {
+        "action": {
+         "$ref": "#/definitions/name"
+        },
+        "version": {
+         "enum": [
+          "internal",
+          "partner"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "shared_rules_kept_by": {
+   "type": "string"
+  },
+  "single_visits": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "shown_with_time",
+    "others_say",
+    "hour_says",
+    "day_says"
+   ],
+   "properties": {
+    "shown_with_time": {
+     "type": "array",
+     "minItems": 1,
+     "uniqueItems": true,
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "others_say": {
+     "type": "string",
+     "minLength": 1
+    },
+    "hour_says": {
+     "type": "string",
+     "minLength": 1
+    },
+    "day_says": {
+     "type": "string",
+     "pattern": "^,"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,54 @@
+# System agents: named colleagues with a job. No chat. CONTRACT.md section 7.
+# Each entry below exists once for every district in the list: stock in Zemebodor/Belepim becomes `stock-belepim`.
+# An agent works with the rights of a district data officer in its district, and reports to that district's officer.
+# `hcm_role` is the nearest role in HCM. It gives no rights here.
+# `may` is the agent's own limit; the gate takes the lowest level of all.
+# `joined_by`: when another agent already reported on the same place and hour, this agent keeps its finding
+# and leaves the message to that coordinator. Leave it out where a message must never wait for anybody.
+districts:
+  - Zemebodor/Belepim
+  - Zemebodor/Kelodor
+
+agents:
+  - kind: stock
+    name: Stock agent, {district}
+    job: Finds out whether a reported shortage is real and who should know
+    role: district
+    hcm_role: WAREHOUSE_MANAGER
+    may: { message.staff: act, stock.request: ask, task.create: act, followup.set: act }
+    facts: [stock.balance, stock.last_received, coverage.today]
+    joined_by: coordinator
+
+  - kind: data
+    name: Data and sync agent, {district}
+    job: Notices when no records arrive from a place, and says what is therefore not known
+    role: district
+    hcm_role: DISTRICT_SUPERVISOR
+    may: { message.staff: act, task.create: act, followup.set: act }
+    facts: [sync.up_today, sync.last_up, coverage.today]
+    joined_by: coordinator
+
+  - kind: coverage
+    name: Coverage agent, {district}
+    job: Notices when a place falls behind its target or reports many refusals
+    role: district
+    hcm_role: DISTRICT_SUPERVISOR
+    may: { message.staff: act, call.staff: ask, task.create: act, followup.set: act }
+    facts: [coverage.today, coverage.campaign, refusals.today, sync.last_up]
+    joined_by: coordinator
+
+  - kind: safety                  # no joined_by: a side effect never waits for a joint message
+    name: Side effects and safety agent, {district}
+    job: Makes sure that a reported side effect reaches a person at once, without judging it
+    role: district
+    hcm_role: DISTRICT_SUPERVISOR
+    may: { message.staff: act, call.staff: ask, followup.set: act }
+    facts: [side_effects.today]
+
+  - kind: coordinator
+    name: District coordinator, {district}
+    job: Joins what the other agents found about one place in the same hour into one message
+    role: district
+    hcm_role: DISTRICT_SUPERVISOR
+    may: { message.staff: act, task.create: act }
+    facts: []

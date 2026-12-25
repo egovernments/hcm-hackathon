@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" data-theme="digit">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ask in SQL</title>
+<link rel="stylesheet" href="/shared/tokens.css"><link rel="stylesheet" href="/shared/digit.css"><link rel="stylesheet" href="/page.css">
+<body class="dg-page">
+<header class="dg-top"><svg class="mark" width="26" height="30" viewBox="0 0 26 30" aria-hidden="true" stroke="#0b4b66" stroke-width="1.4"><path d="M7 1h18v23H7z" class="b-back" fill="#f3b89c"/><path d="M1 6h18v23H1z" class="b-front" fill="#ffffff"/><path d="M5 24v-6M10 24V12M15 24v-9" class="b-ink" fill="none" stroke="#363636" stroke-width="2.6"/></svg><span class="dg-top-name">Campaign reports</span><div class="dg-top-end" id="me"></div></header>
+<main class="dg-main" id="main"><p>Loading…</p></main>
+<template id="work">
+  <div class="dg-row"><h1 class="dg-title">Ask in SQL</h1><span class="tag" data-tag="simulated">Made-up data</span></div>
+  <div class="split">
+    <aside class="dg-card"><h2 class="dg-h3">Tables you can read</h2>
+      <label class="dg-field"><span class="dg-label">Find a table or column</span><input class="dg-input" id="find" type="search"></label><div id="tables"></div></aside>
+    <section class="dg-card">
+      <label class="dg-field"><span class="dg-label">Start from an example</span><select class="dg-input" id="examples"><option value="">Choose</option></select></label>
+      <label class="dg-field"><span class="dg-label">Your query</span><textarea class="dg-input" id="sql" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><span class="dg-hint">Read only, one query at a time. Ctrl and Enter runs it.</span></label>
+      <div class="dg-row"><button class="dg-btn dg-btn-primary" id="run">Run</button><button class="dg-btn" id="stop" hidden>Stop</button><button class="dg-btn" id="csv" disabled>Download rows (CSV)</button></div>
+      <div id="note" role="status"></div><div id="result"></div>
+    </section>
+  </div>
+</template>
+<script type="module" src="/page.js"></script>

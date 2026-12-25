@@ -1,0 +1,13 @@
+# Throwaway Superset for testing bundles. Synthetic data only. `docker compose down -v` removes it.
+name: hack-superset
+services:
+  superset:
+    build: .
+    image: hack-superset:6.1.0
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 256
+    ports: ["${BIND:-127.0.0.1}:${SUPERSET_PORT:-8517}:8088"]
+    volumes:
+      - ./data:/data:ro
+      - ../.secrets:/secrets:ro

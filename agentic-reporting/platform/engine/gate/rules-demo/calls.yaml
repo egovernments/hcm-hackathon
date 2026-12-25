@@ -1,0 +1,4 @@
+# Reports by call: once this many different people have called from one district within this many minutes, its officer is rung with all of them (../collect.mjs).
+# Only while calls are on (ENGINE_CALLS=on). For the stage, ENGINE_CALLS_AFTER=1 rings after a single report.
+callers: 2
+minutes: 15

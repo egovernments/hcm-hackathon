@@ -1,0 +1,72 @@
+/* Written by build.mjs from src/. Don't edit. */
+/* The frame around every screen, for the app and for the reading pages (markup: frame.mjs). Tokens only.
+   --edge is the one left edge: the bar and every page start there, and nothing grows past 1280 px. */
+:root { --page: 80rem; --bar-h: 4rem; --low-h: 4rem; --edge: max(var(--gutter, 1.5rem), calc((100vw - var(--page)) / 2)); }
+.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--space-4); height: var(--bar-h); padding: 0 var(--edge); background: var(--cover, var(--surface)); color: var(--cover-text, var(--heading)); }
+.top a, .nav-low a { text-decoration: none; }
+.brand { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; font: 700 var(--text-lg)/1 var(--font-sans); color: inherit; white-space: nowrap; }
+.brand i, .nav-low i { display: contents; } .brand svg { flex: none; } .b-back { fill: var(--canary, #f3b89c); } .b-front { fill: var(--surface); } .b-ink { fill: none; stroke: var(--text); stroke-width: 2.6; } .b-back, .b-front { stroke: var(--cover-text, var(--heading)); stroke-width: 1.4; }
+.nav-top { display: flex; align-self: stretch; margin-left: var(--space-4); }
+.nav-top a { display: flex; align-items: center; padding: 4px var(--space-4) 0; font-size: var(--text-base); color: inherit; border-bottom: 4px solid transparent; }
+.nav-top a:hover, .who-btn.opens:hover, button.who-btn:hover, .top .ch-launch:hover { background: var(--cover-dark, var(--selected)); }
+.nav-top a[aria-current] { font-weight: 700; border-color: var(--fill-in, var(--primary)); }
+.nav-low { display: none; }
+.demo-mark:empty { visibility: hidden; } .demo-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 32px; margin-left: auto; padding: 0 var(--space-3); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; color: #3b3000; background: var(--fill-in, var(--info-bg)); border-radius: var(--radius-pill, 99px); }
+.top .to-inbox { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 44px; min-height: 44px; padding: 0 var(--space-2); font-size: var(--text-sm); font-weight: 600; color: inherit; border-radius: var(--radius-control); }
+.top .to-inbox:hover { background: var(--cover-dark, var(--selected)); } .top .to-inbox[aria-current] { border-radius: 0; box-shadow: inset 0 -4px 0 var(--fill-in, var(--primary)); }
+.to-inbox b { min-width: 1.25rem; padding: 0 .3rem; font-size: .75rem; line-height: 1.25rem; text-align: center; color: #fff; background: #b91900; border-radius: 99px; } .to-inbox b[hidden], .top .to-inbox[hidden] { display: none; }
+.who-btn { display: block; min-width: 0; min-height: 44px; padding: var(--space-1) var(--space-2); text-align: right; color: inherit; border-radius: var(--radius-control); }
+.who-btn b, .who-btn small { display: block; overflow: hidden; font-size: var(--text-sm); line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; } .who-btn b { font-weight: 600; } .who-btn small { color: var(--on-cover-dim, var(--text-2)); }
+.who-btn .short { display: none; } button.who-btn b::after, .who-btn.opens b::after { content: " ▾"; font-weight: 400; }
+.who { position: relative; min-width: 0; } .who > summary { list-style: none; cursor: pointer; text-decoration: none; } .who > summary::-webkit-details-marker { display: none; }
+.who-in { position: absolute; right: 0; top: calc(100% + 4px); z-index: 21; width: min(20rem, calc(100vw - 2rem)); padding: var(--space-4); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-pop); }
+.top .ch-launch { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3); font: 600 var(--text-sm)/1.2 var(--font-sans); white-space: nowrap; color: inherit; background: none; border: 1px solid var(--cover-line, var(--border-control)); border-radius: var(--radius-control); cursor: pointer; }
+.top :focus-visible { box-shadow: 0 0 0 3px var(--fill-in, var(--primary)); }
+[data-theme="digit"] {
+  & .top { border-bottom: 1px solid var(--border); box-shadow: var(--shadow-panel); }
+  & .b-back { fill: #f3b89c; } & .b-front, & .b-back { stroke: var(--heading); } & .b-ink { stroke: var(--primary); }
+  & .nav-top a { color: var(--text-2); } & .nav-top a[aria-current] { color: var(--link); border-color: var(--primary); }
+  & .demo-mark { color: var(--info-text); background: var(--info-bg); } & .top :focus-visible { box-shadow: var(--focus-ring); }
+}
+@media (max-width: 1280px) { .to-inbox span { display: none; } .to-inbox b { position: absolute; top: 2px; right: 0; } }
+@media (max-width: 1100px) { .top { gap: var(--space-2); } .brand { font-size: var(--text-base); } .nav-top { margin-left: 0; } .nav-top a { padding-inline: var(--space-3); } .who-btn { max-width: 8.5rem; } .who-btn .long { display: none; } .who-btn .short { display: inline; } .top .ch-launch { width: 44px; padding: 0; } .top .ch-launch span { display: none; } }
+@media (max-width: 760px) {
+  :root { --bar-h: 5rem; }
+  .top { padding-top: 24px; } .demo-mark { position: absolute; inset: 0 0 auto; min-height: 24px; padding: 0; border-radius: 0; }
+  .nav-top { display: none; } .top .to-inbox { margin-left: auto; } .who, button.who-btn, span.who-btn { margin-left: auto; } .to-inbox ~ .who, .to-inbox ~ .who-btn { margin-left: 0; } .who > .who-btn { margin-left: 0; } .who-btn { max-width: 11rem; }
+  .nav-low { position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface); border-top: 1px solid var(--border-control); padding-bottom: env(safe-area-inset-bottom); }
+  .nav-low a { display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; min-height: var(--low-h); font-size: var(--text-sm); line-height: 1.2; color: var(--text-2); border-top: 3px solid transparent; }
+  .nav-low a[aria-current] { font-weight: 700; color: var(--link); border-color: var(--primary); }
+  body:has(.nav-low) { padding-bottom: calc(var(--low-h) + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 420px) { .brand { gap: var(--space-2); } .brand span { max-width: 6.2em; white-space: normal; line-height: 1.1; } }
+@media print { .top, .nav-low { display: none !important; } body:has(.nav-low) { padding-bottom: 0; } }
+
+/* The Audit page. Everything else comes from the shared look. */
+.dg-main { max-width: 80rem; margin: 0 auto; }
+.dg-hint { margin: 0; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#page { display: grid; gap: var(--space-5); }
+[hidden] { display: none !important; }
+#page > p, .notes p { margin: 0; }
+.notes { display: grid; gap: var(--space-2); max-width: 75ch; }
+.head { display: grid; gap: var(--space-2); }
+.tick { display: flex; align-items: center; gap: var(--space-2); align-self: end; min-height: 44px; }
+.tick input { width: 1.25rem; height: 1.25rem; }
+td.when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.what { overflow-wrap: anywhere; }
+.more-of dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; }
+.more-of dt { color: var(--text-muted); }
+.more-of dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 45rem) {
+  .dg-main { padding: var(--space-4); }
+  .dg-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dg-table, .dg-table tbody, .dg-table tr, .dg-table td { display: block; }
+  .dg-table td { padding: var(--space-1) var(--space-3); border: 0 !important; }
+  .dg-table tr { padding: var(--space-2) 0; }
+}
+.panel { display: grid; gap: var(--space-4); }
+.panel > p { margin: 0; max-width: 75ch; }
+.asked { margin: 0; padding-left: 1.5rem; }
+.more-of td > * + * { margin-top: var(--space-3); }
+.sql { overflow: auto; max-height: 24rem; padding: var(--space-3); font: .875rem/1.5 var(--font-code); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-sunk); border: 1px solid var(--border); border-radius: 4px; }

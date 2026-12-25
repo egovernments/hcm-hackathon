@@ -1,0 +1,31 @@
+/* Working on the page by hand: what is in the hand, where it lands, and the empty page. */
+.edit .sec, .palette button { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.edit .sec { cursor: grab; } .edit .sec:hover::after { border-style: solid; }
+.dragging .edit .sec::after { border-color: transparent !important; }
+.sec[data-lifted] { opacity: .3; } .sec[data-landed]::after { animation: landed 1.1s; } @keyframes landed { 0%, 60% { border: 2px solid var(--selected-border); } }
+
+
+.pic { width: 56px; height: 38px; flex: none; } .pic .pic-l { stroke: var(--border-control); stroke-width: 2; stroke-linecap: round; opacity: .7; } .pic .pic-a { fill: var(--primary); } .pic .pic-b { fill: var(--primary); opacity: .35; } .pic .pic-s { stroke: var(--primary); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+.blank.starts { padding: var(--space-5); border: 0; text-align: start; font-size: var(--text-base); } .starts h2 { font: 600 var(--text-lg)/1.3 var(--font-sans); } .starts > p { margin: var(--space-1) 0 var(--space-4); }
+.starts ul { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: 0; padding: 0; list-style: none; } .starts li button { display: flex; align-items: center; gap: var(--space-4); width: 100%; min-height: 84px; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); text-align: start; cursor: pointer; }
+.starts li button:hover { border-color: var(--selected-border); background: var(--selected); } .starts li b, .starts li small { display: block; } .starts li small { font-size: var(--text-sm); color: var(--text-2); } .starts .link { margin-top: var(--space-4); }
+.phone .starts { padding: var(--space-4) 0; } .phone .starts ul { grid-template-columns: 1fr; }
+@media (max-width: 1000px) { .dragging .panel.panel, .dragging .rail.rail { visibility: hidden; transform: none; opacity: 0; } .dragging .scrim.scrim { display: none; } }
+/* On a phone the handle lies on the title's line: it has to be on top, or the finger gets the title. */
+.phone .grip { z-index: 2; } .phone .sec-title { padding-inline-end: 48px; }
+
+/* The bar on the picked part, and texts typed on the page. Both keep their size on the screen, however small the paper is shown. */
+.tools { position: absolute; z-index: 3; right: -13px; bottom: calc(100% + 9px); display: flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--selected-border); border-radius: var(--radius-control); box-shadow: var(--shadow-pop); transform: translateY(var(--dy, 0)) scale(var(--k, 1)); transform-origin: 100% 100%; cursor: default; }
+.kpis:not(.n1) .tools { right: -9px; } .kpis:not(.n1) .sec:first-child .tools { right: auto; left: -9px; transform-origin: 0 100%; }
+.tools > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-width: 36px; min-height: 36px; padding: 0 var(--space-2); border-radius: var(--radius-control); color: var(--text); font: 500 var(--text-sm)/1 var(--font-sans); cursor: pointer; } .tools > button:hover:not(:disabled), .tools > button[aria-expanded=true] { background: var(--selected); color: var(--selected-text); } .tools > button:disabled { color: var(--disabled-text); opacity: .5; cursor: default; } .tools > button:focus-visible { box-shadow: var(--focus-ring); }
+.phone .tools { right: -8px; } .phone .tools > button { min-width: 44px; min-height: 44px; padding: 0; } .phone .tools .say { font-size: 0; gap: 0; } .printing .tools, .dragging .tools { display: none; }
+.types { margin: 0; padding: var(--space-1); list-style: none; } .types button { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 48px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); color: var(--text); text-align: start; cursor: pointer; } .types button:hover:not(:disabled), .types [aria-pressed=true] { background: var(--selected); color: var(--selected-text); } .types button:disabled { opacity: .6; cursor: default; } .types b, .types small { display: block; } .types b { font-weight: 600; } .types small { font-size: var(--text-sm); }
+.type-here { display: block; } .type-here textarea { display: block; width: 100%; min-height: 0; margin: 0; padding: 0; overflow: hidden; resize: none; border: 0; border-radius: 0; outline: 2px solid var(--selected-border); outline-offset: 4px; box-shadow: none !important; scroll-margin: 12px 0 24px; background: var(--surface); color: inherit; font: inherit; letter-spacing: inherit; user-select: text; -webkit-user-select: text; cursor: text; } .type-here textarea[aria-invalid=true] { outline-color: var(--error-text); }
+.type-why { display: block; margin-top: 8px; color: var(--error-text); font: 500 13px/1.4 var(--font-sans); } .phone .type-here textarea { font-size: max(16px, 1em); }
+.here { font: inherit; letter-spacing: inherit; color: inherit; text-align: inherit; cursor: text; } .here:hover, .sec.on .sec-title:hover { outline: 1px solid var(--border-control); outline-offset: 4px; }
+@media print { .tools { display: none; } }
+.type-about { display: block; margin-top: 6px; color: var(--ink-2, #505a5f); font: 400 13px/1.4 var(--font-sans); }
+/* The question before typed numbers go out: one box, its heading inside. A legend would sit across the edge, so it floats. */
+dialog .ask-typed { margin: 0; display: flow-root; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-inline-start: 3px solid var(--primary); border-radius: var(--radius-control); }
+dialog .ask-typed legend { padding: 0; font-weight: 600; font-size: var(--text-sm); float: inline-start; width: 100%; margin: 0 0 var(--space-2); } dialog .ask-typed ul { list-style: none; padding: 0; clear: both; margin: 0 0 var(--space-3); display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-2); overflow-wrap: anywhere; }

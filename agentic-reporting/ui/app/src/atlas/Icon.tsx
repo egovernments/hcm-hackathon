@@ -1,0 +1,9 @@
+import { useEffect, useState } from "react";
+import { House, Users, User, Flag, ClipboardList, Truck, Package, HeartPulse, Share2, MapPin, Search, TriangleAlert, Circle, Warehouse, Pill, Target, Calendar, RefreshCw, Smartphone, Building2, UsersRound, Boxes, ArrowLeftRight, CircleCheck, ChartColumn, Clock, FileText, Bed, Syringe, Shield, Baby, CircleAlert, ClipboardCheck, IdCard, Hospital, FileWarning } from "lucide-react";
+const KNOWN: Record<string, any> = { home: House, house: House, users: Users, user: User, flag: Flag, "clipboard-list": ClipboardList, truck: Truck, package: Package, "heart-pulse": HeartPulse, share: Share2, "map-pin": MapPin, search: Search, "alert-triangle": TriangleAlert, "triangle-alert": TriangleAlert, warehouse: Warehouse, pill: Pill, target: Target, calendar: Calendar, "refresh-cw": RefreshCw, smartphone: Smartphone, building: Building2, team: UsersRound, boxes: Boxes, "arrow-left-right": ArrowLeftRight, "check-circle": CircleCheck, "bar-chart": ChartColumn, clock: Clock, "file-text": FileText, bed: Bed, syringe: Syringe, shield: Shield, baby: Baby, "alert-circle": CircleAlert, "clipboard-check": ClipboardCheck, "id-badge": IdCard, hospital: Hospital, "file-warning": FileWarning, refresh: RefreshCw };
+/** The catalogue names Lucide icons. Common ones ship with the page; any other is fetched when first needed. */
+export function Icon({ name, size = 20 }: { name: string; size?: number }) {
+  const [more, setMore] = useState<any>(null), C = KNOWN[name] ?? more ?? Circle;
+  useEffect(() => { if (KNOWN[name]) return; let on = true; import("./allIcons").then((m) => { const i = m.find(name); if (on && i) { KNOWN[name] = i; setMore(() => i); } }); return () => { on = false; }; }, [name]);
+  return <C size={size} strokeWidth={1.9} aria-hidden="true" />;
+}

@@ -1,0 +1,499 @@
+Change to lenspack (Apache-2.0, commit 6a63153) by Team Null Junction, December 2026
+
+Mark the files that Team Null Junction changed or added
+
+As section 4(b) of the Apache License 2.0 asks. No code changes.
+
+ CHANGELOG.md                                      | 1 +
+ docs/access/pack-rules.md                         | 1 +
+ docs/concepts/entities.md                         | 1 +
+ docs/concepts/measures.md                         | 1 +
+ docs/concepts/packs.md                            | 1 +
+ docs/features/compute.md                          | 1 +
+ docs/hosts/superset/computed-charts.md            | 1 +
+ docs/reference/config.md                          | 1 +
+ docs/reference/http-api.md                        | 1 +
+ docs/reference/pack.md                            | 1 +
+ docs/reference/query.md                           | 1 +
+ examples/test/catalogue.test.ts                   | 1 +
+ packages/hosts/react/src/types.ts                 | 1 +
+ packages/hosts/react/src/widgets.tsx              | 1 +
+ packages/hosts/react/test/table-text.test.tsx     | 1 +
+ packages/hosts/serve/src/app.ts                   | 1 +
+ packages/hosts/serve/src/cli.ts                   | 1 +
+ packages/hosts/serve/src/config.ts                | 1 +
+ packages/hosts/serve/src/index.ts                 | 1 +
+ packages/hosts/serve/src/prompt.ts                | 1 +
+ packages/hosts/serve/src/queries.ts               | 1 +
+ packages/hosts/serve/test/prompt.test.ts          | 1 +
+ packages/hosts/serve/test/queries.test.ts         | 1 +
+ packages/hosts/superset/src/query.ts              | 1 +
+ packages/hosts/superset/test/compute.test.ts      | 1 +
+ packages/kernel/agent/src/answer.ts               | 1 +
+ packages/kernel/agent/src/args.ts                 | 1 +
+ packages/kernel/agent/src/reuse/index.ts          | 1 +
+ packages/kernel/agent/src/reuse/store.ts          | 1 +
+ packages/kernel/agent/src/tools.ts                | 1 +
+ packages/kernel/agent/test/compute.test.ts        | 1 +
+ packages/kernel/core/src/catalogue.ts             | 1 +
+ packages/kernel/core/src/compute.ts               | 1 +
+ packages/kernel/core/src/schema.ts                | 1 +
+ packages/kernel/engine/src/compute.ts             | 1 +
+ packages/kernel/engine/src/data.ts                | 1 +
+ packages/kernel/engine/src/describe.ts            | 1 +
+ packages/kernel/engine/src/index.ts               | 1 +
+ packages/kernel/engine/src/peers.ts               | 1 +
+ packages/kernel/engine/src/resolve.ts             | 1 +
+ packages/kernel/engine/src/run.ts                 | 1 +
+ packages/kernel/engine/test/peers.test.ts         | 1 +
+ packages/kernel/engine/test/withheld-rows.test.ts | 1 +
+ packages/kernel/pack/src/catalogue.ts             | 1 +
+ packages/kernel/pack/src/pack.ts                  | 1 +
+ packages/kernel/pack/test/spec.test.ts            | 1 +
+ packages/kernel/policy/src/index.ts               | 1 +
+ packages/kernel/policy/src/pack-rules.ts          | 1 +
+ packages/kernel/policy/test/policy.test.ts        | 1 +
+ 49 files changed, 49 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index cbfff48..4fa163d 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # Changelog
+ 
+ What changed in Lenspack, newest first. Read the entries since your version before you upgrade; the steps are in
+diff --git a/docs/access/pack-rules.md b/docs/access/pack-rules.md
+index a25f96e..f358f90 100644
+--- a/docs/access/pack-rules.md
++++ b/docs/access/pack-rules.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # Pack access rules
+ 
+ This page covers the rules a deployment writes in `lenspack.yaml` to decide who may open each pack, which of its keys
+diff --git a/docs/concepts/entities.md b/docs/concepts/entities.md
+index f7a08d9..8e434f1 100644
+--- a/docs/concepts/entities.md
++++ b/docs/concepts/entities.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # Entities and joins
+ 
+ An entity is a table (or view, or index) the pack measures. This page explains grain, time, joins and the one
+diff --git a/docs/concepts/measures.md b/docs/concepts/measures.md
+index a5d0119..52ea66b 100644
+--- a/docs/concepts/measures.md
++++ b/docs/concepts/measures.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # Measures and the compute step
+ 
+ A measure is a number you count or add up: orders, revenue, units sold. This page explains why Lenspack keeps
+diff --git a/docs/concepts/packs.md b/docs/concepts/packs.md
+index 61afa00..a9e972a 100644
+--- a/docs/concepts/packs.md
++++ b/docs/concepts/packs.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # Packs
+ 
+ A pack is one file that describes your data so a model can ask for numbers by name. This page explains what goes
+diff --git a/docs/features/compute.md b/docs/features/compute.md
+index 8abbd7c..dbe3f69 100644
+--- a/docs/features/compute.md
++++ b/docs/features/compute.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # The compute step
+ 
+ This page explains compute steps: rates, changes, rolling averages, running totals and summaries per group, worked
+diff --git a/docs/hosts/superset/computed-charts.md b/docs/hosts/superset/computed-charts.md
+index 8a3b291..cb224fb 100644
+--- a/docs/hosts/superset/computed-charts.md
++++ b/docs/hosts/superset/computed-charts.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # Computed charts in Superset
+ 
+ This page explains how a widget with compute steps (a rolling average, a running total, a change, a summary per
+diff --git a/docs/reference/config.md b/docs/reference/config.md
+index 57b35de..f5dc96e 100644
+--- a/docs/reference/config.md
++++ b/docs/reference/config.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # Configuration reference
+ 
+ This page lists every key of `lenspack.yaml` and `superset.yaml`, and every environment variable Lenspack reads, with
+diff --git a/docs/reference/http-api.md b/docs/reference/http-api.md
+index 2e6f262..916eb81 100644
+--- a/docs/reference/http-api.md
++++ b/docs/reference/http-api.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # HTTP API
+ 
+ This page lists the HTTP routes Lenspack's servers answer: the board API, speech, usage, the admin API and the routes
+diff --git a/docs/reference/pack.md b/docs/reference/pack.md
+index 9152102..4bb7398 100644
+--- a/docs/reference/pack.md
++++ b/docs/reference/pack.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # Pack file reference
+ 
+ This page is the full format of a pack file, the rules checked when it loads, and how the compiler reads it. It is
+diff --git a/docs/reference/query.md b/docs/reference/query.md
+index 1da74be..055c0bb 100644
+--- a/docs/reference/query.md
++++ b/docs/reference/query.md
+@@ -1,3 +1,4 @@
++<!-- Changed by Team Null Junction, December 2026. Not part of the original lenspack. -->
+ # Query format
+ 
+ This page is the full format of a query: the five shapes, their fields and limits, time ranges, filters and the
+diff --git a/examples/test/catalogue.test.ts b/examples/test/catalogue.test.ts
+index 9688ac7..01a58b7 100644
+--- a/examples/test/catalogue.test.ts
++++ b/examples/test/catalogue.test.ts
+@@ -1,3 +1,4 @@
++// Added by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { groupsBy } from "@lenspack/core";
+ import { ResolveError, check } from "@lenspack/engine";
+ import { catalogueFrom, expandedExpr, operands } from "@lenspack/pack";
+diff --git a/packages/hosts/react/src/types.ts b/packages/hosts/react/src/types.ts
+index 6460242..b75609e 100644
+--- a/packages/hosts/react/src/types.ts
++++ b/packages/hosts/react/src/types.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import type { Board, BoardConfig, BoardOp, BoardVersion, Catalogue, LayoutItem, PatchResult, Query } from "@lenspack/core";
+ 
+ // The renderer never touches a database or an LLM. Everything it needs to
+diff --git a/packages/hosts/react/src/widgets.tsx b/packages/hosts/react/src/widgets.tsx
+index 3288cf6..dd47531 100644
+--- a/packages/hosts/react/src/widgets.tsx
++++ b/packages/hosts/react/src/widgets.tsx
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import * as React from "react";
+ 
+ import type { Widget } from "@lenspack/core";
+diff --git a/packages/hosts/react/test/table-text.test.tsx b/packages/hosts/react/test/table-text.test.tsx
+index ab85b6f..addcad2 100644
+--- a/packages/hosts/react/test/table-text.test.tsx
++++ b/packages/hosts/react/test/table-text.test.tsx
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+ import * as React from "react";
+ import { describe, expect, it, vi } from "vitest";
+diff --git a/packages/hosts/serve/src/app.ts b/packages/hosts/serve/src/app.ts
+index e2a1864..e493352 100644
+--- a/packages/hosts/serve/src/app.ts
++++ b/packages/hosts/serve/src/app.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { randomUUID } from "node:crypto";
+ import type { IncomingMessage, ServerResponse } from "node:http";
+ 
+diff --git a/packages/hosts/serve/src/cli.ts b/packages/hosts/serve/src/cli.ts
+index 9610665..f0c49a7 100644
+--- a/packages/hosts/serve/src/cli.ts
++++ b/packages/hosts/serve/src/cli.ts
+@@ -1,4 +1,5 @@
+ #!/usr/bin/env node
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+ import { join, resolve } from "node:path";
+ 
+diff --git a/packages/hosts/serve/src/config.ts b/packages/hosts/serve/src/config.ts
+index aff4a4a..2440ca2 100644
+--- a/packages/hosts/serve/src/config.ts
++++ b/packages/hosts/serve/src/config.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { readFileSync, readdirSync, existsSync } from "node:fs";
+ import { dirname, isAbsolute, join, resolve } from "node:path";
+ 
+diff --git a/packages/hosts/serve/src/index.ts b/packages/hosts/serve/src/index.ts
+index 71c7d67..7c4b8e2 100644
+--- a/packages/hosts/serve/src/index.ts
++++ b/packages/hosts/serve/src/index.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ export * from "./app";
+ export * from "./auth";
+ export * from "./oidc";
+diff --git a/packages/hosts/serve/src/prompt.ts b/packages/hosts/serve/src/prompt.ts
+index 670ce2e..0f10c0a 100644
+--- a/packages/hosts/serve/src/prompt.ts
++++ b/packages/hosts/serve/src/prompt.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { CLARIFY_RULE, scopeText } from "@lenspack/agent";
+ import type { BoardChange, BoardConfig, Catalogue, Removal, ScopeClause } from "@lenspack/core";
+ import { describeQuery, summarise } from "@lenspack/core";
+diff --git a/packages/hosts/serve/src/queries.ts b/packages/hosts/serve/src/queries.ts
+index e80321e..422db2b 100644
+--- a/packages/hosts/serve/src/queries.ts
++++ b/packages/hosts/serve/src/queries.ts
+@@ -1,3 +1,4 @@
++// Added by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type Query, querySchema } from "@lenspack/core";
+ import { type QueryAnswer, type RunOptions, answerQueries, describeQuery, nowOf } from "@lenspack/engine";
+ import type { AnswerView } from "@lenspack/policy";
+diff --git a/packages/hosts/serve/test/prompt.test.ts b/packages/hosts/serve/test/prompt.test.ts
+index 3a75e05..d5e4de0 100644
+--- a/packages/hosts/serve/test/prompt.test.ts
++++ b/packages/hosts/serve/test/prompt.test.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+diff --git a/packages/hosts/serve/test/queries.test.ts b/packages/hosts/serve/test/queries.test.ts
+index 8026465..c97aec4 100644
+--- a/packages/hosts/serve/test/queries.test.ts
++++ b/packages/hosts/serve/test/queries.test.ts
+@@ -1,3 +1,4 @@
++// Added by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { mkdtempSync, writeFileSync } from "node:fs";
+ import { type Server, createServer } from "node:http";
+ import { tmpdir } from "node:os";
+diff --git a/packages/hosts/superset/src/query.ts b/packages/hosts/superset/src/query.ts
+index 26a3de4..4315e73 100644
+--- a/packages/hosts/superset/src/query.ts
++++ b/packages/hosts/superset/src/query.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type ComputeStep, type FilterClause, type Grain, MAX_POINTS, type Query, type TimeRange, type Widget, grainWords } from "@lenspack/core";
+ import { type BoundDimension, type BoundPlan, COMPUTE_ROWS, ResolveError, computeRefusal, rowCap, windowDates } from "@lenspack/engine";
+ import { type Pack, datedTime, maybeFragmentFor, natureOf } from "@lenspack/pack";
+diff --git a/packages/hosts/superset/test/compute.test.ts b/packages/hosts/superset/test/compute.test.ts
+index 9d41ed7..e29ff61 100644
+--- a/packages/hosts/superset/test/compute.test.ts
++++ b/packages/hosts/superset/test/compute.test.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { describe, expect, it } from "vitest";
+ 
+ import { type Tool, boardTools } from "@lenspack/agent";
+diff --git a/packages/kernel/agent/src/answer.ts b/packages/kernel/agent/src/answer.ts
+index bedddd1..f9ca32a 100644
+--- a/packages/kernel/agent/src/answer.ts
++++ b/packages/kernel/agent/src/answer.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type Query, measured } from "@lenspack/core";
+ import { type SourceCall, type WidgetData, describeQuery } from "@lenspack/engine";
+ import type { Pack } from "@lenspack/pack";
+diff --git a/packages/kernel/agent/src/args.ts b/packages/kernel/agent/src/args.ts
+index b1ecd99..72432c8 100644
+--- a/packages/kernel/agent/src/args.ts
++++ b/packages/kernel/agent/src/args.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { z } from "zod";
+ 
+ import { CHART_KINDS, type Compute, type ComputeStep, type FilterClause, GRAINS, type Query, overTime, querySchema } from "@lenspack/core";
+diff --git a/packages/kernel/agent/src/reuse/index.ts b/packages/kernel/agent/src/reuse/index.ts
+index af7caf5..1138a9f 100644
+--- a/packages/kernel/agent/src/reuse/index.ts
++++ b/packages/kernel/agent/src/reuse/index.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ // Answer and plan reuse: the chat answers a question it has answered before without the model.
+ //
+ // People ask the same few dozen questions every day, and settle on a dashboard after a few edits.
+diff --git a/packages/kernel/agent/src/reuse/store.ts b/packages/kernel/agent/src/reuse/store.ts
+index 27a5b64..8791fd2 100644
+--- a/packages/kernel/agent/src/reuse/store.ts
++++ b/packages/kernel/agent/src/reuse/store.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ // The answer store. AnswerStore is the interface the reuse layer uses; it is asynchronous so that a
+ // shared backend (a Postgres table, for a host running more than one copy) can implement it as it
+ // stands. fileAnswerStore is the one there is today: one JSON file in the state directory
+diff --git a/packages/kernel/agent/src/tools.ts b/packages/kernel/agent/src/tools.ts
+index 7f4c426..8570e42 100644
+--- a/packages/kernel/agent/src/tools.ts
++++ b/packages/kernel/agent/src/tools.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { z } from "zod";
+ 
+ import { type BoardConfig, type BoardOp, type BoardStore, CHART_KINDS, applyOps, type PersonalPort, type Filter, type Query, type Widget, describeChanges, layoutChanges, measured, nearest, summarise, verifiedOnly, widgetTab } from "@lenspack/core";
+diff --git a/packages/kernel/agent/test/compute.test.ts b/packages/kernel/agent/test/compute.test.ts
+index 1a02747..30b5df2 100644
+--- a/packages/kernel/agent/test/compute.test.ts
++++ b/packages/kernel/agent/test/compute.test.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { memoryStore } from "@lenspack/core";
+ import { parsePack } from "@lenspack/pack";
+ import { sqlConnector } from "@lenspack/sql";
+diff --git a/packages/kernel/core/src/catalogue.ts b/packages/kernel/core/src/catalogue.ts
+index 2e950a5..f040cc7 100644
+--- a/packages/kernel/core/src/catalogue.ts
++++ b/packages/kernel/core/src/catalogue.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ // The catalogue is the model's entire vocabulary and the validator's only
+ // input. It is derived from a pack at runtime by @lenspack/pack; core never
+ // knows where it came from, which is what keeps this package domain-free.
+diff --git a/packages/kernel/core/src/compute.ts b/packages/kernel/core/src/compute.ts
+index 40acec9..f6c71d8 100644
+--- a/packages/kernel/core/src/compute.ts
++++ b/packages/kernel/core/src/compute.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import type { CatalogueMeasure, Grain } from "./catalogue";
+ import { type Compute, type ComputeStep, type MeasuredQuery, type Problem, type Query, measured } from "./schema";
+ 
+diff --git a/packages/kernel/core/src/schema.ts b/packages/kernel/core/src/schema.ts
+index b853f65..763f361 100644
+--- a/packages/kernel/core/src/schema.ts
++++ b/packages/kernel/core/src/schema.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { z } from "zod";
+ 
+ // A dashboard is data, not code. The model never emits JSX and never emits a
+diff --git a/packages/kernel/engine/src/compute.ts b/packages/kernel/engine/src/compute.ts
+index 420fcd3..c9ba1fb 100644
+--- a/packages/kernel/engine/src/compute.ts
++++ b/packages/kernel/engine/src/compute.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type ComputeStep, type Grain, type MeasureNature as Nature, type MeasuredQuery, type Query, computeGrain, computeProblem, computedParts, furtherMeasureWords, grainWords, overTime, peersOf } from "@lenspack/core";
+ import { type Pack, natureOf } from "@lenspack/pack";
+ 
+diff --git a/packages/kernel/engine/src/data.ts b/packages/kernel/engine/src/data.ts
+index e2a06e6..ae94167 100644
+--- a/packages/kernel/engine/src/data.ts
++++ b/packages/kernel/engine/src/data.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type FORMATS, type Grain, type Query, grainWords } from "@lenspack/core";
+ 
+ import type { BoundPlan } from "./resolve";
+diff --git a/packages/kernel/engine/src/describe.ts b/packages/kernel/engine/src/describe.ts
+index a46294a..c4ad983 100644
+--- a/packages/kernel/engine/src/describe.ts
++++ b/packages/kernel/engine/src/describe.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type ComputeStep, type FilterClause, type Grain, type MeasuredQuery, type Query, type TimeRange, computeGrain, measured } from "@lenspack/core";
+ import { type Pack, type PackMeasure, type Where, maybeFragmentFor, natureOf } from "@lenspack/pack";
+ 
+diff --git a/packages/kernel/engine/src/index.ts b/packages/kernel/engine/src/index.ts
+index 3124060..f8b93ec 100644
+--- a/packages/kernel/engine/src/index.ts
++++ b/packages/kernel/engine/src/index.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ export * from "./resolve";
+ export * from "./data";
+ export * from "./compute";
+diff --git a/packages/kernel/engine/src/peers.ts b/packages/kernel/engine/src/peers.ts
+index 5300b18..aedb872 100644
+--- a/packages/kernel/engine/src/peers.ts
++++ b/packages/kernel/engine/src/peers.ts
+@@ -1,3 +1,4 @@
++// Added by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { PEERS_DEFAULTS, PEERS_MIN_GROUPS, type PeersStep } from "@lenspack/core";
+ 
+ import type { DataRow, Format, PeerSummary } from "./data";
+diff --git a/packages/kernel/engine/src/resolve.ts b/packages/kernel/engine/src/resolve.ts
+index 4acc46c..b930809 100644
+--- a/packages/kernel/engine/src/resolve.ts
++++ b/packages/kernel/engine/src/resolve.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type Query, type ScopeClause, type Widget, nearest, queryKeys } from "@lenspack/core";
+ import { type MeasureExpr, type Pack, type PackDimension, type PackEntity, type PackMeasure, datedTime, expandedExpr, operands, parseJoinOn, timeFieldOf } from "@lenspack/pack";
+ 
+diff --git a/packages/kernel/engine/src/run.ts b/packages/kernel/engine/src/run.ts
+index 3de1cc3..1176679 100644
+--- a/packages/kernel/engine/src/run.ts
++++ b/packages/kernel/engine/src/run.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type BoardConfig, type BoardOp, type ComputedParts, MAX_OFFSET, type MeasuredQuery, type Query, computedParts, furtherMeasureWords, measured, nearest, overTime } from "@lenspack/core";
+ import { type MeasureExpr, type Pack, type PackMeasure, evaluate, expandedExpr, formatExpr, natureOf, operands } from "@lenspack/pack";
+ 
+diff --git a/packages/kernel/engine/test/peers.test.ts b/packages/kernel/engine/test/peers.test.ts
+index e170a3f..9869bb3 100644
+--- a/packages/kernel/engine/test/peers.test.ts
++++ b/packages/kernel/engine/test/peers.test.ts
+@@ -1,3 +1,4 @@
++// Added by Team Null Junction, December 2026. Not part of the original lenspack.
+ import type { Query } from "@lenspack/core";
+ import { parsePack } from "@lenspack/pack";
+ import { describe, expect, it } from "vitest";
+diff --git a/packages/kernel/engine/test/withheld-rows.test.ts b/packages/kernel/engine/test/withheld-rows.test.ts
+index ee4668d..8a86957 100644
+--- a/packages/kernel/engine/test/withheld-rows.test.ts
++++ b/packages/kernel/engine/test/withheld-rows.test.ts
+@@ -1,3 +1,4 @@
++// Added by Team Null Junction, December 2026. Not part of the original lenspack.
+ import type { Query } from "@lenspack/core";
+ import { parsePack } from "@lenspack/pack";
+ import { describe, expect, it } from "vitest";
+diff --git a/packages/kernel/pack/src/catalogue.ts b/packages/kernel/pack/src/catalogue.ts
+index a3c4086..ab9698b 100644
+--- a/packages/kernel/pack/src/catalogue.ts
++++ b/packages/kernel/pack/src/catalogue.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type Catalogue, type CatalogueLink, type MeasureNature, reachedFrom } from "@lenspack/core";
+ 
+ import type { MeasureExpr } from "./expr";
+diff --git a/packages/kernel/pack/src/pack.ts b/packages/kernel/pack/src/pack.ts
+index af26e53..d0cc1cc 100644
+--- a/packages/kernel/pack/src/pack.ts
++++ b/packages/kernel/pack/src/pack.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { DIMENSION_TYPES, FORMATS, GRAINS, queryKeys, querySchema } from "@lenspack/core";
+ import { z } from "zod";
+ 
+diff --git a/packages/kernel/pack/test/spec.test.ts b/packages/kernel/pack/test/spec.test.ts
+index 80d24e1..0ffea65 100644
+--- a/packages/kernel/pack/test/spec.test.ts
++++ b/packages/kernel/pack/test/spec.test.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { groupsBy, withoutEntities } from "@lenspack/core";
+ import { describe, expect, it } from "vitest";
+ 
+diff --git a/packages/kernel/policy/src/index.ts b/packages/kernel/policy/src/index.ts
+index 5f7e27a..d9e098b 100644
+--- a/packages/kernel/policy/src/index.ts
++++ b/packages/kernel/policy/src/index.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type Catalogue, type Ownership, type ScopeClause, queryKeys, withoutEntities } from "@lenspack/core";
+ import { type Pack, operands, parseExpr } from "@lenspack/pack";
+ import { z } from "zod";
+diff --git a/packages/kernel/policy/src/pack-rules.ts b/packages/kernel/policy/src/pack-rules.ts
+index 90add69..fb05b95 100644
+--- a/packages/kernel/policy/src/pack-rules.ts
++++ b/packages/kernel/policy/src/pack-rules.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { type ScopeClause, filterClauseSchema } from "@lenspack/core";
+ import { z } from "zod";
+ 
+diff --git a/packages/kernel/policy/test/policy.test.ts b/packages/kernel/policy/test/policy.test.ts
+index 1a5a882..db9cf34 100644
+--- a/packages/kernel/policy/test/policy.test.ts
++++ b/packages/kernel/policy/test/policy.test.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026. Not part of the original lenspack.
+ import { readFileSync } from "node:fs";
+ import { fileURLToPath } from "node:url";
+ 

@@ -1,0 +1,259 @@
+{
+ "title": "Data quality",
+ "ops": [
+  {
+   "op": "add_widget",
+   "id": "share",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Records with a problem",
+    "query": {
+     "kind": "value",
+     "measure": "record_issue_rate"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "n",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Problems found",
+    "query": {
+     "kind": "value",
+     "measure": "quality_problems"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "dup",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Duplicate records",
+    "query": {
+     "kind": "value",
+     "measure": "duplicates"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "code",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Bed nets: codes scanned",
+    "query": {
+     "kind": "value",
+     "measure": "net_scan_rate",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "Bed nets 2026"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "type",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "Problems by type",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "quality_issue",
+     "measure": "quality_problems",
+     "limit": 10
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "day",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "line",
+    "title": "Problems found, by day",
+    "query": {
+     "kind": "series",
+     "measure": "quality_problems",
+     "grain": "day",
+     "by": "quality_issue"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "fac",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 11
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Facilities with the largest share of problem records",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "facility",
+     "measure": "record_issue_rate",
+     "measures": [
+      "records",
+      "duplicates",
+      "missing_gps",
+      "missing_head",
+      "missing_household",
+      "missing_child",
+      "missing_gender",
+      "age_zero",
+      "age_over_59"
+     ],
+     "limit": 100
+    },
+    "pageSize": 15
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "dupday",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 9
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Duplicate records, by facility",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "facility",
+     "measure": "duplicates",
+     "measures": [
+      "records",
+      "duplicate_rate"
+     ],
+     "limit": 10
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "codes",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 9
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Bed nets: how codes were entered, least scanned first",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "facility",
+     "measure": "net_scan_rate",
+     "measures": [
+      "nets_distributed",
+      "nets_scanned",
+      "nets_manual",
+      "nets_no_code"
+     ],
+     "sort": "asc",
+     "limit": 40,
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "Bed nets 2026"
+      }
+     ]
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "version",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 2
+   },
+   "widget": {
+    "kind": "text",
+    "title": "About the data",
+    "body": "Made-up data, **version demo-1**, frozen for the demo."
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_campaign",
+    "type": "select",
+    "label": "Campaign",
+    "field": "campaign",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_cycle",
+    "type": "select",
+    "label": "Cycle",
+    "field": "cycle",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_lga",
+    "type": "select",
+    "label": "LGA or district",
+    "field": "lga",
+    "applies": [
+     "*"
+    ]
+   }
+  }
+ ]
+}

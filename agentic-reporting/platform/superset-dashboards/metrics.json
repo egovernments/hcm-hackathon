@@ -1,0 +1,283 @@
+{
+ "note": "Made by metrics.mjs from app/packs/campaign/pack.yaml. `time` is the dataset's main_dttm_col; mark that column as a time column. Leave out column labels a dataset has no column for.",
+ "datasets": {
+  "hcm_hcmdemo_national__fact_performance": {
+   "time": "date",
+   "columnLabels": {
+    "campaign": "Campaign",
+    "cycle": "Cycle",
+    "state": "State",
+    "lga": "LGA",
+    "ward": "Ward",
+    "facility": "Health facility",
+    "community": "Community",
+    "product": "Product",
+    "date": "Date"
+   },
+   "metrics": [
+    {
+     "name": "target_achievement",
+     "formula": "((CAST(SUM(cov_treated) AS DOUBLE PRECISION) / NULLIF(SUM(target), 0)) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
+     "format": ".1%",
+     "label": "Target achievement",
+     "description": "Treated / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%."
+    },
+    {
+     "name": "treated_in_coverage",
+     "formula": "(SUM(cov_treated) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
+     "format": ",d",
+     "label": "Treated, facilities with a target",
+     "description": "The top of a coverage percentage: only facilities that have a target in that cycle."
+    },
+    {
+     "name": "treated",
+     "formula": "SUM(treated)",
+     "format": ",d",
+     "label": "Treated",
+     "description": "SMC: treatments given, not children; a child treated in every cycle counts three times, and a second record of the same visit counts again, as in the field reports. Bed nets: households given nets."
+    },
+    {
+     "name": "target",
+     "formula": "SUM(target)",
+     "format": ",d",
+     "label": "Target",
+     "description": "Children to treat (SMC) or households to serve (Bed nets), from the microplan. Over several cycles each child counts once per cycle."
+    },
+    {
+     "name": "treated_without_target",
+     "formula": "(SUM(treated) - SUM(cov_treated))",
+     "format": ",d",
+     "label": "Treated where there is no target",
+     "description": "Treated by facilities that have no target in that cycle. Not in any coverage percentage: show it beside one."
+    },
+    {
+     "name": "target_gap",
+     "formula": "(SUM(target) - SUM(cov_treated))",
+     "format": ",d",
+     "label": "Still to reach",
+     "description": "Target less treated, in facilities with a target. Below zero when an area passed its target."
+    }
+   ]
+  },
+  "hcm_hcmdemo_national__fact_stock_day": {
+   "time": "date",
+   "columnLabels": {
+    "campaign": "Campaign",
+    "cycle": "Cycle",
+    "state": "State",
+    "lga": "LGA",
+    "ward": "Ward",
+    "facility": "Health facility",
+    "community": "Community",
+    "product": "Product",
+    "date": "Date"
+   },
+   "metrics": [
+    {
+     "name": "stock_out_days",
+     "formula": "SUM(stocked_out)",
+     "format": ",d",
+     "label": "Days out of stock",
+     "description": "Health facility, product and campaign days that ended at zero."
+    }
+   ]
+  },
+  "hcm_hcmdemo_internal__fact_performance": {
+   "time": "date",
+   "columnLabels": {
+    "campaign": "Campaign",
+    "cycle": "Cycle",
+    "state": "State",
+    "lga": "LGA",
+    "ward": "Ward",
+    "facility": "Health facility",
+    "community": "Community",
+    "product": "Product",
+    "date": "Date"
+   },
+   "metrics": [
+    {
+     "name": "target_achievement",
+     "formula": "((CAST(SUM(cov_treated) AS DOUBLE PRECISION) / NULLIF(SUM(target), 0)) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
+     "format": ".1%",
+     "label": "Target achievement",
+     "description": "Treated / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%."
+    },
+    {
+     "name": "treated_in_coverage",
+     "formula": "(SUM(cov_treated) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
+     "format": ",d",
+     "label": "Treated, facilities with a target",
+     "description": "The top of a coverage percentage: only facilities that have a target in that cycle."
+    },
+    {
+     "name": "treated",
+     "formula": "SUM(treated)",
+     "format": ",d",
+     "label": "Treated",
+     "description": "SMC: treatments given, not children; a child treated in every cycle counts three times, and a second record of the same visit counts again, as in the field reports. Bed nets: households given nets."
+    },
+    {
+     "name": "target",
+     "formula": "SUM(target)",
+     "format": ",d",
+     "label": "Target",
+     "description": "Children to treat (SMC) or households to serve (Bed nets), from the microplan. Over several cycles each child counts once per cycle."
+    },
+    {
+     "name": "treated_without_target",
+     "formula": "(SUM(treated) - SUM(cov_treated))",
+     "format": ",d",
+     "label": "Treated where there is no target",
+     "description": "Treated by facilities that have no target in that cycle. Not in any coverage percentage: show it beside one."
+    },
+    {
+     "name": "target_gap",
+     "formula": "(SUM(target) - SUM(cov_treated))",
+     "format": ",d",
+     "label": "Still to reach",
+     "description": "Target less treated, in facilities with a target. Below zero when an area passed its target."
+    }
+   ]
+  },
+  "hcm_hcmdemo_internal__fact_stock_day": {
+   "time": "date",
+   "columnLabels": {
+    "campaign": "Campaign",
+    "cycle": "Cycle",
+    "state": "State",
+    "lga": "LGA",
+    "ward": "Ward",
+    "facility": "Health facility",
+    "community": "Community",
+    "product": "Product",
+    "date": "Date"
+   },
+   "metrics": [
+    {
+     "name": "stock_out_days",
+     "formula": "SUM(stocked_out)",
+     "format": ",d",
+     "label": "Days out of stock",
+     "description": "Health facility, product and campaign days that ended at zero."
+    }
+   ]
+  },
+  "hcm_hcmdemo_supervisor__fact_performance": {
+   "time": "date",
+   "columnLabels": {
+    "campaign": "Campaign",
+    "cycle": "Cycle",
+    "state": "State",
+    "lga": "LGA",
+    "ward": "Ward",
+    "facility": "Health facility",
+    "community": "Community",
+    "product": "Product",
+    "date": "Date"
+   },
+   "metrics": [
+    {
+     "name": "target_achievement",
+     "formula": "((CAST(SUM(cov_treated) AS DOUBLE PRECISION) / NULLIF(SUM(target), 0)) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
+     "format": ".1%",
+     "label": "Target achievement",
+     "description": "Treated / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%."
+    },
+    {
+     "name": "treated_in_coverage",
+     "formula": "(SUM(cov_treated) * (CAST(SUM(records) AS DOUBLE PRECISION) / NULLIF(SUM(records), 0)))",
+     "format": ",d",
+     "label": "Treated, facilities with a target",
+     "description": "The top of a coverage percentage: only facilities that have a target in that cycle."
+    },
+    {
+     "name": "treated",
+     "formula": "SUM(treated)",
+     "format": ",d",
+     "label": "Treated",
+     "description": "SMC: treatments given, not children; a child treated in every cycle counts three times, and a second record of the same visit counts again, as in the field reports. Bed nets: households given nets."
+    },
+    {
+     "name": "treated_without_target",
+     "formula": "(SUM(treated) - SUM(cov_treated))",
+     "format": ",d",
+     "label": "Treated where there is no target",
+     "description": "Treated by facilities that have no target in that cycle. Not in any coverage percentage: show it beside one."
+    },
+    {
+     "name": "target_gap",
+     "formula": "(SUM(target) - SUM(cov_treated))",
+     "format": ",d",
+     "label": "Still to reach",
+     "description": "Target less treated, in facilities with a target. Below zero when an area passed its target."
+    },
+    {
+     "name": "target",
+     "formula": "SUM(target)",
+     "format": ",d",
+     "label": "Target",
+     "description": "Children to treat (SMC) or households to serve (Bed nets), from the microplan. Over several cycles each child counts once per cycle."
+    }
+   ]
+  },
+  "hcm_hcmdemo_partner__hcm_partner_totals": {
+   "time": null,
+   "columnLabels": {
+    "campaign": "Campaign",
+    "cycle": "Cycle",
+    "state": "State",
+    "lga": "LGA",
+    "ward": "Ward",
+    "facility": "Health facility",
+    "community": "Community",
+    "product": "Product",
+    "date": "Date"
+   },
+   "metrics": [
+    {
+     "name": "target_achievement",
+     "formula": "(CAST((CASE WHEN COUNT(*) = COUNT(cov_treated) THEN SUM(cov_treated) END) AS DOUBLE PRECISION) / NULLIF((CASE WHEN COUNT(*) = COUNT(target) THEN SUM(target) END), 0))",
+     "format": ".1%",
+     "label": "Target achievement",
+     "description": "Treated / target. Facilities without a target are left out of both."
+    },
+    {
+     "name": "treated_in_coverage",
+     "formula": "(CASE WHEN COUNT(*) = COUNT(cov_treated) THEN SUM(cov_treated) END)",
+     "format": ",d",
+     "label": "Treated, facilities with a target",
+     "description": "The top of a coverage percentage: only facilities that have a target in that cycle."
+    },
+    {
+     "name": "treated",
+     "formula": "(CASE WHEN COUNT(*) = COUNT(treated) THEN SUM(treated) END)",
+     "format": ",d",
+     "label": "Treated",
+     "description": "SMC: treatments given, not children; a child treated in every cycle counts three times, and a second record of the same visit counts again, as in the field reports. Bed nets: households given nets."
+    },
+    {
+     "name": "target",
+     "formula": "(CASE WHEN COUNT(*) = COUNT(target) THEN SUM(target) END)",
+     "format": ",d",
+     "label": "Target",
+     "description": "Children to treat (SMC) or households to serve (Bed nets), from the microplan. Over several cycles each child counts once per cycle."
+    },
+    {
+     "name": "not_treated",
+     "formula": "(CASE WHEN COUNT(*) = COUNT(not_treated) THEN SUM(not_treated) END)",
+     "format": ",d",
+     "label": "Not treated",
+     "description": null
+    },
+    {
+     "name": "records",
+     "formula": "(CASE WHEN COUNT(*) = COUNT(records) THEN SUM(records) END)",
+     "format": ",d",
+     "label": "Visit records",
+     "description": "Every record, duplicates included."
+    }
+   ]
+  }
+ }
+}

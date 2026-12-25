@@ -1,0 +1,12 @@
+/* Only what the shared DIGIT parts don't cover. */
+[hidden]{display:none!important}
+.narrow{max-width:44rem}
+.drop{border:2px dashed var(--border-strong,var(--border));border-radius:var(--radius,8px);padding:var(--space-6) var(--space-5);text-align:center}
+.drop[data-over]{background:var(--surface-2,var(--bg))}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.ask{display:flex;flex-wrap:wrap;gap:var(--space-4);align-items:end}.ask .dg-field{min-width:12rem;margin:0}
+.bars{display:grid;grid-template-columns:minmax(6rem,14rem) 1fr auto;gap:var(--space-2) var(--space-3);align-items:center;margin:0}
+.bars dt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bars dd{margin:0}.bars dd.num{text-align:right;font-variant-numeric:tabular-nums}
+.bars i{display:block;height:1rem;background:var(--chart-1,var(--text-2));border-radius:2px;min-width:1px}
+.muted{color:var(--text-muted)}progress{width:100%}
+.dg-table .dg-btn{white-space:nowrap}

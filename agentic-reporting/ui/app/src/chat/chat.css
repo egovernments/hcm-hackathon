@@ -1,0 +1,56 @@
+/* The conversation beside a page of this app, and over it. How the conversation itself looks: look.css. Colours, type and shapes come from ui/shared. */
+@import "../../../shared/digit.css";
+@import "./look.css";
+:root { --ch-w: 480px; } @media (min-width: 1600px) { :root { --ch-w: 560px; } }
+@media (max-width: 1599px) { :root:has(.editor) { --ch-w: 440px; } } /* the page being written needs the room more */
+.ch-slot { display: contents; }
+.ch-launch { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3); font-weight: 600; font-size: var(--text-sm); white-space: nowrap; color: inherit; border: 1px solid var(--cover-line); border-radius: var(--radius-control); }
+.ch-launch:hover { background: var(--cover-dark); } .ch-launch[aria-expanded="true"] { box-shadow: inset 0 -3px 0 currentColor; }
+.ch-panel { position: fixed; z-index: 25; top: var(--ch-top, var(--bar-h)); right: 0; bottom: 0; width: var(--ch-w); display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); } .ch-panel[hidden] { display: none; }
+@media (max-width: 1239px) { .ch-panel { box-shadow: var(--shadow-pop); } }
+.ch-panel :is(h2:focus, .ch-log:focus:not(:focus-visible)) { outline: none; box-shadow: none; }
+.ch-head { flex: none; display: flex; align-items: center; gap: var(--space-1); min-height: 52px; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-5); white-space: nowrap; } .ch-head h2 { font: 700 1.125rem/1.2 var(--font-head); color: var(--heading, var(--text)); } .ch-head .dg-tag { margin-left: var(--space-2); padding: 1px var(--space-2); font-size: var(--text-sm); } .ch-gap { flex: 1; }
+.ch-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 2.5rem; height: 2.5rem; padding: 0 .625rem; font-size: var(--text-sm); color: var(--text-2); background: none; border: 0; border-radius: var(--radius-control); } .ch-icon:hover { color: var(--text); background: var(--surface-sunk); }
+.ch-log { container-type: size; flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-5) var(--space-5); display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); overscroll-behavior: contain; scrollbar-width: thin; } .ch-log:has(> .ch-hello) { align-content: end; }
+.ch-last { min-height: calc(100cqh - 36px); align-content: start; } .ch-panel > .ch-box { flex: none; margin: 0 var(--space-4) max(var(--space-4), env(safe-area-inset-bottom)); }
+.ch-hello { display: grid; gap: var(--space-4); justify-items: start; } .ch-hello h3 { font: 700 1.5rem/1.25 var(--font-head); color: var(--heading, var(--text)); } .ch-panel > .ch-hello { padding: var(--space-5); }
+.ch-else { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); font-size: var(--text-sm); } .ch-else a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); }
+.ch-at { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ch-sees .dg-chip { min-height: 28px; max-width: 100%; }
+.ch-notice { flex: none; margin: 0 var(--space-4); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--warn-text); background: var(--warn-bg); border-radius: var(--radius-control); }
+.ch-choices { display: grid; gap: var(--space-3); } .ch-panel .dg-alert { justify-items: start; padding-block: var(--space-3); } .ch-panel .dg-alert::before { top: 12px; }
+/* Over the whole page: one column to read in, the header at its edges. */
+.ch-page { left: 0; width: auto; border: 0; } .ch-page .ch-log { padding-inline: max(var(--space-5), (100% - 46rem) / 2); } .ch-page > .ch-box { width: min(46rem + 2rem, 100% - 2rem); margin-inline: auto; margin-bottom: var(--space-5); } .ch-page .ch-log:has(> .ch-hello) { align-content: center; }
+@media (min-width: 761px) { .ch-wide { width: min(1040px, 100vw - 48px); box-shadow: var(--shadow-pop); } }
+/* A figure: its name, what it covers, the chart. It stands in the column without a box and folds under its name. */
+.ch-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border); } .ch-card h3 { font-size: 1rem; } .ch-card + .ch-card { margin-top: calc(-1 * var(--space-2)); }
+.ch-fold { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 2.25rem; padding: 0; text-align: left; font-weight: 700; line-height: 1.35; color: var(--heading, var(--text)); background: none; border: 0; } .ch-fold > span:first-child { flex: 1; } .ch-card[data-open="false"] .ch-fold { font-weight: 400; color: var(--text); } .ch-fold .dg-i { flex: none; color: var(--text-muted); transition: transform var(--motion-fast); } .ch-fold[aria-expanded="true"] .dg-i { transform: rotate(180deg); }
+.ch-card > h3 + .ch-scope { margin-top: calc(-1 * var(--space-2)); } .ch-chart { min-width: 0; overflow-x: auto; font-size: var(--text-sm); line-height: 1.4; } /* the title says what the bars are split by */ .ch-card .bars-head { display: none; }
+.ch-foot .dg-btn { min-height: 40px; } .ch-foot > .ch-link { padding-inline: var(--space-1); font-size: var(--text-sm); } .ch-card .ch-foot > .ch-link:first-child { padding-left: 0; } .ch-uncheck, .ch-cols { justify-self: start; font-size: var(--text-sm); } .ch-from { text-align: left; }
+.ch-lit { animation: ch-lit 1.4s; } @keyframes ch-lit { from { box-shadow: 0 0 0 4px var(--info-bg), 0 0 0 6px var(--info-text); } }
+.ch-how { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); font-size: var(--text-sm); line-height: 1.5; background: var(--surface-2); border-radius: var(--radius-control); } .ch-how dt { font-weight: 700; } .ch-how dd { margin-bottom: var(--space-2) !important; } .ch-how :is(ul, ol) { display: grid; gap: var(--space-1); } .ch-how ol { padding-left: 1.2em; list-style: decimal; }
+.ch-sql summary { min-height: 32px; padding: var(--space-1) 0; color: var(--link); cursor: pointer; } .ch-sql pre { max-height: 220px; margin: 0; padding: var(--space-3); overflow: auto; font: var(--text-xs)/1.5 var(--font-code); white-space: pre-wrap; background: var(--surface); border: 1px solid var(--border); }
+.ch-next { display: grid; gap: var(--space-3); } .ch-ok { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); color: var(--ok-text); }
+.ch-left { font-size: var(--text-sm); color: var(--text-2); } .ch-sends { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-sm); color: var(--info-text); }
+/* A column the question asked for is never behind "Show 2 more columns": the table scrolls sideways instead. */
+.ch-asked .t-chunk { overflow-x: auto; } .ch-asked .t-chunk th.x, .ch-asked .t-chunk td.x { display: table-cell !important; } .ch-asked .t-chunk col.x { display: table-column !important; } .ch-asked .more-cols { display: none; }
+.ch-asked .t-chunk table { table-layout: auto; width: max-content; min-width: 100% !important; } .ch-asked .t-chunk col { width: auto !important; } .ch-asked .t-chunk th, .ch-asked .t-chunk td { padding: 6px 8px; white-space: nowrap; overflow-wrap: normal; word-break: normal; } .ch-asked .t-chunk thead th { max-width: 7.5rem; white-space: normal; hyphens: none; vertical-align: bottom; }
+.ch-asked .t-chunk :is(th, td):first-child { position: sticky; left: 0; z-index: 3; background: var(--surface); }
+/* Tables: narrow heads that wrap, names on the left, and a shade at the edge while there is more to the side. */
+.ch-asked .t-chunk thead th { max-width: 5.75rem !important; padding: 6px !important; } .ch-asked .t-chunk :is(th, td):first-child { text-align: left !important; padding-left: 0 !important; } .ch-asked .t-chunk td:not(:first-child) { padding: 6px !important; }
+.ch-asked .t-chunk { background: linear-gradient(to left, var(--surface) 30%, transparent) right / 32px 100% local no-repeat, linear-gradient(to left, rgb(0 0 0 / .16), transparent) right / 12px 100% scroll no-repeat; }
+/* The card's own title names the figure and what it is split by, so the bars don't say it again. */ .ch-card .bars-head { display: none; }
+/* Over the report */
+.ch-layer { position: absolute; inset: 0 auto auto 0; z-index: 6; } .ch-ghost { position: absolute; padding: var(--space-3); background: var(--surface); border: 2px dashed var(--focus); border-radius: var(--radius-control); box-shadow: var(--shadow-pop); }
+.ch-ghost[data-at="gone"] { background: none; border-color: var(--error-text); box-shadow: none; padding: 0; } .ch-ghost[data-at="gone"]::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--error-bg); opacity: .75; }
+.ch-flag { position: absolute; left: -2px; bottom: 100%; width: max-content; max-width: 100%; padding: 3px var(--space-3); font: 600 var(--text-sm)/1.4 var(--font-sans); color: var(--surface); background: var(--focus); } .ch-ghost[data-at="gone"] .ch-flag { background: var(--error-text); }
+/* Room to scroll the last one clear of the bar. */ .ch-ghost::after { content: ""; position: absolute; top: 100%; left: 0; width: 1px; height: 150px; pointer-events: none; }
+.ch-prev { font-size: var(--text-sm); } .ch-prev h3 { margin-bottom: var(--space-2) !important; font: 700 1rem/1.3 var(--font-head); color: var(--heading, var(--text)); } .ch-prev + .ch-prev { margin-top: var(--space-4); }
+.ch-decide { grid-area: desk; align-self: end; justify-self: center; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); width: min(620px, 100% - 24px); margin-bottom: var(--space-3); padding: var(--space-3) var(--space-3); background: var(--surface); border: 2px solid var(--focus); border-radius: var(--radius-control); box-shadow: var(--shadow-pop); } .ch-decide > div { flex: 1 1 220px; line-height: 1.3; } .ch-decide small { display: block; color: var(--text-muted); font-size: var(--text-sm); } .ch-decide .dg-btn { min-height: 44px; }
+@media (min-width: 1240px) { .ch-open #main { margin-right: var(--ch-w); } }
+/* Beside an open report the chat takes the place of the "This part" column. */
+@media (min-width: 1240px) and (max-width: 1799px) { .ch-open .editor > .panel { display: none !important; } }
+@media (max-width: 1000px) { .ch-launch span { display: none; } .ch-launch { width: 44px; padding: 0; justify-content: center; } }
+@media (max-width: 760px) { .ch-panel { inset: 0; width: auto; z-index: 60; border: 0; } .ch-head { padding-left: var(--space-4); } .ch-icon { min-width: 2.75rem; height: 2.75rem; } .ch-log { padding-inline: var(--space-4); } .ch-panel > .ch-box { margin: 0 var(--space-3) max(var(--space-3), env(safe-area-inset-bottom)); }
+  .ch-foot .dg-btn, .ch-fold { min-height: 44px; } .ch-decide > div { flex-basis: 100%; } .ch-decide .dg-btn { flex: 1 0 auto; padding-inline: var(--space-2); white-space: nowrap; } }
+@media (prefers-reduced-motion: reduce) { .ch-lit { animation: none; } }
+@media print { .ch-panel, .ch-launch, .ch-layer, .ch-decide { display: none !important; } .ch-open #main { margin-right: 0; } }

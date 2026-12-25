@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" data-theme="digit">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four days in the field (simulated)</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/shared/tokens.css">
+<link rel="stylesheet" href="/shared/digit.css">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body class="dg-page">
+<header class="top"><span class="brand">Four days in the field</span><strong class="sim"><span class="dg-i" data-i="info"></span>Simulated, not measured</strong></header>
+<noscript>This page needs JavaScript. Please switch it on in your browser.</noscript>
+<main class="main">
+  <div class="intro">
+    <div class="page-head"><h1 class="dg-title">The engine does about as well as somebody who reads every report the same evening</h1>
+      <p class="lead">Nobody has to read it. A person still says yes.</p></div>
+    <div class="page-head"><p class="number" id="answer">Calculating…</p>
+      <p class="meta">A made-up campaign round in Belepim district, 3 to 6 July: 20 teams, 86 workers. Every round runs three times with the same families, workers and medicine. Only one thing differs: when the hub learns of something and acts on it.</p></div>
+  </div>
+
+  <div class="split">
+    <section class="dg-card" id="result" aria-labelledby="h-result">
+      <h2 class="dg-h2" id="h-result">The result</h2>
+      <div id="result-body" class="stack"></div>
+    </section>
+    <section class="dg-card" id="guesses" aria-labelledby="h-guesses">
+      <h2 class="dg-h2" id="h-guesses">Is this right for your area?</h2>
+      <p class="meta">We only guessed these. Move a slider and the result changes.</p>
+      <div id="sliders" class="sliders"></div>
+      <p class="now" id="now" aria-live="polite"></p>
+      <button class="dg-btn dg-btn-small" id="reset" type="button" hidden>Back to our guesses</button>
+      <details><summary><span class="dg-i" data-i="down"></span>All other guesses</summary><div class="dg-table-wrap"><table class="dg-table dg-table-dense" id="others"><thead><tr><th>Guess</th><th>Most likely</th><th>Range</th></tr></thead><tbody></tbody></table></div></details>
+    </section>
+  </div>
+
+  <section class="dg-card" aria-labelledby="h-day">
+    <div class="page-head"><h2 class="dg-h2" id="h-day">Close-up: a team runs out of medicine</h2><p class="meta" id="which"></p></div>
+    <div class="controls">
+      <fieldset class="seg"><legend class="off">Which case</legend><div class="seg-row">
+        <label class="seg-item"><input type="radio" name="run" value="paper"><span>Paper</span></label>
+        <label class="seg-item"><input type="radio" name="run" value="hcm" checked><span>HCM on phones</span></label>
+        <label class="seg-item"><input type="radio" name="run" value="engine"><span>Phones and engine</span></label></div></fieldset>
+      <button class="dg-btn dg-btn-primary" id="play" type="button">Play the first day</button>
+      <label class="time"><span class="off">Time of day</span><output id="clock">07:00</output><input type="range" id="time" min="420" max="1080" step="1" value="420"></label>
+    </div>
+    <div class="halves">
+      <section class="half" aria-labelledby="h-left"><h3 class="dg-h3" id="h-left">What happens</h3><div id="left"></div></section>
+      <section class="half hub" aria-labelledby="h-right"><h3 class="dg-h3" id="h-right">What the hub knows</h3><div id="right"></div></section>
+    </div>
+    <ul class="legend"><li><svg viewBox="-9 -9 18 18"><use href="#m-work" x="-9" y="-9" width="18" height="18"/></svg>Working</li><li><svg viewBox="-9 -9 18 18"><use href="#m-wait" x="-9" y="-9" width="18" height="18"/></svg>Out of medicine</li><li><svg viewBox="-9 -9 18 18"><use href="#m-none" x="-9" y="-9" width="18" height="18"/></svg>Nothing heard</li><li><svg viewBox="-9 -9 18 18"><use href="#m-hub" x="-9" y="-9" width="18" height="18"/></svg>Hub</li></ul>
+    <div id="evenings" class="block"></div>
+    <div id="end"></div>
+    <p class="meta">This page plays calculated days. It isn't connected to the event engine, and nothing is sent to anybody.</p>
+  </section>
+</main>
+<svg class="off" aria-hidden="true"><defs>
+  <symbol id="m-work" viewBox="-9 -9 18 18" overflow="visible"><circle r="7" class="m-work"/></symbol>
+  <symbol id="m-wait" viewBox="-9 -9 18 18" overflow="visible"><path d="M0-9 9 7H-9z" class="m-wait"/><path d="M0-3v5M0 4v1.500" class="m-bang"/></symbol>
+  <symbol id="m-none" viewBox="-9 -9 18 18" overflow="visible"><circle r="6" class="m-none"/></symbol>
+  <symbol id="m-hub" viewBox="-9 -9 18 18" overflow="visible"><rect x="-8" y="-8" width="16" height="16" rx="2" class="m-hub"/></symbol>
+</defs></svg>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "about": "What a list of places with a problem says when it is rightly empty: no place in it, while the same question without its status filter does have figures. The page and every file use these words. {place} is the list's own kind of place, such as health facility. A status that is not named under words gets the sentence under other, with its values in lower case. Partner versions keep their own words.",
+  "dimensions": ["performance_status", "day_status"],
+  "words": [
+    {"values": ["No target", "Low activity", "Not reported"], "say": "None. Every {place} here has a target, enough records and a report."},
+    {"values": ["Low activity", "Not reported"], "say": "None. Every {place} here has enough records and a report."}
+  ],
+  "other": "None. No {place} here is {values}."
+}

@@ -1,0 +1,309 @@
+{
+ "title": "Procedure checks",
+ "ops": [
+  {
+   "op": "add_widget",
+   "id": "about",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 4
+   },
+   "widget": {
+    "kind": "text",
+    "title": "How to read this",
+    "body": "Places and distributors **worth checking**, from the phone's own clock and position. **Never proof that someone did wrong.** Innocent reasons: a nomadic camp or compound, a big family, weak GPS, a phone with the wrong time, one person entering for a colleague.\n\nSet by our campaign expert: 3 records in a minute is worth checking and more is not possible live; working hours are 07:00 to 17:00; locations are compared within 5 m, and 10 m beside it."
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "ok",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Recorded live, with location, in working hours",
+    "query": {
+     "kind": "value",
+     "measure": "followed_share"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "live",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Rounds with records not possible live",
+    "query": {
+     "kind": "value",
+     "measure": "distributors_not_live"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "gps",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Records without a location",
+    "query": {
+     "kind": "value",
+     "measure": "no_location_share"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "hours",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Captured outside working hours",
+    "query": {
+     "kind": "value",
+     "measure": "outside_hours_share"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "types",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "Results by check",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "procedure_check",
+     "measure": "procedure_results",
+     "by": "finding_level",
+     "limit": 8
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "hour",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "Records by hour captured",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "capture_hour",
+     "measure": "records_checked",
+     "limit": 24,
+     "sortBy": "group",
+     "sort": "asc"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "workers",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 12
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Distributors worth checking, strongest first",
+    "query": {
+     "kind": "rows",
+     "entity": "procedure_workers",
+     "columns": [
+      "sop_who",
+      "sop_where",
+      "sop_when",
+      "sop_level",
+      "sop_reason",
+      "sop_records",
+      "sop_max_in_minute",
+      "sop_fast_times",
+      "sop_max_5",
+      "sop_percent_5",
+      "sop_max_10",
+      "sop_percent_10",
+      "sop_no_location",
+      "sop_outside_hours",
+      "sop_accuracy"
+     ],
+     "limit": 500,
+     "filters": [
+      {
+       "dimension": "sop_level_number",
+       "op": "gte",
+       "value": 2
+      }
+     ],
+     "orderBy": {
+      "key": "sop_level_number",
+      "dir": "desc"
+     }
+    },
+    "pageSize": 15
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "near",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 9
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Records close together, by LGA or district",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "lga",
+     "measure": "records_near_5",
+     "measures": [
+      "records_near_10",
+      "near_5_share",
+      "near_10_share",
+      "largest_cluster_5",
+      "largest_cluster_10",
+      "typical_accuracy"
+     ],
+     "limit": 30
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "teams",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 11
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Teams using the app as planned, lowest first",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "team",
+     "measure": "followed_share",
+     "measures": [
+      "records_checked",
+      "records_not_live",
+      "records_no_location",
+      "records_outside_hours"
+     ],
+     "sort": "asc",
+     "limit": 50
+    },
+    "pageSize": 12
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "map",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 11
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "map",
+    "title": "Where: busiest spot of each result",
+    "query": {
+     "kind": "points",
+     "entity": "procedure_findings",
+     "color": "procedure_check",
+     "label": "distributor",
+     "filters": [
+      {
+       "dimension": "finding_level",
+       "op": "neq",
+       "value": "Note only"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "version",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 2
+   },
+   "widget": {
+    "kind": "text",
+    "title": "About the data",
+    "body": "Made-up data, **version demo-1**, frozen for the demo."
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_campaign",
+    "type": "select",
+    "label": "Campaign",
+    "field": "campaign",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_cycle",
+    "type": "select",
+    "label": "Cycle",
+    "field": "cycle",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_lga",
+    "type": "select",
+    "label": "LGA or district",
+    "field": "lga",
+    "applies": [
+     "*"
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,158 @@
+# Every action the engine knows. One that isn't here doesn't exist, and is refused.
+#
+#   max_level   the highest level this action can ever have: never, log, alert, ask, act
+#   audience    who it reaches: area_staff, outside_area, partner, public, hcm
+#   recipients  the only roles it may reach. The policy says "inside the campaign team" for a district, but only as text, so it is enforced here
+#               ASSUMPTION: the warehouse keeper counts as campaign team. The policy has no such role and doesn't say; its engine version will
+#   connector   sms, whatsapp, call, email, hcm; `recipient` = the channel in the directory; `none` = the engine's own list
+#   input       JSON schema. `to` is always a role and a place, never an address
+#   policy_action  the action of the access policy (platform/access/policy.yaml) that gives the right, for the agent and for the
+#                  person who says yes. The engine doesn't start with an unknown one. `never` actions need none
+#                  BORROWED: made for reports, used here until the policy has actions of its own for the engine
+#   hcm         what comes nearest in DIGIT HCM, or none. Stock can't be requested there, so ours is a message
+
+shapes:
+  place: &place { type: string, minLength: 1, maxLength: 200 }
+  to: &to
+    type: object
+    additionalProperties: false
+    required: [role, place]
+    properties: { role: { type: string, pattern: "^[a-z_]{2,30}$" }, place: *place }
+  text: &text { type: string, minLength: 1, maxLength: 480 }
+  message: &message
+    type: object
+    additionalProperties: false
+    required: [to, place, text]
+    properties: { to: *to, place: *place, text: *text }
+  note: &note
+    type: object
+    additionalProperties: false
+    required: [place, text]
+    properties: { place: *place, text: *text }
+
+actions:
+  message.staff:
+    label: Send a message to a colleague
+    max_level: act
+    audience: area_staff
+    recipients: [supervisor, district, state, national, warehouse]
+    hcm: SMS, email or push service (Kafka topics egov.core.notification.*)
+    reversible: false
+    connector: recipient
+    ask_expires_minutes: 30
+    policy_action: share_by_message   # BORROWED
+    input: *message
+  call.staff:
+    label: Call a colleague
+    max_level: ask
+    on_our_page: act                                   # only the collected reports by call, only to the officer in charge, only while it rings on our own call page (collect.mjs)
+    audience: area_staff
+    recipients: [supervisor, district, state, national, warehouse]
+    hcm: none
+    reversible: false
+    connector: call
+    ask_expires_minutes: 30
+    policy_action: share_by_message   # BORROWED
+    input: *message
+  report.make:
+    label: Make a report
+    max_level: act
+    audience: area_staff
+    hcm: none
+    reversible: true
+    connector: none
+    ask_expires_minutes: 120
+    policy_action: build   # BORROWED
+    input: *note
+  report.send:
+    label: Send a report
+    max_level: ask
+    audience: area_staff
+    recipients: [supervisor, district, state, national]
+    hcm: email service (Kafka topic egov.core.notification.email)
+    reversible: false
+    connector: email
+    ask_expires_minutes: 120
+    policy_action: share_by_message   # BORROWED
+    input: *message
+  stock.request:
+    label: Ask the warehouse for stock
+    max_level: ask
+    audience: outside_area
+    recipients: [warehouse]
+    recipients_in: own_area                            # only the warehouse responsible for the agent's own area
+    hcm: none
+    reversible: false
+    connector: recipient
+    ask_expires_minutes: 60
+    policy_action: share_by_message   # BORROWED
+    input: *message
+  task.create:
+    label: Put a to-do on our list
+    max_level: act
+    audience: area_staff
+    hcm: none
+    reversible: true
+    connector: none
+    ask_expires_minutes: 120
+    policy_action: save   # BORROWED
+    input: *note
+  followup.set:
+    label: Look at this again later
+    defaults: { hours: 24 }                            # unless the rule says otherwise with `with: { hours: … }`
+    max_level: act
+    audience: area_staff
+    hcm: none
+    reversible: true
+    connector: none
+    ask_expires_minutes: 120
+    policy_action: save   # BORROWED
+    input:
+      type: object
+      additionalProperties: false
+      required: [place, text, hours]
+      properties: { place: *place, text: *text, hours: { type: number, minimum: 1, maximum: 336 } }
+  followup.close:
+    label: Close the request
+    max_level: act
+    audience: area_staff
+    hcm: none
+    reversible: true
+    connector: none
+    ask_expires_minutes: 120
+    policy_action: save   # BORROWED
+    input: *note
+  message.partner:
+    label: Send a message to a partner
+    max_level: ask
+    audience: partner
+    recipients: [partner]
+    hcm: none
+    reversible: false
+    connector: email
+    ask_expires_minutes: 120
+    policy_action: share_with_partners   # BORROWED
+    input: *message
+  hcm.write:
+    label: Change something in HCM
+    max_level: never
+    audience: hcm
+    hcm: none
+    reversible: false
+    connector: hcm
+    ask_expires_minutes: 60
+    input: *note
+  data.delete:
+    label: Delete data
+    max_level: never
+    audience: hcm
+    hcm: none
+    reversible: false
+    connector: none
+    ask_expires_minutes: 60
+    input: *note
+
+# Rights of people towards the engine itself. TO MOVE INTO THE ACCESS POLICY, which doesn't know them yet.
+rights:
+  engine.mode: { label: Change the engine's mode, roles: [state, national] }
+  engine.clock: { label: Change the replay clock, roles: [state, national] }

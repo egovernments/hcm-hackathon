@@ -1,0 +1,45 @@
+/* the bar and the four places */
+.skip { position: absolute; left: -999px; } .skip:focus { left: 8px; top: 8px; z-index: 99; background: var(--surface); padding: 12px; }
+#main:focus { outline: none; box-shadow: none; } #main { min-height: calc(100dvh - var(--bar-h)); }
+.editor { height: calc(100dvh - var(--bar-h)); }
+.pop > p { padding: var(--space-3); font-size: var(--text-sm); color: var(--text-2); } .pop > h3 { padding: var(--space-3) var(--space-3) var(--space-1); font-size: var(--text-sm); }
+.en-only { padding: var(--space-2) var(--edge); background: var(--info-bg); color: var(--info-text); font-size: var(--text-sm); }
+#main > .boot { min-height: 70dvh; }
+@media (max-width: 760px) {
+  .toast { bottom: 74px; }
+}
+@media print { .skip { display: none !important; } #main { padding: 0; } }
+
+/* Sunlight and gloves: on a phone in the field theme, everything you press is at least 44px. */
+@media (max-width: 760px) { [data-theme="field"] { & .top { padding-top: 44px; } & .demo-mark { min-height: 44px; }
+  & :is(.btn, .icon-btn, .chip, .seg button, .g-tabs button, .bar-title input, .sec-title, .link:not(p .link), .back-link, .tabs button, .copies button, .slot, .grip) { min-height: 44px; } & :is(.fig-v, .paper th button, .bars-head button, .cl-from button) { min-height: 44px; } } }
+.daybar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--surface); border: 1px solid var(--border-control); border-radius: var(--radius-control); font-size: var(--text-sm); } .daybar select { width: auto; min-height: 44px; } .daybar .next svg { rotate: 180deg; } .daybar .hint { margin: 0; } .sizes { display: flex; align-items: center; gap: var(--space-3); margin-inline-start: auto; }
+.daybar small { color: var(--text-2); font-size: var(--text-sm); } .signed { display: grid; gap: var(--space-2); padding: var(--space-3); }
+.who-group { display: grid; gap: var(--space-1); padding: var(--space-2) 0; border-top: 1px solid var(--border); } .who-group > .tick { font-weight: 600; } .who-group .ticks { padding-inline-start: var(--space-6); grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); } .send fieldset > .tick { margin-bottom: var(--space-2); } .tick small, .seg small, .ask-titles small, .done small { display: block; font-size: var(--text-xs); font-weight: 400; color: var(--text-2); }
+.when { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); } .when select, .when input { width: auto; } .when .limit input { width: 5.5rem; } .ask-titles ul { list-style: none; display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
+.doc-head dl { flex-wrap: wrap; row-gap: var(--space-1); } .doc-head :is(dt, dd) { white-space: nowrap; } .doc-head .doc-hint { display: inline; margin-inline-start: var(--space-2); font-weight: 400; } .phone .doc-head dd { white-space: normal; }
+.flow th button { max-width: 100%; } .flow table.tight th { padding-inline: 3px; }
+.dates-pick { display: grid; gap: var(--space-3); padding: var(--space-3); overflow: auto; } .pop .pk { font-size: var(--text-sm); } .pop .pk-quick { gap: var(--space-2); } .pop .pk-quick button { padding: var(--space-1) var(--space-3); min-height: 36px; font-size: var(--text-sm); } .dates-pick > .btn { justify-self: start; } .doc-hint { display: block; color: var(--text-2); }
+.signed a.btn { color: var(--link); text-decoration: none; } .signed a.btn:hover { text-decoration: underline; }
+@media (max-width: 760px) { .daybar .sizes { flex: 1 1 100%; margin: 0; justify-content: flex-start; } .daybar .sizes > * { max-width: none; } }
+html:not([data-theme="digit"]) .turn > .door + * { padding-top: var(--space-4); } html:not([data-theme="digit"]) .turn > .follow { margin-top: var(--space-4); }
+.cut-link { color: var(--link); text-underline-offset: 2px; }
+.top:has(+ .notice) { margin-bottom: 0; } .notice { color: var(--text); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-5); background: var(--info-bg); border-bottom: 1px solid var(--border-control); font-size: 14px; } .notice p { margin: 0; flex: 1 1 20rem; } .notice.bad { background: var(--warn-bg); color: var(--warn-text); }
+@media print { .notice { display: none; } }
+
+.pop-look { border-top: 1px solid var(--border); } .pop-look > summary { display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-3); font-size: var(--text-sm); color: var(--link); cursor: pointer; } .pop-look > h3 { padding: var(--space-3) var(--space-3) var(--space-1); font-size: var(--text-sm); }
+.pop-roles:has(.pop-look[open]) > :not(.pop-look) { display: none; }
+/* The role menu: every role in one view, a line each. Where a small screen has to scroll, the shadow at the edge says so. */
+.pop-roles { overflow: auto; background: linear-gradient(var(--surface) 30%, transparent) 0 0 / 100% 2.5rem local, linear-gradient(transparent, var(--surface) 70%) 0 100% / 100% 2.5rem local, linear-gradient(rgb(0 0 0 / .18), transparent) 0 0 / 100% .75rem scroll, linear-gradient(transparent, rgb(0 0 0 / .18)) 0 100% / 100% .75rem scroll; background-repeat: no-repeat; }
+.pop-roles > p { padding: var(--space-3) var(--space-3) var(--space-1); font-size: var(--text-sm); color: var(--text-2); } .pop-roles .pop-list { overflow: visible; }
+.pop-roles > .pop-list .opt { min-height: 44px; align-items: center; padding-block: var(--space-1); } .pop-roles > .pop-list .opt > span:last-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); } .pop-roles .opt small { font-size: var(--text-sm); }
+.pop-link { display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-3); font-size: var(--text-sm); color: var(--link); text-decoration: underline; text-underline-offset: 3px; border-top: 1px solid var(--border); }
+/* The way to a real sign-in, always in sight while the menu of made-up people is there. */
+.top .sign-in { flex: none; min-height: 44px; font-weight: 600; }
+.h-boards > a { display: inline-flex; align-items: center; min-height: 44px; }
+/* The sign-in is over and something is not saved: the figures go out of sight, what was typed stays on the page. */
+.covered body { visibility: hidden; } .ended-cover { visibility: visible; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: var(--space-5); border: 0; background: var(--bg, #eee); color: var(--text); } .ended-cover[open] { display: grid; place-items: center; } .ended-cover > div { width: min(28rem, 100%); padding: var(--space-6); background: var(--surface); border-radius: var(--radius-panel); } .ended-cover p { margin: 0 0 var(--space-4); }
+/* The pages about reports, beside each other. */
+.about.frame { display: flex; gap: var(--space-5); overflow-x: auto; max-width: none; padding-block: var(--space-3) 0; border-bottom: 1px solid var(--border); } .about a { padding: var(--space-2) 0; color: var(--text-2); text-decoration: none; white-space: nowrap; border-bottom: 3px solid transparent; } .about a:hover { color: var(--text); } .about a[aria-current] { color: var(--text); font-weight: 700; border-color: var(--primary); }
+.being-checked { margin: 0; padding: var(--space-1) var(--space-4); background: var(--surface-sunk); color: var(--text-2); font-size: var(--text-sm); text-align: center; } .being-checked a { margin-left: var(--space-3); color: inherit; text-decoration: underline; }
+a.btn { text-decoration: none; }

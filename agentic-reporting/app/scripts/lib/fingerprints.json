@@ -1,0 +1,98 @@
+{
+ "version": "demo-1",
+ "areas": {
+  "Belepim": {
+   "records": "847b381109125dde3577c319964b64d0",
+   "targets": "f9a01c63a609f2de56f918fed4bf8611",
+   "syncs": "d3708ad2c6e7d23b1a74980b81f17531",
+   "stock": "6ba9a48a9ca411706f421875b9c1089b"
+  },
+  "Bruenda": {
+   "records": "de42d5feb42cfefc0da753197aa9f356",
+   "targets": "66408d0058148a6272fe9f80e5ab6c4d",
+   "syncs": "a8e8cf86f4b647d7c2be089c2b2baa34",
+   "stock": "a44671a7775fd646c87a1fb0f4e73b6a"
+  },
+  "Dovavimi": {
+   "records": "894f4a5e2b6a1695651cc7fac7d102c4",
+   "targets": "28803c0eac62644460fdec82c83be5c4",
+   "syncs": "b6694aa3f69825c84dec4b229834369b",
+   "stock": "e84120f512b999457df9c43d8395c494"
+  },
+  "Dreador": {
+   "records": "3aeb2d2c486f1fe9bad7461d027b476e",
+   "targets": "01b81b6dae4c5865cabea4e7eb19cad7",
+   "syncs": "107a855010f290834ec6c598fff4c920",
+   "stock": "6958c5da92245182159d943d9cb4e969"
+  },
+  "Fenapim": {
+   "records": "a121b61e9c27a55a07fd517c8f2ee929",
+   "targets": "fe4a66663b10306fe376a567389960b6",
+   "syncs": "187de3177692f01d2f425a8d9beadf14",
+   "stock": "9724f3a6c5a72fd2ef6f977207ced86e"
+  },
+  "Flierinda": {
+   "records": "f02280211f3faaa1f4f0cd1fd09c2318",
+   "targets": "1a6c23fe5f02011f41018b4560ebf3e1",
+   "syncs": "ddca9663ebd75ca82c29f60fac83cf56",
+   "stock": "aca758e79e6fcd7bcd7b22ffc2ada83e"
+  },
+  "Kelodor": {
+   "records": "0793be613c7ae8ede747b2ce6c91cc1a",
+   "targets": "0d4208d6173d55dcf74f6bbdf9c26c7f",
+   "syncs": "e23f02f8313ff036148eafd2cf320d71",
+   "stock": "bd64497a8c6502da62fd4e396e7ce68e"
+  },
+  "Kraitte": {
+   "records": "5f7a6b8ed29450630bd6b5b6fb692735",
+   "targets": "edcb11bf3e62277548428cce672d9c78",
+   "syncs": "9201b293d066817bd798074ed369f33c",
+   "stock": "c95b0b0391be86a9c7703ecde5602cb5"
+  },
+  "Pluaka": {
+   "records": "082c73608011e5c03ffa2350b101c76c",
+   "targets": "4594691a7ee32968c58ff8167c4a3362",
+   "syncs": "1b3f7bcd7a2039ae4910e5c67a67cdc8",
+   "stock": "f92471d23bf4d7dc268698b0ebbf1d50"
+  },
+  "Quoapim": {
+   "records": "832226baea8e3cfbc65b5edf3b5c0c64",
+   "targets": "c72f772f51b23436d6b4ab145369a462",
+   "syncs": "e5303e08489781e9ce1bffc688f16fa0",
+   "stock": "2365939b4f76dab8e414bc1f5eacf87f"
+  },
+  "Quoirno": {
+   "records": "b103dc1ae097da0ca0c8ab84128218f9",
+   "targets": "51687ab78e6c30baab7c06bdbd820a53",
+   "syncs": "2848e0fd962a9e589d4189c1b401d3cd",
+   "stock": "e15d2be8cde78cf1d2d7e54eb9523d3a"
+  },
+  "Tovaranda": {
+   "records": "ba30ee542074d2f29a13577062d40f6b",
+   "targets": "b3e554e5a14a798ecbeb69f046af8524",
+   "syncs": "e164c0882b8452cd2e2b3c41a991278a",
+   "stock": "ed5543cb4b53cec73cdff24265528024"
+  },
+  "Triaraxa": {
+   "records": "52b0a0d4c5aeb81e46a90d0c29fcc7f5",
+   "targets": "43d72637a04492b23ccf42b33ae686aa",
+   "syncs": "0ee858aaab8a5ac59cc03a4b1257ba9b",
+   "stock": "452ac6654783358d2c501d0a563e8658"
+  },
+  "Wexavek": {
+   "records": "ade09c0fea710379ed03939dabfbeeec",
+   "targets": "b557af217d14dafe6439599d45218a3a",
+   "syncs": "07e94d791ffd0eecc5b3664f4c2d4265",
+   "stock": "85b260cd01a2244ede0a345a51d2bb08"
+  },
+  "Yarerisho": {
+   "records": "97c833099f056af1a874789e2dd06102",
+   "targets": "07abea79300530f7035d6d1d954bbdd6",
+   "syncs": "de3a9f8262ef2d67aef1b09d752d7977",
+   "stock": "b1ad7803f1ab53ba2de436e2f5533c62"
+  },
+  "above LGA": {
+   "stock": "dd470df390834e3075dd3cb80838a8c1"
+  }
+ }
+}

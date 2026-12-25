@@ -1,0 +1,297 @@
+{
+ "id": "daily-smc",
+ "title": "SMC daily report: Cycle 3, Day 5",
+ "subtitle": "27 to 31 August 2026, last day of the cycle",
+ "campaign": "SMC 2026",
+ "audience": "internal",
+ "filters": [
+  {
+   "dimension": "campaign",
+   "op": "eq",
+   "value": "SMC 2026"
+  },
+  {
+   "dimension": "cycle",
+   "op": "eq",
+   "value": "Cycle 3"
+  }
+ ],
+ "sections": [
+  {
+   "id": "k1",
+   "title": "Treated on Day 5, with a target",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "treated_in_coverage",
+    "time": {
+     "period": "day",
+     "offset": -1
+    },
+    "compare": "previous_period"
+   },
+   "text": ""
+  },
+  {
+   "id": "k1n",
+   "title": "Treated on Day 5, no target set",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "treated_without_target",
+    "time": {
+     "period": "day",
+     "offset": -1
+    }
+   },
+   "text": ""
+  },
+  {
+   "id": "k2",
+   "title": "Target achievement on Day 5",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "target_achievement",
+    "time": {
+     "period": "day",
+     "offset": -1
+    }
+   },
+   "text": ""
+  },
+  {
+   "id": "k3",
+   "title": "Treated so far, with a target, Days 1 to 5",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "treated_in_coverage"
+   },
+   "text": ""
+  },
+  {
+   "id": "k3n",
+   "title": "Treated so far, no target set, Days 1 to 5",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "treated_without_target"
+   },
+   "text": ""
+  },
+  {
+   "id": "k4",
+   "title": "Target achievement so far",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "target_achievement"
+   },
+   "text": ""
+  },
+  {
+   "id": "k5",
+   "title": "Distributors who never synced",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "distributors_never_synced"
+   },
+   "text": ""
+  },
+  {
+   "id": "k6",
+   "title": "Sync rate",
+   "note": "",
+   "show": "kpi",
+   "query": {
+    "kind": "value",
+    "measure": "sync_rate"
+   },
+   "text": ""
+  },
+  {
+   "id": "issues",
+   "title": "Issues found in the data",
+   "note": "Found by fixed rules, not reported by people.",
+   "show": "table",
+   "query": {
+    "kind": "rows",
+    "entity": "issues",
+    "columns": [
+     "issue_theme",
+     "issue_priority",
+     "issue_place",
+     "issue_finding"
+    ],
+    "limit": 25
+   },
+   "text": ""
+  },
+  {
+   "id": "lga",
+   "title": "Performance by LGA on Day 5",
+   "note": "Daily target = cycle target ÷ campaign days.",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "lga",
+    "measure": "target_achievement",
+    "measures": [
+     "target",
+     "records",
+     "treated_in_coverage",
+     "treated_without_target",
+     "not_treated"
+    ],
+    "time": {
+     "period": "day",
+     "offset": -1
+    },
+    "limit": 50
+   },
+   "text": ""
+  },
+  {
+   "id": "low",
+   "title": "Facilities furthest behind, Days 1 to 5",
+   "note": "Lowest target achievement first.",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "facility",
+    "measure": "target_achievement",
+    "by": "lga",
+    "measures": [
+     "target",
+     "records",
+     "treated_in_coverage",
+     "treated_without_target",
+     "not_treated",
+     "population_coverage"
+    ],
+    "sort": "asc",
+    "limit": 20
+   },
+   "text": ""
+  },
+  {
+   "id": "why",
+   "title": "Why children were not treated",
+   "note": "",
+   "show": "bar",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "outcome",
+    "measure": "tasks",
+    "filters": [
+     {
+      "dimension": "outcome",
+      "op": "neq",
+      "value": "Treated"
+     }
+    ],
+    "limit": 12
+   },
+   "text": ""
+  },
+  {
+   "id": "dq",
+   "title": "Data quality by LGA",
+   "note": "",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "lga",
+    "measure": "record_issue_rate",
+    "measures": [
+     "duplicates",
+     "missing_gps",
+     "missing_household",
+     "missing_child",
+     "missing_gender",
+     "age_zero",
+     "age_over_59"
+    ],
+    "limit": 50
+   },
+   "text": ""
+  },
+  {
+   "id": "days",
+   "title": "Coverage each day",
+   "note": "",
+   "show": "bar",
+   "query": {
+    "kind": "series",
+    "measure": "target_achievement",
+    "measures": [
+     "target",
+     "records",
+     "treated_in_coverage",
+     "treated_without_target"
+    ],
+    "grain": "day"
+   },
+   "text": ""
+  },
+  {
+   "id": "sync",
+   "title": "Sync status by LGA",
+   "note": "",
+   "show": "bar",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "lga",
+    "measure": "distributors",
+    "by": "sync_status",
+    "limit": 20
+   },
+   "text": ""
+  },
+  {
+   "id": "worst",
+   "title": "Ten facilities with the lowest sync rate",
+   "note": "",
+   "show": "table",
+   "query": {
+    "kind": "breakdown",
+    "dimension": "facility",
+    "measure": "sync_rate",
+    "by": "lga",
+    "measures": [
+     "sync_days_due",
+     "days_synced",
+     "late_records"
+    ],
+    "sort": "asc",
+    "limit": 10
+   },
+   "text": ""
+  },
+  {
+   "id": "map",
+   "title": "Facilities by status",
+   "note": "",
+   "show": "map",
+   "query": {
+    "kind": "points",
+    "entity": "facility_cycles",
+    "color": "performance_status",
+    "label": "facility"
+   },
+   "text": ""
+  }
+ ],
+ "theme": "",
+ "createdBy": "demo-analyst",
+ "createdAt": "2026-12-22T09:00:00Z"
+}

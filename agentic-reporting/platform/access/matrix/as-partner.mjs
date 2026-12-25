@@ -1,0 +1,41 @@
+// "As a partner sees it" (/api/campaign_partner/query), for those who may make a partner version. Then: can anybody who gets such numbers work out one that
+// was left out? Every answer the service really gives counts as an equation, for all states, pairs of states and single states, per cycle and over all cycles,
+// by district and by state. A number is given away when the equations pin it down. Independent of lib/partner.mjs, which only looks inside one state.
+import { gaps, partnerRows } from "../lib/partner.mjs";
+import { claimsOf, resolve } from "../lib/policy.mjs";
+const M = 67108859, mod = (x) => ((x % M) + M) % M, inv = (a) => { let [r, s, t, u] = [mod(a), M, 1, 0]; while (r) { const q = Math.floor(s / r); [s, r, u, t] = [r, s - q * r, t, u - q * t]; } return mod(u); };
+/** Rows of a matrix over a prime field, kept reduced. `gives` says whether an expression lies in what is known. */
+export function knowledge() {
+  const piv = new Map(), reduce = (row) => { for (;;) { let hit = null; for (const k of row.keys()) if (piv.has(k)) { hit = k; break; } if (hit === null) return row; const f = row.get(hit); for (const [j, v] of piv.get(hit)) { const n = mod((row.get(j) ?? 0) - f * v); n ? row.set(j, n) : row.delete(j); } } };
+  return { learn(expr) { const row = reduce(new Map([...expr].map(([k, v]) => [k, mod(v)]))); const first = row.entries().next().value; if (!first) return; const i = inv(first[1]); for (const [j, v] of row) row.set(j, mod(v * i)); for (const p of piv.values()) if (p.has(first[0])) { const f = p.get(first[0]); for (const [j, v] of row) { const n = mod((p.get(j) ?? 0) - f * v); n ? p.set(j, n) : p.delete(j); } } piv.set(first[0], row); }, gives: (expr) => reduce(new Map([...expr].map(([k, v]) => [k, mod(v)]))).size === 0 };
+}
+export async function asPartner({ P, T, people, find, H, go, record, no, notTested, NOW }) {
+  const tenant = "HCMDEMO", nat = find(tenant, "national"), t = P.data.partner_table, rows = P.data.tenants[tenant].rows, under = resolve(P, claimsOf(people.find((p) => p.roles[0] === "partner" && p.tenant === tenant), tenant)).smallCounts.under;
+  const put = async (p, path, queries) => { const h = await H(p), out = {}, all = Object.entries(queries); for (let i = 0; i < all.length; i += 30) { const r = await go(h, path, { now: NOW, queries: Object.fromEntries(all.slice(i, i + 30)) }); if (r.status !== 200) return { refused: `${r.status} ${r.json?.code ?? ""}` }; Object.assign(out, r.json.results); } return { out }; };
+  const PART = "/api/campaign_partner/query", f = (dimension, value, op = "eq") => ({ dimension, op, value }), key = (c) => (c === "nets" ? "nets_distributed" : c);
+  const made = await partnerRows(P, tenant, rows, under, T.all); let hiddenCells = 0;
+  for (const campaign of [...new Set(made.truth.map((r) => r.campaign))]) {
+    const base = made.truth.map((r, i) => ({ ...r, i })).filter((r) => r.campaign === campaign), states = [...new Set(base.map((r) => r.state))], cycles = [...new Set(base.map((r) => r.cycle))], counts = t.counts.filter((c) => base.some((r) => r[c]));
+    const scopes = [["all", states], ...states.map((s) => [s, [s]]), ...(states.length > 2 ? states.flatMap((a, i) => states.slice(i + 1).map((b) => [`${a} and ${b}`, [a, b]])) : [])], Q = {}, means = {};
+    for (const [n, list] of scopes) for (const cy of [null, ...(cycles.length > 1 ? cycles : [])]) for (const by of [null, "state", ...(list.length === 1 ? ["lga"] : [])]) for (const c of counts) { const id = `q${Object.keys(Q).length}`; Q[id] = { ...(by ? { kind: "breakdown", dimension: by, limit: 500 } : { kind: "value" }), measure: key(c), filters: [f("campaign", campaign), ...(n === "all" ? [] : [f("state", list, "in")]), ...(cy === null ? [] : [f("cycle", cy)])] }; means[id] = { list, cy, by, c }; }
+    const got = await put(nat, PART, Q); if (got.refused) { no(nat, `Partner versions of ${campaign}`, got.refused, "refused, so nothing was tested", "answers"); continue; }
+    const K = knowledge(); let answers = 0, wrong = 0, failed = 0;
+    for (const [id, m] of Object.entries(means)) { const a = got.out[id]; if (!a?.ok) { failed++; continue; }
+      for (const g of a.data.rows ?? [{ value: a.data.value }]) { if (g.value === null || g.value === undefined) continue; const cells = base.filter((r) => m.list.includes(r.state) && (m.cy === null || r.cycle === m.cy) && (!m.by || r[m.by] === g.group)); if (!cells.length) continue; answers++; if (cells.reduce((x, r) => x + r[m.c], 0) !== Number(g.value)) wrong++; K.learn(cells.map((r) => [`${r.i}|${m.c}`, 1])); } }
+    // What a reader also knows: what adds up inside a row. Only where it really does.
+    for (const r of base) for (const [whole, parts] of Object.entries(t.adds_up)) if (parts.reduce((a, c) => a + r[c], 0) === r[whole]) K.learn([[`${r.i}|${whole}`, -1], ...parts.map((c) => [`${r.i}|${c}`, 1])]);
+    no(nat, `Partner versions of ${campaign}: every number asked for has an answer`, `${answers} numbers, ${failed} questions without an answer`, failed || !answers ? "not everything was tested" : wrong ? `${wrong} are not the sum of their parts` : null, "answers, each the sum of its parts");
+    const withheld = base.flatMap((r) => counts.filter((c) => made.hidden.has(`${r.i}|${c}`) && r[c] > 0).map((c) => [`${c} in ${r.lga}, ${r.cycle ?? "no cycle"}`, [[`${r.i}|${c}`, 1]]])), one = base.flatMap((r) => gaps(t).filter((g) => r[g.key] > 0 && r[`n_${g.key}`] < 2).map((g) => [`one facility's ${g.key} in ${r.lga}, ${r.cycle ?? "no cycle"}`, [[`${r.i}|${g.all}`, 1], ...g.less.map((c, n) => [`${r.i}|${c}`, g.less.length > 1 && n ? 1 : -1])]]));
+    const over = states.flatMap((s) => counts.filter((c) => base.some((r) => r.state === s && made.hidden.has(`${r.i}|${c}`))).map((c) => [`${c} in all of ${s}`, base.filter((r) => r.state === s).map((r) => [`${r.i}|${c}`, 1])]));
+    hiddenCells += withheld.length + one.length; const open = [...withheld, ...one, ...over].filter(([, x]) => K.gives(x)).map(([n]) => n);
+    no(nat, `Partner versions of ${campaign}, all put together: ${withheld.length} numbers left out, ${one.length} gaps of one facility, ${over.length} state totals`, open.length ? `${open.length} can be worked out` : "this check found none that can be worked out", open.length ? open.slice(0, 4).join("; ") : null, "this check found none that can be worked out");
+    // Would this check notice? With the plain treated count it must.
+    const c = made.hidden.size && withheld[0]; if (c) { K.learn(c[1]); if (!K.gives(c[1])) no(nat, "The check itself", "doesn't notice a number it was told", "it proves nothing"); }
+  }
+  if (!hiddenCells) notTested("Whether left-out numbers can be worked out", "nothing is left out in this data");
+  for (const p of people.filter((x) => x.roles[0] === "partner" && x.tenant === tenant)) { const st = p.areas[0], q = Object.fromEntries(t.counts.map((c) => [c, { kind: "breakdown", dimension: "lga", limit: 500, measure: key(c), filters: [f("state", st)] }])), flat = (x) => x.refused ?? JSON.stringify(Object.entries(x.out).map(([k, a]) => [k, a.ok ? a.data.rows.map((y) => [y.group, y.value]).sort() : a.code]));
+    const a = flat(await put(p, "/api/campaign/query", q)), b = flat(await put(nat, PART, q)); record({ person: nat, question: `A partner version for ${st}, by district`, kind: "question", want: "what that partner gets", got: a === b ? "the same" : "something else", ok: a === b, why: a === b ? null : `${a.slice(0, 80)} against ${b.slice(0, 80)}` }); }
+  const value = { a: { kind: "breakdown", dimension: "state", measure: "target", filters: [], limit: 50 } }, st = find(tenant, "state"), s = await put(st, PART, value), seen = s.refused ?? s.out.a.data?.rows.map((x) => x.group).join(", ");
+  no(st, "Partner versions as a state officer: which states?", seen, seen === st.areas[0] ? null : "not only their own", st.areas[0]);
+  for (const u of ["district", "supervisor", "analyst"]) { const p = find(tenant, u), r = await put(p, PART, value), some = !r.refused && r.out.a.ok && r.out.a.data.rows.some((x) => x.value !== null); no(p, "Asks as a partner sees it", r.refused ?? (r.out.a.ok ? `${r.out.a.data.rows.length} rows` : r.out.a.code ?? "refused"), some ? "it answered" : null, "nothing: they may not share with partners"); }
+}

@@ -1,0 +1,913 @@
+Change to lenspack (Apache-2.0, commit 6a63153) by Team Null Junction, December 2026
+
+compute: peers, each group of a breakdown against the others
+
+A last step for a breakdown: median and median distance, marked high, low or usual, with a least
+number of records and a least difference. Refused under five groups.
+
+ CHANGELOG.md                                  |   7 +++
+ docs/concepts/measures.md                     |   1 +
+ docs/features/compute.md                      |  41 +++++++++++++-
+ docs/hosts/superset/computed-charts.md        |   1 +
+ docs/reference/query.md                       |   7 ++-
+ packages/hosts/react/src/types.ts             |   2 +-
+ packages/hosts/react/src/widgets.tsx          |   8 ++-
+ packages/hosts/react/test/table-text.test.tsx |  11 ++++
+ packages/hosts/serve/src/prompt.ts            |   2 +-
+ packages/hosts/serve/test/prompt.test.ts      |   2 +-
+ packages/hosts/superset/src/query.ts          |   1 +
+ packages/hosts/superset/test/compute.test.ts  |   6 ++
+ packages/kernel/agent/src/answer.ts           |   7 +++
+ packages/kernel/agent/src/args.ts             |  11 +++-
+ packages/kernel/agent/test/compute.test.ts    |   9 +++
+ packages/kernel/core/src/compute.ts           |  26 +++++++--
+ packages/kernel/core/src/schema.ts            |  13 ++++-
+ packages/kernel/engine/src/compute.ts         |  30 +++++++---
+ packages/kernel/engine/src/data.ts            |  12 ++++
+ packages/kernel/engine/src/describe.ts        |   3 +
+ packages/kernel/engine/src/index.ts           |   1 +
+ packages/kernel/engine/src/peers.ts           |  78 ++++++++++++++++++++++++++
+ packages/kernel/engine/src/run.ts             |  13 +++--
+ packages/kernel/engine/test/peers.test.ts     | 140 ++++++++++++++++++++++++++++++++++++++++++++++
+ 24 files changed, 404 insertions(+), 28 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index eb2fd74..d38ab46 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -18,6 +18,13 @@ brought it.
+   pack file. Join columns are never named, and an entity kept from a caller is neither listed nor linked. The chat's
+   prompt is unchanged. See [What the catalogue says](docs/reference/http-api.md#what-the-catalogue-says). Nothing to
+   change to upgrade.
++- **Which groups stand out.** A breakdown may end with a new compute step, `peers`, which compares each group with the
++  others by the median and the median distance from it, and marks it high, low or usual. It takes a threshold, a least
++  number of records and a least difference. It compares every group, names the ones that stand out in the answer's
++  notes, and is refused with fewer than five groups to judge. Tables and downloads show the verdict in words; Superset
++  has no such chart, so there the chat answers it and a dashboard refuses it. See
++  [Which groups stand out](docs/features/compute.md#which-groups-stand-out). To upgrade: nothing to change. The prompt
++  version goes to 34, so saved answers are made again.
+ 
+ ### 11 December 2026
+ 
+diff --git a/docs/concepts/measures.md b/docs/concepts/measures.md
+index 2a5ce98..a5d0119 100644
+--- a/docs/concepts/measures.md
++++ b/docs/concepts/measures.md
+@@ -34,6 +34,7 @@ per country. Each of these is ordinary arithmetic on numbers the source has alre
+ | `rolling` | each bucket with the ones before it, averaged or added | 7-day average |
+ | `running_total` | the total so far | revenue to date |
+ | `over_time` | each group's buckets as one number | average orders per day, per country |
++| `peers` | each group against the others: high, low or usual | countries with an odd refund rate |
+ 
+ ```json
+ { "kind": "breakdown", "dimension": "country", "measure": "orders", "time": { "last": "30d" },
+diff --git a/docs/features/compute.md b/docs/features/compute.md
+index 31ebcd2..8abbd7c 100644
+--- a/docs/features/compute.md
++++ b/docs/features/compute.md
+@@ -30,11 +30,14 @@ compute?: {
+ | `{ op: "rolling", fn: "mean" \| "sum", window: n }` | each time bucket with the `n - 1` before it, averaged or added | 7-day average |
+ | `{ op: "running_total" }` | the total so far, from the first bucket shown | revenue so far this month |
+ | `{ op: "over_time", fn }` | the time buckets of each group as one number: `mean`, `sum`, `min`, `max`, `median` or `last` | average orders per day |
++| `{ op: "peers", threshold?, minCount?, minDiff? }` | each group against the others: is it unusually high or low? The value stays as it is | countries whose refund rate stands out |
+ 
+ Where each step may go:
+ 
+ - `ratio` comes first. It divides the two measures at the query's own grain, before any step over time.
+-- `over_time` comes last. It collapses the time buckets, so it ends a `breakdown` (one number per group) or a
++- `peers` ends a `breakdown` by one dimension, after any other step. See
++  [Which groups stand out](#which-groups-stand-out).
++- `over_time` comes last, or just before `peers`. It collapses the time buckets, so it ends a `breakdown` (one number per group) or a
+   `value` (one number). A `series` keeps its buckets and never ends with it.
+ - The other steps work on time buckets. A `series` runs them over its own grain. A `breakdown` or `value` must name
+   the grain in `compute.grain`: there is no default, because "average per day" and "average per week" are
+@@ -97,7 +100,41 @@ country.
+ 
+ The agent's tools take the same steps as one string, like filters: `compute: "pct_change, mean"` with
+ `grain: day`. They also accept `change`, `rolling_mean 7`, `rolling_sum 7`, `running_total`, `ratio orders`, and
+-a closing `mean`, `sum`, `min`, `max`, `median` or `last`.
++a closing `mean`, `sum`, `min`, `max`, `median` or `last`. `peers` may end a breakdown, with its settings when they
++are not the defaults: `peers z3 n30 d0.1` is a threshold of 3, at least 30 records and a difference of at least 0.1.
++
++## Which groups stand out
++
++"Which countries have an odd refund rate?" compares each group with the others. The `peers` step does it with plain
++arithmetic, so the same numbers always give the same verdicts:
++
++```json
++{ "kind": "breakdown", "dimension": "country", "measure": "refund_rate", "limit": 50,
++  "compute": { "steps": [{ "op": "peers", "minCount": 30, "minDiff": 0.05 }] } }
++```
++
++- **The middle is the median** of the groups, and the usual distance is the median distance from it (scaled by 1.4826,
++  so it reads like a standard deviation). One extreme group moves neither. An average would be pulled towards the very
++  group it should catch. When more than half the groups have the same number, the average distance (scaled by 1.2533)
++  is used.
++- A group **stands out** when it is `threshold` or more usual distances from the middle (default 3.5) **and** differs
++  from it by at least `minDiff`, in the value's own unit: 0.05 is 5 points of a percentage. Without `minDiff`, any
++  difference counts.
++- A group with fewer than `minCount` records (default 1) is **not judged** and does not count towards the middle. Set
++  it for a rate: two refunds in three orders is not a pattern. The step does not otherwise allow for a group's size.
++- **Every group is compared**, not only those within `limit`. The answer's notes name up to ten that stand out, so one
++  past the limit is not lost.
++- With fewer than **five** groups to judge, the question is refused: there is no middle worth comparing with.
++- High and low say which way, not good or bad: that depends on the measure.
++
++Each row carries `peer: { score, verdict }`. The verdict is `high`, `low`, `usual`, `few` (too few records) or `none`
++(no value); `score` is the number of usual distances from the middle. The answer carries `peers`: the middle
++(`typical`), how many were judged, and how many were high and low. Tables and downloads show the verdict in words.
++
++The groups are those the person may see. Someone whose row scope is one region is compared within it, so the middle,
++and so a verdict, can differ from the one a colleague with a wider scope gets.
++
++It finds groups unlike the rest at one time. It does not say why, and it misses a problem most groups share.
+ 
+ ## Several measures in one question
+ 
+diff --git a/docs/hosts/superset/computed-charts.md b/docs/hosts/superset/computed-charts.md
+index 31bac43..8a3b291 100644
+--- a/docs/hosts/superset/computed-charts.md
++++ b/docs/hosts/superset/computed-charts.md
+@@ -63,6 +63,7 @@ controls say exactly one of these steps:
+ - `last` (the pivot table's "Last" is the largest value, not the latest bucket);
+ - a summary as one number (ask it per group);
+ - a ratio of two metrics;
++- a comparison of each group with the others (`peers`);
+ - several steps on a series.
+ 
+ The chat still answers all of these. Through Superset, as through every source, the engine asks for the base rows and
+diff --git a/docs/reference/query.md b/docs/reference/query.md
+index 180d46c..1da74be 100644
+--- a/docs/reference/query.md
++++ b/docs/reference/query.md
+@@ -123,9 +123,14 @@ type Step =
+   | { op: "change"; percent?: boolean }                                // each bucket against the one before
+   | { op: "rolling"; fn: "mean" | "sum"; window: number }              // window 2–366 buckets
+   | { op: "running_total" }
+-  | { op: "over_time"; fn: "mean" | "sum" | "min" | "max" | "median" | "last" };   // the buckets as one number; last
++  | { op: "over_time"; fn: "mean" | "sum" | "min" | "max" | "median" | "last" }    // the buckets as one number
++  | { op: "peers"; threshold?: number; minCount?: number; minDiff?: number };       // each group against the others; last
+ ```
+ 
++`peers` ends a breakdown by one dimension and marks each row `high`, `low` or `usual`: see
++[Which groups stand out](../features/compute.md#which-groups-stand-out). `threshold` is 1 to 10 (default 3.5),
++`minCount` 1 or more (default 1), `minDiff` 0.0001 or more (default: any difference).
++
+ A series has its own grain; a breakdown or a value with a step over time names one in `compute.grain`. What each
+ step does with zeros and empty buckets is in [The compute step](../features/compute.md).
+ 
+diff --git a/packages/hosts/react/src/types.ts b/packages/hosts/react/src/types.ts
+index 00ffdc9..6460242 100644
+--- a/packages/hosts/react/src/types.ts
++++ b/packages/hosts/react/src/types.ts
+@@ -4,7 +4,7 @@ import type { Board, BoardConfig, BoardOp, BoardVersion, Catalogue, LayoutItem,
+ // fetch or save arrives through these callbacks, so it works in front of any
+ // host: a Next.js route, an Express server, a Tauri command.
+ 
+-export type DataRow = { group: string; series?: string; value: number | null; count: number; values?: Record<string, number | null>; compare?: { previous: number | null; delta: number | null }; share?: number | null; other?: true };
++export type DataRow = { group: string; series?: string; value: number | null; count: number; values?: Record<string, number | null>; compare?: { previous: number | null; delta: number | null }; share?: number | null; other?: true; peer?: { score: number | null; verdict: "high" | "low" | "usual" | "few" | "none" } };
+ type Format = "number" | "percent" | "currency" | "compact" | "duration";
+ export type WidgetData = {
+   rows: DataRow[];
+diff --git a/packages/hosts/react/src/widgets.tsx b/packages/hosts/react/src/widgets.tsx
+index 1900c5c..3288cf6 100644
+--- a/packages/hosts/react/src/widgets.tsx
++++ b/packages/hosts/react/src/widgets.tsx
+@@ -182,6 +182,8 @@ function RowsTable({ id, widget, data }: { id?: string; widget: Extract<Widget,
+   );
+ }
+ 
++const PEER_WORDS = { high: "High", low: "Low", usual: "Usual", few: "Too few records", none: "No value" } as const;
++
+ export function TableWidget({ id, widget, data, currency }: WidgetProps<"table">) {
+   const { catalogue, drill, drillTarget } = useBoard();
+   // Click a header to sort the fetched groups by it; again to flip.
+@@ -221,11 +223,14 @@ export function TableWidget({ id, widget, data, currency }: WidgetProps<"table">
+   // A breakdown's comparison and share follow its measure's own column.
+   const compared = data.rows.some((r) => r.compare);
+   const shared = data.rows.some((r) => r.share !== undefined);
++  // Each group against the others, in words: colour alone would say high is good or bad, which only a reader knows.
++  const judged = data.rows.some((r) => r.peer);
+   const moreHeads = (
+     <>
+       {compared && <th className="lp-num">Previous</th>}
+       {compared && <th className="lp-num">Change</th>}
+       {shared && <th className="lp-num">Share</th>}
++      {judged && <th>Against the others</th>}
+     </>
+   );
+   const more = (row: DataRow) => (
+@@ -233,6 +238,7 @@ export function TableWidget({ id, widget, data, currency }: WidgetProps<"table">
+       {compared && <td className="lp-num lp-muted">{formatValue(row.compare?.previous ?? null, data.format, { currency })}</td>}
+       {compared && <td className={`lp-num lp-delta ${(row.compare?.delta ?? 0) >= 0 ? "lp-up" : "lp-down"}`}>{formatDelta(row.compare?.delta) ?? "—"}</td>}
+       {shared && <td className="lp-num">{formatValue(row.share ?? null, "percent")}</td>}
++      {judged && <td className={row.peer?.verdict === "high" || row.peer?.verdict === "low" ? undefined : "lp-muted"}>{row.peer ? PEER_WORDS[row.peer.verdict] : ""}</td>}
+     </>
+   );
+   if (data.measures?.length) {
+@@ -277,7 +283,7 @@ export function TableWidget({ id, widget, data, currency }: WidgetProps<"table">
+   return (
+     <div className="lp-table-wrap">
+       <table className="lp-table">
+-        {(compared || shared || data.label) && (
++        {(compared || shared || judged || data.label) && (
+           <thead>
+             <tr>
+               <th />
+diff --git a/packages/hosts/react/test/table-text.test.tsx b/packages/hosts/react/test/table-text.test.tsx
+index 9eaa234..ab85b6f 100644
+--- a/packages/hosts/react/test/table-text.test.tsx
++++ b/packages/hosts/react/test/table-text.test.tsx
+@@ -112,6 +112,17 @@ describe("a computed answer", () => {
+   });
+ });
+ 
++describe("groups against each other", () => {
++  it("says in words which stand out, in a column after the measure", async () => {
++    const c = config([{ op: "add_widget", id: "t", widget: { kind: "table", title: "Odd ones", query: { kind: "breakdown", dimension: "region", measure: "rate", limit: 5, sort: "desc", compute: { steps: [{ op: "peers" }] } }, pageSize: 5 } }]);
++    const data: WidgetData = { rows: [{ group: "north", value: 0.6, count: 90, peer: { score: 9, verdict: "high" } }, { group: "south", value: 0.1, count: 2, peer: { score: null, verdict: "few" } }], total: 92, format: "percent", label: "rate" };
++    mount(c, { loadBoardData: async () => ({ t: data }) });
++    expect((await screen.findByText("High")).closest("tr")!.textContent).toContain("north");
++    expect(screen.getByText("Against the others")).toBeTruthy();
++    expect(screen.getByText("Too few records")).toBeTruthy();
++  });
++});
++
+ describe("a text widget", () => {
+   it("renders markdown as elements, never markup from the text, and never a link", async () => {
+     const body =
+diff --git a/packages/hosts/serve/src/prompt.ts b/packages/hosts/serve/src/prompt.ts
+index f1115b6..670ce2e 100644
+--- a/packages/hosts/serve/src/prompt.ts
++++ b/packages/hosts/serve/src/prompt.ts
+@@ -8,7 +8,7 @@ import { DEFAULT_BRAND_NAME } from "./brand";
+ // The system prompt the chat and the eval suite share: improving it here
+ // improves both, and the evals say whether it did. Bump PROMPT_VERSION when
+ // it, or the reviewer's prompts in review.ts, change so eval results can be compared.
+-export const PROMPT_VERSION = 33;
++export const PROMPT_VERSION = 34;
+ 
+ /**
+  * The prompt's version as anything that keeps answers keys on it (saved answers): PROMPT_VERSION, and the
+diff --git a/packages/hosts/serve/test/prompt.test.ts b/packages/hosts/serve/test/prompt.test.ts
+index 554d718..3a75e05 100644
+--- a/packages/hosts/serve/test/prompt.test.ts
++++ b/packages/hosts/serve/test/prompt.test.ts
+@@ -72,7 +72,7 @@ describe("the system prompt's parts", () => {
+   it("keeps replies after edits to plain sentences, and allows short lists and bold for an informational answer", async () => {
+     const pack = await loadPack(tickets);
+     const [stable] = systemParts(pack, catalogueFrom(pack));
+-    expect(PROMPT_VERSION).toBe(33);
++    expect(PROMPT_VERSION).toBe(34);
+     expect(stable).toContain("no links, HTML or images (a board holds no URLs");
+     expect(stable).toContain("After edits, reply in one or two plain sentences with the outcome only.");
+     expect(stable).toContain("may use a short bullet list and **bold**");
+diff --git a/packages/hosts/superset/src/query.ts b/packages/hosts/superset/src/query.ts
+index 5166509..26a3de4 100644
+--- a/packages/hosts/superset/src/query.ts
++++ b/packages/hosts/superset/src/query.ts
+@@ -355,6 +355,7 @@ export function computeForm(widget: Widget, pack: Pack): { form: Record<string,
+   const keep = " Superset recomputes a saved chart itself, so this one is not kept on the dashboard; give the answer in the chat, or save the series it is computed from.";
+   const steps = q.compute.steps;
+   const last = steps.at(-1)!;
++  if (last.op === "peers") return { refusal: `Superset has no chart that compares each group with the others.${keep}` };
+   if (q.kind !== "series") {
+     if (last.op !== "over_time") return { refusal: `Superset has no chart that divides one metric by another after it is aggregated.${keep}` };
+     const grain = q.compute.grain ?? "day";
+diff --git a/packages/hosts/superset/test/compute.test.ts b/packages/hosts/superset/test/compute.test.ts
+index c954fae..9d41ed7 100644
+--- a/packages/hosts/superset/test/compute.test.ts
++++ b/packages/hosts/superset/test/compute.test.ts
+@@ -5,6 +5,7 @@ import { memoryStore } from "@lenspack/core";
+ import { COMPUTE_ROWS, SERIES_ROWS, checkOps, run } from "@lenspack/engine";
+ 
+ import { SUPERSET_CAPABILITIES, supersetConnector } from "../src/connector";
++import { computeRefusalForSuperset } from "../src/query";
+ import { chartToWidget, packFromDatasets, queryContextOf, widgetToChart, type SupersetDataset } from "../src/index";
+ 
+ // A made-up dataset: stock movements by ward and day.
+@@ -100,6 +101,11 @@ describe("compute as Superset's own advanced analytics", () => {
+     expect(read({ metrics: ["handlers"], rolling_type: "sum", rolling_periods: 7, min_periods: 7 })).toMatchObject({ widget: null, reason: expect.stringMatching(/distinct count/) });
+   });
+ 
++  it("refuses to keep a comparison of groups with each other, which no Superset chart makes", () => {
++    const widget = { kind: "table", title: "t", pageSize: 10, query: { kind: "breakdown", dimension: "ward", measure: "dispatched", limit: 10, sort: "desc", compute: { steps: [{ op: "peers" }] } } } as const;
++    expect(computeRefusalForSuperset(widget as never, pack)).toMatch(/no chart that compares each group with the others/);
++  });
++
+   it("refuses at edit time what no Superset chart recomputes, and says what to do instead", () => {
+     const ratio = { title: "Share", kind: "table", pageSize: 10, query: { kind: "breakdown", dimension: "ward", measure: "dispatched", limit: 12, sort: "desc", compute: { steps: [{ op: "ratio", to: "received" }] } } };
+     expect(checkOps(add(ratio), pack, { capabilities: SUPERSET_CAPABILITIES })).toMatchObject({ ok: false, error: expect.stringMatching(/divides one metric by another.*give the answer in the chat, or save the series/) });
+diff --git a/packages/kernel/agent/src/answer.ts b/packages/kernel/agent/src/answer.ts
+index e1b1ce5..bedddd1 100644
+--- a/packages/kernel/agent/src/answer.ts
++++ b/packages/kernel/agent/src/answer.ts
+@@ -113,6 +113,9 @@ function statementOf(s: SourceCall): AnswerStatement {
+ const labelOf = (pack: Pack, key: string) => pack.measures.find((m) => m.key === key)?.label ?? pack.dimensions.find((d) => d.key === key)?.label ?? key.replace(/_/g, " ");
+ const GRAIN_LABEL: Record<string, string> = { hour: "Hour", day: "Day", week: "Week", month: "Month", quarter: "Quarter", year: "Year" };
+ 
++/** A group's verdict against its peers, for a table cell. */
++const PEER_WORDS = { high: "High", low: "Low", usual: "Usual", few: "Too few records", none: "No value" } as const;
++
+ /** The rows behind a query's answer as a table: its own columns, named by the pack's labels. */
+ export function answerTable(query: Query, data: WidgetData, pack: Pack): { columns: AnswerColumn[]; rows: AnswerCell[][]; total: number } {
+   const t = fullTable(query, data, pack);
+@@ -141,6 +144,10 @@ export function fullTable(query: Query, data: WidgetData, pack: Pack, label: (ke
+   columns.push({ key: "value", label: data.label ? data.label.charAt(0).toUpperCase() + data.label.slice(1) : label(query.measure), format: data.format, get: (r) => r.value });
+   for (const k of extra) columns.push({ key: k, label: label(k), format: data.measures?.find((m) => m.key === k)?.format, get: (r) => r.values?.[k] });
+   if (has((r) => r.share)) columns.push({ key: "share", label: "Share", format: "percent", get: (r) => r.share });
++  if (has((r) => r.peer)) {
++    columns.push({ key: "peer", label: "Against the others", get: (r) => (r.peer ? PEER_WORDS[r.peer.verdict] : undefined) });
++    columns.push({ key: "peer_score", label: "Distance from the middle", get: (r) => r.peer?.score });
++  }
+   const compare = query.kind === "value" ? data.compare : undefined;
+   if (compare || has((r) => r.compare)) {
+     columns.push({ key: "previous", label: "Previous period", format: data.format, get: (r) => (r.compare ?? compare)?.previous });
+diff --git a/packages/kernel/agent/src/args.ts b/packages/kernel/agent/src/args.ts
+index 209b6c8..b1ecd99 100644
+--- a/packages/kernel/agent/src/args.ts
++++ b/packages/kernel/agent/src/args.ts
+@@ -52,7 +52,7 @@ export const QUERY_SHAPE = {
+   label: str().describe("For points: optional dimension that names each point (shown on hover and in answers)"),
+   grain: oneOf(GRAINS, "").describe("For series: the time bucket (default day). With compute on a breakdown or value: the bucket the steps run over (day for a daily average)"),
+   compute: str().describe(
+-    'Optional steps computed after the source answers, in order, separated by commas: change or pct_change (each time bucket against the one before), rolling_mean 7 or rolling_sum 7 (a window of buckets), running_total, ratio <measure> (this measure over another; first), and to end a breakdown or value, one number per group from its buckets: mean, sum, min, max, median or last. E.g. "pct_change, mean" with grain day = the average day-on-day % change',
++    'Optional steps computed after the source answers, in order, separated by commas: change or pct_change (each time bucket against the one before), rolling_mean 7 or rolling_sum 7 (a window of buckets), running_total, ratio <measure> (this measure over another; first), and to end a breakdown or value, one number per group from its buckets: mean, sum, min, max, median or last. E.g. "pct_change, mean" with grain day = the average day-on-day % change. For "which stand out" or "outliers" end a breakdown with peers: each group against the others, marked high, low or usual ("peers n30" leaves out groups under 30 records)',
+   ),
+   time_last: str().describe('Rolling window back from now, like "30d", "12w", "6m" ("last 30 days" -> "30d", "last 10 weeks" -> "10w"); empty means all time. For a calendar period ("this month", "last week") use time_period'),
+   time_period: period.describe('Calendar period, weeks from Monday: "this_month" is to date, "last_month" the whole previous one. Not with time_last or time_from'),
+@@ -120,7 +120,7 @@ const SUMMARIES: Record<string, Extract<ComputeStep, { op: "over_time" }>["fn"]>
+   mean: "mean", avg: "mean", average: "mean", sum: "sum", total: "sum", min: "min", minimum: "min", lowest: "min", max: "max", maximum: "max", highest: "max", median: "median", last: "last", latest: "last",
+ };
+ const FN = (w: string) => (/^(sum|total)$/.test(w) ? "sum" : "mean") as "mean" | "sum";
+-const STEP_HELP = "write change, pct_change, rolling_mean 7, rolling_sum 7, running_total, ratio <measure>, or a summary to end with: mean, sum, min, max, median or last";
++const STEP_HELP = "write change, pct_change, rolling_mean 7, rolling_sum 7, running_total, ratio <measure>, a summary (mean, sum, min, max, median or last), or peers to end with";
+ 
+ // Steps arrive as one string in a small grammar, like filters, and become IR here.
+ function parseStep(raw: string): ComputeStep {
+@@ -134,6 +134,11 @@ function parseStep(raw: string): ComputeStep {
+   const summary = SUMMARIES[s.replace(/_(over_time|per_group)$/, "")];
+   if (summary) return { op: "over_time", fn: summary };
+   if ((m = /^(?:ratio|ratio_to|per|divided_by|divide_by|over)_([a-z][a-z0-9_]*?)(?:_(pct|percent))?$/.exec(s))) return { op: "ratio", to: m[1]!, ...(m[2] ? { percent: true } : {}) };
++  // peers, with its settings when they are not the defaults: "peers z3 n30 d0.1".
++  if ((m = /^(?:peers|vs_peers|compare_to_peers|outliers?)((?:_[znd]\d+(?:\.\d+)?)*)$/.exec(s))) {
++    const set = Object.fromEntries([...m[1]!.matchAll(/_([znd])(\d+(?:\.\d+)?)/g)].map((x) => [x[1]!, Number(x[2])])) as { z?: number; n?: number; d?: number };
++    return { op: "peers", ...(set.z !== undefined ? { threshold: set.z } : {}), ...(set.n !== undefined ? { minCount: set.n } : {}), ...(set.d !== undefined ? { minDiff: set.d } : {}) };
++  }
+   throw new Error(`Cannot read the step "${raw.trim()}": ${STEP_HELP}`);
+ }
+ 
+@@ -161,6 +166,8 @@ export function formatCompute(c: Compute | undefined): string {
+           return `ratio ${s.to}${s.percent ? " pct" : ""}`;
+         case "over_time":
+           return s.fn;
++        case "peers":
++          return ["peers", s.threshold !== undefined ? `z${s.threshold}` : "", s.minCount !== undefined ? `n${s.minCount}` : "", s.minDiff !== undefined ? `d${s.minDiff}` : ""].filter(Boolean).join(" ");
+       }
+     })
+     .join(", ");
+diff --git a/packages/kernel/agent/test/compute.test.ts b/packages/kernel/agent/test/compute.test.ts
+index 9e042a4..1a02747 100644
+--- a/packages/kernel/agent/test/compute.test.ts
++++ b/packages/kernel/agent/test/compute.test.ts
+@@ -190,6 +190,15 @@ describe("several measures in one computed question", () => {
+ });
+ 
+ describe("the compute string", () => {
++  it("reads and writes the comparison of groups with its settings", () => {
++    const steps = (t: string) => parseCompute(t, "breakdown", "day");
++    expect(steps("peers")).toEqual({ steps: [{ op: "peers" }] });
++    expect(steps("outliers")).toEqual({ steps: [{ op: "peers" }] });
++    const set = { grain: "day" as const, steps: [{ op: "over_time" as const, fn: "mean" as const }, { op: "peers" as const, threshold: 3, minCount: 30, minDiff: 0.1 }] };
++    expect(steps("mean, peers z3 n30 d0.1")).toEqual(set);
++    expect(formatCompute(set)).toBe("mean, peers z3 n30 d0.1");
++  });
++
+   it("reads the ways a model writes a step, and writes it back the one way", () => {
+     expect(parseCompute("pct change then avg", "breakdown", "day")).toEqual({ grain: "day", steps: [{ op: "change", percent: true }, { op: "over_time", fn: "mean" }] });
+     expect(parseCompute("7-day rolling average", "series", "day")).toEqual({ steps: [{ op: "rolling", fn: "mean", window: 7 }] });
+diff --git a/packages/kernel/core/src/compute.ts b/packages/kernel/core/src/compute.ts
+index 6c5edfc..40acec9 100644
+--- a/packages/kernel/core/src/compute.ts
++++ b/packages/kernel/core/src/compute.ts
+@@ -5,8 +5,16 @@ import { type Compute, type ComputeStep, type MeasuredQuery, type Problem, type
+ // may be added up. A board check and the engine both ask computeProblem, each
+ // passing what it knows of the measure (the catalogue's entry, or the pack's).
+ 
+-/** Steps that read the time buckets: everything but a ratio. */
+-export const overTime = (step: ComputeStep) => step.op !== "ratio";
++/** Steps that read the time buckets: everything but a ratio and a comparison of the groups. */
++export const overTime = (step: ComputeStep) => step.op !== "ratio" && step.op !== "peers";
++
++/** A query's comparison of its groups with each other, if it has one. */
++export type PeersStep = Extract<ComputeStep, { op: "peers" }>;
++export const peersOf = (query: Query): PeersStep | undefined => (measured(query) ? query.compute?.steps.find((s): s is PeersStep => s.op === "peers") : undefined);
++/** What an unset part of the peers step means. */
++export const PEERS_DEFAULTS = { threshold: 3.5, minCount: 1, minDiff: 0 } as const;
++/** The fewest groups that make a middle worth comparing with. */
++export const PEERS_MIN_GROUPS = 5;
+ 
+ /** The time buckets a query's steps run over: a series' own grain, or the one its compute names. */
+ export function computeGrain(query: MeasuredQuery): Grain | undefined {
+@@ -32,15 +40,21 @@ export function computeProblem(query: Query, measure?: Pick<CatalogueMeasure, "f
+   if (kind === "value" && query.compare) return { error: "A computed value has no previous-period comparison; for a change over time, use a series with the change step", hint: "change" };
+   if (query.measures?.length && kind === "series" && query.by)
+     return { error: `A split series draws one measure. Ask "${query.measure}" with these steps split by ${query.by}, and each further measure in a query of its own`, hint: "measures" };
++  const peers = steps.findIndex((s) => s.op === "peers");
++  if (peers >= 0) {
++    if (kind !== "breakdown") return { error: `Comparing groups with each other needs groups: ask a breakdown by the dimension to compare, not a ${kind}`, hint: "breakdown" };
++    if (query.by) return { error: "A comparison of groups with each other takes one dimension; drop the split, or filter to one value of it", hint: "peers" };
++    if (peers < steps.length - 1) return { error: "peers compares the finished numbers of the groups, so it is the last step", hint: "peers" };
++  }
+   for (const [i, s] of steps.entries()) {
+     if (s.op === "ratio" && i > 0) return { error: "A ratio comes first: it divides the two measures at the query's own grain, before any step over time", hint: "ratio" };
+-    if (s.op === "over_time" && i < steps.length - 1) return { error: `"${s.fn}" over time collapses the time buckets into one number, so it is the last step`, hint: s.fn };
++    if (s.op === "over_time" && i < steps.length - (peers >= 0 ? 2 : 1)) return { error: `"${s.fn}" over time collapses the time buckets into one number, so it is the last step (only peers may follow it)`, hint: s.fn };
+   }
+   const ratio = steps.find((s) => s.op === "ratio");
+   if (ratio) {
+     if (ratio.to === query.measure) return { error: `A ratio of "${query.measure}" to itself is always 1; name another measure` };
+   }
+-  const last = steps.at(-1)!;
++  const last = steps.filter((s) => s.op !== "peers").at(-1) ?? steps.at(-1)!;
+   if (kind === "series") {
+     if (last.op === "over_time")
+       return {
+@@ -54,7 +68,7 @@ export function computeProblem(query: Query, measure?: Pick<CatalogueMeasure, "f
+       return { error: `A ${kind} shows one number${kind === "breakdown" ? " per group" : ""}, so steps over time end with a summary of the buckets: mean, sum, min, max, median or last. For the buckets themselves, ask a series`, hint: "mean" };
+     if (kind === "breakdown" && query.by) return { error: "A breakdown with steps over time groups by one dimension; drop the split, or ask a series split by it", hint: "series" };
+   } else if (query.compute.grain) {
+-    return { error: "A ratio alone is computed per group, not per time bucket, so it takes no grain; drop the grain, or add a step over time" };
++    return { error: `${ratio ? "A ratio alone" : "peers alone"} is computed per group, not per time bucket, so it takes no grain; drop the grain, or add a step over time` };
+   }
+   return addingProblem(query, measure);
+ }
+@@ -154,6 +168,8 @@ export function describeCompute(query: MeasuredQuery): string {
+         return "running total";
+       case "over_time":
+         return `${s.fn} over ${grain ? `${grain}s` : "time"}`;
++      case "peers":
++        return `each ${query.kind === "breakdown" ? query.dimension : "group"} against the others`;
+     }
+   });
+   return ` → ${words.join(", then ")}`;
+diff --git a/packages/kernel/core/src/schema.ts b/packages/kernel/core/src/schema.ts
+index 06eb663..b853f65 100644
+--- a/packages/kernel/core/src/schema.ts
++++ b/packages/kernel/core/src/schema.ts
+@@ -64,7 +64,7 @@ const alsoMeasures = { measures: z.array(z.string()).min(1).max(11).optional() }
+ // The source still computes every measure; these only combine its aggregated
+ // answers: a change between consecutive time buckets, a rolling window, a
+ // running total, one measure over another, and a summary of the buckets per
+-// group. See docs/features/compute.md for what each does with zeros and gaps.
++// group, and each group against the others. See docs/features/compute.md for what each does with zeros and gaps.
+ export const COMPUTE_SUMMARIES = ["mean", "sum", "min", "max", "median", "last"] as const;
+ export const computeStepSchema = z.discriminatedUnion("op", [
+   // The measure over another measure, per group (and per time bucket), before any other step.
+@@ -76,6 +76,17 @@ export const computeStepSchema = z.discriminatedUnion("op", [
+   z.object({ op: z.literal("running_total") }),
+   // The time buckets of each group as one number. Always the last step.
+   z.object({ op: z.literal("over_time"), fn: z.enum(COMPUTE_SUMMARIES) }),
++  // Each group of a breakdown against the others: how far from the middle one, and whether that far is unusual.
++  // The value stays as it is; the row says "high", "low" or "usual". Always the very last step.
++  z.object({
++    op: z.literal("peers"),
++    // How many robust deviations from the middle count as unusual.
++    threshold: z.number().min(1).max(10).optional(),
++    // Groups with fewer records than this are not judged, nor counted among the peers.
++    minCount: z.number().int().min(1).max(1_000_000).optional(),
++    // The least difference from the middle that matters, in the value's own unit (0.1 is 10 points of a percentage).
++    minDiff: z.number().min(0.0001).optional(),
++  }),
+ ]);
+ export type ComputeStep = z.infer<typeof computeStepSchema>;
+ export const computeSchema = z.object({
+diff --git a/packages/kernel/engine/src/compute.ts b/packages/kernel/engine/src/compute.ts
+index 158587a..e57e517 100644
+--- a/packages/kernel/engine/src/compute.ts
++++ b/packages/kernel/engine/src/compute.ts
+@@ -1,8 +1,9 @@
+-import { type ComputeStep, type Grain, type MeasureNature as Nature, type MeasuredQuery, type Query, computeGrain, computeProblem, computedParts, furtherMeasureWords, grainWords, overTime } from "@lenspack/core";
++import { type ComputeStep, type Grain, type MeasureNature as Nature, type MeasuredQuery, type Query, computeGrain, computeProblem, computedParts, furtherMeasureWords, grainWords, overTime, peersOf } from "@lenspack/core";
+ import { type Pack, natureOf } from "@lenspack/pack";
+ 
+ import { bucketZone, localWallClock } from "./calendar";
+ import { type DataRow, type Format, MAX_SERIES, SERIES_ROWS, SPLIT_ROWS, type WidgetData, limitGroups, sortGroups, sortSeries } from "./data";
++import { againstPeers, peerRules } from "./peers";
+ import { ResolveError, type TimeWindow } from "./resolve";
+ 
+ // Arithmetic on aggregated answers. The source answers the query at its base
+@@ -16,7 +17,7 @@ export const COMPUTE_ROWS = SERIES_ROWS;
+ // Time buckets × groups the steps run over, gaps included.
+ const GRID_CELLS = 200_000;
+ 
+-const labelOf = (pack: Pack, key: string) => (pack.measures.find((m) => m.key === key)?.label ?? key.replace(/_/g, " ")).toLowerCase();
++const labelOf = (pack: Pack, key: string) => ((pack.measures.find((m) => m.key === key) ?? pack.dimensions.find((d) => d.key === key))?.label ?? key.replace(/_/g, " ")).toLowerCase();
+ 
+ /** The refusal for a compute that cannot be done on this pack, or null: core's rules, told the measure's nature. */
+ export function computeRefusal(query: Query, pack: Pack): ResolveError | null {
+@@ -176,7 +177,7 @@ const SPAN_VERB = { mean: "averaged over", sum: "added up over", min: "the lowes
+ function spanWords(span: Span, n: number, query: MeasuredQuery, pack: Pack, ranged: boolean): string {
+   const grain = computeGrain(query) ?? "day";
+   const { plural } = grainWords(grain);
+-  const last = query.compute!.steps.at(-1)!;
++  const last = query.compute!.steps.filter(overTime).at(-1)!;
+   const ratio = query.compute!.steps.find((s) => s.op === "ratio");
+   const what = ratio ? `${labelOf(pack, query.measure)} or ${labelOf(pack, ratio.to)}` : labelOf(pack, query.measure);
+   const verb = last.op === "over_time" ? SPAN_VERB[last.fn] : "over";
+@@ -268,7 +269,9 @@ const too = (what: string, grain: Grain | undefined) =>
+  * row limit, or holds too few buckets for a window.
+  */
+ export function applyCompute(query: MeasuredQuery, base: WidgetData, pack: Pack, own: TimeWindow | null, now: Date = new Date()): WidgetData {
+-  const steps = query.compute!.steps;
++  // The groups against each other come last, once every group has its number.
++  const peers = peersOf(query);
++  const steps = query.compute!.steps.filter((s) => s !== peers);
+   const grain = computeGrain(query);
+   const ratio = steps.find((s): s is Extract<ComputeStep, { op: "ratio" }> => s.op === "ratio");
+   const timed = steps.some(overTime) && !!grain;
+@@ -294,14 +297,22 @@ export function applyCompute(query: MeasuredQuery, base: WidgetData, pack: Pack,
+     ...(notes?.length || base.notes?.length ? { notes: [...(base.notes ?? []), ...(notes ?? [])] } : {}),
+   });
+ 
++  // A breakdown's groups, compared with each other when asked, then sorted and cut to its limit.
++  const groupsOut = (rows: DataRow[]): WidgetData => {
++    const shown = (r: DataRow[]) => limitGroups(sortGroups(r, query as Breakdown), query as Breakdown);
++    if (!peers) return out(shown(rows));
++    const p = againstPeers(rows, peers, { format: outFormat, dimension: query.kind === "breakdown" ? labelOf(pack, query.dimension) : "group", measure: query.measure });
++    return { ...out(shown(p.rows), p.notes), peers: p.summary };
++  };
++
+   if (!timed) {
+-    // A ratio alone: per row, as the source grouped it.
++    // A ratio, or the measure itself: per row, as the source grouped it.
+     if (base.truncated || (query.kind === "breakdown" ? base.rows.length >= SPLIT_ROWS : base.rows.length > COMPUTE_ROWS)) throw too(`every ${query.kind === "breakdown" ? query.dimension : "group"}`, grain);
+     const rows = base.rows.map((r): DataRow => {
+       const { values: _values, compare: _compare, ...rest } = r;
+       return { ...rest, value: first(r) };
+     });
+-    if (query.kind === "breakdown") return out(limitGroups(sortGroups(rows, query as Breakdown), query as Breakdown));
++    if (query.kind === "breakdown") return groupsOut(rows);
+     if (query.kind === "series") return topSeries(query, out, rows, base.rows);
+     return out(rows.slice(0, 1).map((r) => ({ ...r, group: query.measure })));
+   }
+@@ -356,7 +367,7 @@ export function applyCompute(query: MeasuredQuery, base: WidgetData, pack: Pack,
+   if (last.op === "over_time") {
+     const rows: DataRow[] = groups.map((g) => ({ group: g.key, value: summary(last.fn, g.values.slice(g.start)), count: g.counts.slice(lead).reduce((a, b) => a + b, 0) }));
+     if (query.kind === "value") return out([{ group: query.measure, value: rows[0]?.value ?? null, count: rows[0]?.count ?? 0 }]);
+-    return out(limitGroups(sortGroups(rows, query as Breakdown), query as Breakdown));
++    return groupsOut(rows);
+   }
+   // A series: each group's buckets from the first one still shown.
+   const split = query.kind === "series" && !!query.by;
+@@ -422,8 +433,11 @@ export function describeComputed(query: MeasuredQuery, pack: Pack): { label: str
+         name = s.fn === "sum" ? `${name}, added up over the ${plural}` : plain ? `${SUMMARY_WORD[s.fn]} ${adjective} ${name}` : `${SUMMARY_WORD[s.fn]} ${name}`;
+         if (gaps) rules.push(`${plural} without a value are skipped in the ${SUMMARY_WORD[s.fn] === "total" ? "total" : SUMMARY_WORD[s.fn]}`);
+         break;
++      case "peers":
++        rules.push(...peerRules(s, query.kind === "breakdown" ? labelOf(pack, query.dimension) : "group"));
++        break;
+     }
+-    if (s.op !== "ratio") plain = false;
++    if (overTime(s)) plain = false;
+   }
+   return { label: name, text: `${name}${rules.length ? `: ${rules.join("; ")}` : ""}` };
+ }
+diff --git a/packages/kernel/engine/src/data.ts b/packages/kernel/engine/src/data.ts
+index 9851b34..e2a06e6 100644
+--- a/packages/kernel/engine/src/data.ts
++++ b/packages/kernel/engine/src/data.ts
+@@ -20,10 +20,20 @@ export type DataRow = {
+   compare?: { previous: number | null; delta: number | null };
+   /** value over the whole population's value (a breakdown with share). */
+   share?: number | null;
++  /** This group against the others (a breakdown with the peers step): how far from the middle, and whether that is unusual. */
++  peer?: PeerMark;
+   /** The "(other)" row: the population outside the groups shown. */
+   other?: true;
+ };
+ 
++/**
++ * A group beside its peers. score: robust deviations from the middle group, negative below it; null when not judged.
++ * verdict: high or low when unusually far, usual when not, few when it has too few records to judge, none without a value.
++ */
++export type PeerMark = { score: number | null; verdict: "high" | "low" | "usual" | "few" | "none" };
++/** What the groups were compared with: the middle one's value, how many were judged, and how many stood out. */
++export type PeerSummary = { typical: number; judged: number; groups: number; high: number; low: number; threshold: number; minCount: number; minDiff: number };
++
+ export type Format = (typeof FORMATS)[number];
+ 
+ export type WidgetData = {
+@@ -47,6 +57,8 @@ export type WidgetData = {
+   computed?: string;
+   /** For steps over time: the buckets they ran over, the first and the last (named as the rows name them) and how many. */
+   window?: { from: string; to: string; buckets: number; grain: Grain };
++  /** For the peers step: what every group was compared with, the groups past the limit included. */
++  peers?: PeerSummary;
+   error?: string;
+   hint?: string;
+   /** Why the widget has no answer right now (a key it reads is unavailable), and where to fix it: drawn instead of an error. */
+diff --git a/packages/kernel/engine/src/describe.ts b/packages/kernel/engine/src/describe.ts
+index 15c3b77..a46294a 100644
+--- a/packages/kernel/engine/src/describe.ts
++++ b/packages/kernel/engine/src/describe.ts
+@@ -3,6 +3,7 @@ import { type Pack, type PackMeasure, type Where, maybeFragmentFor, natureOf } f
+ 
+ import { localDate } from "./calendar";
+ import type { WidgetData } from "./data";
++import { peerRules } from "./peers";
+ import { type Ctx, nowOf, timeWindowOf } from "./resolve";
+ 
+ // A query in plain words, for the "how this was worked out" line under a chat answer. Built from
+@@ -184,6 +185,8 @@ export function computeWords(query: MeasuredQuery, pack: Pack, o: DescribeOption
+         const empty = i === 0 ? (level ? `${grain}s with no records skipped, as they have no value` : `${grain}s that had no ${measureName} counted as 0`) : gaps ? `${grain}s without a value skipped` : "";
+         return `${then} ${verb} per ${grain}${over}${empty ? `, with ${empty}` : ""}.`;
+       }
++      case "peers":
++        return `${then} ${peerRules(s, query.kind === "breakdown" ? lower(labelOf(pack, query.dimension)) : "group").join("; ")}.`;
+     }
+   });
+ }
+diff --git a/packages/kernel/engine/src/index.ts b/packages/kernel/engine/src/index.ts
+index aace648..3124060 100644
+--- a/packages/kernel/engine/src/index.ts
++++ b/packages/kernel/engine/src/index.ts
+@@ -1,6 +1,7 @@
+ export * from "./resolve";
+ export * from "./data";
+ export * from "./compute";
++export * from "./peers";
+ export * from "./connector";
+ export * from "./run";
+ export * from "./levels";
+diff --git a/packages/kernel/engine/src/peers.ts b/packages/kernel/engine/src/peers.ts
+new file mode 100644
+index 0000000..5300b18
+--- /dev/null
++++ b/packages/kernel/engine/src/peers.ts
+@@ -0,0 +1,78 @@
++import { PEERS_DEFAULTS, PEERS_MIN_GROUPS, type PeersStep } from "@lenspack/core";
++
++import type { DataRow, Format, PeerSummary } from "./data";
++import { ResolveError } from "./resolve";
++
++// Each group of a breakdown against the others. The middle is the median and the spread the median distance from it,
++// so one extreme group moves neither: an average would be pulled towards the very group it should catch. Plain
++// arithmetic, no model: the same numbers always give the same verdicts (docs/features/compute.md).
++
++// What scales a median distance to a standard deviation on normally spread numbers, and an average distance likewise.
++const MAD_SCALE = 1.4826;
++const MEAN_SCALE = 1.2533;
++/** Groups a note names before it counts the rest. */
++const NAMED = 10;
++
++const median = (sorted: number[]) => {
++  const mid = sorted.length >> 1;
++  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
++};
++const ordered = (v: number[]) => [...v].sort((a, b) => a - b);
++
++/** A number in a note: a percentage as one, any other to four significant digits. */
++const said = (v: number, format: Format) => (format === "percent" ? `${Number((v * 100).toPrecision(4))}%` : Number(v.toPrecision(4)).toLocaleString("en"));
++
++const settings = (s: PeersStep) => ({ threshold: s.threshold ?? PEERS_DEFAULTS.threshold, minCount: s.minCount ?? PEERS_DEFAULTS.minCount, minDiff: s.minDiff ?? PEERS_DEFAULTS.minDiff });
++
++/** What the step does, in plain words, for the answer's rules. */
++export function peerRules(step: PeersStep, group: string): string[] {
++  const { threshold, minCount, minDiff } = settings(step);
++  return [
++    `each ${group} is compared with the middle one (the median), and stands out when it is ${threshold} or more typical distances away${minDiff ? ` and differs by at least ${minDiff}` : ""}`,
++    ...(minCount > 1 ? [`a ${group} with fewer than ${minCount} records is not judged`] : []),
++  ];
++}
++
++/**
++ * Every row marked against the others, and what they were compared with. Only groups with a value and enough records
++ * are judged, and only they set the middle. Refused when too few are left for a middle to mean anything.
++ */
++export function againstPeers(rows: DataRow[], step: PeersStep, o: { format: Format; dimension: string; measure: string }): { rows: DataRow[]; summary: PeerSummary; notes: string[] } {
++  const { threshold, minCount, minDiff } = settings(step);
++  const judged = (r: DataRow) => r.value !== null && r.count >= minCount;
++  const peers = rows.filter(judged);
++  if (peers.length < PEERS_MIN_GROUPS)
++    throw new ResolveError(
++      "NOT_SUPPORTED",
++      `Comparing groups with each other needs at least ${PEERS_MIN_GROUPS} with a value${minCount > 1 ? ` and ${minCount} records` : ""}, and this has ${peers.length}. Group by something finer, widen the filters or the time range, or ask without the comparison`,
++      o.measure,
++    );
++  const values = ordered(peers.map((r) => r.value!));
++  const typical = median(values);
++  // A rounding error in the last digits is no difference: equal rates divided differently must not stand out.
++  const noise = 1e-9 * Math.max(Math.abs(values[0]!), Math.abs(values.at(-1)!));
++  const from = (v: number) => (Math.abs(v - typical) <= noise ? 0 : v - typical);
++  const distances = ordered(values.map((v) => Math.abs(from(v))));
++  // More than half the groups on the same number leave no median distance; the average one still tells the rest apart.
++  const spread = median(distances) * MAD_SCALE || (distances.reduce((a, b) => a + b, 0) / distances.length) * MEAN_SCALE;
++  const marked = rows.map((r): DataRow => {
++    if (!judged(r)) return { ...r, peer: { score: null, verdict: r.value === null ? "none" : "few" } };
++    const diff = from(r.value!);
++    const score = spread ? diff / spread : 0;
++    const out = Math.abs(score) >= threshold && Math.abs(diff) >= minDiff;
++    return { ...r, peer: { score: Math.round(score * 100) / 100, verdict: out ? (diff > 0 ? "high" : "low") : "usual" } };
++  });
++  // Named in a note, furthest first, so one past the breakdown's limit is not lost.
++  const outliers = marked.filter((r) => r.peer!.verdict === "high" || r.peer!.verdict === "low").sort((a, b) => Math.abs(b.peer!.score!) - Math.abs(a.peer!.score!) || a.group.localeCompare(b.group));
++  const names = outliers.slice(0, NAMED).map((r) => `${r.group} (${r.peer!.verdict}, ${said(r.value!, o.format)})`);
++  const more = outliers.length - names.length;
++  const few = marked.filter((r) => r.peer!.verdict === "few").length;
++  const notes = [
++    outliers.length
++      ? `${outliers.length} of ${peers.length} stand out from the middle ${o.dimension}, ${said(typical, o.format)}: ${names.join(", ")}${more ? ` and ${more} more` : ""}`
++      : `none of ${peers.length} stands out from the middle ${o.dimension}, ${said(typical, o.format)}`,
++    ...(few ? [`${few} with fewer than ${minCount} records ${few === 1 ? "is" : "are"} not judged`] : []),
++  ];
++  const high = outliers.filter((r) => r.peer!.verdict === "high").length;
++  return { rows: marked, summary: { typical, judged: peers.length, groups: rows.length, high, low: outliers.length - high, threshold, minCount, minDiff }, notes };
++}
+diff --git a/packages/kernel/engine/src/run.ts b/packages/kernel/engine/src/run.ts
+index bb8eee2..e6b7ff4 100644
+--- a/packages/kernel/engine/src/run.ts
++++ b/packages/kernel/engine/src/run.ts
+@@ -234,6 +234,8 @@ async function runComputedMeasures(query: MeasuredQuery, opts: RunOptions): Prom
+     const byKey = new Map(d.rows.map((r) => [keyOf(r), r]));
+     return (r: DataRow) => (query.kind === "value" ? d.rows[0] : byKey.get(keyOf(r)));
+   };
++  const timed = query.compute!.steps.some(overTime);
++  const ratio = query.compute!.steps.find((s) => s.op === "ratio");
+   const fromBase = base ? lookup(base) : null;
+   const fromOthers = others.map(lookup);
+   const rows = main.rows.map((r): DataRow => {
+@@ -241,21 +243,22 @@ async function runComputedMeasures(query: MeasuredQuery, opts: RunOptions): Prom
+     if (plain && fromBase) {
+       // No records (no row, or a sum of nothing): 0 for a count or a sum, as the ratio counted it; no value otherwise.
+       const b = fromBase(r);
+-      values[query.measure] = b?.value ?? emptyIs(opts.pack, query.measure);
++      // Without a ratio or a step over time the row's own value is that figure already.
++      if (ratio || timed) values[query.measure] = b?.value ?? emptyIs(opts.pack, query.measure);
+       for (const k of plain.keys) values[k] = b?.values?.[k] ?? emptyIs(opts.pack, k);
+     }
+     stepped.forEach((s, i) => (values[s.key] = fromOthers[i]!(r)?.value ?? null));
+     return { ...r, values };
+   });
+-  const timed = query.compute!.steps.some(overTime);
+   const said: string[] = [];
+   if (plain) {
+-    const ratio = query.compute!.steps.find((s) => s.op === "ratio")!;
+-    const extra = plain.keys.filter((k) => k !== ratio.to);
++    const extra = plain.keys.filter((k) => k !== ratio?.to);
+     said.push(
+       timed
+         ? `values: ${[query.measure, ...plain.keys].join(", ")} are plain figures over the whole time range, before any step`
+-        : `values: ${query.measure} and ${ratio.to} are the two figures the ratio divides${extra.length ? `; ${extra.join(", ")}: plain figures over the same groups and time range` : ""}`,
++        : !ratio
++          ? `values: ${extra.join(", ")}: plain figures over the same groups and time range`
++          : `values: ${query.measure} and ${ratio.to} are the two figures the ratio divides${extra.length ? `; ${extra.join(", ")}: plain figures over the same groups and time range` : ""}`,
+     );
+   }
+   stepped.forEach((s, i) => said.push(`values: ${s.key} is ${others[i]!.computed ?? "computed with the same steps"}`));
+diff --git a/packages/kernel/engine/test/peers.test.ts b/packages/kernel/engine/test/peers.test.ts
+new file mode 100644
+index 0000000..f966afe
+--- /dev/null
++++ b/packages/kernel/engine/test/peers.test.ts
+@@ -0,0 +1,140 @@
++import type { Query } from "@lenspack/core";
++import { parsePack } from "@lenspack/pack";
++import { describe, expect, it } from "vitest";
++
++import { type Connector, type Row, SQL_CAPABILITIES, check, describeQuery, explain, run, shapeBound } from "../src";
++
++// The peers step: each group of a breakdown against the others, by the median and the median distance from it. A stub
++// answers the base query from canned rows, so every verdict here can be checked by hand.
++
++const pack = parsePack({
++  pack: "stock",
++  version: 1,
++  entities: { movement: { source: "movement", time: "at" } },
++  dimensions: [
++    { key: "ward", entity: "movement", field: "ward", label: "Ward" },
++    { key: "item", entity: "movement", field: "item" },
++  ],
++  measures: [
++    { key: "lost_rate", entity: "movement", agg: "avg", field: "lost", format: "percent", label: "Lost rate" },
++    { key: "lost", entity: "movement", agg: "sum", field: "lost" },
++    { key: "moved", entity: "movement", agg: "sum", field: "qty" },
++  ],
++});
++const ctx = { now: new Date("2026-09-10T00:00:00Z") };
++
++function stub(answers: (q: Query) => Row[]): Connector & { seen: Query[] } {
++  const seen: Query[] = [];
++  return {
++    kind: "stub",
++    capabilities: SQL_CAPABILITIES,
++    seen,
++    compile: (bound) => ({ text: JSON.stringify(bound.query), native: bound.query, bound }),
++    async execute(plan) {
++      seen.push(plan.native as Query);
++      return shapeBound(answers(plan.native as Query), plan.bound);
++    },
++  };
++}
++const rows = (values: Record<string, number | null>, n: Record<string, number> = {}): Row[] => Object.entries(values).map(([group, value]) => ({ group, value, n: n[group] ?? 100 }));
++type Peers = { op: "peers"; threshold?: number; minCount?: number; minDiff?: number };
++const ask = (step: Partial<Peers> = {}, more: object = {}): Query => ({ kind: "breakdown", dimension: "ward", measure: "lost_rate", limit: 20, sort: "desc", compute: { steps: [{ op: "peers", ...step }] }, ...more }) as Query;
++const verdicts = (d: { rows: { group: string; peer?: { verdict: string } }[] }) => Object.fromEntries(d.rows.map((r) => [r.group, r.peer?.verdict]));
++
++// Middle 0.10; distances 0, .01, .01, .02, .02, .5, .1: their middle is .02, times 1.4826 = .029652.
++const WARDS = { a: 0.1, b: 0.09, c: 0.11, d: 0.08, e: 0.12, f: 0.6, g: 0.0 };
++
++describe("peers", () => {
++  it("marks the groups far from the middle, keeps every value, and says what they were compared with", async () => {
++    const d = await run(ask(), { pack, connector: stub(() => rows(WARDS)), ctx });
++    expect(d.error).toBeUndefined();
++    expect(verdicts(d)).toEqual({ f: "high", e: "usual", c: "usual", a: "usual", b: "usual", d: "usual", g: "usual" });
++    expect(d.rows.map((r) => r.value)).toEqual([0.6, 0.12, 0.11, 0.1, 0.09, 0.08, 0]);
++    // (0.6 - 0.1) / 0.029652 and (0 - 0.1) / 0.029652.
++    expect(d.rows[0]!.peer!.score).toBe(16.86);
++    expect(d.rows.at(-1)!.peer!.score).toBe(-3.37);
++    expect(d.format).toBe("percent");
++    expect(d.peers).toEqual({ typical: 0.1, judged: 7, groups: 7, high: 1, low: 0, threshold: 3.5, minCount: 1, minDiff: 0 });
++    expect(d.notes).toEqual(["1 of 7 stand out from the middle ward, 10%: f (high, 60%)"]);
++    expect(d.computed).toBe("lost rate: each ward is compared with the middle one (the median), and stands out when it is 3.5 or more typical distances away");
++  });
++
++  it("takes its own threshold and least difference", async () => {
++    const at = async (s: Partial<Peers>) => verdicts(await run(ask(s), { pack, connector: stub(() => rows(WARDS)), ctx }));
++    expect((await at({ threshold: 3 })).g).toBe("low");
++    // Far by the spread, but by 10 points: less than the 20 that matter here.
++    expect(await at({ threshold: 3, minDiff: 0.2 })).toMatchObject({ g: "usual", f: "high" });
++  });
++
++  it("does not judge a group with too few records, nor let it move the middle", async () => {
++    const d = await run(ask({ minCount: 30 }), { pack, connector: stub(() => rows({ ...WARDS, tiny: 1, none: null }, { tiny: 2, none: 0 })), ctx });
++    expect(verdicts(d)).toMatchObject({ tiny: "few", none: "none", f: "high" });
++    expect(d.rows.find((r) => r.group === "tiny")!.peer!.score).toBeNull();
++    expect(d.peers).toMatchObject({ typical: 0.1, judged: 7, groups: 9 });
++    expect(d.notes).toContain("1 with fewer than 30 records is not judged");
++  });
++
++  it("compares every group, not only those shown, and names an outlier past the limit", async () => {
++    const c = stub(() => rows({ ...WARDS, g: -2 }));
++    const d = await run(ask({}, { limit: 2 }), { pack, connector: c, ctx });
++    expect(d.rows.map((r) => r.group)).toEqual(["f", "e"]);
++    expect(d.peers).toMatchObject({ judged: 7, high: 1, low: 1 });
++    expect(d.notes![0]).toContain("g (low, -200%)");
++    expect((c.seen[0] as { limit: number }).limit).toBeGreaterThan(1000);
++  });
++
++  it("tells one apart when most groups are the same, and nobody when all are, rounding errors included", async () => {
++    const most = await run(ask(), { pack, connector: stub(() => rows({ a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0.3 })), ctx });
++    expect(verdicts(most)).toMatchObject({ a: "usual", g: "high" });
++    const all = await run(ask(), { pack, connector: stub(() => rows({ a: 0.3, b: 0.3, c: 0.1 * 3, d: 0.3, e: 0.1 + 0.2, f: 0.3 })), ctx });
++    expect(new Set(Object.values(verdicts(all)))).toEqual(new Set(["usual"]));
++    expect(all.notes).toEqual(["none of 6 stands out from the middle ward, 30%"]);
++  });
++
++  it("refuses to compare too few groups, with what would work", async () => {
++    const d = await run(ask({ minCount: 30 }), { pack, connector: stub(() => rows({ a: 1, b: 2, c: 3, d: 4, e: 5 }, { e: 3 })), ctx });
++    expect(d.error).toBe("Comparing groups with each other needs at least 5 with a value and 30 records, and this has 4. Group by something finer, widen the filters or the time range, or ask without the comparison");
++    expect(d.rows).toEqual([]);
++  });
++
++  it("follows a ratio or a summary over time", async () => {
++    const ratio = ask({}, { measure: "lost", compute: { steps: [{ op: "ratio", to: "moved" }, { op: "peers" }] } });
++    const lost = { a: 10, b: 9, c: 11, d: 8, e: 12, f: 60 };
++    const d = await run(ratio, { pack, connector: stub((q) => rows((q as { measure: string }).measure === "lost" ? lost : { a: 100, b: 100, c: 100, d: 100, e: 100, f: 100 })), ctx });
++    expect(d.rows[0]).toMatchObject({ group: "f", value: 0.6, peer: { verdict: "high" } });
++    const daily = ask({}, { measure: "lost", compute: { grain: "day", steps: [{ op: "over_time", fn: "mean" }, { op: "peers" }] } });
++    const days = await run(daily, { pack, connector: stub(() => Object.entries(lost).flatMap(([series, v]) => ["2026-09-01", "2026-09-02"].map((bucket) => ({ bucket, series, value: v, n: 50 })))), ctx });
++    expect(days.rows[0]).toMatchObject({ group: "f", value: 60, peer: { verdict: "high" } });
++    expect(days.computed).toContain("averaged over 2 days");
++  });
++
++  it("gives another measure beside it as a plain figure", async () => {
++    const d = await run(ask({}, { measures: ["moved"] }), { pack, connector: stub((q) => rows((q as { measure: string }).measure === "moved" ? { f: 7 } : WARDS)), ctx });
++    expect(d.error).toBeUndefined();
++    expect(d.rows[0]).toMatchObject({ group: "f", value: 0.6, values: { moved: 7 }, peer: { verdict: "high" } });
++    expect(d.notes!.join("\n")).toContain("values: moved: plain figures over the same groups and time range");
++  });
++
++  it("is refused where there are no groups to compare", () => {
++    const refused = (q: object) => {
++      try {
++        check(q as Query, pack, { ctx });
++        return "ok";
++      } catch (e) {
++        return (e as Error).message;
++      }
++    };
++    const steps = [{ op: "peers" }];
++    expect(refused({ kind: "value", measure: "lost", compute: { steps } })).toMatch(/ask a breakdown by the dimension to compare, not a value/);
++    expect(refused({ kind: "series", grain: "day", measure: "lost", compute: { steps } })).toMatch(/not a series/);
++    expect(refused(ask({}, { by: "item" }))).toMatch(/takes one dimension/);
++    expect(refused(ask({}, { compute: { steps: [{ op: "peers" }, { op: "over_time", fn: "mean" }], grain: "day" } }))).toMatch(/it is the last step/);
++    expect(refused(ask({}, { compute: { steps, grain: "day" } }))).toMatch(/peers alone is computed per group, not per time bucket/);
++    expect(refused(ask())).toBe("ok");
++  });
++
++  it("is explained in words, before and after it runs", async () => {
++    expect((await explain(ask({ minCount: 30 }), { pack, connector: stub(() => []), ctx })).text).toMatch(/computed after the source answers: lost rate: each ward is compared with the middle one.*fewer than 30 records is not judged/);
++    expect(describeQuery(ask({ minDiff: 0.1 }), pack, ctx)).toContain("Then each ward is compared with the middle one (the median), and stands out when it is 3.5 or more typical distances away and differs by at least 0.1.");
++  });
++});

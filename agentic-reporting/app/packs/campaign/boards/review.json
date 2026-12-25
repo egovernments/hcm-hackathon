@@ -1,0 +1,306 @@
+{
+ "title": "Campaign review",
+ "ops": [
+  {
+   "op": "add_widget",
+   "id": "about",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 3
+   },
+   "widget": {
+    "kind": "text",
+    "title": "How to read this",
+    "body": "Both campaigns are over, so these are final figures. **Target achievement** = treated / target. **Net coverage** = nets given / target nets. **Drop-off** = of the children treated in cycle 1, the share not treated later. All data here is made up."
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "smc",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "SMC 2026: target achievement, all cycles",
+    "query": {
+     "kind": "value",
+     "measure": "target_achievement",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "smc_full",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "SMC 2026: children treated in all three cycles",
+    "query": {
+     "kind": "value",
+     "measure": "full_course_rate"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "no_target",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "SMC 2026: treated where there is no target (not in the percentage)",
+    "query": {
+     "kind": "value",
+     "measure": "treated_without_target",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "drop",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "SMC 2026: drop-off, cycle 1 to 3",
+    "query": {
+     "kind": "value",
+     "measure": "dropoff_1_to_3"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "itn",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Bed nets 2026: net coverage",
+    "query": {
+     "kind": "value",
+     "measure": "net_coverage",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "Bed nets 2026"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "cycles",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "SMC target achievement, cycle by cycle",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "state",
+     "measure": "target_achievement",
+     "by": "cycle",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      }
+     ],
+     "sortBy": "group",
+     "sort": "asc"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "doses",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "SMC children, by cycles treated in",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "doses",
+     "measure": "children_enrolled",
+     "limit": 5,
+     "sortBy": "group",
+     "sort": "asc"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "change",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 9
+   },
+   "widget": {
+    "kind": "table",
+    "title": "SMC: which areas gained or lost between cycles",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "lga",
+     "measure": "achievement_change",
+     "measures": [
+      "achievement_cycle_1",
+      "achievement_cycle_2",
+      "achievement_cycle_3",
+      "treated_without_target",
+      "target_without_records",
+      "dropoff_1_to_3"
+     ],
+     "sort": "asc",
+     "limit": 20,
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      }
+     ]
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "itn_lga",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 6
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Bed nets: final coverage by district",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "lga",
+     "measure": "net_coverage",
+     "measures": [
+      "target_nets",
+      "nets_distributed",
+      "nets_without_target",
+      "target_nets_without_records",
+      "household_coverage",
+      "people_coverage"
+     ],
+     "sort": "asc",
+     "limit": 20,
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "Bed nets 2026"
+      }
+     ]
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "lessons",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 10
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Lessons by area: what went wrong, and where",
+    "query": {
+     "kind": "rows",
+     "entity": "issues",
+     "columns": [
+      "issue_where",
+      "issue_when",
+      "issue_known_day",
+      "issue_theme",
+      "issue_priority",
+      "issue_finding_own",
+      "issue_next_step"
+     ],
+     "limit": 100,
+     "orderBy": {
+      "key": "issue_priority",
+      "dir": "asc"
+     }
+    },
+    "pageSize": 15
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "version",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 2
+   },
+   "widget": {
+    "kind": "text",
+    "title": "About the data",
+    "body": "Made-up data, **version demo-1**, frozen for the demo."
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_state",
+    "type": "select",
+    "label": "State or county",
+    "field": "state",
+    "applies": [
+     "*"
+    ]
+   }
+  }
+ ]
+}

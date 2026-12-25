@@ -1,0 +1,15 @@
+/* The completed-campaigns part. Every class starts with cc-; colours, type and .status come from ui/shared/tokens.css. */
+.cc-card{display:grid;gap:var(--space-4);padding:var(--space-5);margin:0 0 var(--space-5);background:var(--surface);border-radius:var(--radius-panel);box-shadow:var(--shadow-panel)}
+.cc-card>*,.cc-text>*{margin:0;max-width:none}
+.cc-text{display:grid;gap:var(--space-4);align-content:start}
+@media(min-width:60rem){.cc-two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-5) var(--space-7)}}
+.cc-card h2{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);align-items:center;font:700 var(--text-lg)/1.25 var(--font-head);color:var(--heading,var(--text))}
+.cc-type{font:400 var(--text-sm)/1.4 var(--font-sans);color:var(--text-2)}
+.cc-result{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-3);align-items:center;font-size:var(--text-base);line-height:1.5}
+.cc-card dl{display:flex;flex-wrap:wrap;gap:var(--space-3) var(--space-6)}
+.cc-card dt{font-size:var(--text-sm);color:var(--text-muted)}.cc-card dd{margin:0}
+.cc-button{justify-self:start;margin-top:var(--space-2)!important;display:inline-flex;align-items:center;justify-content:center;min-height:max(var(--control-h),2.75rem);padding:0 var(--space-5);font-weight:500;text-decoration:none;background:var(--primary);color:var(--primary-text);border-radius:var(--radius-control)}
+.cc-button:hover{background:var(--primary-hover)}
+.cc-empty{padding:var(--space-5);background:var(--surface);border-radius:var(--radius-panel)}
+@media(max-width:640px){.cc-card{padding:var(--space-4);gap:var(--space-3);margin-bottom:var(--space-4)}.cc-button{justify-self:stretch}}
+completed-campaigns>.cc-two{grid-template-rows:auto}

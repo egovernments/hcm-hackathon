@@ -1,0 +1,228 @@
+{
+  "synthetic": true,
+  "synthetic_words": "Made-up data for a demonstration, not real results",
+  "synthetic_short": "Made-up data",
+  "source_name": "the campaign reporting data service",
+  "bands": {
+    "low_below": 0.7,
+    "high_from": 0.95,
+    "low_activity_under": 10,
+    "coverage_measure": "(?i)^(?!.*(change|treatment)).*(coverage|achievement)",
+    "note": "Used only when the data does not state its own limits. LOW and HIGH limits are read from the data's status field at run time (policy.limits)."
+  },
+  "internal_measure": "(?i)duplicate_|^duplicates?$|^missing_|_manual$|_scanned$|_no_code$|scan_rate|on_file|^age_(zero|over)|issue_rate|with_issue|quality|net_code_entry",
+  "place_dimension": "(?i)area|locality|ward|city|facility|district|lga|county|state|community|boundary|region|settlement|village|distribution_point|warehouse",
+  "made_up_data": ["http://127.0.0.1:8535", "http://127.0.0.1:8534"],
+  "made_up_note": "Partner versions are made only from these data services. Any other one is taken for real data and refused, until one rule from 8535 says what partners may not get. A test copy of the made-up data can be named with EXPORT_MADE_UP_DATA.",
+  "made_up_line": "(?i)^(made-up data|données fictives)",
+  "finished": {"text": 4000, "text_total": 300000, "blocks": 80, "charts": 20, "chart_rows": 120, "table_rows": 500, "table_rows_total": 1500, "table_columns": 12},
+  "limits": {
+    "render_seconds": 45,
+    "concurrent": 2,
+    "queue": 6,
+    "body_kb": 512,
+    "sections": 40,
+    "output_mb": 25,
+    "memory_mb": 900,
+    "doc_rows": 500,
+    "sheet_rows": 50000,
+    "fetch_mb": 25
+  },
+  "not_for_partners_dimension": "(?i)^distributor|^team$|^visit_id$|^duplicate$|quality|net_code_entry",
+  "no_total_dimension": "(?i)^campaign(_type)?$|^cycle$|^stock_l(evel|eg)$|_level$",
+  "no_total_hint": "(?i)more than once|choose one|never as a total|never add",
+  "small_counts": {
+    "note": "Partner files only. Matches services/share (partnerSmallestCount 10, 'Under 10', 'Too few to show').",
+    "least_range": 4,
+    "not_people": "(?i)^target|^balance_|^stock_|^day_(received|issued|used|returned)$|^closing_stock$|^facilit(y|ies)(_low|_out_of_stock)?$|^projects$|^movements$|^areas_flagged$|^checks_flagged$",
+    "not_people_rows": "(?i)^facility_cycles$|^stock_|^projects$",
+    "person_lists": "(?i)^(children|households|members|individuals|beneficiaries|tasks|resources|side_effects|referrals|addresses|quality_issues|area_households|complaints|attendance)$",
+    "average_parts": {
+      "missed_rate": [
+        "households_missed",
+        "households_enrolled"
+      ],
+      "success_rate": [
+        "treated",
+        "tasks"
+      ],
+      "refusal_rate": [
+        "refused",
+        "tasks"
+      ],
+      "closed_household_rate": [
+        "house_closed",
+        "tasks"
+      ]
+    },
+    "same": {
+      "facility_records": "records",
+      "facility_treated": "treated",
+      "tasks": "records",
+      "itn_households_visited": "households_visited"
+    },
+    "same_by": {
+      "outcome": {
+        "of": "records",
+        "is": {
+          "Treated": "treated",
+          "Absent": "absent",
+          "Refused": "refused",
+          "Ineligible": "ineligible",
+          "Referred": "referred",
+          "Died": "died",
+          "Migrated": "migrated",
+          "House closed": "house_closed",
+          "No stock": "no_stock",
+          "Vomited or failed": "failed"
+        },
+        "is_not": {
+          "Treated": "not_treated"
+        }
+      }
+    },
+    "sums": [
+      [
+        "records",
+        "treated",
+        "not_treated"
+      ],
+      [
+        "not_treated",
+        "absent",
+        "refused",
+        "ineligible",
+        "referred",
+        "died",
+        "migrated",
+        "house_closed",
+        "no_stock",
+        "failed"
+      ],
+      [
+        "treated",
+        "spaq1",
+        "spaq2"
+      ]
+    ],
+    "seconds": 20,
+    "twins": {
+      "nets_in_coverage": "nets_distributed",
+      "households_in_coverage": "itn_households_visited",
+      "people_in_coverage": "people_covered"
+    }
+  },
+  "campaign_dimension": "(?i)^(area_)?campaign$",
+  "past_campaign": true,
+  "past_words": "Past campaign",
+  "map_place": "(?i)facility|ward|lga|district|county|state|city|communit|locality|area|place",
+  "map_note": "map_place is the same rule as ui/studio/server/server.mjs byPlace: positions are only shown grouped by place.",
+  "public_points": "(?i)^facilit",
+  "flagged_points": "(?i)anomal|flagged",
+  "home_note": "A table with positions is treated as homes unless its name says it holds health facilities, or spots flagged for a check.",
+  "squares": {
+    "degrees": [
+      0.01,
+      0.02,
+      0.05,
+      0.1,
+      0.25,
+      0.5
+    ],
+    "least": 5,
+    "note": "Same squares as ui/atlas/server.mjs pins(): the finest that keep 90% of positions."
+  },
+  "place_order": [
+    "lga",
+    "ward",
+    "facility"
+  ],
+  "place_nouns": {"state": {"(?i)^smc": "state", "(?i)bed.?net|itn": "county"}},
+  "past_measure": "(?i)^past_",
+  "no_target_measure": "(?i)(no|without|outside|untargeted)_?target",
+  "time_zones": {
+    "default": "Africa/Lagos",
+    "SMC 2026": "Africa/Lagos",
+    "Bed nets 2026": "Africa/Monrovia",
+    "note": "By campaign name, the same as the campaigns in services/share/seed.mjs. The reporting data has no time zone of its own."
+  },
+  "place_words": {
+    "lga": [
+      "district",
+      "LGA",
+      "local government area"
+    ],
+    "ward": [
+      "ward"
+    ],
+    "facility": [
+      "facility",
+      "health facility"
+    ]
+  },
+  "definitions": {
+    "target_achievement": "treated_in_coverage / target",
+    "population_coverage": "records_in_coverage / target",
+    "treatment_coverage": "treated / records",
+    "target_gap": "target - treated_in_coverage",
+    "not_treated": {
+      "agg": "sum"
+    },
+    "net_coverage": "nets_in_coverage / target_nets",
+    "household_coverage": "households_in_coverage / target_households",
+    "people_coverage": "people_in_coverage / target_people",
+    "achievement_cycle_1": "treated_in_coverage_cycle_1 / target_cycle_1",
+    "achievement_cycle_2": "treated_in_coverage_cycle_2 / target_cycle_2",
+    "achievement_cycle_3": "treated_in_coverage_cycle_3 / target_cycle_3",
+    "achievement_change": "achievement_cycle_3 - achievement_cycle_1",
+    "coverage_of_day_target": "treated_in_coverage / target",
+    "coverage_of_whole_target_so_far": "treated_so_far_in_coverage / target_whole",
+    "net_coverage_of_whole_target_so_far": "nets_so_far_in_coverage / target_nets_whole",
+    "full_course_rate": "children_all_cycles / children_enrolled",
+    "dropoff_1_to_2": "children_lost_after_1 / children_cycle_1",
+    "dropoff_2_to_3": "children_lost_after_2 / children_cycle_2",
+    "dropoff_1_to_3": "children_lost_1_to_3 / children_cycle_1",
+    "missed_rate": {
+      "agg": "avg"
+    },
+    "success_rate": {
+      "agg": "avg"
+    },
+    "refusal_rate": {
+      "agg": "avg"
+    },
+    "closed_household_rate": {
+      "agg": "avg"
+    },
+    "household_size": {
+      "agg": "avg"
+    },
+    "large_household_rate": {
+      "agg": "avg"
+    },
+    "delivered_rate": {
+      "agg": "avg"
+    },
+    "facility_coverage_median": {
+      "agg": "median"
+    },
+    "target_achievement_once": "treated_once_in_coverage / target",
+    "net_scan_rate": "nets_scanned / nets_distributed",
+    "record_issue_rate": "records_with_issue / records",
+    "duplicate_rate": "duplicates / records",
+    "sync_rate": "days_synced / sync_days_due",
+    "synced_by_end_of_day": "days_synced / sync_days_due",
+    "synced_by_17": "days_synced_by_17 / sync_days_due",
+    "followed_share": "records_followed / records_checked",
+    "too_fast_share": "records_too_fast / records_checked",
+    "outside_hours_share": "records_outside_hours / records_checked",
+    "near_5_share": "records_near_5 / records_checked",
+    "near_10_share": "records_near_10 / records_checked",
+    "accountability_rate": "distributor_accounted / distributor_received",
+    "coverage_where_started": "treated_where_started / target_where_started",
+    "past_coverage": "past_nets / past_target_nets",
+    "past_coverage_so_far": "past_nets_so_far / past_target_nets_whole"
+  },
+  "last_measure": "tasks",
+  "campaign_field": "campaign"
+}

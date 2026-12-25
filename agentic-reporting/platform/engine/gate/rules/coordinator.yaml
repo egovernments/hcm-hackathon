@@ -1,0 +1,10 @@
+# When several agents report on the same place in the same hour, the coordinator joins what they found into one message.
+- id: join-findings
+  title: An agent has finished a finding
+  matter: findings
+  when: { type: agent.answered }
+  check:
+    - { fact: findings.left, for: event.place, is: ">", value: 0 }
+  handle: coordinator
+  actions:
+    - { do: message.staff, to: agent.reports_to, level: act }

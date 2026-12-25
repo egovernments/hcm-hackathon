@@ -1,0 +1,17 @@
+/* Schedules and Inbox */
+.sd p > a { color: var(--link); } .sd a.btn { text-decoration: none; } .sd a.btn.quiet { color: var(--text); }
+.sd { display: grid; gap: var(--space-5); max-width: 1180px; width: 100%; }
+.sd > * { min-width: 0; } .sd h1, .sd h2, .sd h3, .sd p { margin: 0; } .sd section { display: grid; gap: var(--space-3); min-width: 0; }
+.sd-head { display: grid; gap: var(--space-2); } .sd-head h1 { overflow-wrap: anywhere; }
+.sd-quiet, .sd time { color: var(--text-muted); font-size: var(--text-sm); }
+.sd-list, .sd-mails, .sd-files, .sd-runs { list-style: none; margin: 0; padding: 0; background: var(--surface); }
+.sd-list > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); gap: var(--space-3) var(--space-5); padding: var(--space-4); }
+.sd-list > li + li, .sd-mails > li + li, .sd-files > li + li { border-top: 1px solid var(--border); }
+.sd-what, .sd-state { display: grid; gap: var(--space-1); align-content: start; overflow-wrap: anywhere; } .sd-state { font-size: var(--text-sm); } .sd-on { color: var(--ok-text); }
+.sd-wide, .sd-list .sd-do { grid-column: 1 / -1; } .sd-do { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.sd-runs { display: grid; gap: var(--space-3); padding: var(--space-3) 0; } .sd-runs ul { margin: var(--space-1) 0 0; padding-left: 1.2rem; font-size: var(--text-sm); }
+.sd-mails a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-4); padding: var(--space-3) var(--space-4); min-height: 44px; color: var(--text); text-decoration: none; } .sd-mails a:hover { background: var(--surface-2); }
+.sd-subject { overflow-wrap: anywhere; } .sd-mails .new .sd-from, .sd-mails .new .sd-subject { font-weight: 700; } .sd-mails .new { box-shadow: inset 4px 0 0 var(--primary); }
+.sd-files > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); overflow-wrap: anywhere; }
+.sd-page { width: 100%; border: 1px solid var(--border); background: #fff; } .sd pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--surface); padding: var(--space-4); margin: 0; }
+@media (max-width: 700px) { .sd-list > li { grid-template-columns: minmax(0, 1fr); } .sd .btn.small { min-height: 44px; } }

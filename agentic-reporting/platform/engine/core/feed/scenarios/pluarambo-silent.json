@@ -1,0 +1,9 @@
+{
+  "scenario": 1,
+  "title": "A ward falls silent",
+  "about": "Added for the demo, for the prepared data of SMC 2026. The campaign data itself stays as it is: while this is switched on (ENGINE_SCENARIO=pluarambo-silent), what the ward sent in this time is left out. The last sync up is then on 3 July at 17:00 in Lagos.",
+  "place": "Zemebodor/Kelodor/Pluarambo",
+  "from": "2026-07-03T17:30:00.000Z",
+  "to": "2026-07-06T23:00:00.000Z",
+  "leave_out": ["sync.up", "visit.recorded_batch", "delivery.recorded_batch", "refusal.reported", "stock.received", "stock.level"]
+}

@@ -1,0 +1,6 @@
+# Mistakes only, no style. B020 and B023 stay out: every place they name uses its small function at once, inside the same loop.
+target-version = "py312"
+[lint]
+select = ["E9", "F", "B006", "B011", "B015", "B018", "PLE", "PLR0133", "RUF034", "SIM223"]
+[lint.per-file-ignores]
+"__init__.py" = ["F401"]

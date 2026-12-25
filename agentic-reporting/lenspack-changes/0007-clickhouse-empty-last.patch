@@ -1,0 +1,457 @@
+diff --git a/packages/sources/sql/src/executors/clickhouse.ts b/packages/sources/sql/src/executors/clickhouse.ts
+index 100c57c..bd1d453 100644
+--- a/packages/sources/sql/src/executors/clickhouse.ts
++++ b/packages/sources/sql/src/executors/clickhouse.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026: a lost connection is told apart from a failed question.
+ import type { SourceSchema } from "@lenspack/engine";
+ 
+ import { type Executor, type ExecutorOptions, type Row, type Writer, DEFAULT_MAX_ROWS, capRows, collectSchema, timeoutOf } from "../executor";
+@@ -49,12 +50,19 @@ export function clickhouseTarget(url: string): Target {
+ 
+ async function post(target: Target, sql: string, settings: Record<string, string>, timeoutMs: number): Promise<string> {
+   const qs = new URLSearchParams({ database: target.database, ...settings });
+-  const res = await fetch(`${target.base}/?${qs}`, { method: "POST", body: sql, headers: target.headers, signal: AbortSignal.timeout(timeoutMs) });
+-  const text = await res.text();
++  const res = await fetch(`${target.base}/?${qs}`, { method: "POST", body: sql, headers: target.headers, signal: AbortSignal.timeout(timeoutMs) }).catch(lost);
++  const text = await res.text().catch(lost);
+   if (!res.ok) throw new Error(errorText(text).replace(/\s+\(version [^)]*\)$/, "").slice(0, 600));
+   return text;
+ }
+ 
++// fetch says only "fetch failed" when nobody answers; the reason is in its cause.
++function lost(e: Error & { cause?: { code?: string } }): never {
++  if (e.name === "TimeoutError" || e.name === "AbortError") throw e;
++  const code = e.cause?.code ?? "";
++  throw new Error(`no connection to the database: ${/^UND_ERR|^$/.test(code) ? "connection reset" : code}`);
++}
++
+ // The server writes an error in the output format when it can (http_write_exception_in_output_format):
+ // a JSON body with an "exception" field rather than plain text.
+ function errorText(text: string): string {
+@@ -106,7 +114,11 @@ export function clickhouseExecutor(target: Target, opts: ExecutorOptions = {}):
+         text = await slot(async () => {
+           const left = deadline - Date.now();
+           if (left <= 0) throw new Error(`No connection to this source was free within ${timeout} ms`);
+-          return post(target, sql, settings, left);
++          // The server may close an idle connection at the moment it is used again. A statement here only reads, so it is asked once more.
++          return post(target, sql, settings, left).catch((e: Error) => {
++            if (!/^no connection to the database: (connection reset|ECONNRESET|EPIPE)$/.test(e.message) || deadline <= Date.now()) throw e;
++            return post(target, sql, settings, deadline - Date.now());
++          });
+         });
+       } catch (e) {
+         if (/TOO_MANY_ROWS|Limit for result exceeded/.test(String(e))) throw new Error(`The statement returned more than ${maxRows} rows, the row cap for this source`);
+diff --git a/packages/sources/sql/src/print/clickhouse.ts b/packages/sources/sql/src/print/clickhouse.ts
+index ce29ec9..6bd1cd0 100644
+--- a/packages/sources/sql/src/print/clickhouse.ts
++++ b/packages/sources/sql/src/print/clickhouse.ts
+@@ -1,3 +1,4 @@
++// Changed by Team Null Junction, December 2026: empty values sort last without comparing two of them; text casts keep them empty.
+ import type { Ast } from "../ast";
+ import { type DialectRules, type Printed, printerFor } from "./base";
+ 
+@@ -22,7 +23,7 @@ function typeOf(v: unknown): string {
+ export const clickhouseRules: DialectRules = {
+   dialect: "clickhouse",
+   quote,
+-  cast: (to) => ({ double: "Float64", text: "String", timestamp: TS, date: "Date", int: "Int32", bigint: "Int64" })[to],
++  cast: (to) => ({ double: "Float64", text: "Nullable(String)", timestamp: TS, date: "Date", int: "Int32", bigint: "Int64" })[to],
+   json: (col, path) => {
+     if (path.length === 0) return `CAST(${col} AS String)`;
+     return `JSONExtract(${col}, ${path.map(lit).join(", ")}, 'Nullable(String)')`;
+@@ -34,7 +35,7 @@ export const clickhouseRules: DialectRules = {
+   // zone comes back as local wall-clock text.
+   zonedTrunc: (grain, arg, zone) => `toDateTime(${START[grain]}(${arg}, ${lit(zone)}), ${lit(zone)})`,
+   epoch: (arg, unit) => `fromUnixTimestamp64Milli(CAST(${arg} AS Int64)${unit === "epoch_s" ? " * 1000" : ""}, 'UTC')`,
+-  segment: (arg, values) => `hasAny(splitByChar('|', ifNull(CAST(${arg} AS String), '')), [${values.join(", ")}])`,
++  segment: (arg, values) => `hasAny(splitByChar('|', ifNull(CAST(${arg} AS Nullable(String)), '')), [${values.join(", ")}])`,
+   param: (i, v) => `{p${i}:${typeOf(v)}}`,
+   // Values travel as URL parameters in ClickHouse's escaped text form.
+   paramValue: (v) => {
+@@ -42,6 +43,10 @@ export const clickhouseRules: DialectRules = {
+     if (typeof v === "string") return v.replace(/\\/g, "\\\\").replace(/\t/g, "\\t").replace(/\n/g, "\\n");
+     return String(v);
+   },
++  // NULLs last, and never two NULLs to compare: with a LIMIT, ClickHouse (seen in 25.8) loses the order
++  // of the keys that follow several NULL ones, and a key of its own for isNull alone doesn't help. An
++  // array gives the default of its type where nothing stands, so every NULL becomes the same value.
++  orderBy: (e, dir) => `isNull(${e}) ASC, [assumeNotNull(${e})][if(isNull(${e}), 2, 1)] ${dir.toUpperCase()}`,
+   // IS [NOT] DISTINCT FROM is for JOIN ON only. The planner compares with a
+   // bound value, never NULL, so "missing or different" says the same.
+   ops: {
+diff --git a/packages/sources/sql/test/clickhouse-away.test.ts b/packages/sources/sql/test/clickhouse-away.test.ts
+new file mode 100644
+index 0000000..abc2049
+--- /dev/null
++++ b/packages/sources/sql/test/clickhouse-away.test.ts
+@@ -0,0 +1,42 @@
++// By Team Null Junction, December 2026. A database that isn't there is told apart from a question that failed.
++import { failureKind } from "@lenspack/engine";
++import { createServer } from "node:net";
++import { expect, it } from "vitest";
++
++import { openClickhouse } from "../src/executors/clickhouse";
++
++const kindOf = async (port: number) => {
++  const { executor } = await openClickhouse(`clickhouse://u:secret@127.0.0.1:${port}/db`);
++  const e = await executor.query("SELECT 1", []).then(() => null, (x: Error) => x);
++  expect(e?.message).not.toContain("secret");
++  return failureKind(e);
++};
++
++it("nobody listens, or the line is cut: the data can't be reached", async () => {
++  const cut = createServer((s) => s.destroy());
++  await new Promise<void>((r) => cut.listen(0, "127.0.0.1", r));
++  const { port } = cut.address() as { port: number };
++  expect(await kindOf(port)).toBe("unreachable");
++  await new Promise((r) => cut.close(r));
++  expect(await kindOf(port)).toBe("unreachable");
++});
++
++it("a connection that drops once is asked again, and only once", async () => {
++  let asked = 0;
++  const once = createServer((s) => {
++    if (++asked === 1) return void s.destroy();
++    s.once("data", () => s.end("HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\n" + '{"data":[{"n":"1"}]}'));
++  });
++  await new Promise<void>((r) => once.listen(0, "127.0.0.1", r));
++  const { executor } = await openClickhouse(`clickhouse://u:secret@127.0.0.1:${(once.address() as { port: number }).port}/db`);
++  expect(await executor.query("SELECT 1", [])).toEqual([{ n: "1" }]);
++  expect(asked).toBe(2);
++  await new Promise((r) => once.close(r));
++
++  let cuts = 0;
++  const cut = createServer((s) => (cuts++, s.destroy()));
++  await new Promise<void>((r) => cut.listen(0, "127.0.0.1", r));
++  expect(await kindOf((cut.address() as { port: number }).port)).toBe("unreachable");
++  expect(cuts).toBe(2);
++  await new Promise((r) => cut.close(r));
++});
+diff --git a/packages/sources/sql/test/golden/clickhouse.sql b/packages/sources/sql/test/golden/clickhouse.sql
+index 57fd53e..a7844c6 100644
+--- a/packages/sources/sql/test/golden/clickhouse.sql
++++ b/packages/sources/sql/test/golden/clickhouse.sql
+@@ -3,7 +3,7 @@
+ SELECT "things"."__d_colour" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY "things"."__d_colour"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- {"kind":"breakdown","dimension":"colour","measure":"weight","limit":10,"sort":"asc","sortBy":"group"}
+@@ -11,7 +11,7 @@ LIMIT 10;
+ SELECT "things"."__d_colour" AS "group", sum("things"."__m_weight") AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour", (weight_g / 1000.0) AS "__m_weight" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY "things"."__d_colour"
+-ORDER BY "group" ASC NULLS LAST
++ORDER BY isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- {"kind":"breakdown","dimension":"colour","measure":"broken","limit":10,"sort":"desc","sortBy":"measure"}
+@@ -19,7 +19,7 @@ LIMIT 10;
+ SELECT "things"."__d_colour" AS "group", count("things"."__m_broken") AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour", CASE WHEN (status = 'broken') THEN 1 END AS "__m_broken" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY "things"."__d_colour"
+-ORDER BY "value" DESC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC
+ LIMIT 10;
+ 
+ -- {"kind":"breakdown","dimension":"colour","measure":"big","limit":10,"sort":"desc","sortBy":"none"}
+@@ -35,7 +35,7 @@ SELECT "owners"."__d_tier" AS "group", "things"."__d_colour" AS "series", count(
+ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour", "size" AS "__m_sized" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ LEFT JOIN (SELECT *, (upper(tier)) AS "__d_tier" FROM "Owners") AS "owners" ON "things"."owner_id" = "owners"."id"
+ GROUP BY "owners"."__d_tier", "things"."__d_colour"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 10001;
+ 
+ -- {"kind":"breakdown","dimension":"origin","measure":"labelled","limit":10,"sort":"desc"}
+@@ -43,7 +43,7 @@ LIMIT 10001;
+ SELECT "things"."__d_origin" AS "group", count("things"."__m_labelled") AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t", JSONExtract("attrs", 'origin', 'Nullable(String)') AS "__d_origin", CASE WHEN ((("label" IS NOT NULL) AND ("note" IS NULL)) AND ("size" < {p1:Int64})) THEN 1 END AS "__m_labelled" FROM "app"."things" WHERE ((("tenant_id" = {p2:String}) OR ("tenant_id" LIKE {p3:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p4:String})) AS "things"
+ GROUP BY "things"."__d_origin"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- {"kind":"breakdown","dimension":"nested","measure":"light","limit":10,"sort":"desc"}
+@@ -51,7 +51,7 @@ LIMIT 10;
+ SELECT "things"."__d_nested" AS "group", count("things"."__m_light") AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t", JSONExtract("attrs", 'meta', 'grade', 'Nullable(String)') AS "__d_nested", CASE WHEN ((("size" <= {p1:Int64}) AND ("size" > {p2:Int64})) AND ("colour" = {p3:String})) THEN 1 END AS "__m_light" FROM "app"."things" WHERE ((("tenant_id" = {p4:String}) OR ("tenant_id" LIKE {p5:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p6:String})) AS "things"
+ GROUP BY "things"."__d_nested"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- {"kind":"breakdown","dimension":"colour","measure":"parts","limit":10,"sort":"desc","time":{"last":"30d"}}
+@@ -61,7 +61,7 @@ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("added_ms" AS Int64), 'UTC') AS "_
+ LEFT JOIN (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour" FROM "app"."things" WHERE ((("tenant_id" = {p2:String}) OR ("tenant_id" LIKE {p3:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p4:String})) AS "things" ON "parts"."thing_id" = "things"."id"
+ WHERE (("parts"."__t_raw" >= CAST({p5:Int64} AS Int64)) AND ("parts"."__t_raw" < CAST({p6:Int64} AS Int64)))
+ GROUP BY "things"."__d_colour"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- {"kind":"breakdown","dimension":"level","measure":"logs","limit":10,"sort":"desc","time":{"from":"2026-01-01T00:00:00Z","to":"2026-02-01T00:00:00Z"}}
+@@ -70,7 +70,7 @@ SELECT "logs"."__d_level" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("at_s" AS Int64) * 1000, 'UTC') AS "__t", "at_s" AS "__t_raw", "level" AS "__d_level" FROM "logs") AS "logs"
+ WHERE (("logs"."__t_raw" >= CAST({p1:Int64} AS Int64)) AND ("logs"."__t_raw" < CAST({p2:Int64} AS Int64)))
+ GROUP BY "logs"."__d_level"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- {"kind":"value","measure":"avg_size"}
+@@ -173,7 +173,7 @@ LIMIT 1;
+ SELECT toDateTime(toStartOfHour("things"."__t"), 'UTC') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY toDateTime(toStartOfHour("things"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"things","grain":"day"}
+@@ -181,7 +181,7 @@ LIMIT 20001;
+ SELECT toDateTime(toStartOfDay("things"."__t"), 'UTC') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY toDateTime(toStartOfDay("things"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"things","grain":"week"}
+@@ -189,7 +189,7 @@ LIMIT 20001;
+ SELECT toDateTime(toMonday("things"."__t"), 'UTC') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY toDateTime(toMonday("things"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"things","grain":"month"}
+@@ -197,7 +197,7 @@ LIMIT 20001;
+ SELECT toDateTime(toStartOfMonth("things"."__t"), 'UTC') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY toDateTime(toStartOfMonth("things"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"things","grain":"quarter"}
+@@ -205,7 +205,7 @@ LIMIT 20001;
+ SELECT toDateTime(toStartOfQuarter("things"."__t"), 'UTC') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY toDateTime(toStartOfQuarter("things"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"things","grain":"year"}
+@@ -213,7 +213,7 @@ LIMIT 20001;
+ SELECT toDateTime(toStartOfYear("things"."__t"), 'UTC') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY toDateTime(toStartOfYear("things"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"weight","grain":"week","by":"tier","time":{"last":"12w"}}
+@@ -223,7 +223,7 @@ FROM (SELECT *, "made_at" AS "__t", (weight_g / 1000.0) AS "__m_weight" FROM "ap
+ LEFT JOIN (SELECT *, (upper(tier)) AS "__d_tier" FROM "Owners") AS "owners" ON "things"."owner_id" = "owners"."id"
+ WHERE (("things"."__t" >= CAST({p4:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("things"."__t" < CAST({p5:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))))
+ GROUP BY toDateTime(toMonday("things"."__t"), 'UTC'), "owners"."__d_tier"
+-ORDER BY "bucket" DESC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"parts","grain":"day","time":{"last":"60d"}}
+@@ -232,7 +232,7 @@ SELECT toDateTime(toStartOfDay("parts"."__t"), 'UTC') AS "bucket", count(*) AS "
+ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("added_ms" AS Int64), 'UTC') AS "__t", "added_ms" AS "__t_raw" FROM "parts" WHERE ("tenant_id" = {p1:String})) AS "parts"
+ WHERE (("parts"."__t_raw" >= CAST({p2:Int64} AS Int64)) AND ("parts"."__t_raw" < CAST({p3:Int64} AS Int64)))
+ GROUP BY toDateTime(toStartOfDay("parts"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"logs","grain":"month"}
+@@ -240,7 +240,7 @@ LIMIT 20001;
+ SELECT toDateTime(toStartOfMonth("logs"."__t"), 'UTC') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("at_s" AS Int64) * 1000, 'UTC') AS "__t", "at_s" AS "__t_raw" FROM "logs") AS "logs"
+ GROUP BY toDateTime(toStartOfMonth("logs"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"events","grain":"hour","time":{"last":"2d"}}
+@@ -249,7 +249,7 @@ SELECT toDateTime(toStartOfHour("events"."__t"), 'UTC') AS "bucket", count(*) AS
+ FROM (SELECT *, (toDateTime(t, 'UTC')) AS "__t" FROM "events") AS "events"
+ WHERE (("events"."__t" >= CAST({p1:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("events"."__t" < CAST({p2:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))))
+ GROUP BY toDateTime(toStartOfHour("events"."__t"), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"value","measure":"things","filters":[{"dimension":"colour","op":"eq","value":"red"},{"dimension":"colour","op":"neq","value":"blue"},{"dimension":"size","op":"gte","value":10},{"dimension":"size","op":"lte","value":90},{"dimension":"colour","op":"in","value":["red","green"]},{"dimension":"size","op":"between","value":[20,40]},{"dimension":"path","op":"segment","value":["B%1","C"]},{"dimension":"path","op":"subtree","value":"a_b"},{"dimension":"colour","op":"contains","value":"E%D"},{"dimension":"tier","op":"eq","value":"GOLD"}]}
+@@ -257,7 +257,7 @@ LIMIT 20001;
+ SELECT count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour", "size" AS "__d_size", "path" AS "__d_path" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ LEFT JOIN (SELECT *, (upper(tier)) AS "__d_tier" FROM "Owners") AS "owners" ON "things"."owner_id" = "owners"."id"
+-WHERE ("things"."__d_colour" = {p4:String}) AND ("things"."__d_colour" <> {p5:String}) AND ("things"."__d_size" >= {p6:Int64}) AND ("things"."__d_size" <= {p7:Int64}) AND ("things"."__d_colour" IN ({p8:String}, {p9:String})) AND (("things"."__d_size" >= {p10:Int64}) AND ("things"."__d_size" <= {p11:Int64})) AND hasAny(splitByChar('|', ifNull(CAST("things"."__d_path" AS String), '')), [{p12:String}, {p13:String}]) AND ((("things"."__d_path" = {p14:String}) OR ("things"."__d_path" LIKE {p15:String}))) AND (CAST("things"."__d_colour" AS String) ILIKE {p16:String}) AND ("owners"."__d_tier" = {p17:String})
++WHERE ("things"."__d_colour" = {p4:String}) AND ("things"."__d_colour" <> {p5:String}) AND ("things"."__d_size" >= {p6:Int64}) AND ("things"."__d_size" <= {p7:Int64}) AND ("things"."__d_colour" IN ({p8:String}, {p9:String})) AND (("things"."__d_size" >= {p10:Int64}) AND ("things"."__d_size" <= {p11:Int64})) AND hasAny(splitByChar('|', ifNull(CAST("things"."__d_path" AS Nullable(String)), '')), [{p12:String}, {p13:String}]) AND ((("things"."__d_path" = {p14:String}) OR ("things"."__d_path" LIKE {p15:String}))) AND (CAST("things"."__d_colour" AS Nullable(String)) ILIKE {p16:String}) AND ("owners"."__d_tier" = {p17:String})
+ LIMIT 1;
+ 
+ -- {"kind":"breakdown","dimension":"colour","measure":"things","limit":10,"sort":"desc","filters":[{"dimension":"colour","op":"not_in","value":["blue","green"]}]}
+@@ -266,14 +266,14 @@ SELECT "things"."__d_colour" AS "group", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ WHERE ("things"."__d_colour" NOT IN ({p4:String}, {p5:String}))
+ GROUP BY "things"."__d_colour"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- {"kind":"rows","entity":"things","columns":["colour","size","origin"],"limit":4,"orderBy":{"key":"size","dir":"desc"}}
+ -- params: ["ke_1","ke\\\\_1.%","test"]
+ SELECT "things"."__d_colour" AS "colour", "things"."__d_size" AS "size", "things"."__d_origin" AS "origin"
+ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour", "size" AS "__d_size", JSONExtract("attrs", 'origin', 'Nullable(String)') AS "__d_origin" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+-ORDER BY "things"."__d_size" DESC NULLS LAST, "things"."__d_colour" ASC NULLS LAST, "things"."__d_origin" ASC NULLS LAST
++ORDER BY isNull("things"."__d_size") ASC, [assumeNotNull("things"."__d_size")][if(isNull("things"."__d_size"), 2, 1)] DESC, isNull("things"."__d_colour") ASC, [assumeNotNull("things"."__d_colour")][if(isNull("things"."__d_colour"), 2, 1)] ASC, isNull("things"."__d_origin") ASC, [assumeNotNull("things"."__d_origin")][if(isNull("things"."__d_origin"), 2, 1)] ASC
+ LIMIT 4;
+ 
+ -- {"kind":"rows","entity":"things","columns":["colour","nested"],"limit":20}
+@@ -286,7 +286,7 @@ LIMIT 20;
+ -- params: ["ke_1","ke\\\\_1.%","test"]
+ SELECT "things"."__d_colour" AS "colour", "things"."__d_size" AS "size", "things"."__d_origin" AS "origin"
+ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour", "size" AS "__d_size", JSONExtract("attrs", 'origin', 'Nullable(String)') AS "__d_origin" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+-ORDER BY "things"."__d_size" DESC NULLS LAST, "things"."__d_colour" ASC NULLS LAST, "things"."__d_origin" ASC NULLS LAST
++ORDER BY isNull("things"."__d_size") ASC, [assumeNotNull("things"."__d_size")][if(isNull("things"."__d_size"), 2, 1)] DESC, isNull("things"."__d_colour") ASC, [assumeNotNull("things"."__d_colour")][if(isNull("things"."__d_colour"), 2, 1)] ASC, isNull("things"."__d_origin") ASC, [assumeNotNull("things"."__d_origin")][if(isNull("things"."__d_origin"), 2, 1)] ASC
+ LIMIT 26
+ OFFSET 50;
+ 
+@@ -294,7 +294,7 @@ OFFSET 50;
+ -- params: ["ke_1","ke\\\\_1.%","test"]
+ SELECT "things"."__d_colour" AS "colour", "things"."__d_size" AS "size"
+ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour", "size" AS "__d_size" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+-ORDER BY "things"."__d_colour" ASC NULLS LAST, "things"."__d_size" ASC NULLS LAST
++ORDER BY isNull("things"."__d_colour") ASC, [assumeNotNull("things"."__d_colour")][if(isNull("things"."__d_colour"), 2, 1)] ASC, isNull("things"."__d_size") ASC, [assumeNotNull("things"."__d_size")][if(isNull("things"."__d_size"), 2, 1)] ASC
+ LIMIT 6
+ OFFSET 5;
+ 
+@@ -307,7 +307,7 @@ LEFT JOIN (SELECT *, (upper(tier)) AS "__d_tier" FROM "Owners") AS "owners" ON "
+ WHERE ("things"."__d_size" >= {p4:Int64}) AND ("things"."__k" IS NOT NULL)
+ GROUP BY "owners"."__d_tier", "things"."__k") AS "__n"
+ GROUP BY "__n"."group"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- {"kind":"breakdown","dimension":"colour","measure":"heavy_owners","by":"tier","limit":10,"sort":"desc","time":{"from":"2026-01-01T00:00:00Z","to":"2026-02-01T00:00:00Z"}}
+@@ -319,7 +319,7 @@ LEFT JOIN (SELECT *, (upper(tier)) AS "__d_tier" FROM "Owners") AS "owners" ON "
+ WHERE (("things"."__t" >= CAST({p6:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("things"."__t" < CAST({p7:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC')))) AND ("things"."__k" IS NOT NULL)
+ GROUP BY "things"."__d_colour", "owners"."__d_tier", "things"."__k") AS "__n"
+ GROUP BY "__n"."group", "__n"."series"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 10001;
+ 
+ -- {"kind":"series","measure":"things_per_owner","grain":"month","by":"colour","time":{"last":"12w"}}
+@@ -330,7 +330,7 @@ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour", "owner_id" AS "__k
+ WHERE (("things"."__t" >= CAST({p4:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("things"."__t" < CAST({p5:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC')))) AND ("things"."__k" IS NOT NULL)
+ GROUP BY toDateTime(toStartOfMonth("things"."__t"), 'UTC'), "things"."__d_colour", "things"."__k") AS "__n"
+ GROUP BY "__n"."bucket", "__n"."series"
+-ORDER BY "bucket" DESC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 20001;
+ 
+ -- {"kind":"value","measure":"median_colours_per_owner"}
+@@ -360,7 +360,7 @@ WHERE ("things"."__t" >= CAST({p9:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))
+ GROUP BY "things"."__d_colour", "things"."__k", "things"."__w") AS "__n"
+ GROUP BY "__n"."group"
+ HAVING (count(CASE WHEN ("__n"."__w" IS NOT NULL) THEN 1 END) > 0)
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- {"kind":"value","measure":"heavy_share"}
+@@ -373,7 +373,7 @@ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour", (weight_g / 1000.0
+ WHERE ("things"."__t" >= CAST({p10:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("things"."__t" < CAST({p11:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC')))
+ GROUP BY "things"."__d_colour"
+ HAVING (count(CASE WHEN (("things"."__t" >= CAST({p12:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("things"."__t" < CAST({p13:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC')))) THEN 1 END) > 0)
+-ORDER BY "value" ASC NULLS LAST, "group" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] ASC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC
+ LIMIT 10;
+ 
+ -- {"kind":"breakdown","dimension":"tier","by":"colour","measure":"per_thing","limit":10,"sort":"desc","compare":"previous_period","time":{"last":"30d"}}
+@@ -384,7 +384,7 @@ LEFT JOIN (SELECT *, (upper(tier)) AS "__d_tier" FROM "Owners") AS "owners" ON "
+ WHERE ("things"."__t" >= CAST({p18:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("things"."__t" < CAST({p19:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC')))
+ GROUP BY "owners"."__d_tier", "things"."__d_colour"
+ HAVING (count(CASE WHEN (("things"."__t" >= CAST({p20:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC'))) AND ("things"."__t" < CAST({p21:DateTime64(3, 'UTC')} AS DateTime64(3, 'UTC')))) THEN 1 END) > 0)
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 10001;
+ 
+ -- {"kind":"breakdown","dimension":"colour","by":"tier","measure":"things","limit":3,"sort":"desc"}
+@@ -393,7 +393,7 @@ SELECT "things"."__d_colour" AS "group", "owners"."__d_tier" AS "series", count(
+ FROM (SELECT *, "made_at" AS "__t", (colour) AS "__d_colour" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ LEFT JOIN (SELECT *, (upper(tier)) AS "__d_tier" FROM "Owners") AS "owners" ON "things"."owner_id" = "owners"."id"
+ GROUP BY "things"."__d_colour", "owners"."__d_tier"
+-ORDER BY "value" DESC NULLS LAST, "group" ASC NULLS LAST, "series" ASC NULLS LAST
++ORDER BY isNull("value") ASC, [assumeNotNull("value")][if(isNull("value"), 2, 1)] DESC, isNull("group") ASC, [assumeNotNull("group")][if(isNull("group"), 2, 1)] ASC, isNull("series") ASC, [assumeNotNull("series")][if(isNull("series"), 2, 1)] ASC
+ LIMIT 10001;
+ 
+ -- {"kind":"series","measure":"things","grain":"hour"} in Asia/Kolkata
+@@ -401,7 +401,7 @@ LIMIT 10001;
+ SELECT toDateTime(toStartOfHour("things"."__t", 'Asia/Kolkata'), 'Asia/Kolkata') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY toDateTime(toStartOfHour("things"."__t", 'Asia/Kolkata'), 'Asia/Kolkata')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"things","grain":"week"} in Asia/Kolkata
+@@ -409,7 +409,7 @@ LIMIT 20001;
+ SELECT toDateTime(toMonday("things"."__t", 'Asia/Kolkata'), 'Asia/Kolkata') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY toDateTime(toMonday("things"."__t", 'Asia/Kolkata'), 'Asia/Kolkata')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"things","grain":"month"} in Asia/Kolkata
+@@ -417,7 +417,7 @@ LIMIT 20001;
+ SELECT toDateTime(toStartOfMonth("things"."__t", 'Asia/Kolkata'), 'Asia/Kolkata') AS "bucket", count(*) AS "value", count(*) AS "n"
+ FROM (SELECT *, "made_at" AS "__t" FROM "app"."things" WHERE ((("tenant_id" = {p1:String}) OR ("tenant_id" LIKE {p2:String}))) AND (deleted = false) AND ("kind" IS NULL OR "kind" <> {p3:String})) AS "things"
+ GROUP BY toDateTime(toStartOfMonth("things"."__t", 'Asia/Kolkata'), 'Asia/Kolkata')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"parts","grain":"day","time":{"period":"month","offset":-1}} in Asia/Kolkata
+@@ -426,7 +426,7 @@ SELECT toDateTime(toStartOfDay("parts"."__t", 'Asia/Kolkata'), 'Asia/Kolkata') A
+ FROM (SELECT *, fromUnixTimestamp64Milli(CAST("added_ms" AS Int64), 'UTC') AS "__t", "added_ms" AS "__t_raw" FROM "parts" WHERE ("tenant_id" = {p1:String})) AS "parts"
+ WHERE (("parts"."__t_raw" >= CAST({p2:Int64} AS Int64)) AND ("parts"."__t_raw" < CAST({p3:Int64} AS Int64)))
+ GROUP BY toDateTime(toStartOfDay("parts"."__t", 'Asia/Kolkata'), 'Asia/Kolkata')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"dispatched","grain":"day","time":{"last":"7d"}} in Asia/Kolkata
+@@ -435,7 +435,7 @@ SELECT toDateTime(toStartOfDay(CAST("stock"."__t" AS DateTime64(3, 'UTC'))), 'UT
+ FROM (SELECT *, "on_day" AS "__t", "units" AS "__m_dispatched" FROM "stock") AS "stock"
+ WHERE (("stock"."__t" >= CAST({p1:String} AS Date)) AND ("stock"."__t" < CAST({p2:String} AS Date)))
+ GROUP BY toDateTime(toStartOfDay(CAST("stock"."__t" AS DateTime64(3, 'UTC'))), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"series","measure":"dispatched","grain":"week","time":{"period":"month","offset":-1}} in Asia/Kolkata
+@@ -444,7 +444,7 @@ SELECT toDateTime(toMonday(CAST("stock"."__t" AS DateTime64(3, 'UTC'))), 'UTC')
+ FROM (SELECT *, "on_day" AS "__t", "units" AS "__m_dispatched" FROM "stock") AS "stock"
+ WHERE (("stock"."__t" >= CAST({p1:String} AS Date)) AND ("stock"."__t" < CAST({p2:String} AS Date)))
+ GROUP BY toDateTime(toMonday(CAST("stock"."__t" AS DateTime64(3, 'UTC'))), 'UTC')
+-ORDER BY "bucket" DESC NULLS LAST
++ORDER BY isNull("bucket") ASC, [assumeNotNull("bucket")][if(isNull("bucket"), 2, 1)] DESC
+ LIMIT 20001;
+ 
+ -- {"kind":"value","measure":"dispatched","compare":"previous_period","time":{"period":"month"}} in Asia/Kolkata

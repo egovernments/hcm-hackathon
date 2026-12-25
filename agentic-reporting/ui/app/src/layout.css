@@ -1,0 +1,19 @@
+/* The frame every screen shares.
+   The bars, the page width and --edge, the one left edge, are in frame/frame.css. */
+:root {
+  --column: 48rem;          /* running text */
+  --gutter: var(--space-5); /* window to content */
+  --card: var(--space-5);   /* inside a card */
+  --text-answer: 2rem;      /* a page title that is a whole sentence: between --text-xl and --text-2xl */
+}
+@media (max-width: 640px) { :root { --gutter: var(--space-4); --card: var(--space-4); --text-answer: 1.5rem; } }
+@media (max-width: 760px) { [data-theme="field"] { --bar-h: 6.25rem; } }
+.frame { padding: var(--space-5) var(--edge) var(--space-7); }
+@media (max-width: 640px) { .frame { padding-block: var(--space-4) var(--space-6); } }
+/* With the chat open the left edge stays where it was; only the right side gives way. */
+@media (min-width: 1240px) { .ch-open .frame { padding-right: var(--gutter); } }
+
+/* cards on a page: 24 px apart, 16 on a phone */
+.stack-v, .cols-2, .cols-2 > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gutter); align-content: start; }
+.panel-card { min-width: 0; padding: var(--card); background: var(--surface); box-shadow: var(--shadow-panel, var(--sheet-shadow)); border-radius: var(--radius-panel); }
+@media (min-width: 60rem) { .cols-2 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }

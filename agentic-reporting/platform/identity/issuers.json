@@ -1,0 +1,19 @@
+{
+  "$note": "Which sign-ins to trust. No secrets. Made by ./identity.",
+  "issuers": [
+    {
+      "tenant": "HCMDEMO",
+      "issuer": "http://127.0.0.1:8520/realms/HCMDEMO",
+      "dataTenant": "ng.state",
+      "label": "Demo country health campaigns",
+      "madeUpPeople": true
+    },
+    {
+      "tenant": "HCMOTHER",
+      "issuer": "http://127.0.0.1:8520/realms/HCMOTHER",
+      "dataTenant": "xx.other",
+      "label": "Second demo country",
+      "madeUpPeople": true
+    }
+  ]
+}

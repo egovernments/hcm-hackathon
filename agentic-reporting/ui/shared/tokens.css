@@ -1,0 +1,326 @@
+/* Shared design tokens. Owner: journey, roles and design system. How to use: README.md.
+   Themes: <html data-theme="field | ministry | night | digit">. With none set, "ministry" applies.
+   After any change run: node check-contrast.mjs */
+
+@font-face{font-family:"Fira Sans";font-weight:400;font-display:swap;src:url("fonts/fira-sans-latin-ext-400-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Fira Sans";font-weight:400;font-display:swap;src:url("fonts/fira-sans-latin-400-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Fira Sans";font-weight:600;font-display:swap;src:url("fonts/fira-sans-latin-ext-600-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Fira Sans";font-weight:600;font-display:swap;src:url("fonts/fira-sans-latin-600-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Fira Sans";font-weight:700;font-display:swap;src:url("fonts/fira-sans-latin-ext-700-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Fira Sans";font-weight:700;font-display:swap;src:url("fonts/fira-sans-latin-700-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Charis SIL";font-weight:400;font-display:swap;src:url("fonts/charis-sil-latin-ext-400-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Charis SIL";font-weight:400;font-display:swap;src:url("fonts/charis-sil-latin-400-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Charis SIL";font-weight:700;font-display:swap;src:url("fonts/charis-sil-latin-ext-700-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Charis SIL";font-weight:700;font-display:swap;src:url("fonts/charis-sil-latin-700-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Roboto";font-weight:400;font-display:swap;src:url("fonts/roboto-latin-ext-400-normal.woff2") format("woff2");unicode-range:U+0100-0130,U+0132-0151,U+0154-017F,U+018F,U+0192,U+01A0-01A1,U+01AF-01B0,U+01F0,U+01FA-01FF,U+0218-021B,U+0237,U+0259,U+1E00-1E01,U+1E3E-1E3F,U+1E80-1E85,U+1E9E,U+1EF2-1EF9,U+20A6-20AB}
+@font-face{font-family:"Roboto";font-weight:400;font-display:swap;src:url("fonts/roboto-latin-400-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Roboto";font-weight:500;font-display:swap;src:url("fonts/roboto-latin-ext-500-normal.woff2") format("woff2");unicode-range:U+0100-0130,U+0132-0151,U+0154-017F,U+018F,U+0192,U+01A0-01A1,U+01AF-01B0,U+01F0,U+01FA-01FF,U+0218-021B,U+0237,U+0259,U+1E00-1E01,U+1E3E-1E3F,U+1E80-1E85,U+1E9E,U+1EF2-1EF9,U+20A6-20AB}
+@font-face{font-family:"Roboto";font-weight:500;font-display:swap;src:url("fonts/roboto-latin-500-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Roboto";font-weight:700;font-display:swap;src:url("fonts/roboto-latin-ext-700-normal.woff2") format("woff2");unicode-range:U+0100-0130,U+0132-0151,U+0154-017F,U+018F,U+0192,U+01A0-01A1,U+01AF-01B0,U+01F0,U+01FA-01FF,U+0218-021B,U+0237,U+0259,U+1E00-1E01,U+1E3E-1E3F,U+1E80-1E85,U+1E9E,U+1EF2-1EF9,U+20A6-20AB}
+@font-face{font-family:"Roboto";font-weight:700;font-display:swap;src:url("fonts/roboto-latin-700-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Roboto Condensed";font-weight:700;font-display:swap;src:url("fonts/roboto-condensed-latin-ext-700-normal.woff2") format("woff2");unicode-range:U+0100-0130,U+0132-0151,U+0154-017F,U+018F,U+0192,U+01A0-01A1,U+01AF-01B0,U+01F0,U+01FA-01FF,U+0218-021B,U+0237,U+0259,U+1E00-1E01,U+1E3E-1E3F,U+1E80-1E85,U+1E9E,U+1EF2-1EF9,U+20A6-20AB}
+@font-face{font-family:"Roboto Condensed";font-weight:700;font-display:swap;src:url("fonts/roboto-condensed-latin-700-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+:root {
+  /* Fira Sans was drawn for small phone screens; both faces include the Hausa letters (ɓ ɗ ƙ ƴ). */
+  --font-sans: "Fira Sans", "Noto Sans", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Charis SIL", Charter, "Noto Serif", Georgia, serif;
+  --font-code: ui-monospace, "Roboto Mono", Consolas, monospace; /* SQL only */
+
+  --text-xs: .8125rem;  /* smallest allowed: 13px */
+  --text-sm: .9375rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5625rem;
+  --text-2xl: 2rem;
+  --text-figure: 2.75rem; /* one headline number */
+  --leading-tight: 1.2;
+  --measure: 68ch;
+
+  --space-1: .25rem; --space-2: .5rem; --space-3: .75rem; --space-4: 1rem;
+  --space-5: 1.5rem; --space-6: 2rem; --space-7: 3rem; --space-8: 4rem;
+
+  --radius-pill: 999px;
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 5px var(--focus);
+  --motion-fast: 120ms; --motion: 200ms;
+  --shape-low: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 2h14L8 15z'/%3E%3C/svg%3E");
+  --shape-moderate: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1a7 7 0 1 0 0 14A7 7 0 1 0 8 1zm0 2v10A5 5 0 0 1 8 3z' fill-rule='evenodd'/%3E%3C/svg%3E");
+  --shape-high: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7'/%3E%3C/svg%3E");
+  --shape-no-target: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='none' stroke='%23000' stroke-width='2' stroke-dasharray='3.2 3.1'/%3E%3C/svg%3E");
+  --shape-low-activity: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3Ccircle cx='8' cy='8' r='2.2'/%3E%3C/svg%3E");
+  --shape-not-reported: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 1 8 6l5-5 2 2-5 5 5 5-2 2-5-5-5 5-2-2 5-5-5-5z'/%3E%3C/svg%3E");
+}
+
+:root, [data-theme="ministry"] {
+  color-scheme: light;
+  --bg: #eef2ee;
+  --surface: #ffffff;
+  --surface-2: #f5f8f5;
+  --surface-sunk: #e2e9e3;
+  --text: #1a2620;
+  --text-2: #42504a;
+  --text-muted: #55625b;
+  --border: #c5cfc7;
+  --border-control: #73817a;
+  --link: #1c5a43;
+  --primary: #1c5a43;
+  --primary-hover: #144532;
+  --primary-text: #ffffff;
+  --primary-border: #1c5a43;
+  --selected: #dcebe2;
+  --selected-text: #14432f;
+  --selected-border: #1c5a43;
+  --focus: #0a3d91;
+  --disabled-bg: #e2e9e3;
+  --disabled-text: #55625b;
+  --ok-text: #0b4a7c;
+  --ok-bg: #e1eef8;
+  --info-text: #14432f;
+  --info-bg: #dcebe2;
+  --warn-text: #6b4300;
+  --warn-bg: #fbefcd;
+  --error-text: #96150c;
+  --error-bg: #fbe5e0;
+  --stale-text: #55307e;
+  --stale-bg: #efe8f6;
+  --status-low-text: #96150c; --status-low-bg: #fde6e1; --status-low-mark: #b3261e;
+  --status-moderate-text: #6b4300; --status-moderate-bg: #fdf0cf; --status-moderate-mark: #b57600;
+  --status-high-text: #0b4a7c; --status-high-bg: #dfeefa; --status-high-mark: #12639f;
+  --status-no-target-text: #414a50; --status-no-target-bg: #ffffff; --status-no-target-mark: #66717a;
+  --status-low-activity-text: #55307e; --status-low-activity-bg: #f0e8f9; --status-low-activity-mark: #7a4bb0;
+  --status-not-reported-text: #ffffff; --status-not-reported-bg: #3a444b; --status-not-reported-mark: #3a444b;
+  --chart-1: #1f6fb5;
+  --chart-2: #d07a00;
+  --chart-3: #a83a78;
+  --chart-4: #7f9a1f;
+  --chart-5: #5a45b0;
+  --chart-6: #0b9a8a;
+  --seq-1: #d5e6f5;
+  --seq-2: #a5c9e8;
+  --seq-3: #6ba3d3;
+  --seq-4: #2f78b7;
+  --seq-5: #0f4a80;
+  --div-low: #b3261e; --div-mid: #e4e7e9; --div-high: #12639f;
+  --chart-other: #7b858c; --chart-grid: #dde2e5; --chart-axis: #4a545a; --chart-target: #000000;
+  --font-head: var(--font-serif); --head-weight: 700;
+  --text-base: 1rem; --leading: 1.5; --control-h: 2.75rem;
+  --border-w: 1px; --radius-control: 3px; --radius-panel: 0; --shadow-pop: 0 6px 24px rgb(26 38 32 / .22);
+}
+
+[data-theme="field"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #eef1f3;
+  --surface-sunk: #e1e6ea;
+  --text: #000000;
+  --text-2: #2b3338;
+  --text-muted: #4a545a;
+  --border: #9aa4ab;
+  --border-control: #4a545a;
+  --link: #0a3d91;
+  --primary: #ffd21f;
+  --primary-hover: #f5c400;
+  --primary-text: #000000;
+  --primary-border: #000000;
+  --selected: #e3ecfb;
+  --selected-text: #0a2f70;
+  --selected-border: #0a3d91;
+  --focus: #0a3d91;
+  --disabled-bg: #e1e6ea;
+  --disabled-text: #59636a;
+  --ok-text: #0b4a7c;
+  --ok-bg: #dfeefa;
+  --info-text: #0a2f70;
+  --info-bg: #e3ecfb;
+  --warn-text: #6b4300;
+  --warn-bg: #fff0c2;
+  --error-text: #96150c;
+  --error-bg: #fde4df;
+  --stale-text: #55307e;
+  --stale-bg: #f0e8f9;
+  --status-low-text: #96150c; --status-low-bg: #fde6e1; --status-low-mark: #b3261e;
+  --status-moderate-text: #6b4300; --status-moderate-bg: #fdf0cf; --status-moderate-mark: #b57600;
+  --status-high-text: #0b4a7c; --status-high-bg: #dfeefa; --status-high-mark: #12639f;
+  --status-no-target-text: #414a50; --status-no-target-bg: #ffffff; --status-no-target-mark: #66717a;
+  --status-low-activity-text: #55307e; --status-low-activity-bg: #f0e8f9; --status-low-activity-mark: #7a4bb0;
+  --status-not-reported-text: #ffffff; --status-not-reported-bg: #3a444b; --status-not-reported-mark: #3a444b;
+  --chart-1: #1f6fb5;
+  --chart-2: #d07a00;
+  --chart-3: #a83a78;
+  --chart-4: #7f9a1f;
+  --chart-5: #5a45b0;
+  --chart-6: #0b9a8a;
+  --seq-1: #d5e6f5;
+  --seq-2: #a5c9e8;
+  --seq-3: #6ba3d3;
+  --seq-4: #2f78b7;
+  --seq-5: #0f4a80;
+  --div-low: #b3261e; --div-mid: #e4e7e9; --div-high: #12639f;
+  --chart-other: #7b858c; --chart-grid: #dde2e5; --chart-axis: #4a545a; --chart-target: #000000;
+  --font-head: var(--font-sans); --head-weight: 700;
+  --text-base: 1.0625rem; --leading: 1.5; --control-h: 3rem;
+  --border-w: 2px; --radius-control: 6px; --radius-panel: 4px; --shadow-pop: 0 0 0 2px #000000;
+}
+
+[data-theme="night"] {
+  color-scheme: dark;
+  --bg: #101923;
+  --surface: #16212c;
+  --surface-2: #1f2d3a;
+  --surface-sunk: #0b131b;
+  --text: #eef3f7;
+  --text-2: #b9c6d2;
+  --text-muted: #9cabb9;
+  --border: #33465a;
+  --border-control: #7388a0;
+  --link: #8fc4ff;
+  --primary: #f2c14e;
+  --primary-hover: #ffd670;
+  --primary-text: #17130a;
+  --primary-border: #f2c14e;
+  --selected: #1f3d5c;
+  --selected-text: #d9ebff;
+  --selected-border: #8fc4ff;
+  --focus: #ffd670;
+  --disabled-bg: #1f2d3a;
+  --disabled-text: #9cabb9;
+  --ok-text: #a9d6ff;
+  --ok-bg: #13395a;
+  --info-text: #d9ebff;
+  --info-bg: #1f3d5c;
+  --warn-text: #ffd98a;
+  --warn-bg: #43320c;
+  --error-text: #ffb4a6;
+  --error-bg: #4a1c17;
+  --stale-text: #dcc6ff;
+  --stale-bg: #36254f;
+  --status-low-text: #ffb4a6; --status-low-bg: #4a1c17; --status-low-mark: #f25a43;
+  --status-moderate-text: #ffd98a; --status-moderate-bg: #43320c; --status-moderate-mark: #f0bd4a;
+  --status-high-text: #a9d6ff; --status-high-bg: #13395a; --status-high-mark: #5fb0f5;
+  --status-no-target-text: #c3ced8; --status-no-target-bg: #16212c; --status-no-target-mark: #93a3b2;
+  --status-low-activity-text: #dcc6ff; --status-low-activity-bg: #36254f; --status-low-activity-mark: #b48cf0;
+  --status-not-reported-text: #101923; --status-not-reported-bg: #c3ced8; --status-not-reported-mark: #c3ced8;
+  --chart-1: #4a97e0;
+  --chart-2: #d68a1a;
+  --chart-3: #b8487f;
+  --chart-4: #8fa937;
+  --chart-5: #8268e0;
+  --chart-6: #1fa898;
+  --seq-1: #1d3a55;
+  --seq-2: #29587f;
+  --seq-3: #3a7ab0;
+  --seq-4: #61a3dc;
+  --seq-5: #a9d6ff;
+  --div-low: #ff7a63; --div-mid: #3d4b58; --div-high: #5fb0f5;
+  --chart-other: #7a8896; --chart-grid: #2a3a49; --chart-axis: #9cabb9; --chart-target: #ffffff;
+  --font-head: var(--font-sans); --head-weight: 600;
+  --text-base: 1rem; --leading: 1.5; --control-h: 2.75rem;
+  --border-w: 1px; --radius-control: 6px; --radius-panel: 6px; --shadow-pop: 0 8px 28px rgb(0 0 0 / .6);
+}
+
+/* DIGIT look: values from design.digit.org and @egovernments/digit-ui-components-css. */
+[data-theme="digit"] {
+  color-scheme: light;
+  --bg: #eeeeee;
+  --surface: #ffffff;
+  --surface-2: #fafafa;
+  --surface-sunk: #eeeeee;
+  --text: #363636;
+  --text-2: #505a5f;
+  --text-muted: #6b6b6b;
+  --heading: #0b4b66;
+  --border: #d6d5d4;
+  --border-control: #505a5f;
+  --link: #b0420b;
+  --primary: #c84c0e;
+  --primary-hover: #a83f0b;
+  --primary-text: #ffffff;
+  --primary-border: #c84c0e;
+  --selected: #fbeee8;
+  --selected-text: #8f3609;
+  --selected-border: #c84c0e;
+  --focus: #0b4b66;
+  --disabled-bg: #e0e0e0;
+  --disabled-text: #5c5c5c;
+  --ok-text: #00703c;
+  --ok-bg: #f1fff8;
+  --info-text: #0057bd;
+  --info-bg: #deefff;
+  --warn-text: #9e5f00;
+  --warn-bg: #fff9f0;
+  --error-text: #b91900;
+  --error-bg: #fff5f4;
+  --stale-text: #55307e;
+  --stale-bg: #f0e8f9;
+  --status-low-text: #7d0f30; --status-low-bg: #fbe6ec; --status-low-mark: #8f1238;
+  --status-moderate-text: #5c4700; --status-moderate-bg: #fff8d6; --status-moderate-mark: #ad8a00;
+  --status-high-text: #0b4a7c; --status-high-bg: #dfeefa; --status-high-mark: #12639f;
+  --status-no-target-text: #414a50; --status-no-target-bg: #ffffff; --status-no-target-mark: #66717a;
+  --status-low-activity-text: #55307e; --status-low-activity-bg: #f0e8f9; --status-low-activity-mark: #7a4bb0;
+  --status-not-reported-text: #ffffff; --status-not-reported-bg: #3a444b; --status-not-reported-mark: #3a444b;
+  --chart-1: #048bd0;
+  --chart-2: #b88a00;
+  --chart-3: #a83a78;
+  --chart-4: #6f8f1a;
+  --chart-5: #8e29bf;
+  --chart-6: #0b9a8a;
+  --seq-1: #d3e6ee;
+  --seq-2: #9cc4d4;
+  --seq-3: #5b9bb3;
+  --seq-4: #1f6f8f;
+  --seq-5: #0b4b66;
+  --div-low: #8f1238; --div-mid: #e4e7e9; --div-high: #12639f;
+  --chart-other: #7b858c; --chart-grid: #dde2e5; --chart-axis: #4a545a; --chart-target: #000000;
+  --font-sans: "Roboto", "Fira Sans", "Noto Sans", system-ui, "Segoe UI", sans-serif; /* Fira Sans supplies ɓ ɗ ƙ ƴ, which Roboto lacks */
+  --font-title: "Roboto Condensed", "Fira Sans", "Arial Narrow", sans-serif; /* page titles only */
+  --font-head: var(--font-sans); --head-weight: 700;
+  --text-base: 1rem; --text-sm: .875rem; --text-lg: 1.25rem; --text-xl: 1.5rem; --text-2xl: 2.5rem; --text-figure: 2.5rem; --leading: 1.5; --leading-tight: 1.14; --control-h: 2.5rem;
+  --border-w: 1px; --radius-control: 8px; --radius-field: 6px; --radius-panel: 12px;
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / .16); --shadow-pop: 0 6px 20px rgb(0 0 0 / .24);
+}
+@media (max-width: 640px) { [data-theme="digit"] { --text-2xl: 2rem; --text-xl: 1.25rem; --control-h: 2.75rem; } }
+
+@media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; --motion: 0ms; } }
+
+/* ---- The few shared parts, so all three UIs say the same thing the same way ---- */
+
+/* <span class="status" data-status="LOW">Low</span>. The word is required; the shape comes with it. */
+.status {
+  --s-text: var(--text); --s-bg: var(--surface); --s-mark: var(--text-muted); --s-shape: var(--shape-no-target);
+  display: inline-flex; align-items: center; gap: .4em; padding: .15em .6em .15em .5em;
+  font: 600 var(--text-sm)/1.35 var(--font-sans); white-space: nowrap;
+  color: var(--s-text); background: var(--s-bg); border: 1px solid var(--s-mark); border-radius: var(--radius-control);
+  print-color-adjust: exact; -webkit-print-color-adjust: exact;
+}
+.status::before, .status-shape {
+  content: ""; display: inline-block; flex: none; width: .8em; height: .8em; background: var(--s-mark);
+  -webkit-mask: var(--s-shape) center / contain no-repeat; mask: var(--s-shape) center / contain no-repeat;
+  print-color-adjust: exact; -webkit-print-color-adjust: exact;
+}
+[data-status="LOW"] { --s-text: var(--status-low-text); --s-bg: var(--status-low-bg); --s-mark: var(--status-low-mark); --s-shape: var(--shape-low); }
+[data-status="MODERATE"] { --s-text: var(--status-moderate-text); --s-bg: var(--status-moderate-bg); --s-mark: var(--status-moderate-mark); --s-shape: var(--shape-moderate); }
+[data-status="HIGH"] { --s-text: var(--status-high-text); --s-bg: var(--status-high-bg); --s-mark: var(--status-high-mark); --s-shape: var(--shape-high); }
+[data-status="NO TARGET"] { --s-text: var(--status-no-target-text); --s-bg: var(--status-no-target-bg); --s-mark: var(--status-no-target-mark); --s-shape: var(--shape-no-target); border-style: dashed; }
+[data-status="LOW ACTIVITY"] { --s-text: var(--status-low-activity-text); --s-bg: var(--status-low-activity-bg); --s-mark: var(--status-low-activity-mark); --s-shape: var(--shape-low-activity); }
+[data-status="NOT REPORTED"] { --s-text: var(--status-not-reported-text); --s-bg: var(--status-not-reported-bg); --s-mark: var(--status-not-reported-mark); --s-shape: var(--shape-not-reported); }
+/* Not reported is a solid block, so its shape takes the text colour. */
+.status[data-status="NOT REPORTED"]::before { background: var(--s-text); }
+
+/* <span class="tag" data-tag="simulated">Simulated</span>; also: coming, planned, stale, draft */
+.tag {
+  display: inline-block; padding: .1em .5em; font: 600 var(--text-xs)/1.4 var(--font-sans);
+  color: var(--text-2); background: var(--surface-2); border: 1px dashed var(--border-control); border-radius: var(--radius-control);
+}
+.tag[data-tag="simulated"] { color: var(--warn-text); background: var(--warn-bg); border: 1px solid currentColor; }
+.tag[data-tag="stale"] { color: var(--stale-text); background: var(--stale-bg); border: 1px solid currentColor; }
+
+/* Numbers in tables: aligned digits, right side */
+.num { font-variant-numeric: tabular-nums lining-nums; text-align: right; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .status::before, .status-shape { background: CanvasText; forced-color-adjust: none; }
+}
