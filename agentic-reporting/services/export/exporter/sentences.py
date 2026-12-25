@@ -37,8 +37,8 @@ def no_target(name, done, unit, when=""):
 
 def trend(cycles, clinics=(), unit="treatments", every=3):
     """cycles: [(number, share, target, records)] in order. clinics: [(name, target)] that sent nothing in the last one, after records in an earlier
-    one. every: how many cycles the campaign has. None when it can't be said."""
-    if len(cycles) < 2 or any(not isinstance(s, (int, float)) for _, s, _, _ in cycles) or not any(r for *_, r in cycles):
+    one. every: how many cycles the campaign has. None when it can't be said: a figure that was held back or is missing is never read as 0."""
+    if len(cycles) < 2 or any(not isinstance(x, (int, float)) for c in cycles for x in c) or not any(r for *_, r in cycles):
         return None
     some, none = [c for c in cycles if c[1] > 0], [c for c in cycles if not c[1] > 0]
     if some and none:
@@ -60,7 +60,8 @@ def started(overall, there, left, last=None):
         return None
     out = [(left[k], w) for k, w in LEFT if left.get(k)]
     band = lambda v: 0 if v < policy.bands()["low_below"] else 2 if v >= policy.bands()["high_from"] else 1
-    if not out or round(overall * 100) == round(there * 100) or there - overall < .05 and band(overall) == band(there):
+    point = lambda v: int(v * 100 + .5)  # halves up, as the page compares them
+    if not out or point(overall) == point(there) or there - overall < .05 and band(overall) == band(there):
         return None
     small = sum(left.values()) < SMALL or 0 < left.get(WAITING, 0) < SMALL
     if small and last is None and not left.get(KNOWN_SILENT) and not left.get(UNKNOWN):
@@ -206,15 +207,21 @@ def partner_look(ask, of, filters, about, doc):
     at = [f["dimension"] for f in filters if f["dimension"] in ("state", *policy.config()["place_order"])]
     if set(at) - {"state"} or not doc.get("place"):
         return ""
-    share, few, low = of["measure"], policy.bands()["low_activity_under"], policy.bands()["low_below"]
+    share = of["measure"]
     done, target, _ = AIMS[share]
     got = ask({"kind": "breakdown", "dimension": "lga", "measure": share, "measures": [done, target, "records"], "limit": 500, "filters": of["filters"], **({"time": of["time"]} if of.get("time") else {})})
     rows = [(r["group"], r["value"], r["values"][done], r["values"][target], r["values"]["records"]) for r in got["rows"]]
-    if not rows or got.get("truncated") or any(not isinstance(x, (int, float)) for r in rows for x in r[1:]):
+    return "" if got.get("truncated") else furthest(rows, about)
+
+
+def furthest(rows, about):
+    """rows: [(district, share, reached, target, records)] of all districts of one state."""
+    few, low, held = policy.bands()["low_activity_under"], policy.bands()["low_below"], lambda r: not all(isinstance(x, (int, float)) for x in r[2:]) or not isinstance(r[1], (int, float)) and r[4] and r[3]
+    if not rows or any(held(r) for r in rows):
         return ""
-    behind = sorted((r for r in rows if r[4] >= few and r[1] < low and (not about or r[2] >= few)), key=lambda r: r[2] - r[3])
-    if not behind:
-        return "" if about else f"No district is under {number(low, 'percent').replace('.0%', '%')} of its target."
+    behind = sorted((r for r in rows if r[4] >= few and r[3] and r[1] < low and (not about or r[2] >= few)), key=lambda r: r[2] - r[3])
+    if not behind:  # nobody can say this of a district that sent nothing, or next to nothing
+        return "" if about or any(r[4] < few or not r[3] for r in rows) else f"No district is under {number(low, 'percent').replace('.0%', '%')} of its target."
     name, value, d, t, _ = behind[0]
     if about and (t - d < few or abs(d / t - value) > 1e-6):
         return ""
@@ -235,9 +242,9 @@ def trend_of(ask, base, some, last, share, want, every, partner, doc):
         v, x = rows[c]["value"], rows[c]["values"]
         if partner and not all(isinstance(y, (int, float)) and y >= few for y in (v and x[done], x[target], x["records"])):
             return None
-        if not x[target]:
+        if not x[target] or not isinstance(x[done], (int, float)):
             return None
-        out.append((int(c.split()[-1]), v if isinstance(v, (int, float)) else 0 if not x["records"] else None, x[target], x["records"] or 0))
+        out.append((int(c.split()[-1]), v if isinstance(v, (int, float)) else 0 if x["records"] == 0 else None, x[target], x["records"]))
     clinics = []
     if not partner and all(s for _, s, *_ in out) and abs(out[-1][1] - out[0][1]) >= .03:
         try:

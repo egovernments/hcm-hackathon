@@ -29,7 +29,7 @@ def why_none(doc, of):
     if of:  # the target is there, but nothing has arrived
         return "no_records"
     have = {s["status"] for s in doc["sections"] if s["query"]}
-    return "no_figure" if "ok" in have else "unread" if "error" in have else "no_records" if "empty" in have else "closed" if "refused" in have else "no_figure"
+    return "unread" if "error" in have else "no_figure" if "ok" in have else "no_records" if "empty" in have else "closed" if "refused" in have else "no_figure"
 
 
 def look(doc, a):

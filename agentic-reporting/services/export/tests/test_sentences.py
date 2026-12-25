@@ -50,13 +50,18 @@ class OneWording(unittest.TestCase):
         for x in CASES["trend"]:
             with self.subTest(x["case"]):
                 n = x.get("numbers") or [1, 2, 3]
-                cycles = [(i, d / t if t else None, t, r) for i, (d, t, r) in zip(n, x["cycles"])]
+                cycles = [(i, d / t if t and d is not None else None, t, r) for i, (d, t, r) in zip(n, x["cycles"])]
                 self.assertEqual(sentences.trend(cycles, [(a, t) for a, t, _ in x.get("clinics", [])]), x["says"])
 
     def test_started(self):
         for x in CASES["started"]:
             with self.subTest(x["case"]):
                 self.assertEqual(sentences.started(x["overall"], x["there"], x["left"], x["last"]), x["text"] and {"text": x["text"], "short": x["short"]})
+
+    def test_districts(self):
+        for x in CASES["districts"]:
+            with self.subTest(x["case"]):
+                self.assertEqual(sentences.furthest([tuple(r) for r in x["rows"]], x.get("about", {})), x["says"])
 
     def test_reached(self):
         for x in CASES["reached"]:
@@ -100,7 +105,7 @@ class PartnerLook(unittest.TestCase):
         def few(q, data):
             data["rows"] = [{"group": "Dovavimi", "value": .6, "values": {"treated": 12, "target": 20, "records": 14}}]
         self.assertEqual(self.look(report([[cycle("neq", ONE)]]), change=few), "")  # 8 still to reach
-        self.assertEqual(self.look(change=lambda q, data: data["rows"][:] and [r["values"].update(records=4) for r in data["rows"]] and None), "No district is under 70% of its target.")
+        self.assertEqual(self.look(change=lambda q, data: [r["values"].update(records=4) for r in data["rows"]] and None), "")
 
     def test_refused_or_switched_off(self):
         self.assertEqual(self.look(refuse=lambda q: q.get("dimension") == "lga"), "")
@@ -203,6 +208,16 @@ class Trend(unittest.TestCase):
         full = words("national", report([[]]))[0]
         got = words("national", report([[]]), refuse=lambda q: q.get("dimension") == "cycle")[0]
         self.assertEqual(got, {**full, "trend": None})
+
+
+    def test_held_back_is_never_zero_for_our_own_people_either(self):
+        for key, value in (("treated", None), ("target", None), ("records", None)):
+            def hide(q, data):
+                for r in data["rows"]:
+                    if q.get("dimension") == "cycle" and r["group"] == THREE:
+                        r["value"], r["values"][key] = None, value
+            with self.subTest(key):
+                self.assertIsNone(words("national", report([[]]), change=hide)[0]["trend"])
 
 
 class Started(unittest.TestCase):

@@ -4,6 +4,7 @@ import time
 import unittest
 
 from exporter import model, wording
+from exporter.main import why_none
 from exporter.formats import renderer
 from exporter.lens import Lens
 from tests.test_cycles import MINE, ONE, THREE, TWO, WHOLE, cycle, report, span
@@ -61,6 +62,11 @@ class Main(unittest.TestCase):
         got = self.ask(report([[cycle("eq", "Cycle 9")]]))
         self.assertEqual((got["result"], got["none"], got["about"]), (None, "no_records", {"mixed": True}))
         self.assertNotIn("whole campaign", got["short"] + got["covers"])
+
+    def test_a_figure_that_could_not_be_read(self):
+        """The mail then waits and tries again. It doesn't go out without its result because some other part could be read."""
+        doc = {"sections": [{"status": s, "query": {"kind": "value"}} for s in ("error", "ok")]}
+        self.assertEqual(why_none(doc, None), "unread")
 
     def test_the_places_are_those_of_the_same_days(self):
         got = self.ask(report([[cycle("in", [ONE, TWO])]]))

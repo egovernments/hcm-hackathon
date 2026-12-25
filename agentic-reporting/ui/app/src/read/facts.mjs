@@ -91,7 +91,8 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
   const answer = (p) => { const c = counted(p);
     if (!p.records) return `Nothing has arrived from ${p.name}. That does not mean zero.`;
     return c.share === null ? `${n(p.treated)} ${K.unit} were given in ${p.name}${when}. No target was set, so we can't say if that is enough.` : `${where(p)} reached ${pct(c.share)} of ${p.many ? "their" : "its"} target${when}.`; };
-  const shares = (p) => K.cycles.map((c) => counted(p, c).share);
+  /** A count that was held back is not 0: that cycle has no share, and nothing is said about the change. */
+  const shares = (p) => K.cycles.map((c) => [p["treated_cycle_" + c], p["target_cycle_" + c]].includes(null) ? null : counted(p, c).share);
   /** The cycles with a target in which not one treatment has come in, after or before cycles that had some. No records is not 0%: the work may not have started, or its records are missing. */
   const missing = (p) => { const s = shares(p); return s.some((x) => x > 0) ? s.flatMap((x, i) => (x === 0 ? [i + 1] : [])) : []; };
   /** "no records" only where the log says that every clinic here with a target sent nothing in that cycle. Else visits without a treatment may have come in. */
