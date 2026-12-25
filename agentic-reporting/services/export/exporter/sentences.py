@@ -7,7 +7,7 @@ import re
 from . import policy
 from .fmt import cell, number, one_line
 from .lens import Denied, Refused, Unavailable
-from .ranges import NONE, listed
+from .ranges import listed
 
 # What each type of campaign counts, by its share of the target. A share that isn't here is never read as another campaign's.
 AIMS = {"target_achievement": ("treated", "target", "treatments"), "net_coverage": ("nets_distributed", "target_nets", "nets")}

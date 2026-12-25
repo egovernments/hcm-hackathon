@@ -557,7 +557,7 @@ def quiet(sec, w):
 
 
 def below(sec, shown=None):
-    """The line under a lowest-first list: the places without records that it doesn't show. The app has the same words."""
+    """The line under a lowest-first list: the places without records that it doesn't show. The app says the same."""
     few = names_words(sec.get("few_named") or [])
     few = f"Low activity: {few}" if few else ""
     if sec.get("never_out"):
@@ -1184,7 +1184,7 @@ def write_out(spec, role, lens, fmt, now=None):
         where = area[1] if area else doc["limits"]
         doc["parts_first"] = False
         doc["answer"] = {"line": f"{doc['campaign_name']}: no records" + (f" for {doc['days']}" if doc.get("days") and not dates.whole else "") + (f" in {area[1]}" if area else f" ({where})" if where else ""), "status": None, "title": "", "next": "", "places": [], "detail": (ends.strip() or "Nothing was recorded for these dates and filters.")}
-    doc["about"], doc["short"] = dates.about((doc["answer"] or {}).get("of")), dates.short((doc["answer"] or {}).get("of"))
+    doc["about"], doc["short"] = (f((doc["answer"] or {}).get("of")) for f in (dates.about, dates.short))
     b = cfg["bands"]
     derived = [s for s in doc["sections"] if (s.get("band") or {}).get("derived")]
     if not derived and (doc["answer"] or {}).get("status") and aside.get("places", {}).get("band"):

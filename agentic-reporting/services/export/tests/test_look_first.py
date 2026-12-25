@@ -43,6 +43,35 @@ class Heading(unittest.TestCase):
         self.assertEqual(write(BIG, "nets_in_coverage", noun="facility")["title"], "Most still to give out: these 3 facilities"); self.assertEqual(write(BIG, "homes")["title"], "Most still to reach: these 3 districts")
         self.assertEqual(write([FINE, row("Good", 960, 1000)], "nets_in_coverage")["title"], "Every district with a target is High. The most still to give out:")
 
+    def test_nothing_missing_is_not_still_to_treat(self):
+        full, over = row("Full", 100, 100), row("Over", 1012, 1000)
+        a = write([full, over])
+        self.assertEqual((a["title"], a["next"]), ("Every district with a target is High:", ""))
+        self.assertEqual([(p["name"], p["text"]) for p in a["places"]], [("Full", "reached its target"), ("Over", "passed its target")])
+        few = ["Few", 1.2, "LOW ACTIVITY", 6, 5]  # not High, because it has few records, but nothing is missing there
+        self.assertEqual(write([few, over])["title"], "Every district with a target has reached it:")
+        a = write([few, FINE, over])
+        self.assertEqual((a["title"], [p["name"] for p in a["places"]]), ("Most still to treat: this district", ["Fine"]))
+        self.assertEqual([p["name"] for p in write([few, SMALL, over])["places"]], ["Quoapim"])
+
+    def test_a_count_that_is_held_back_is_not_nothing_missing(self):
+        """Some data gives 1 to 9 as “Fewer than 10”. How much that place lacks is unknown, so nothing is claimed about it."""
+        for v in ("Fewer than 10", "Under 10", None):
+            held = ["Held", .1, "LOW", v, 60]
+            with self.subTest(v):
+                a = write([held, *BIG, SMALL])
+                self.assertEqual([p["name"] for p in a["places"]], ["Wexavek", "Dorume", "Lamitu"]); self.assertNotIn("lowest share", a["detail"])
+                a = write([held, row("Over", 1012, 1000)])
+                self.assertEqual((a["title"], a["places"]), ("", []))
+                self.assertNotIn("reached its target", str(a)); self.assertNotIn("passed", str(a["places"]))
+
+    def test_more_places_than_the_answer_holds(self):
+        """The data service gives the 500 lowest shares. A large place just above them can lack more."""
+        many = [row(f"P{i:03}", 800 - i, 1000) for i in range(500)]
+        a = write(many)
+        self.assertEqual((a["title"], [p["name"] for p in a["places"]]), ("Of the 500 places with the lowest share, the most still to treat: these 3", ["P499", "P498", "P497"]))
+        self.assertNotIn("lowest share", a["detail"]); self.assertEqual(write(many[:499])["title"], "Most still to treat: these 3 districts")
+
     def test_a_large_place_that_is_high_can_lack_more(self):
         huge = row("Huge", 96000, 100000)
         self.assertEqual(write([*BIG, huge])["title"], "Not High yet, with the most still to treat: these 3 districts")
@@ -69,7 +98,9 @@ class LeftOut(unittest.TestCase):
         self.assertFalse(self.said([*BIG, SMALL], partner=True)); self.assertFalse(self.said([*BIG, ["Handful", .1, "LOW ACTIVITY", 1, 10]]))
 
     def test_a_very_small_gap_has_no_number(self):
-        self.assertIn("fewer still to treat: fewer than 10.", write([*BIG, row("Tiny", 10, 15)])["detail"])
+        self.assertTrue(write([*BIG, row("Tiny", 10, 15)])["detail"].endswith(" Tiny has the lowest share, but fewer than 10 still to treat."))
+        few = ["Few", .5, "LOW ACTIVITY", 4, 8]  # reads lower, so Tiny isn't “the lowest”
+        self.assertTrue(write([*BIG, row("Tiny", 10, 15), few])["detail"].endswith(" Tiny has a lower share than Lamitu, but fewer than 10 still to treat."))
 
 
 if __name__ == "__main__":

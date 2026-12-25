@@ -39,7 +39,7 @@ def look(doc, a):
     if not a.get("status") or not a["places"]:
         return ""
     x, span = a["places"][0], these(doc["about"])
-    if x["status"] == "HIGH":
+    if x["status"] == "HIGH" or x["text"] in ("passed its target", "reached its target"):
         return f"No place stands out{f' in these {span}' if span else ''}."
     if x["status"] == "NO RECORDS":
         return f"Look first at {x['name']}: no records yet{f' for these {span}' if span else ''}."

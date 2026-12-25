@@ -82,11 +82,13 @@ def still_to(k):
     return "still to treat" if k.startswith("treated") else "still to give out" if k.startswith("nets") else "still to reach"
 
 
-def heading(thing, behind, got, shown, still, gap):
-    """Why these places stand here, in the words of what is really in the list. gap: what each place still lacks."""
+def heading(thing, behind, got, shown, still, gap, high):
+    """Why these places stand here, in the words of what is really in the list. gap: what each place still lacks. high: every one of them is High."""
     these = f"this {thing}" if len(shown) == 1 else f"these {len(shown)} {thing[:-1] + 'ies' if thing.endswith('y') else thing + 's'}"
+    if not behind and all(gap(x) <= 0 for x in shown):
+        return f"Every {thing} with a target {'is High' if high else 'has reached it'}:"
     if not behind:
-        return f"Every {thing} with a target is High. The most {still}:"
+        return f"Every {thing} with a target is High. The most {still}:" if high else f"Most {still}: {these}"
     silent = [x for x in shown if gap(x) is None]
     if len(silent) == len(shown):
         return f"No records yet: {these}"
@@ -96,18 +98,19 @@ def heading(thing, behind, got, shown, still, gap):
     return f"No records yet, or {'not High yet with ' if more else ''}the most {still}: {these}" if silent else f"{'Not High yet, with the most' if more else 'Most'} {still}: {these}"
 
 
-def left_out(rows, shown, name, share, still, gap):
+def left_out(rows, shown, name, share, still, gap, few=()):
     """People expect the lowest shares in the list. When a place with a lower share than a listed one isn't there, this says why. Not for places with
-    few records: their share says little yet."""
+    few records: their share says little yet. few: those places, so that “the lowest” is true of them too. When fewer than 10 are missing, the
+    share isn't said either."""
     listed, rest = [x for x in shown if x in rows], [x for x in rows if x not in shown]
     if not listed or not rest or any(share(x) is None for x in rows):
         return ""
     x, high, words = min(rest, key=share), max(listed, key=share), lambda y: number(share(y), "percent")
-    if share(x) >= share(high) or words(x) == words(high) or gap(x) >= min(gap(y) for y in listed):
+    if share(x) >= share(high) or words(x) == words(high) or not 0 < gap(x) < min(gap(y) for y in shown if gap(y) is not None):
         return ""
-    alone = share(x) < min(map(share, listed)) and sum(words(y) == words(x) for y in rows) == 1
-    few = f"but fewer {still}: {number(gap(x)) if gap(x) >= 10 else 'fewer than 10'}."
-    return f" {name(x)} has the lowest share, {words(x)}, {few}" if alone else f" {name(x)} has a lower share than {name(high)}, {words(x)}, {few}"
+    alone = share(x) < min(map(share, listed)) and sum(words(y) == words(x) for y in rows) == 1 and all(share(y) is None or share(y) > share(x) and words(y) != words(x) for y in few)
+    said = f" {name(x)} has {'the lowest share' if alone else f'a lower share than {name(high)}'}, "
+    return said + (f"{words(x)}, but fewer {still}: {number(gap(x))}." if gap(x) >= 10 else f"but fewer than 10 {still}.")
 
 
 def write(doc, p, value, places, w, partner):
@@ -143,21 +146,25 @@ def write(doc, p, value, places, w, partner):
                 short = lambda x: x[bi] - x[ti] if isinstance(x[bi], (int, float)) and isinstance(x[ti], (int, float)) else 0
                 # Places that sent no records first, then those with the most still to treat, as on the reading page.
                 got = sorted((x for x in places["rows"] if x[si] in ("LOW", "MODERATE", "HIGH") or x[si] == "LOW ACTIVITY" and x[bi] and isinstance(x[pi], (int, float)) or x[si] == NONE_SENT and x[bi]), key=lambda x: (x[si] != NONE_SENT, -short(x), str(x[0])))
-                behind = [x for x in got if x[si] != "HIGH"]
+                still, gap = still_to(p["top"]), lambda x: None if x[si] == NONE_SENT else short(x)
+                held = [x for x in got if gap(x) is not None and not all(isinstance(x[i], (int, float)) for i in (ti, bi))]  # “Fewer than 10” is not 0 missing
+                lacking = [x for x in got if gap(x) is None or gap(x) > 0]
+                behind = [x for x in lacking if x[si] != "HIGH"]
                 thing = w.noun(places["columns"][0]["key"])
-                shown = (behind or got)[:3]
+                shown = (behind or lacking or ([] if held else got))[:3]
                 for x in shown:
-                    gap = short(x)
-                    ans["places"].append({"name": cell(x[0], places["columns"][0]), "status": x[si], "value": SILENT if x[si] == NONE_SENT else number(x[pi] or 0, "percent"), "text": f"target of {number(x[bi])}" if x[si] == NONE_SENT else f"{number(gap)} short of its target" if gap > 0 else "passed its target"})
+                    n = short(x)
+                    ans["places"].append({"name": cell(x[0], places["columns"][0]), "status": x[si], "value": SILENT if x[si] == NONE_SENT else number(x[pi] or 0, "percent"), "text": f"target of {number(x[bi])}" if x[si] == NONE_SENT else f"{number(n)} short of its target" if n > 0 else "passed its target" if n else "reached its target"})
                 ans["of"]["first"] = shown and (places["columns"][0]["key"], shown[0][0]) or None  # by its key, not as written
                 n = len(ans["places"])
                 if n and len(places["rows"]) > 1:
                     if not behind and len(places["rows"]) >= 500:
                         ans["places"] = []; return ans  # not every place is here, so "every" can't be said
-                    still, gap = still_to(p["top"]), lambda x: None if x[si] == NONE_SENT else short(x)
-                    ans["title"] = heading(thing, behind, got, shown, still, gap)
-                    if behind and not partner and ans["detail"]:
-                        ans["detail"] += left_out([x for x in got if x[si] in ("LOW", "MODERATE", "HIGH")], shown, lambda x: cell(x[0], places["columns"][0]), lambda x: x[pi] if isinstance(x[pi], (int, float)) else None, still, gap)
+                    ans["title"] = heading(thing, behind, got, shown, still, gap, all(x[si] == "HIGH" for x in got))
+                    if len(places["rows"]) >= 500 and gap(shown[0]) is not None:  # the 500 lowest shares are here, not every place
+                        ans["title"] = f"Of the 500 places with the lowest share, the most {still}: {f'these {n}' if n > 1 else 'this one'}"
+                    elif behind and not held and not partner and ans["detail"]:
+                        ans["detail"] += left_out([x for x in got if x[si] in ("LOW", "MODERATE", "HIGH")], shown, lambda x: cell(x[0], places["columns"][0]), lambda x: x[pi] if isinstance(x[pi], (int, float)) else None, still, gap, [x for x in got if x[si] == "LOW ACTIVITY"])
                     if behind and not partner:
                         ans["next"] = "ask each place's supervisor whether every phone has synced. Visits still on a phone are missing from these figures."
                 else:

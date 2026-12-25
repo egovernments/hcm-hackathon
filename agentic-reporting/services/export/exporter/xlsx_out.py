@@ -133,7 +133,7 @@ def render(doc):
         fixed = next((i for i, c in enumerate(cols) if c["kind"] == "measure"), 1)
         ws.freeze_panes(2, 1 + min(max(fixed, 1), 4))
         if band is not None and rows:
-            for word in sorted({status_word(r[band]) for r in rows}):  # always in one order, so the same report gives the same file
+            for word in sorted({status_word(r[band]) for r in rows}):  # so the same report gives the same file
                 fg, bg = TONE[tone(word) or "none"]
                 ws.conditional_format(2, band + 1, last, band + 1, {"type": "cell", "criteria": "==", "value": '"' + word.replace('"', '""') + '"', "format": wb.add_format({"font_color": fg, "bg_color": bg, "bold": True})})
             if sec["band"]["derived"]:
