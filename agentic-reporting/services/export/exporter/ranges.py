@@ -100,7 +100,7 @@ class Dates:
         self.report_filters = [f for f in spec.get("filters") or [] if isinstance(f, dict)]
         self.span = self.chosen(spec.get("dates"))
         self.set = self.span is not None
-        self.mixed, self.only = False, ()
+        self.mixed, self.only, self.kinds = False, (), set()
         self.whole = self.set and is_whole(self.periods, self.campaign, self.span)
 
     def chosen(self, d):
@@ -190,7 +190,8 @@ class Dates:
     def settle(self, parts):
         """Finds the report's dates when they are only in its parts, and whether one set of dates is true for all of them."""
         have = [(s, self.of(s["query"])) for s in parts]
-        kinds, plain = {g for _, g in have}, lambda s: any(isinstance(f, dict) and f.get("dimension") == "cycle" and f.get("op", "eq") == "eq" for f in [*(s["query"].get("filters") or []), *self.report_filters])
+        self.kinds = kinds = {g for _, g in have}
+        plain = lambda s: any(isinstance(f, dict) and f.get("dimension") == "cycle" and f.get("op", "eq") == "eq" for f in [*(s["query"].get("filters") or []), *self.report_filters])
         if len(kinds) == 1 and (g := next(iter(kinds))) and g[0] in ("cycle", "cycles") and (g[0] == "cycles" or not any(plain(s) for s in parts)):  # the whole report is about these cycles, whatever dates were set around them
             self.only, self.span, self.whole = g[1] if g[0] == "cycles" else (g[1],), None, False
             return
@@ -225,12 +226,20 @@ class Dates:
             return "up to " + days(got[1], got[1])
         return days(*got)
 
-    def about(self, head):
-        """The days the main sentence is about, for the reading page: {"mixed": True} when no days can be named, {"cycles": [...], "from", "to"} for some
-        cycles (the days between them may hold others), a first and a last day, or {} for the whole campaign."""
+    def main(self, q):
+        """What the main sentence covers, as `of` says it. q: the question it comes from, or None: then what all parts have in common."""
         if self.mixed:
-            return {"mixed": True}
-        got = None if self.whole else self.span or (self.of({"time": head["time"], "filters": head["filters"]}) if head else None)
+            return OWN
+        if self.only:
+            return ("cycle", self.only[0]) if len(self.only) == 1 else ("cycles", self.only)
+        if self.whole or self.span:
+            return None if self.whole else self.span
+        return self.of(q) if q else next(iter(self.kinds)) if len(self.kinds) == 1 else None
+
+    def about(self, q):
+        """The same for the reading page: {"mixed": True} when no days can be named, {"cycles": [...], "from", "to"} for some
+        cycles (the days between them may hold others), a first and a last day, or {} for the whole campaign."""
+        got = self.main(q)
         if got == OWN:
             return {"mixed": True}
         if got and got[0] in ("cycle", "cycles"):
@@ -241,6 +250,15 @@ class Dates:
             ends = {"from": min(p["from"] for p in mine), "to": max(p["to"] for p in mine)}
             return ends if len(names) == 1 else {"cycles": names, **ends}
         return {"from": got[0], "to": got[1]} if got else {}
+
+    def short(self, q):
+        """The same in a few words, for a subject line; the words of the main sentence where it has some."""
+        if q and q.get("days"):
+            return q["days"]
+        got = self.main(q)
+        if got == OWN:
+            return "different dates" if self.mixed else "some days of the campaign"
+        return NONE if got is None else listed(got[1]) if got[0] == "cycles" else fmt.one_line(got[1], 60) if got[0] == "cycle" else days(*got)
 
     def which(self):
         """The same dates as days of a cycle."""

@@ -1079,7 +1079,6 @@ def write_out(spec, role, lens, fmt, now=None):
                 nothing.mark(s, filters, w.noun(s["query"].get("dimension")), lambda q: lens.ask(q, now_s)["data"])
     doc["parts_first"] = changed(spec, policy.catalogue())
     head = None if dates.mixed else answer.plan(spec, defs, w, cfg, partner, area[0] if area else None, [s for s in parts if s not in dates.odd] if dates.span else parts, dates)
-    doc["about"] = dates.about(head)
     levels = ["state", *cfg["place_order"]]
     asked = [levels.index(f["dimension"]) for f in filters + (head["filters"] if head else []) if f.get("op", "eq") == "eq" and f["dimension"] in levels]
     if area and max(asked, default=-1) < levels.index(area[0]):  # the figures are this person's place only, so that is the name they carry
@@ -1185,6 +1184,7 @@ def write_out(spec, role, lens, fmt, now=None):
         where = area[1] if area else doc["limits"]
         doc["parts_first"] = False
         doc["answer"] = {"line": f"{doc['campaign_name']}: no records" + (f" for {doc['days']}" if doc.get("days") and not dates.whole else "") + (f" in {area[1]}" if area else f" ({where})" if where else ""), "status": None, "title": "", "next": "", "places": [], "detail": (ends.strip() or "Nothing was recorded for these dates and filters.")}
+    doc["about"], doc["short"] = dates.about((doc["answer"] or {}).get("of")), dates.short((doc["answer"] or {}).get("of"))
     b = cfg["bands"]
     derived = [s for s in doc["sections"] if (s.get("band") or {}).get("derived")]
     if not derived and (doc["answer"] or {}).get("status") and aside.get("places", {}).get("band"):

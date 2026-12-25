@@ -8,6 +8,7 @@ A report without any of this passes through untouched."""
 import re
 
 from .fmt import at, cell, one_line
+from .main import main
 
 REF = re.compile(r"\{\{([^{}|]{1,60})\|([a-z][a-z_.]{0,40})\}\}")
 FIELDS = ("note", "text")
@@ -213,7 +214,7 @@ def after(doc, spec):
 def words(doc, spec):
     """The texts of this report as this reader gets them, for a page that draws the rest itself. Only those that hold a figure or were rewritten;
     null: the page writes its own sentence."""
-    out = {"said": doc["answer"]["line"] if "said" in doc.get("reworded", []) else None, "parts": {}}
+    out = {"said": doc["answer"]["line"] if "said" in doc.get("reworded", []) else None, "parts": {}, "main": main(doc, spec)}
     shown = {s["id"]: s for s in doc["sections"]}
     for o in spec["sections"]:
         i = str(o.get("id"))

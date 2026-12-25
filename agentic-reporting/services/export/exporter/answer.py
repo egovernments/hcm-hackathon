@@ -69,6 +69,11 @@ def scope_of(doc, p):
     return ", ".join([camp, *[x for x in where if x != camp], *([p["days"]] if p["days"] else [])])
 
 
+def source(q, days):
+    """Which question the main sentence comes from, for the days it covers."""
+    return {"time": q.get("time"), "filters": q.get("filters") or [], "days": days}
+
+
 def still_to(k):
     """The reading page's words (`still` in ui/app/src/read/facts.mjs), by what the share counts."""
     return "still to treat" if k.startswith("treated") else "still to give out" if k.startswith("nets") else "still to reach"
@@ -110,7 +115,7 @@ def write(doc, p, value, places, w, partner):
         v, top, bottom = (r[ks.index(k)] for k in (p["measure"], p["top"], p["bottom"]))
         if v == SILENT and isinstance(bottom, (int, float)):
             scope = scope_of(doc, p)
-            return {"line": f"{scope}: no records", "status": None, "title": "", "next": "", "places": [],
+            return {"line": f"{scope}: no records", "status": None, "title": "", "next": "", "places": [], "of": source(p, p["days"]),
                     "detail": f"{w.label(p['bottom'])}: {number(bottom)}. Nothing has arrived, so there is no {low(w.label(p['measure']))} to show. This is not 0%."}
         if isinstance(v, (int, float)) and isinstance(top, (int, float)) and isinstance(bottom, (int, float)):
             b = policy.bands()
@@ -120,7 +125,7 @@ def write(doc, p, value, places, w, partner):
             scope = scope_of(doc, p)
             ans = {"line": f"{scope}: {low(w.label(p['measure']))} {number(v, 'percent')} ({status_word(st)})", "status": st,
                    "detail": f"{w.label(p['top'])}: {number(top)}, against {article(w.label(p['bottom']))} of {number(bottom)}. " + (f"{number(bottom - top)} short." if bottom > top else "The target was passed." if top > bottom else "Exactly on target."),
-                   "places": [], "title": "", "next": ""}
+                   "places": [], "title": "", "next": "", "of": {**source(p, p["days"]), "measure": p["measure"], "label": w.label(p["measure"]), "value": v, "unit": "percent", "text": number(v, "percent"), "status": st, "top": top, "bottom": bottom}}
             if bottom and abs(top / bottom - v) > 1e-6:
                 ans["detail"] = ""  # these are not the counts behind this rate, so they are not shown as if they were
             if p["without"]:
@@ -141,6 +146,7 @@ def write(doc, p, value, places, w, partner):
                 for x in shown:
                     gap = short(x)
                     ans["places"].append({"name": cell(x[0], places["columns"][0]), "status": x[si], "value": SILENT if x[si] == NONE_SENT else number(x[pi] or 0, "percent"), "text": f"target of {number(x[bi])}" if x[si] == NONE_SENT else f"{number(gap)} short of its target" if gap > 0 else "passed its target"})
+                ans["of"]["first"] = shown and (places["columns"][0]["key"], shown[0][0]) or None  # by its key, not as written
                 n = len(ans["places"])
                 if n and len(places["rows"]) > 1:
                     if not behind and len(places["rows"]) >= 500:
@@ -154,6 +160,8 @@ def write(doc, p, value, places, w, partner):
                 else:
                     ans["places"] = []
             return ans
+        if not bottom and isinstance(top, (int, float)) and top:
+            doc["aimless"] = (p["measure"], top)  # something was done, and nobody had set a target
     if doc.get("mixed"):
         return {"line": f"{doc['campaign_name']}: the parts of this report cover different dates", "status": None, "title": "", "next": "", "places": [],
                 "detail": "There is no single result for all of it. Each part says which dates it covers."}
@@ -162,13 +170,16 @@ def write(doc, p, value, places, w, partner):
     finds = [s for s in doc["sections"] if s["status"] == "ok" and s.get("takeaway") and s.get("finding")][:3]
     if not one and not finds:
         return None
+    of = None
     if one:
         i = next(i for i, c in enumerate(one["columns"]) if c["kind"] == "measure")
         # The place the report or this figure is filtered to; the smallest one is enough, as its name is unique within the larger.
         at = {f["dimension"]: f["value"] for f in one["query"].get("filters") or [] if f.get("op", "eq") == "eq" and isinstance(f.get("value"), str)}
         place = doc.get("place") or next((one_line(at[d], 60) for d in reversed(["state", *policy.config()["place_order"]]) if d in at), None)
-        line = f"{', '.join(x for x in (doc['campaign_name'], place, one.get('days') or doc.get('days')) if x and x not in one['title'])}: {low(one['title'])} {cell(one['rows'][0][i], one['columns'][i])}"
+        line = f"{', '.join(x for x in (doc['campaign_name'], place, one.get('days') or doc.get('days') or at.get('cycle')) if x and x not in one['title'])}: {low(one['title'])} {cell(one['rows'][0][i], one['columns'][i])}"
+        c, v = one["columns"][i], one["rows"][0][i]
+        of = {**source(one["query"], one.get("days")), "measure": c["key"], "label": c["label"], "value": v, "unit": c.get("format") or "number", "text": cell(v, c), "status": None}
     else:
         line = finds.pop(0)["takeaway"]
-    return {"line": line, "status": None, "detail": "", "title": "Worth a look" if finds else "", "next": "",
+    return {"line": line, "of": of, "status": None, "detail": "", "title": "Worth a look" if finds else "", "next": "",
             "places": [{"name": s["takeaway"], "status": None, "value": "", "text": ""} for s in finds]}

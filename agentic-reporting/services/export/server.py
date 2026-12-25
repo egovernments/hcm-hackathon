@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from exporter import finished, model, policy, layout, wording, worker
+from exporter import finished, model, policy, layout, sentences, wording, worker
 from exporter.formats import FORMATS
 from exporter.lens import Denied, Lens, Person, Unavailable
 
@@ -142,9 +142,11 @@ def make(body, who, words=False, page=False):
     try:
         with turn() as (tmp, deadline, waited):
             t1 = time.monotonic()
-            doc = model.build(spec, role, Lens(who, deadline), kind)
+            lens = Lens(who, deadline)
+            doc = model.build(spec, role, lens, kind)
             t2 = time.monotonic()
             if words:
+                sentences.more(doc, spec, lens)
                 return doc, json.dumps(wording.words(doc, spec), ensure_ascii=False).encode(), "json", f"(wait {waited:.1f}, data {t2-t1:.1f})"
             if page:
                 return doc, json.dumps(layout.page(doc), ensure_ascii=False).encode(), "json", f"(wait {waited:.1f}, data {t2-t1:.1f})"

@@ -1,0 +1,46 @@
+{
+  "about": "One list of cases for the sentences in messages. Read by tests/test_sentences.py (Python, this service) and by ui/app/test/same-sentences.test.mjs (JavaScript, the page), so a change on one side alone turns red. cycles: [treated, target, records] of each cycle. clinics: [name, target, treated before] that sent nothing in the last cycle. only: the side that can meet this case.",
+  "trend": [
+    {"case": "falls", "cycles": [[881, 1000, 900], [868, 1000, 900], [807, 1000, 850]], "says": "It fell from 88.1% in cycle 1 to 80.7% in cycle 3."},
+    {"case": "rises", "cycles": [[500, 1000, 600], [600, 1000, 700], [702, 1000, 800]], "says": "It rose from 50.0% in cycle 1 to 70.2% in cycle 3."},
+    {"case": "just under three points", "cycles": [[800, 1000, 900], [700, 1000, 900], [829, 1000, 900]], "says": "It stayed about the same in all three cycles."},
+    {"case": "over three points", "cycles": [[800, 1000, 900], [800, 1000, 900], [831, 1000, 900]], "says": "It rose from 80.0% in cycle 1 to 83.1% in cycle 3."},
+    {"case": "last cycle without records", "cycles": [[800, 1000, 900], [700, 1000, 900], [0, 1000, 0]], "says": "It reached 80.0% in cycle 1; no records in cycle 3."},
+    {"case": "last cycle with visits but no treatment", "cycles": [[800, 1000, 900], [700, 1000, 900], [0, 1000, 40]], "says": "It reached 80.0% in cycle 1; no treatments recorded in cycle 3."},
+    {"case": "middle cycle without records", "cycles": [[800, 1000, 900], [0, 1000, 0], [700, 1000, 900]], "says": "It had 80.0% in cycle 1 and 70.0% in cycle 3; no records in cycle 2."},
+    {"case": "only the first cycle came in", "cycles": [[800, 1000, 900], [0, 1000, 0], [0, 1000, 0]], "says": "It reached 80.0% in cycle 1; no records in cycle 2 or 3."},
+    {"case": "a cycle without a target", "cycles": [[800, 1000, 900], [10, 0, 20], [700, 1000, 900]], "says": null},
+    {"case": "one clinic explains it", "cycles": [[900, 1000, 900], [900, 1000, 900], [700, 1000, 700]], "clinics": [["Velunaka Clinic", 200, 180]], "says": "It fell from 90.0% in cycle 1 to 70.0% in cycle 3, where Velunaka Clinic sent no records."},
+    {"case": "two clinics explain it", "cycles": [[900, 1000, 900], [900, 1000, 900], [700, 1000, 700]], "clinics": [["Velunaka Clinic", 100, 90], ["Trieri Post", 100, 90]], "says": "It fell from 90.0% in cycle 1 to 70.0% in cycle 3, where 2 health facilities sent no records."},
+    {"case": "a clinic too small to explain it", "cycles": [[900, 1000, 900], [900, 1000, 900], [700, 1000, 700]], "clinics": [["Velunaka Clinic", 20, 18]], "says": "It fell from 90.0% in cycle 1 to 70.0% in cycle 3."},
+    {"case": "two cycles, falls", "only": "service", "numbers": [2, 3], "cycles": [[868, 1000, 900], [807, 1000, 850]], "says": "It fell from 86.8% in cycle 2 to 80.7% in cycle 3."},
+    {"case": "two cycles, the same", "only": "service", "numbers": [1, 2], "cycles": [[881, 1000, 900], [868, 1000, 900]], "says": "It stayed about the same in both cycles."}
+  ],
+  "started": [
+    {"case": "explains the figure", "overall": 0.72, "there": 0.93, "last": 0.9, "left": {"Postponed": 12, "Not started yet, as far as we can tell": 30}, "text": "93.0% where the campaign has started. Left out: 12 communities postponed, 30 not started.", "short": "93.0% where the campaign has started."},
+    {"case": "all three reasons", "overall": 0.5, "there": 0.8, "last": 0.7, "left": {"Postponed": 1, "Not started yet, as far as we can tell": 6, "Starts later": 7}, "text": "80.0% where the campaign has started. Left out: 1 community postponed, 6 not started, 7 starting later.", "short": "80.0% where the campaign has started."},
+    {"case": "close together, same status", "overall": 0.8, "there": 0.84, "last": 0.8, "left": {"Postponed": 12}, "text": null, "short": null},
+    {"case": "close together, another status", "overall": 0.69, "there": 0.72, "last": 0.7, "left": {"Postponed": 12}, "text": "72.0% where the campaign has started. Left out: 12 communities postponed.", "short": "72.0% where the campaign has started."},
+    {"case": "few communities, so no numbers of them", "overall": 0.6, "there": 0.8, "last": 0.7, "left": {"Postponed": 3}, "text": "80.0% where the campaign has started. That leaves out places that have not started.", "short": "80.0% where the campaign has started."},
+    {"case": "few not started among many", "overall": 0.6, "there": 0.8, "last": 0.7, "left": {"Postponed": 30, "Not started yet, as far as we can tell": 2}, "text": "80.0% where the campaign has started. That leaves out places that have not started.", "short": "80.0% where the campaign has started."},
+    {"case": "few, and started nowhere in the last cycle", "overall": 0.6, "there": 0.8, "last": null, "left": {"Postponed": 3}, "text": null, "short": null},
+    {"case": "nobody postponed, phones never synced", "overall": 0.6, "there": 0.8, "last": 0.7, "left": {"Started, no data synced yet": 9}, "text": null, "short": null},
+    {"case": "no second figure", "overall": 0.6, "there": null, "last": null, "left": {"Postponed": 12}, "text": null, "short": null}
+  ],
+  "look": [
+    {"case": "whole campaign", "role": "national", "filters": [], "says": "Look first at Dovavimi: 50.9% of its target.", "first": ["lga", "Dovavimi", "50.9%", {}]},
+    {"case": "one state", "role": "state", "filters": [], "says": "Look first at Dovavimi: 50.9% of its target.", "first": ["lga", "Dovavimi", "50.9%", {}]},
+    {"case": "one district", "role": "national", "filters": [{"dimension": "lga", "op": "eq", "value": "Dovavimi"}], "says": "Look first at Yarori: 46.5% of its target.", "first": ["ward", "Yarori", "46.5%", {}]},
+    {"case": "own days", "role": "national", "filters": [], "dates": {"from": "2026-08-02", "to": "2026-08-31"}, "says": "Look first at Dovavimi: 43.1% of its target in these dates, 3,571 still to reach.", "first": ["lga", "Dovavimi", "43.1%", {"from": "2026-08-02", "to": "2026-08-31"}]},
+    {"case": "one cycle left out", "role": "national", "filters": [{"dimension": "cycle", "op": "neq", "value": "Cycle 1"}], "says": "Look first at Dovavimi: 45.4% of its target in these cycles, 4,895 still to reach.", "first": ["lga", "Dovavimi", "45.4%", {"cycles": ["Cycle 2", "Cycle 3"], "from": "2026-07-30", "to": "2026-08-31"}]},
+    {"case": "a partner, whole campaign", "role": "partner", "filters": [], "says": "Look first at Dovavimi: 50.9% of its target.", "first": null},
+    {"case": "a partner, own days: their file shows the whole campaign, so does this", "role": "partner", "filters": [], "dates": {"from": "2026-08-02", "to": "2026-08-31"}, "says": "Look first at Dovavimi: 50.9% of its target.", "first": null},
+    {"case": "a partner, one cycle left out", "role": "partner", "filters": [{"dimension": "cycle", "op": "neq", "value": "Cycle 1"}], "says": "Look first at Dovavimi: 45.4% of its target in these cycles, 4,895 still to reach.", "first": null},
+    {"case": "a partner, one district", "role": "partner", "filters": [{"dimension": "lga", "op": "eq", "value": "Dovavimi"}], "says": "", "first": null}
+  ],
+  "reached": [
+    {"case": "the whole campaign", "place": null, "done": 852, "target": 1000, "says": "The campaign reached 85.2% of its target."},
+    {"case": "a district", "place": "Belepim", "done": 750, "target": 1000, "says": "Belepim reached 75.0% of its target."},
+    {"case": "never rounded up to a line", "place": "Belepim", "done": 69996, "target": 100000, "says": "Belepim reached 69.9% of its target."}
+  ]
+}
