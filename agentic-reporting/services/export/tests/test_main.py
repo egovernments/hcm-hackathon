@@ -69,11 +69,10 @@ class Main(unittest.TestCase):
         self.assertNotEqual(got["look"], self.ask(report([[]]))["look"])
 
     def test_the_senders_own_sentence_is_marked(self):
-        """Rewriting is switched off (SHARE_LIVE_TEXTS) and the model doesn't call wording.after, so it is called here."""
         spec = report([[]])
         self.assertFalse(self.ask(spec)["own"])
         own = {**spec, "said": "Of the target, {{*|share}} was reached"}
-        got = wording.words(wording.after(self.doc, own), own)["main"]
+        got = self.ask(own)
         self.assertEqual((got["line"], got["own"]), (f"Of the target, {got['result']['text']} was reached", True))
 
     def test_a_partner_gets_the_text_only(self):

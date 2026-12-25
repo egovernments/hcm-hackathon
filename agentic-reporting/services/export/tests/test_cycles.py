@@ -27,6 +27,18 @@ def report(parts, limits=(), **more):
             "sections": [{"id": f"s{i}", "title": f"Part {i}", "show": "kpi", "query": {"kind": "value", "measure": "target_achievement", "filters": f}} for i, f in enumerate(parts)]}
 
 
+def words_of(fmt, data):
+    """Everything one can read in a file."""
+    if fmt == "pdf":
+        text = pdf_text(data)
+    elif data[:2] == b"PK":
+        z = zipfile.ZipFile(io.BytesIO(data))
+        text = " ".join(re.sub(r"<[^>]+>", " ", z.read(n).decode("utf-8", "replace")) for n in z.namelist() if n.endswith((".xml", ".csv", ".txt")))
+    else:
+        text = data.decode("utf-8", "replace")
+    return " ".join(text.split())
+
+
 def settled(spec):
     d = ranges.Dates(spec, policy.catalogue(), SimpleNamespace(measures={}, fields={}, dims={}), datetime(2026, 12, 1, tzinfo=timezone.utc))
     d.settle(spec["sections"])
@@ -81,15 +93,7 @@ class Which(unittest.TestCase):
 class Files(unittest.TestCase):
     def text(self, spec, fmt):
         doc = model.build(spec, "national", Lens("national", time.monotonic() + 60), fmt)
-        data = renderer(fmt)(doc)[0]
-        if fmt == "pdf":
-            text = pdf_text(data)
-        elif data[:2] == b"PK":
-            z = zipfile.ZipFile(io.BytesIO(data))
-            text = " ".join(re.sub(r"<[^>]+>", " ", z.read(n).decode("utf-8", "replace")) for n in z.namelist() if n.endswith((".xml", ".csv", ".txt")))
-        else:
-            text = data.decode("utf-8", "replace")
-        return doc, " ".join(text.split())
+        return doc, words_of(fmt, renderer(fmt)(doc)[0])
 
     def test_no_file_says_whole_campaign(self):
         some = [cycle("in", [ONE, TWO])]

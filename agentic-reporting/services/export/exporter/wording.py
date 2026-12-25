@@ -182,8 +182,10 @@ def sentence(text):
     return one_line(text, 2000).rstrip(".!? ")
 
 
-def after(doc, spec):
+def after(doc, spec, reworded=True):
     """Puts the rewritten texts into the finished document, and lists what can be changed when that was asked for."""
+    if not reworded:
+        return doc
     have = {s["id"]: s.pop("figures", None) or {} for s in doc["sections"]}
     have["*"] = of_report(doc)
     given = {str(s.get("id")): s for s in spec["sections"]}

@@ -2,7 +2,7 @@
 import json, re
 from datetime import datetime, timedelta, timezone
 
-from . import answer, dashboard, fmt as words_, maps, nothing, onevalue, places, policy, ranges, small, supplied
+from . import answer, dashboard, fmt as words_, maps, nothing, onevalue, places, policy, ranges, small, supplied, wording
 from .fmt import at, cell, clean, day, held, label_value, number, one_line, parse_time, printed, status_word, time_words, upto, when
 from .silent import CHANGE, COMPARED, COUNTS as RECORDS, CYCLE, FEW, LOST, NONE_SENT, SILENT, few_out
 from .lastdata import last_data, of_places
@@ -758,9 +758,9 @@ def write_out(spec, role, lens, fmt, now=None):
     cfg = policy.config()
     lim = cfg["limits"]
     check_spec(spec, lim)
-    spec = {**spec, "sections": dashboard.sections(spec["sections"])}
-    given = len(spec["sections"])
     partner = spec.get("audience") == "partner" or role == "partner"
+    spec = wording.before({**spec, "sections": dashboard.sections(spec["sections"])}, partner, BadSpec)
+    given, reworded = len(spec["sections"]), wording.wanted(spec)
     signed_in = getattr(getattr(lens, "who", None), "signed_in", False)
     pack = lens.pack()
     totals_only = "partner" in str(pack.get("pack"))  # the partners' own tables: an empty number there was left out on purpose
@@ -1140,7 +1140,7 @@ def write_out(spec, role, lens, fmt, now=None):
             # Whether the rows on show are all there are, so that a count of them says something about the area.
             sec["whole"] = not (picked(q, w) or any(few_out(f) for f in q.get("filters") or []) or sec.get("maybe_more") or sec.get("cut"))
             pivot(sec, w)
-            sec["takeaway"] = takeaway(sec, w)
+            wording.found(sec, w, takeaway(sec, w), reworded)
             sec["quiet"] = [] if partner or sec.get("supplied") else quiet(sec, w)
             sec.pop("every", None)
             tidy(sec)
@@ -1231,7 +1231,7 @@ def write_out(spec, role, lens, fmt, now=None):
     if not doc["sections"]:
         doc["sections"].append({"id": "none", "title": "No parts for partners" if partner else "No parts to show", "note": "", "show": "text", "text": "Every part of this report is for internal use, so its partner version is empty. Its author can mark parts for partners." if partner else "No part of this report applies here. The notes say why.",
                                 "status": "text", "message": "", "columns": [], "rows": [], "query": {}, "total": 0})
-    return stored_as_printed(doc) if partner else doc
+    return stored_as_printed(wording.after(doc, spec, reworded)) if partner else wording.after(doc, spec, reworded)
 
 
 def band_of(v):
