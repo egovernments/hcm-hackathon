@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rule sets by campaign type · Supervisor Next Best Action</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ui.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--sunk);color:var(--ink);font:var(--t-body);padding:28px 20px 64px}
+.wrap{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+a{color:var(--brand)}
+h1{font:var(--t-title);margin:0;letter-spacing:-.01em}
+h2{font:var(--t-head);margin:0}
+p{margin:0}
+.muted{color:var(--muted)}
+.small{font:var(--t-small)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-panel);box-shadow:var(--shadow);padding:20px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:var(--r-pill);font:var(--t-tiny);background:var(--brand-soft);color:var(--brand);white-space:nowrap}
+.pill.hourly{background:var(--med-soft);color:var(--med-text)}
+.pill.critical,.pill.high{background:var(--high-soft);color:var(--high-text)}
+.pill.medium{background:var(--serious-soft);color:var(--serious-text)}
+.pill.off{background:var(--sunk);color:var(--muted)}
+.pill.ok{background:var(--ok-soft);color:var(--ok-text)}
+button{font:600 14px/1 var(--font);border-radius:var(--r-field);border:1px solid var(--line);background:var(--surface);color:var(--ink);min-height:36px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--brand)}
+button.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+button.link{border:0;background:none;padding:0;min-height:0;color:var(--brand);text-decoration:underline;font-weight:500}
+button:disabled{opacity:.5;cursor:default}
+.rule{display:grid;grid-template-columns:64px 1fr 300px;gap:16px;padding:18px 0;border-top:1px solid var(--line)}
+.rule:first-of-type{border-top:0}
+.rule.is-off .body{opacity:.55}
+.rule h3{font:700 14px/21px var(--font);margin:0}
+.rule ul{margin:6px 0 0;padding-left:18px}
+.th{display:flex;flex-direction:column;gap:8px}
+.th label{display:flex;justify-content:space-between;align-items:center;gap:10px;font:var(--t-small);color:var(--muted)}
+.th input{width:92px;height:36px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r-field);font:600 14px/1 var(--font);color:var(--ink);text-align:right}
+.th .unit{width:14px;color:var(--muted)}
+/* switch: a real checkbox, so it works with a keyboard and a screen reader */
+.sw{position:relative;display:inline-block;width:46px;height:26px}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
+.sw span{position:absolute;inset:0;border-radius:999px;background:#9aa3b8;transition:background .15s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw input:checked + span{background:var(--brand)}
+.sw input:checked + span::after{transform:translateX(20px)}
+.sw input:focus-visible + span{outline:2px solid var(--brand);outline-offset:2px}
+.alert{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--r-field);padding:12px 14px;background:#fff}
+.alert.seen{border-left-color:var(--line)}
+.alerts{display:flex;flex-direction:column;gap:10px}
+select{font:400 14px/1 var(--font);height:36px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-field);background:#fff;color:var(--ink)}
+#msg{min-height:22px}
+#msg.err{color:var(--high-text)}
+@media (max-width:820px){.rule{grid-template-columns:56px 1fr}.th{grid-column:2}}
+@media (prefers-reduced-motion:reduce){.sw span,.sw span::after{transition:none}}
+
+/* additions for the rule set and campaign pages */
+[hidden]{display:none!important}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.lv{border:1px solid var(--line);border-radius:var(--r-field);padding:12px 14px;background:#fff}
+.lv.here{border:2px solid var(--brand);background:var(--brand-soft)}
+.lv b{display:block}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{border-radius:var(--r-pill);padding:0 16px;font-weight:600}
+.tab[aria-selected=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
+.tab .n{font-weight:400;opacity:.75;margin-left:6px}
+.tab.new{border-style:dashed;color:var(--brand)}
+.rule.set{grid-template-columns:150px 1fr 340px}
+.inset{display:flex;align-items:center;gap:10px;font:var(--t-small);color:var(--muted)}
+.th .std{font:var(--t-small);color:var(--muted);width:96px;text-align:right}
+.th input.diff{border-color:var(--accent);background:var(--serious-soft);font-weight:700}
+.th .lab{flex:1}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.kpi{border:1px solid var(--line);border-radius:var(--r-field);padding:12px 16px;font:var(--t-small);color:var(--muted)}
+.kpi .big{display:block;font:var(--t-figure);color:var(--ink);font-variant-numeric:tabular-nums}
+.chg{border-left:4px solid var(--accent);padding:8px 12px;background:var(--serious-soft);border-radius:var(--r-field);font:var(--t-small)}
+.note{padding:10px 14px;background:var(--brand-soft);border-radius:var(--r-field);font:var(--t-small)}
+.notin{font:var(--t-small);color:var(--muted);font-style:italic}
+.ct{width:100%;border-collapse:collapse}
+.ct th{font:var(--t-small);font-weight:600;color:var(--muted);text-align:left;padding:10px 10px;border-bottom:1px solid var(--line)}
+.ct td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.ct .r{text-align:right;font-variant-numeric:tabular-nums}
+.ct tr.sel{background:var(--brand-soft)}
+.bar{width:110px;height:8px;border-radius:99px;background:var(--sunk);display:inline-block;vertical-align:middle;margin-right:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--brand);border-radius:99px}
+input[type=text],input[type=password]{height:36px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-field);font:400 14px/1 var(--font);color:var(--ink)}
+@media (max-width:820px){.levels,.kpis{grid-template-columns:1fr}.rule.set{grid-template-columns:1fr}}
+button.lv,a.lv{font:var(--t-body);padding:12px 14px;text-align:left;cursor:pointer;color:inherit;text-decoration:none;display:flex;flex-direction:column;gap:4px}
+button.lv:hover,a.lv:hover{border-color:var(--brand,#1A2550)}
+.lv .go{font-weight:600;text-decoration:underline;margin-top:4px}
+html.embed #sps-back{display:none}
+@media (max-width:600px){body{padding:16px 12px 48px}.pill{white-space:normal}.rule.set{grid-template-columns:minmax(0,1fr)}.rule.set .th{grid-column:auto}.rule>*{min-width:0}.th label{flex-wrap:wrap}.card{padding:16px}.wrap,.card{min-width:0}#newname{min-width:0!important;width:100%}.tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.tab{flex:none}.row>select,.row>input{max-width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row between">
+    <div>
+      <h1>Rule sets by campaign type</h1>
+    </div>
+    <div class="row"><a id="sps-back" href="./">Back to the supervisor screen</a><span class="pill" id="ver">…</span><span class="pill ok" id="ntypes">…</span><span class="pill off" id="who" hidden></span></div>
+  </div>
+
+  <div class="card">
+    <h2>Where a rule's setting comes from</h2>
+    <p class="small muted" style="margin:4px 0 12px">Each level starts from the one before it and changes only what differs.</p>
+    <div class="levels">
+      <button type="button" class="lv" id="lv1"><b>1 · Standard set</b><span class="small muted">The nine rules and their thresholds, in the rules file. Set by the product team.</span><span class="small go">See the standard set ›</span></button>
+      <button type="button" class="lv here" id="lv2"><b>2 · Campaign type · this page</b><span class="small">Which rules a type of campaign gets, and its thresholds. Set by a system administrator, for every supervisor of that type.</span><span class="small go">See the types ›</span></button>
+      <a class="lv" id="lv3" href="campaigns.html"><b>3 · One campaign</b><span class="small muted">The district supervisor switches a rule off or changes a threshold for their own campaign. The health facility supervisor can read it.</span><span class="small go">Choose a campaign ›</span></a>
+    </div>
+  </div>
+
+  <div class="card" id="lock" hidden>
+    <p class="note" id="locktext"></p>
+    <form class="row" id="signin" style="margin-top:12px" hidden>
+      <input type="text" id="u" placeholder="HCM user name" autocomplete="username" aria-label="HCM user name">
+      <input type="password" id="p" placeholder="Password" autocomplete="current-password" aria-label="Password">
+      <button class="primary">Sign in as administrator</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <form class="row" id="addform" style="margin-top:12px" hidden>
+      <input type="text" id="newkey" placeholder="Key, for example IPV" maxlength="20" aria-label="Key of the new campaign type">
+      <input type="text" id="newname" placeholder="Name, for example Polio campaign" maxlength="60" style="min-width:280px" aria-label="Name of the new campaign type">
+      <button class="primary">Add</button><button type="button" id="addcancel">Cancel</button>
+      <span class="small muted">A new type starts from the standard set.</span>
+    </form>
+    <div class="row between" style="margin-top:18px">
+      <div><h2 id="tname"></h2><p class="small muted" id="tsub"></p></div>
+      <div class="row">
+        <span id="msg" class="small muted" role="status" aria-live="polite"></span>
+        <select id="copyfrom" aria-label="Copy the set of another type"></select>
+        <button id="reset">Reset to the prepared set</button>
+        <button class="primary" id="save" disabled>Save rule set</button>
+      </div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div id="changes" style="margin-top:14px;display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+
+  <div class="card">
+    <div class="row between"><h2>Rules in this set</h2><span class="small muted">Orange marks a value that differs from the standard set.</span></div>
+    <div id="rules"></div>
+  </div>
+</div>
+
+<script src="embed.js"></script>
+<script src="fresh.js"></script>
+<script>
+(function () {
+  'use strict';
+  const ROOT = location.pathname.replace(/[^/]*$/, '');
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  async function call(method, path, body) {
+    const r = await fetch(ROOT + path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('The service answered ' + r.status));
+    return j;
+  }
+  const label = name => name.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+  const pct = (v, share) => share ? Math.round(v * 1000) / 10 : v;
+  const unit = share => share ? '%' : '';
+  // Inside the HCM Console the console's own login is reused, as on the supervisor screen.
+  async function session() {
+    let s = await call('GET', 'api/session').catch(() => null);
+    if (s && s.available && !s.signed_in) {
+      try {
+        const held = (localStorage.getItem('Employee.token') || localStorage.getItem('token') || '').replace(/^"|"$/g, '');
+        const info = JSON.parse(localStorage.getItem('Employee.user-info') || '{}'), who = (info.value || info).uuid || '';
+        if (held && who) s = await call('POST', 'api/session', {token: held, user: who}).catch(() => s);
+      } catch (e) { /* no console login held: stay signed out */ }
+    }
+    return s;
+  }
+
+  let view = null, cur = decodeURIComponent(location.hash.slice(1)) || '', draft = null, sess = null;
+  function say(text, err) { $('msg').textContent = text; $('msg').className = 'small ' + (err ? 'err' : 'muted'); }
+  // Level 1, to look at: every rule with its standard thresholds, as the rules file has them. It cannot be changed here.
+  const STD = 'STANDARD';
+  function standard() {
+    const base = view.types.find(t => t.key === 'DEFAULT') || view.types[0];
+    return {key: STD, name: 'Standard set', of: base.of, in_set: base.rules.length, changed: 0, campaigns: [],
+      rules: base.rules.map(r => Object.assign({}, r, {included: true, changed_at: null, thresholds: r.thresholds.map(x => Object.assign({}, x, {value: x.standard}))}))};
+  }
+  const type = () => cur === STD ? standard() : (view.types.find(t => t.key === cur) || view.types[0]);
+  // The draft holds what is on screen: rule id -> {included, thresholds}. Nothing reaches a campaign until it is saved.
+  function fresh(t) { const d = {}; t.rules.forEach(r => { d[r.id] = {included: r.included, thresholds: Object.fromEntries(r.thresholds.map(x => [x.name, x.value]))}; }); return d; }
+  const dirty = () => JSON.stringify(draft) !== JSON.stringify(fresh(type()));
+
+  function draw() {
+    const t = type(), std = t.key === STD, can = view.can_edit && !std; cur = t.key;
+    $('lv1').classList.toggle('here', std); $('lv2').classList.toggle('here', !std);
+    $('ver').textContent = 'Rules file version ' + view.rules_version;
+    $('ntypes').textContent = view.types.length + ' campaign types';
+    $('tabs').innerHTML = `<button class="tab" role="tab" aria-selected="${std}" data-k="${STD}">Standard set<span class="n">${standard().rules.length} rules · read only</span></button>` + view.types.map(x => `<button class="tab" role="tab" aria-selected="${x.key === cur}" data-k="${esc(x.key)}">${esc(x.key === 'DEFAULT' ? 'Any campaign' : x.key)}<span class="n">${x.in_set} rules</span></button>`).join('')
+      + (view.can_edit ? '<button class="tab new" id="add">+ Add a campaign type</button>' : '');
+    $('tname').textContent = std ? 'Standard set' : t.name + ' (' + t.key + ')';
+    $('tsub').textContent = std ? 'Level 1: the rules file, version ' + view.rules_version + '. Read only. Every campaign type starts from it; it changes only with a new version of the rules file.' : t.campaigns.length ? 'Used by: ' + t.campaigns.join(', ') + '.' : (t.key === 'DEFAULT' ? 'Used when a campaign has a type this list does not know.' : 'No campaign here is of this type yet.');
+    const inc = t.rules.filter(r => draft[r.id].included);
+    const differ = inc.reduce((n, r) => n + r.thresholds.filter(x => draft[r.id].thresholds[x.name] !== x.standard).length, 0);
+    $('kpis').innerHTML = [[inc.length + ' of ' + t.of, 'rules in this set'], [differ, 'thresholds differ from the standard'],
+      [inc.filter(r => r.check === 'hourly').length, 'checked every hour'], [t.campaigns.length, t.campaigns.length === 1 ? 'campaign uses this set' : 'campaigns use this set']]
+      .map(k => `<div class="kpi"><span class="big">${k[0]}</span><span class="small muted">${k[1]}</span></div>`).join('');
+    const lines = [];
+    t.rules.forEach(r => {
+      if (!draft[r.id].included) lines.push(`<b>${esc(r.name)}</b> is not in this set.`);
+      else r.thresholds.forEach(x => { const v = draft[r.id].thresholds[x.name]; if (v !== x.standard) lines.push(`<b>${esc(r.name)}</b>: ${esc(label(x.name).toLowerCase())} is ${pct(v, x.share)}${unit(x.share)}, standard is ${pct(x.standard, x.share)}${unit(x.share)}.`); });
+    });
+    $('changes').innerHTML = std ? '' : (lines.length ? lines.map(c => `<div class="chg">${c}</div>`).join('') : '<p class="small muted">This set is the same as the standard set.</p>')
+      + (t.changed ? `<p class="small muted">${t.changed} rule${t.changed > 1 ? 's' : ''} changed by an administrator${(t.rules.find(r => r.changed_at) || {}).changed_at ? ', last on ' + esc(t.rules.filter(r => r.changed_at).map(r => r.changed_at).sort().pop().slice(0, 16).replace('T', ' ')) + ' UTC' : ''}.</p>` : '');
+    $('rules').innerHTML = t.rules.map(r => { const d = draft[r.id]; return `
+      <div class="rule set ${d.included ? '' : 'is-off'}">
+        <div class="inset"><label class="sw"><input type="checkbox" data-inc="${r.id}" ${d.included ? 'checked' : ''} ${can ? '' : 'disabled'} aria-label="${esc(r.name)}: in this set"><span></span></label>${d.included ? 'In this set' : 'Left out'}</div>
+        <div class="body">
+          <div class="row"><h3>${esc(r.name)}</h3><span class="pill ${r.severity}">${esc(r.severity)}</span>
+            <span class="pill ${r.check === 'hourly' ? 'hourly' : ''}">${r.check === 'hourly' ? 'Every hour, and at the daily run' : 'At the daily run'}</span></div>
+          <p>${esc(r.when)}</p>
+          ${d.included ? '' : '<p class="notin">Supervisors of this type of campaign do not see this rule.</p>'}
+        </div>
+        <div class="th body">${r.thresholds.map(x => { const v = d.thresholds[x.name]; return `
+          <label><span class="lab">${esc(label(x.name))}</span>
+            <input type="number" min="0" ${x.share ? 'max="100" step="0.5"' : 'step="any"'} class="${v !== x.standard ? 'diff' : ''}" value="${pct(v, x.share)}" data-rule="${r.id}" data-th="${x.name}" data-share="${x.share ? 1 : 0}"
+              aria-label="${esc(r.name)}: ${esc(label(x.name))}${x.share ? ', percent' : ''}" ${d.included && can ? '' : 'disabled'}>
+            <span class="unit">${unit(x.share)}</span><span class="std">Standard ${pct(x.standard, x.share)}${unit(x.share)}</span></label>`; }).join('')}
+        </div>
+      </div>`; }).join('');
+    const n = t.campaigns.length;
+    $('save').textContent = dirty() ? (n ? 'Save for ' + n + ' campaign' + (n > 1 ? 's' : '') : 'Save rule set') : 'Saved';
+    $('save').disabled = !can || !dirty();
+    $('reset').disabled = !can || (!t.changed && !dirty());
+    $('copyfrom').disabled = !can; $('copyfrom').hidden = $('reset').hidden = $('save').hidden = std;
+    $('copyfrom').innerHTML = '<option value="">Copy from another type…</option>' + view.types.filter(x => x.key !== cur).map(x => `<option value="${esc(x.key)}">${esc(x.name)}</option>`).join('');
+    $('lock').hidden = can || std;
+    if (!can && !std) {
+      $('locktext').textContent = 'Only a system administrator can change the rule set of a campaign type'
+        + (sess && sess.signed_in ? '. You are signed in as ' + sess.name + ', who is not one. You can read the sets here.' : '. Sign in with an administrator account to change a set.');
+      $('signin').hidden = !(sess && sess.available);
+    }
+    $('who').hidden = !(sess && sess.signed_in); if (sess && sess.signed_in) $('who').textContent = sess.name;
+  }
+  function take(v, keep) { view = v; if (!keep) draft = fresh(type()); draw(); }
+  async function load() { sess = await session(); take(await call('GET', 'api/rules/types')); }
+
+  $('tabs').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'add') { $('addform').hidden = false; $('newkey').focus(); return; }
+    if (dirty() && !confirm('Leave this type without saving your changes?')) return;
+    cur = b.dataset.k; history.replaceState(null, '', '#' + encodeURIComponent(cur)); draft = fresh(type()); say(''); draw();
+  });
+  $('rules').addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.inc) draft[t.dataset.inc].included = t.checked;
+    if (t.dataset.th) {
+      const v = Number(t.value);
+      if (t.value === '' || Number.isNaN(v) || v < 0) { say('Give a number, zero or more.', true); return draw(); }
+      draft[t.dataset.rule].thresholds[t.dataset.th] = t.dataset.share === '1' ? Math.round(v * 10) / 1000 : v;
+    }
+    say('Not saved yet.'); draw();
+  });
+  async function act(fn, done) { try { take(await fn()); say(done); } catch (e) { say(e.message, true); } }
+  $('save').addEventListener('click', () => act(() => call('PUT', 'api/rules/types/' + encodeURIComponent(cur), {rules: draft}), 'Saved. It applies from each campaign\u2019s next run and next hourly check.'));
+  $('reset').addEventListener('click', () => { if (confirm('Put this type back to its prepared set, for every campaign of the type?')) act(() => call('POST', 'api/rules/types/' + encodeURIComponent(cur) + '/reset', {}), 'Back to the prepared set.'); });
+  $('copyfrom').addEventListener('change', e => { const from = e.target.value; if (from && confirm('Replace this set with the set of ' + from + ', for every campaign of this type?')) act(() => call('POST', 'api/rules/types/' + encodeURIComponent(cur) + '/copy', {from}), 'Copied from ' + from + '.'); else e.target.value = ''; });
+  const openType = (k) => { if (dirty() && !confirm('Leave this type without saving your changes?')) return; cur = k; history.replaceState(null, '', '#' + encodeURIComponent(cur)); draft = fresh(type()); say(''); draw(); $('tabs').scrollIntoView({behavior: 'smooth', block: 'start'}); };
+  $('lv1').addEventListener('click', () => openType(STD));
+  $('lv2').addEventListener('click', () => openType(cur === STD ? (view.types[0] || {}).key : cur));
+  $('addcancel').addEventListener('click', () => { $('addform').hidden = true; });
+  $('addform').addEventListener('submit', async e => {
+    e.preventDefault(); const key = $('newkey').value.trim().toUpperCase();
+    try { const v = await call('POST', 'api/rules/types', {key, name: $('newname').value}); cur = key; history.replaceState(null, '', '#' + encodeURIComponent(cur)); $('addform').hidden = true; $('addform').reset(); take(v); say('Campaign type added.'); } catch (err) { say(err.message, true); }
+  });
+  $('signin').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { sess = await call('POST', 'api/session', {username: $('u').value, password: $('p').value}); $('p').value = ''; take(await call('GET', 'api/rules/types')); say(view.can_edit ? 'Signed in.' : 'Signed in, but this account is not an administrator.', !view.can_edit); } catch (err) { $('p').value = ''; say(err.message, true); }
+  });
+  window.addEventListener('beforeunload', e => { if (view && dirty()) e.preventDefault(); });
+  load().catch(e => { $('tname').textContent = 'The rule sets could not be read: ' + e.message; });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+/* The design system of the supervisor pages: docs/audit/HACKATHON_DESIGN_SYSTEM.md.
+   Loaded first by every page. A page that has been moved to the system carries class="ui" on <html>; until then
+   its own styles apply and only the tokens and the focus ring come from here. */
+:root{
+  /* colour: eGov palette */
+  --ink:#1A2550; --muted:#4A5578; --brand:#283A7B; --brand-soft:#E1E8F7; --accent:#F58522;
+  --line:#D3DAE6; --sunk:#E8ECF2; --surface:#FFFFFF;
+  /* status: a fill, a soft background, and a text colour that passes contrast on white and on its soft background */
+  --ok:#0AAC23; --ok-soft:#E3F5E6; --ok-text:#0A6B1A;
+  --med:#FBB315; --med-soft:#FEF3D9; --med-text:#7A5200;
+  --serious:#F18A59; --serious-soft:#FDEDE5; --serious-text:#9A4A1C;
+  --high:#DC3C3D; --high-soft:#FAE3E3; --high-text:#B92B2C;
+  /* type: DM Sans, six sizes */
+  --font:"DM Sans","Segoe UI",system-ui,sans-serif;
+  --t-title:700 26px/32px var(--font); --t-head:700 18px/24px var(--font); --t-figure:700 22px/26px var(--font);
+  --t-body:400 14px/21px var(--font); --t-small:400 13px/18px var(--font); --t-tiny:600 12px/16px var(--font);
+  /* space and shape */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+  --r-field:8px; --r-panel:12px; --r-pill:999px;
+  --shadow:0 1px 2px rgba(26,37,80,.06);
+}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+/* ---- pages moved to the system ---- */
+.ui body{margin:0;background:var(--sunk);color:var(--ink);font:var(--t-body);padding:28px 20px 64px}
+.ui h1{font:var(--t-title);letter-spacing:-.01em;margin:0}
+.ui h2,.ui h3{font:var(--t-head);margin:0}
+.ui .small{font:var(--t-small)}
+.ui .muted{color:var(--muted)}
+.ui a{color:var(--brand)}
+
+.ui .panel,.ui .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-panel);box-shadow:var(--shadow)}
+
+.ui .pill{display:inline-flex;align-items:center;gap:4px;font:var(--t-tiny);padding:3px 10px;border-radius:var(--r-pill);background:var(--brand-soft);color:var(--brand);white-space:nowrap}
+.ui .pill.ok{background:var(--ok-soft);color:var(--ok-text)}
+.ui .pill.med,.ui .pill.warn{background:var(--med-soft);color:var(--med-text)}
+.ui .pill.serious{background:var(--serious-soft);color:var(--serious-text)}
+.ui .pill.high,.ui .pill.crit{background:var(--high-soft);color:var(--high-text)}
+.ui .pill.off{background:var(--sunk);color:var(--muted)}
+
+.ui button,.ui .btn,.ui select,.ui input{font:var(--t-body)}
+.ui .btn,.ui button.btn2{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:var(--r-field);border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;cursor:pointer;text-decoration:none}
+.ui .btn.pri,.ui .btn.brand{background:var(--ink);border-color:var(--ink);color:#fff}
+.ui .btn.quiet{border-color:transparent;background:transparent;color:var(--brand)}
+.ui .btn:disabled{opacity:.5;cursor:default}
+.ui select,.ui input[type=number],.ui input[type=text]{height:36px;border:1px solid var(--line);border-radius:var(--r-field);padding:0 10px;background:var(--surface);color:var(--ink)}
+
+.ui table{width:100%;border-collapse:collapse}
+.ui th{font:var(--t-small);font-weight:600;color:var(--muted);text-align:left;padding:10px 10px;border-bottom:1px solid var(--line)}
+.ui td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.ui tr:last-child td{border-bottom:0}
+.ui td.num,.ui th.num,.ui td.c,.ui th.c{text-align:right;font-variant-numeric:tabular-nums}
+.ui .tscroll{overflow-x:auto}
+
+.ui .notice{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:var(--r-field);background:var(--brand-soft);color:var(--ink);font:var(--t-small)}
+.ui .notice.warn{background:var(--med-soft)}
+.ui .notice.serious{background:var(--serious-soft)}
+.ui .notice.done{background:var(--ok-soft)}
+.ui .empty{color:var(--muted);font:var(--t-small);padding:8px 0}

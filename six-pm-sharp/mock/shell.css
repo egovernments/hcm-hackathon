@@ -1,0 +1,332 @@
+/* The frame shared by the Supervisor Next Best Action pages: a left menu with the campaign's days and a sheet with one headline. */
+.sps-shell{display:grid;grid-template-columns:212px minmax(0,1fr);gap:0;padding:0;background:#F6F7FA;align-items:start}
+.sps-page{max-width:1420px;margin:0 auto;border:1px solid var(--line,#D3DAE6);border-radius:14px;overflow:hidden}
+.sps-page .wrap{max-width:none;margin:0}
+#sps-sheet{display:flex;flex-direction:column;gap:16px;padding:22px 26px 28px;min-width:0}
+.shell{display:block}
+.shell>.rail{display:none}
+
+/* left menu */
+#sps-rail{padding:20px 0 24px 16px;border-right:1px solid var(--line,#D3DAE6);align-self:stretch;font:400 14px/1.4 "DM Sans","Segoe UI",system-ui,sans-serif;color:var(--ink,#1A2550)}
+#sps-camp{margin:0 14px 14px 0;font-weight:700;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+#sps-camp span{display:block;font-weight:500;font-size:13px;color:var(--muted,#4A5578)}
+#sps-tree{position:relative;display:flex;flex-direction:column}
+#sps-tree::before{content:"";position:absolute;left:8px;top:16px;bottom:16px;width:2px;background:var(--line,#D3DAE6)}
+#sps-tree #days,#sps-tree #views{display:contents}
+#sps-tree .sps-node,#sps-tree #days button,#sps-tree #sps-plantab{all:unset;box-sizing:border-box;display:block!important;width:100%;height:auto!important;position:relative;padding:9px 12px 9px 28px!important;border-radius:8px 0 0 8px!important;
+  cursor:pointer;color:var(--ink,#1A2550)!important;background:none!important;border:0!important;margin:0!important;font:400 14px/1.4 "DM Sans","Segoe UI",system-ui,sans-serif!important}
+#sps-tree .sps-node::before,#sps-tree #days button::before,#sps-tree #sps-plantab::before{content:"";position:absolute;left:3px;top:14px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #8D95AA;box-sizing:border-box}
+#sps-tree #sps-plantab::before,#sps-tree .sps-node.sq::before{border-radius:3px}
+#sps-tree b{display:block;font-weight:600;font-size:14px}
+#sps-tree .sps-node span,#sps-tree #days button span,#sps-tree #sps-plantab span{display:block;font-size:13px;color:var(--muted,#4A5578);font-weight:400}
+#sps-tree #days button:hover,#sps-tree #sps-plantab:hover,#sps-tree a.sps-node:hover{background:#ECEFF5!important}
+#sps-tree #days button[aria-pressed="true"]::before,#sps-tree .sps-node.on::before{background:var(--ink,#1A2550);border-color:var(--ink,#1A2550)}
+#sps-tree .sps-node.on{background:#fff!important}
+#sps-tree #days button.closed::before{background:#1F7A4D;border-color:#1F7A4D}
+#sps-tree #days button.closed::after{content:"";position:absolute;left:7px;top:16px;width:3px;height:6px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#sps-tree #days button.wait b::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent,#F58522);margin-left:7px;vertical-align:1px}
+#sps-tree .sps-later{cursor:default}
+#sps-tree .sps-later b{color:var(--muted,#4A5578);font-weight:500}
+#sps-tree .sps-later::before{border-style:dashed}
+/* the moments of the open day */
+#sps-tree #views button,#sps-tree a.sps-moment{all:unset;box-sizing:border-box;display:block;position:relative;margin:0 0 0 22px;padding:8px 12px 8px 14px;border-left:3px solid var(--line,#D3DAE6);cursor:pointer;
+  font:400 14px/1.4 "DM Sans","Segoe UI",system-ui,sans-serif;color:var(--ink,#1A2550);background:#F6F7FA;border-radius:0}
+#sps-tree #views button b,#sps-tree a.sps-moment b{font-weight:600}
+#sps-tree #views button span,#sps-tree a.sps-moment span{display:block;font-size:13px;color:var(--muted,#4A5578)}
+#sps-tree #views button[aria-pressed="true"],#sps-tree a.sps-moment.on{border-left-color:var(--accent,#F58522);background:#fff}
+#sps-tree #views button:hover,#sps-tree a.sps-moment:hover{background:#ECEFF5}
+#sps-tree #views button:disabled{opacity:.45;cursor:not-allowed}
+#sps-tree #views button[data-v="end"]{margin:14px 0 0;padding:6px 8px 6px 0;border-left:0;background:none;text-decoration:underline;order:9995}
+#sps-tree #views button[data-v="end"][aria-pressed="true"]{font-weight:700}
+#sps-tree #views button[data-v="end"] span{display:none}
+#sps-tree :focus-visible,#sps-more :focus-visible{outline:3px solid var(--accent,#F58522);outline-offset:1px}
+#sps-more{margin:14px 14px 0 0;padding-top:12px;border-top:1px solid var(--line,#D3DAE6);display:grid;gap:7px;font-size:14px}
+#sps-more a{color:var(--ink,#1A2550)}
+#sps-clock{margin:14px 14px 0 0;padding:10px 12px;border:1px dashed var(--line,#D3DAE6);border-radius:6px;display:grid;gap:6px;font-size:13px;color:var(--muted,#505A5F)}
+#sps-clock b{color:var(--ink,#1A2550)}
+#sps-clock button{justify-self:start;font:inherit;cursor:pointer}
+#sps-clock #sps-nextday{padding:5px 12px;border:1px solid var(--ink,#1A2550);border-radius:4px;background:#fff;color:var(--ink,#1A2550);font-weight:700}
+#sps-clock #sps-backday{padding:0;border:0;background:none;color:var(--ink,#1A2550);text-decoration:underline}
+#sps-clock :focus-visible{outline:3px solid var(--accent,#F58522);outline-offset:1px}
+#sps-clocknote:empty{display:none}
+#sps-more a.on{font-weight:700}
+#sps-rail #sps-nav{display:grid!important;gap:7px!important;padding:0!important;margin:0!important;border:0!important;background:none!important;border-radius:0!important;font:400 14px/1.4 "DM Sans","Segoe UI",system-ui,sans-serif!important}
+#sps-rail #sps-nav a{padding:0!important;background:none!important;color:var(--ink,#1A2550)!important;text-decoration:underline!important;border-radius:0!important}
+#sps-rail #sps-nav a[aria-current="page"]{font-weight:700}
+
+/* the sheet: one headline, then the work */
+.sps-gone{display:none!important}
+#sps-lead .when{margin:0;font-size:14px;color:var(--muted,#4A5578)}
+#sps-lead h1{margin:4px 0 0;font:700 26px/1.25 "DM Sans","Segoe UI",system-ui,sans-serif;letter-spacing:-.015em;max-width:28em;color:var(--ink,#1A2550)}
+#sps-lead h1 em{font-style:normal;color:#C2500F}
+#sps-lead .sub{margin:8px 0 0;color:var(--muted,#4A5578);max-width:72ch}
+#sps-bar{margin-top:12px;max-width:560px}
+#sps-bar>span{display:block;position:relative;height:8px;border-radius:4px;background:#E3E6EE}
+#sps-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--ink,#1A2550)}
+#sps-bar u{position:absolute;top:-4px;bottom:-4px;border-left:2px solid #6B7591}
+#sps-bar em{display:block;font-style:normal;font-size:13px;color:var(--muted,#4A5578);margin-top:5px}
+#sps-bar em b{color:var(--ink,#1A2550)}
+.sps-shell .titlerow{justify-content:flex-start}
+.sps-shell .titlerow>.row{display:none}
+.sps-shell .panel,.browser .sps-shell .panel{box-shadow:none;border:1px solid var(--line);border-radius:12px}
+.sps-shell .steps{gap:8px}
+.sps-shell .step{box-shadow:none;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.sps-shell .step .n{width:26px;height:26px;font-size:13px}
+.sps-shell .step[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 -3px 0 var(--accent)}
+.sps-shell .dcard,.sps-shell .dcard.s-crit,.sps-shell .dcard.s-high,.sps-shell .dcard.s-med{background:var(--surface);border-radius:10px;box-shadow:inset 0 0 0 1px var(--line)}
+.sps-shell .dcard .chip{background:none;border-radius:0;padding:2px 14px 2px 0;margin-right:2px;border-right:1px solid var(--line);font-size:13px;color:var(--muted)}
+.sps-shell .dcard .chip:last-child{border-right:0}
+.sps-shell .dcard .chip b{display:block;font-size:18px;color:var(--ink)}
+.sps-shell .sugg{box-shadow:none;border-top:1px solid var(--line);border-radius:0;padding:12px 0 0}
+.sps-shell .btn.go{box-shadow:none}
+.sps-shell .ddone{border-left:4px solid #1F7A4D;border-radius:10px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+
+#sps-flag{background:var(--surface,#fff);border:1px solid var(--line,#D3DAE6);border-left:4px solid #3B5BDB;border-radius:10px;padding:14px 16px}
+#sps-flag>b{display:block;font-size:14px}
+#sps-flag p{margin:6px 0 0;color:var(--muted,#4A5578);font-size:14px}
+#sps-flag .sps-tag{display:inline-block;margin-bottom:6px;border-radius:6px;padding:2px 8px;font-size:13px;font-weight:600;background:#E3E9FB;color:#1A2550}
+#sps-flag table{margin-top:10px;border-collapse:collapse;border:1px solid var(--line,#D3DAE6);font-size:14px}
+#sps-flag th{font-size:13px;font-weight:600;color:var(--muted,#4A5578);text-align:right;padding:7px 14px;border-bottom:1px solid var(--line,#D3DAE6);text-transform:none;letter-spacing:0;background:none}
+#sps-flag td{padding:8px 14px;text-align:right;border-bottom:1px solid var(--line,#D3DAE6);font-variant-numeric:tabular-nums}
+#sps-flag th:first-child,#sps-flag td:first-child{text-align:left}
+#sps-flag .sps-act{margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted,#4A5578)}
+
+/* highlight only what just appeared or changed */
+@keyframes sps-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes sps-ring{0%{outline:4px solid rgba(245,133,34,.5)}100%{outline:4px solid rgba(245,133,34,0)}}
+@keyframes sps-mark{0%,35%{background-color:#FFD2B3}100%{background-color:transparent}}
+.sps-in{animation:sps-rise .32s cubic-bezier(.2,.7,.3,1) both,sps-ring 1.3s ease-out .1s both}
+.sps-chg{animation:sps-mark 1.6s ease-out both}
+@media(prefers-reduced-motion:reduce){.sps-in,.sps-chg{animation:none}}
+@media(max-width:900px){.sps-shell{grid-template-columns:1fr}#sps-rail{border-right:0;border-bottom:1px solid var(--line,#D3DAE6);padding-right:16px}}
+#sps-menu{display:none}
+@media(max-width:900px){
+#sps-rail{padding-top:12px;padding-bottom:12px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 12px}
+#sps-rail>*{grid-column:1/-1}
+#sps-rail>#sps-camp{grid-column:1;margin:0}
+#sps-menu{display:block;grid-column:2;min-height:44px;padding:8px 14px;border:1px solid var(--ink,#1A2550);border-radius:6px;background:#fff;color:var(--ink,#1A2550);font:700 14px/1.2 "DM Sans","Segoe UI",system-ui,sans-serif;cursor:pointer}
+#sps-menu::after{content:" \25BE"}
+#sps-menu[aria-expanded="true"]::after{content:" \25B4"}
+#sps-menu:focus-visible{outline:3px solid var(--accent,#F58522);outline-offset:1px}
+#sps-rail.shut>#sps-tree,#sps-rail.shut>#sps-more,#sps-rail.shut>#sps-clock,#sps-rail.shut>#sps-pick,#sps-rail.shut>#sps-picklabel{display:none}
+#sps-rail:not(.shut)>#sps-tree{margin-top:12px}
+}
+/* on the pages beside the screen the menu has the days, so the page's own row of day buttons goes */
+.sps-page nav.days,.sps-page .days{display:none}
+
+/* End of day on one page: data received, the decisions, and tomorrow's plan beside them */
+#sps-sync{display:flex;align-items:center;gap:14px;background:#E8F3EC;border-radius:10px;padding:10px 14px;font-size:14px}
+#sps-sync.part{background:#FBF1DC}
+#sps-sync .grow{flex:1}
+#sps-sync .dots{display:flex;gap:5px}
+#sps-sync .dots i{width:10px;height:10px;border-radius:50%;background:#2E7D4F}
+#sps-sync .dots i.late{background:#C98A12}
+#sps-sync .dots i.none{background:none;box-shadow:inset 0 0 0 2px #8A93AB}
+#sps-stats>div{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line,#D3DAE6)}
+#sps-stats b{font:700 22px/1 "DM Sans","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#sps-stats span{font-size:14px;color:var(--muted,#4A5578)}
+.sps-shell .steps{display:flex;gap:4px;border-bottom:1px solid var(--line,#D3DAE6)}
+.sps-shell .step,.sps-shell .step[aria-pressed="true"]{border:0;border-radius:0;box-shadow:none;background:none;padding:8px 14px 10px;gap:8px;border-bottom:3px solid transparent;margin-bottom:-1px}
+.sps-shell .step[aria-pressed="true"]{border-bottom-color:var(--accent,#F47738)}
+.sps-shell .step .n{display:none}
+.sps-shell .step.done .n{display:grid;width:18px;height:18px;font-size:11px}
+.sps-shell .step:nth-child(3){order:-2}
+.sps-shell .step:nth-child(4){order:-1}
+.sps-shell .dcard{gap:12px;padding:14px 16px}
+.sps-shell .dhead{display:flex;align-items:center;gap:10px}
+.sps-shell .dhead .grow{flex:1;display:flex;flex-direction:column;gap:1px}
+.sps-shell .dcard .dn{font:700 14px "DM Sans",system-ui,sans-serif;color:var(--muted,#4A5578);min-width:14px}
+.sps-shell .dico{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:#FBF1DC;color:#8A5A00}
+.sps-shell .dcard.s-high .dico,.sps-shell .dcard.s-crit .dico{background:#FCE8E2;color:#B3401A}
+.sps-shell .dico .ic{width:19px;height:19px}
+.sps-shell .dtitle{font-size:14px}
+.sps-shell .dsub{font-size:14px}
+.sps-shell .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sps-shell .dcard .facts .chip,.sps-shell .dcard .facts .chip:last-child{background:#F4F6FB;border:0;border-radius:8px;padding:8px 12px;margin:0;font-size:13px;color:var(--muted,#4A5578)}
+.sps-shell .dwhy summary{cursor:pointer;font-size:13px;color:var(--muted,#4A5578)}
+.sps-shell .dwhy>div{margin-top:6px;font-size:14px;line-height:1.5}
+.sps-shell .dwhy .riskline{font-weight:400}
+.sps-shell .opts{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line,#D3DAE6);padding-top:12px}
+.sps-shell .dcard .opt.go{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;width:100%;text-align:left;white-space:normal;background:var(--ink,#1A2550);color:#fff;border:0;border-radius:10px;padding:11px 14px;box-shadow:none}
+.sps-shell .dcard .opt.go:hover{background:#26346B}
+.sps-shell .opt.go .ic{width:20px;height:20px;flex:none}
+.sps-shell .opt.go .bt{flex:1;display:flex;flex-direction:column;gap:2px}
+.sps-shell .opt.go .bt>span:first-child{font-weight:600;font-size:14px}
+.sps-shell .opt.go .fx{font-size:13px;font-weight:400;color:#C9D0E6;opacity:1}
+.sps-shell .opt .sgt{flex:none;font-style:normal;font-size:12px;font-weight:600;background:#DDF0E3;color:#1D5A37;border-radius:5px;padding:2px 8px}
+.sps-shell .alts{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sps-shell .dcard .opt.alt{display:inline-flex;flex-direction:row;white-space:nowrap;width:auto;align-items:center;gap:7px;background:var(--surface,#fff);color:var(--ink,#1A2550);border:1px solid var(--line,#D3DAE6);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:500;box-shadow:none}
+.sps-shell .dcard .opt.alt:hover{border-color:var(--ink,#1A2550)}
+.sps-shell .opt.alt .ic{width:15px;height:15px}
+.sps-shell .tm .stp .btn.sq{width:26px;height:26px;padding:0}
+
+/* During the day: the teams so far, nothing else. The estimate is one click away; the evening's notices wait for the evening */
+#sps-sheet[data-view="live"] #sps-flow:has(#sps-makeplan):not(:has(#sps-unextend))>div:not(:has(#sps-makeplan)){display:none!important}
+#sps-sheet[data-view="live"] #sps-flow:not(:has(#sps-unextend,#sps-makeplan)),#sps-sheet[data-view="live"] .statusline,#sps-sheet[data-view="close"] .statusline{display:none!important}
+#sps-sheet[data-view="live"] #live{grid-template-columns:1fr}
+#sps-sheet[data-view="live"] #lmain>.ph,#sps-sheet[data-view="live"] #lmain .strip,#sps-sheet[data-view="live"] #lmain .kp{display:none}
+#sps-sheet[data-view="live"] #lmain>.pb{display:none}
+#sps-sheet[data-view="live"]:not(.sps-whatif) #lside{display:none}
+#sps-sheet.sps-whatif[data-view="live"] #lmain>.pb{display:block}
+#sps-sheet.sps-whatif[data-view="live"] #lmain .kp{display:grid}
+#sps-whatif{align-self:flex-start;margin-top:4px}
+#sps-whatif[hidden]{display:none}
+
+/* Health facility area: beside the campaign's name on top of the screen, or under it in the menu of the other pages */
+#sps-picklabel{display:block;font-size:13px;color:var(--muted,#4A5578);margin:-6px 14px 4px 0}
+#sps-pick{width:calc(100% - 14px);margin:0 14px 14px 0;padding:8px 10px;border:1px solid var(--line,#D3DAE6);border-radius:8px;background:var(--surface,#fff);color:var(--ink,#1A2550);font:600 14px/1.3 "DM Sans","Segoe UI",system-ui,sans-serif}
+.topbar #sps-picklabel{margin:0 -6px 0 10px}
+.topbar #sps-pick{width:auto;margin:0;padding:6px 10px}
+.topbar .crumb{font-size:14px}
+.topbar .grow{flex:1}
+.sps-shell:not(.sps-page) #sps-camp{font-size:0;margin:0}
+.sps-shell:not(.sps-page) #sps-camp span{font-size:13px;margin-bottom:12px}
+/* Notices: closed or read ones leave the page and stay behind the bell */
+.sps-away{display:none!important}
+[data-note]{position:relative;padding-right:40px!important}
+.sps-x{position:absolute;top:6px;right:8px;width:26px;height:26px;border:0;border-radius:50%;background:none;color:var(--muted,#4A5578);font-size:18px;line-height:1;cursor:pointer}
+.sps-x:hover{background:rgba(26,37,80,.08);color:var(--ink,#1A2550)}
+#sps-bell{display:inline-flex;align-items:center;gap:7px;position:relative}
+#sps-bell .ic{width:16px;height:16px}
+#sps-bell i{font-style:normal;font-size:12px;font-weight:700;background:var(--accent,#F47738);color:#fff;border-radius:999px;padding:1px 7px}
+#sps-inbox{position:absolute;right:24px;z-index:40;width:min(560px,calc(100vw - 48px));margin-top:6px;background:var(--surface,#fff);border:1px solid var(--line,#D3DAE6);border-radius:12px;box-shadow:0 12px 32px -12px rgba(26,37,80,.35);font-size:14px}
+#sps-inbox[hidden]{display:none}
+#sps-inbox .ph{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line,#D3DAE6)}
+#sps-inbox .ph h3{margin:0;font-size:14px;flex:1}
+#sps-inbox .row{display:flex;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid var(--line,#D3DAE6)}
+#sps-inbox .row:first-of-type{border-top:0}
+#sps-inbox .row .grow{flex:1}
+#sps-inbox .st{flex:none;font-size:12px;color:var(--muted,#4A5578)}
+#sps-inbox .sps-tag{display:none}
+.sps-shell .arr{color:#B3401A;font-weight:600}
+#sps-tree .sps-node[hidden]{display:none!important}
+@media(max-width:600px){.topbar{flex-wrap:wrap;padding:10px 16px!important}.topbar .crumb{flex:1 0 100%}}
+
+/* Phone (360 wide): the supervisor's evening on one narrow column. Everything below is inside this one block; wider screens are untouched. */
+@media (max-width:600px){
+/* room: less padding around the sheet */
+html.app body{padding:8px 6px 40px!important}
+#sps-sheet{padding:16px 14px 24px}
+#sps-lead h1{font-size:22px}
+/* top bar: campaign on one line, then the area picker and Notices under it */
+.topbar{gap:8px 10px!important;padding:10px 14px!important}
+.topbar .crumb{flex:1 0 100%;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar .runchip{flex:1 1 0;min-width:0}
+.topbar #sps-picklabel{margin:0;flex:1 0 100%}
+.topbar #sps-pick{flex:1 1 150px;min-width:0;min-height:44px}
+.topbar .btn{min-height:44px}
+.topbar #refresh{flex:1 1 auto}
+#sps-inbox{right:8px;left:8px;width:auto}
+/* tap targets */
+.sps-shell .btn,.sps-shell .seg button,.sps-shell select,.sps-shell input:not([type="checkbox"]):not([type="radio"]),.sps-page .btn,.sps-page button{min-height:44px}
+.sps-shell .sps-x{width:44px;height:44px;top:0;right:0}
+.sps-shell .dwhy summary,.sps-shell details>summary{min-height:44px;display:flex;align-items:center}
+.sps-shell .dwhy summary::before,.sps-shell details>summary::before{content:"\25B8";margin-right:8px}
+.sps-shell details[open]>summary::before{content:"\25BE"}
+#sps-tree #views button[data-v="end"]{padding:12px 8px 12px 0}
+#sps-more a,#sps-rail #sps-nav a{padding:8px 0!important;display:block}
+#sps-clock #sps-nextday,#sps-clock #sps-backday{min-height:44px}
+/* data received: dots, then the sentence, then the button */
+#sps-sync{flex-wrap:wrap;gap:8px 12px}
+#sps-sync .grow{flex:1 0 100%;order:2}
+#sps-sync .btn{order:3;flex:1 1 auto}
+#sps-flag .sps-act .btn{flex:1 0 100%}
+#sps-flag table{display:block;overflow-x:auto;max-width:100%}
+#sps-stats>div{grid-template-columns:84px 1fr}
+/* the steps: two by two */
+.sps-shell .steps{display:grid;grid-template-columns:1fr 1fr;gap:0 4px;border-bottom:0}
+.sps-shell .step,.sps-shell .step[aria-pressed="true"]{min-height:48px;padding:8px 8px 10px;border-bottom:3px solid var(--line,#D3DAE6);margin:0 0 6px;min-width:0}
+.sps-shell .step[aria-pressed="true"]{border-bottom-color:var(--accent,#F47738)}
+.sps-shell .step .q{font-size:14px}
+/* one column: the work first, tomorrow's plan under it */
+.sps-shell .cols,.sps-shell .sumgrid,.sps-shell .gb,.sps-shell .five{grid-template-columns:minmax(0,1fr)!important}
+.sps-shell .cols>*{min-width:0}
+.sps-shell .kp,.sps-shell .kp.k4{grid-template-columns:1fr 1fr}
+.sps-shell .ph,.browser .sps-shell .ph{flex-wrap:wrap;padding:12px 14px}
+.sps-shell .ph h3{flex:1 0 100%}
+.sps-shell .ph .btn{flex:1 1 100%;white-space:normal}
+.sps-shell .pb,.browser .sps-shell .pb{padding:12px 12px}
+.sps-shell .foot,.browser .sps-shell .foot{flex-wrap:wrap;padding:12px 14px}
+.sps-shell .foot .grow{flex:1 0 100%}
+.sps-shell .foot .btn{flex:1 1 100%}
+.sps-shell .warn:has(.btn),.sps-shell .vi:has(.btn),.sps-shell .strip:has(.btn){flex-wrap:wrap}
+.sps-shell .warn>span,.sps-shell .vi>span{min-width:0}
+.sps-shell .warn .btn,.sps-shell .vi .btn{flex:1 0 100%;white-space:normal}
+.sps-shell .warn .grow,.sps-shell .vi .grow{flex:1 1 0;min-width:60%}
+/* risk cards: head, facts, why, then the actions as full-width buttons */
+.sps-shell .dcard{padding:12px 12px;min-width:0}
+.sps-shell .dhead{align-items:flex-start;flex-wrap:wrap}
+.sps-shell .dhead .grow{order:10;flex:1 0 100%;min-width:0}
+.sps-shell .dhead>.dico+*{margin-left:0}
+.sps-shell .dhead>.pill,.sps-shell .dhead>.tagnew{margin-left:auto}
+.sps-shell .dhead>.pill~.pill,.sps-shell .dhead>.pill~.tagnew,.sps-shell .dhead>.tagnew~.pill{margin-left:0}
+.sps-shell .dtitle{font-size:15px}
+.sps-shell .facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sps-shell .dcard .facts .chip,.sps-shell .dcard .facts .chip:last-child{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px}
+.sps-shell .dcard .opt.go{min-height:48px;position:relative;padding:34px 12px 12px}
+.sps-shell .opt.go .sgt{position:absolute;top:8px;left:12px}
+.sps-shell .opt.go .bt{min-width:0;flex:1 1 0}
+.sps-shell .alts{flex-direction:column;align-items:stretch;gap:8px}
+.sps-shell .alts>.small{align-self:flex-start}
+.sps-shell .dcard .opt.alt{display:flex;width:100%;min-height:44px;white-space:normal;text-align:left;justify-content:flex-start;border-radius:10px;padding:9px 12px;font-size:14px}
+.sps-shell .ddone{flex-wrap:wrap}
+.sps-shell .ddone .grow{flex:1 1 0;min-width:60%}
+.sps-shell .ddone .btn,.sps-shell .ddone .rm{flex:1 1 100%;width:auto}
+.sps-shell .own{padding:12px}
+.sps-shell .own .row{flex-wrap:wrap}
+.sps-shell .own select,.sps-shell .own input:not([type="number"]){flex:1 1 100%;min-width:0;width:100%}
+.sps-shell .own .btn{flex:1 1 100%}
+/* tomorrow's plan beside the decisions: bigger steppers */
+.sps-shell .tm .row.between{flex-wrap:wrap;gap:6px 10px}
+.sps-shell .tm .stp .btn.sq,.browser .sps-shell .btn.sq{width:44px;height:44px;padding:0}
+.sps-shell .tm .stp{gap:8px}
+.sps-shell .ti{min-height:44px;width:84px}
+/* tables in the steps and during the day: each row becomes a block with its own labels */
+#stage table,#stage tbody,#live table.lt,#live table.lt tbody,.sps-page table#teams,.sps-page table#teams tbody{display:block;width:100%}
+#stage table thead,#live table.lt thead,.sps-page table#teams thead{display:none}
+#stage table tr,#live table.lt tr,.sps-page table#teams tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:12px 14px;border-top:1px solid var(--line,#D3DAE6);align-items:start}
+#stage table td,#live table.lt td,.sps-page table#teams td{display:block;border:0!important;padding:0!important;text-align:left!important;min-width:0;white-space:normal!important;background:none!important}
+#stage table td:first-child,#live table.lt td:first-child,.sps-page table#teams td:first-child{font-weight:700;font-size:15px}
+#stage table td:empty,.sps-page table#teams td:empty{display:none}
+#stage table td::before,#live table.lt td::before,.sps-page table#teams td::before{display:block;font-size:12px;font-weight:700;color:var(--muted,#4A5578);text-transform:uppercase;letter-spacing:.04em}
+#stage table td .btn{width:100%}
+/* step: teams and data (5 columns) */
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(1){grid-column:1}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(2){grid-column:2;grid-row:1;justify-self:end;text-align:right!important}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(3){grid-column:1;grid-row:2}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(4){grid-column:2;grid-row:2}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(3)::before{content:"Last received"}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(4)::before{content:"Records today"}
+#stage table:has(th:nth-child(5)):not(:has(th:nth-child(6))) td:nth-child(5){grid-column:1/-1}
+/* step: tomorrow's targets (8 columns) */
+#stage table:has(th:nth-child(8)) td:nth-child(1),#stage table:has(th:nth-child(8)) td:nth-child(6),#stage table:has(th:nth-child(8)) td:nth-child(7),#stage table:has(th:nth-child(8)) td:nth-child(8){grid-column:1/-1}
+#stage table:has(th:nth-child(8)) td:nth-child(2)::before{content:"Planned today"}
+#stage table:has(th:nth-child(8)) td:nth-child(3)::before{content:"Arrears"}
+#stage table:has(th:nth-child(8)) td:nth-child(4)::before{content:"Target today"}
+#stage table:has(th:nth-child(8)) td:nth-child(5)::before{content:"Done today"}
+#stage table:has(th:nth-child(8)) td:nth-child(6)::before{content:"Not reached and changes"}
+#stage table:has(th:nth-child(8)) td:nth-child(7)::before{content:"Tomorrow";margin-bottom:4px}
+#stage table .stp .btn.sq{width:44px!important;height:44px;padding:0}
+#stage table .stp{gap:8px}
+/* during the day (5 columns): team and status on one line, the bar under it, then the two figures */
+#live table.lt tr{grid-template-columns:1fr 1fr;cursor:pointer}
+#live table.lt tr.usr{padding-left:28px;background:color-mix(in srgb,var(--sunk,#E8ECF2) 45%,#fff)}
+#live table.lt td:nth-child(1){grid-column:1;grid-row:1}
+#live table.lt td:nth-child(5){grid-column:2;grid-row:1;justify-self:end}
+#live table.lt td:nth-child(2){grid-column:1/-1;grid-row:2}
+#live table.lt td:nth-child(3)::before{content:"Per hour"}
+#live table.lt td:nth-child(4)::before{content:"End of day at this pace"}
+#live table.lt .cell2{min-width:0}
+#live table.lt td[colspan]{grid-column:1/-1}
+/* plan.html: the teams of the starting plan (8 columns) */
+.sps-page table#teams td:nth-child(1){grid-column:1/-1}
+.sps-page table#teams td:nth-child(2)::before{content:"People"}
+.sps-page table#teams td:nth-child(3)::before{content:"Campaign target"}
+.sps-page table#teams td:nth-child(4)::before{content:"Planned a day"}
+.sps-page table#teams td:nth-child(5)::before{content:"For each person"}
+.sps-page table#teams td:nth-child(6)::before{content:"Stock before Day 1"}
+.sps-page table#teams td:nth-child(7)::before{content:"Ready?"}
+.sps-page table#teams td:nth-child(8)::before{content:"Suggested a day"}
+/* any other table keeps its shape and scrolls inside its own box, with a visible edge */
+#sumv table,#lside table{display:block;overflow-x:auto;max-width:100%;border:1px solid var(--line,#D3DAE6);border-radius:8px}
+}

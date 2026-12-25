@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules for this campaign · Supervisor Next Best Action</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ui.css">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--sunk);color:var(--ink);font:var(--t-body);padding:28px 20px 64px}
+.wrap{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+a{color:var(--brand)}
+h1{font:var(--t-title);margin:0;letter-spacing:-.01em}
+h2{font:var(--t-head);margin:0}
+p{margin:0}
+.muted{color:var(--muted)}
+.small{font:var(--t-small)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-panel);box-shadow:var(--shadow);padding:20px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:var(--r-pill);font:var(--t-tiny);background:var(--brand-soft);color:var(--brand);white-space:nowrap}
+.pill.hourly{background:var(--med-soft);color:var(--med-text)}
+.pill.critical,.pill.high{background:var(--high-soft);color:var(--high-text)}
+.pill.medium{background:var(--serious-soft);color:var(--serious-text)}
+.pill.off{background:var(--sunk);color:var(--muted)}
+.pill.ok{background:var(--ok-soft);color:var(--ok-text)}
+button{font:600 14px/1 var(--font);border-radius:var(--r-field);border:1px solid var(--line);background:var(--surface);color:var(--ink);min-height:36px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--brand)}
+button.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+button.link{border:0;background:none;padding:0;min-height:0;color:var(--brand);text-decoration:underline;font-weight:500}
+button:disabled{opacity:.5;cursor:default}
+.rule{display:grid;grid-template-columns:64px 1fr 300px;gap:16px;padding:18px 0;border-top:1px solid var(--line)}
+.rule:first-of-type{border-top:0}
+.rule.is-off .body{opacity:.55}
+.rule h3{font:700 14px/21px var(--font);margin:0}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.act{font:var(--t-small);padding:3px 10px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+/* the left menu names the campaign; inside the console there is no left menu, so the page does */
+#cname{display:none}
+html.embed #cname{display:block}
+.th{display:flex;flex-direction:column;gap:8px}
+.th label{display:flex;justify-content:space-between;align-items:center;gap:10px;font:var(--t-small);color:var(--muted)}
+.th input{width:92px;height:36px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r-field);font:600 14px/1 var(--font);color:var(--ink);text-align:right}
+.th .unit{width:14px;color:var(--muted)}
+.th input.diff{border-color:var(--accent);background:var(--serious-soft);font-weight:700}
+.chg{border-left:4px solid var(--accent);padding:8px 12px;background:var(--serious-soft);border-radius:var(--r-field);font:var(--t-small)}
+/* switch: a real checkbox, so it works with a keyboard and a screen reader */
+.sw{position:relative;display:inline-block;width:46px;height:26px}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
+.sw span{position:absolute;inset:0;border-radius:999px;background:#9aa3b8;transition:background .15s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw input:checked + span{background:var(--brand)}
+.sw input:checked + span::after{transform:translateX(20px)}
+.sw input:focus-visible + span{outline:2px solid var(--brand);outline-offset:2px}
+.alert{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--r-field);padding:12px 14px;background:#fff}
+.alert.seen{border-left-color:var(--line)}
+.alerts{display:flex;flex-direction:column;gap:10px}
+select{font:400 14px/1 var(--font);height:36px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-field);background:#fff;color:var(--ink)}
+#msg{min-height:22px}
+#msg.err{color:var(--high-text)}
+@media (max-width:820px){.rule{grid-template-columns:56px 1fr}.th{grid-column:2}}
+@media (prefers-reduced-motion:reduce){.sw span,.sw span::after{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row between">
+    <div>
+      <p class="small muted" id="cname"></p>
+      <h1>Rules for this campaign</h1>
+    </div>
+    <div class="row"><span class="pill" id="ctype">…</span><span class="pill ok" id="count">…</span><span class="pill hourly" id="nchanged" hidden></span></div>
+  </div>
+
+  <div class="card">
+    <p id="intro">Loading the rules…</p>
+    <p class="small muted" style="margin-top:8px">Every rule in the set of this campaign type is on. Switch a rule off if it does not apply here, or change its threshold. A change applies to this campaign only, from the next run and the next hourly check, and can be reset to the type's set at any time. Thresholds are assumed values, to be agreed with the programme team.</p>
+    <div id="mine" style="margin-top:12px;display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+
+  <div class="card">
+    <div class="row between">
+      <h2>Rules</h2>
+      <div class="row"><span id="msg" class="small muted" role="status" aria-live="polite"></span><button id="runnow">Run the day again</button><button id="resetall">Reset all to the type's set</button></div>
+    </div>
+    <div id="rules"></div>
+  </div>
+
+  <div class="card">
+    <div class="row between">
+      <div>
+        <h2>Alerts to the supervisor <span class="pill hourly" id="unseen" hidden></span></h2>
+        <p class="small muted">Rules marked “every hour” are also checked during the day. When one reaches its threshold the supervisor gets one alert with the suggested action. It is not repeated at the next check. Alerts are kept and shown here; nothing is sent to a phone.</p>
+      </div>
+      <div class="row">
+        <label class="small muted" for="hour">Check as of</label>
+        <select id="hour"></select>
+        <button class="primary" id="check">Run the hourly check</button>
+        <button id="seen">Mark all as seen</button>
+      </div>
+    </div>
+    <div class="alerts" id="alerts" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<link rel="stylesheet" href="shell.css">
+<script src="embed.js"></script>
+<script src="fresh.js"></script>
+<script>
+(function () {
+  'use strict';
+  // The page may be served under a prefix (behind the HCM Console's address), so every call is relative to the page.
+  const ROOT = location.pathname.replace(/[^/]*$/, '');
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  let cfg = null;
+  // ?c=<key> shows another campaign than the main one.
+  const CAMP = (new URLSearchParams(location.search).get('c') || '').replace(/[^a-z0-9-]/g, ''), Q = CAMP ? '?c=' + CAMP : '';
+  const of = path => CAMP ? path.replace(/^api\/(days|rules\/config)/, 'api/c/' + CAMP + '/$1') : path;
+
+  async function call(method, path, body) {
+    const r = await fetch(ROOT + of(path), {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('The service answered ' + r.status));
+    return j;
+  }
+  function say(text, err) { $('msg').textContent = text; $('msg').className = 'small ' + (err ? 'err' : 'muted'); }
+  const label = name => name.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+  const shown = t => t.share ? Math.round(t.value * 1000) / 10 : t.value;
+
+  function draw() {
+    const RO = cfg.can_edit === false; // the health facility supervisor reads the rules and the alerts, and changes nothing
+    $('ctype').textContent = cfg.campaign_type_name + ' (' + cfg.campaign_type + ')';
+    $('count').textContent = cfg.on + ' on · ' + cfg.off + ' off';
+    const setName = cfg.campaign_type === 'DEFAULT' ? 'default set' : cfg.campaign_type + ' set';
+    $('cname').textContent = cfg.campaign;
+    const changed = cfg.rules.filter(r => r.changed);
+    $('nchanged').hidden = !changed.length; $('nchanged').textContent = changed.length + ' changed here';
+    $('intro').innerHTML = '<strong>' + esc(cfg.campaign) + '</strong> starts from the rule set for <a href="rule-sets.html#' + encodeURIComponent(cfg.campaign_type) + '">'
+      + esc(cfg.campaign_type_name) + '</a> campaigns: ' + cfg.rules.length + ' rules (rules file version ' + cfg.rules_version + ').';
+    const when = r => (r.changed_at ? ' Changed ' + esc(r.changed_at.slice(0, 16).replace('T', ' ')) + ' UTC' + (r.changed_by ? ' by the signed-in supervisor' : '') + '.' : '');
+    $('mine').innerHTML = changed.map(r => !r.enabled ? `<div class="chg"><b>${esc(r.name)}</b> is switched off for this campaign.${when(r)}</div>`
+      : r.thresholds.filter(t => t.value !== t.default).map(t => `<div class="chg"><b>${esc(r.name)}</b>: ${esc(label(t.name).toLowerCase())} is ${shown(t)}${t.share ? '%' : ''}, the ${esc(setName)} says ${t.share ? Math.round(t.default * 1000) / 10 + '%' : t.default}.${when(r)}</div>`).join('')).join('');
+    $('rules').innerHTML = cfg.rules.map(r => `
+      <div class="rule ${r.enabled ? '' : 'is-off'}">
+        <div>${RO ? `<span class="pill ${r.enabled ? 'ok' : 'off'}">${r.enabled ? 'On' : 'Off'}</span>` : `<label class="sw" title="${r.enabled ? 'On' : 'Off'}"><input type="checkbox" data-on="${r.id}" ${r.enabled ? 'checked' : ''} aria-label="${esc(r.name)}: on or off"><span></span></label>`}</div>
+        <div class="body">
+          <div class="row"><h3>${esc(r.name)}</h3>
+            <span class="pill ${r.severity}">${esc(r.severity)}</span>
+            <span class="pill ${r.check === 'hourly' ? 'hourly' : ''}">${r.check === 'hourly' ? 'Every hour, and at the daily run' : 'At the daily run'}</span>
+            ${r.enabled ? '' : '<span class="pill off">Off for this campaign</span>'}
+            ${r.changed && !RO ? `<button class="link small" data-reset="${r.id}">Reset to the type's set</button>` : ''}
+          </div>
+          <p>${esc(r.when)}</p>
+          <p class="small muted">If nothing is done: ${esc(r.risk)}</p>
+          <div class="acts"><span class="small muted">Suggests</span>${r.actions.map(a => '<span class="act">' + esc(a) + '</span>').join('')}</div>
+        </div>
+        <div class="th">${r.thresholds.map(t => `
+          <label>${esc(label(t.name))}<span class="row" style="gap:4px;flex-wrap:nowrap">
+            <input type="number" min="0" ${t.share ? 'max="100" step="0.5"' : 'step="any"'} class="${t.value !== t.default ? 'diff' : ''}" value="${shown(t)}" data-rule="${r.id}" data-th="${t.name}" data-share="${t.share ? 1 : 0}"
+              aria-label="${esc(r.name)}: ${esc(label(t.name))}${t.share ? ', percent' : ''}" ${r.enabled && !RO ? '' : 'disabled'}>
+            <span class="unit">${t.share ? '%' : ''}</span></span></label>${t.value !== t.default ? `
+          <span class="small muted" style="text-align:right">The ${esc(setName)} says ${t.share ? Math.round(t.default * 1000) / 10 + '%' : t.default}</span>` : ''}`).join('')}
+          ${r.thresholds.length && r.thresholds.every(t => t.value === t.default) ? `<span class="small muted" style="text-align:right">From the ${esc(setName)}</span>` : ''}
+        </div>
+      </div>`).join('');
+    $('check').disabled = !cfg.hourly_check;
+    for (const id of ['runnow', 'resetall', 'check', 'hour']) $(id).hidden = RO;
+    if (RO) {
+      $('intro').innerHTML = '<strong>' + esc(cfg.campaign) + '</strong> uses the rule set for ' + esc(cfg.campaign_type_name) + ' campaigns: ' + cfg.rules.length + ' rules. ' +
+        '<strong>You can read the rules. The district supervisor sets them.</strong>';
+      document.querySelectorAll('a[href^="campaigns.html"]').forEach(a => { a.replaceWith(document.createTextNode('Campaigns')); });
+    }
+    if (!cfg.hourly_check) $('alerts').innerHTML = '<p class="small muted">The hourly check is not available on this data source.</p>';
+  }
+
+  function drawAlerts(a, fresh) {
+    $('unseen').hidden = !a.unseen; $('unseen').textContent = a.unseen + ' new';
+    const newKeys = new Set((fresh || []).map(x => x.key));
+    $('alerts').innerHTML = a.alerts.length ? a.alerts.map(x => `
+      <div class="alert ${x.seen ? 'seen' : ''}">
+        <div class="row"><strong>${esc(x.name)} · ${esc(x.place)}</strong><span class="pill ${x.severity}">${esc(x.severity)}</span>
+          <span class="pill hourly">reached at ${esc(x.hour)}</span>${newKeys.has(x.key) ? '<span class="pill ok">New at this check</span>' : ''}</div>
+        <p>${esc(x.what)}</p>
+        <p class="small muted">${x.evidence.map(e => esc(e.value) + ' ' + esc(e.label)).join(' · ')}</p>
+        <p class="small"><strong>Suggested:</strong> ${esc(x.suggested)}</p>
+      </div>`).join('') : '<p class="small muted">No alert yet today.</p>';
+  }
+
+  async function load() {
+    cfg = await call('GET', 'api/rules/config'); draw();
+    if (cfg.hourly_check) drawAlerts(await call('GET', 'api/days/' + cfg.today + '/alerts'));
+  }
+  async function change(fn, done) {
+    try { cfg = await fn(); draw(); say(done); } catch (e) { say(e.message, true); try { cfg = await call('GET', 'api/rules/config'); draw(); } catch (_) { /* keep what is shown */ } }
+  }
+
+  $('rules').addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.on) return change(() => call('PUT', 'api/rules/config/' + t.dataset.on, {enabled: t.checked}), t.checked ? 'Rule switched on.' : 'Rule switched off for this campaign.');
+    if (t.dataset.th) {
+      const v = Number(t.value);
+      if (t.value === '' || Number.isNaN(v)) return say('Give a number.', true);
+      return change(() => call('PUT', 'api/rules/config/' + t.dataset.rule, {thresholds: {[t.dataset.th]: t.dataset.share === '1' ? v / 100 : v}}), 'Threshold saved.');
+    }
+  });
+  $('rules').addEventListener('click', e => {
+    const id = e.target.dataset.reset;
+    if (id) change(() => call('POST', 'api/rules/config/reset', {rule: id}), 'Back to the type\u2019s set.');
+  });
+  $('resetall').addEventListener('click', () => change(() => call('POST', 'api/rules/config/reset', {}), 'All rules are back to the type\u2019s set.'));
+  $('runnow').addEventListener('click', async () => {
+    try { const v = await call('POST', 'api/days/' + cfg.today + '/runs', {}); say('Run ' + v.run.number + ' done: ' + v.recommendations.length + ' risks raised.'); } catch (e) { say(e.message, true); }
+  });
+  $('check').addEventListener('click', async () => {
+    try {
+      const r = await call('POST', 'api/days/' + cfg.today + '/check', {hour: Number($('hour').value)});
+      drawAlerts(r, r.new); say('Checked as of ' + r.hour + ': ' + (r.new.length ? r.new.length + ' new alert' + (r.new.length > 1 ? 's' : '') : 'nothing new') + '.');
+    } catch (e) { say(e.message, true); }
+  });
+  $('seen').addEventListener('click', async () => { try { drawAlerts(await call('POST', 'api/days/' + cfg.today + '/alerts/seen', {})); } catch (e) { say(e.message, true); } });
+
+  for (let h = 9; h <= 18; h++) $('hour').insertAdjacentHTML('beforeend', `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`);
+  $('hour').value = '14';
+  load().catch(e => { $('intro').textContent = 'The rules could not be read: ' + e.message; });
+})();
+</script>
+<script src="shell.js"></script>
+</body>
+</html>

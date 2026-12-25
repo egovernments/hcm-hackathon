@@ -1,0 +1,47 @@
+# The Six PM Sharp console: the HCM Console build with the Supervisor Next Best Action screen, on one address.
+#   /console/        the console (static files)
+#   /six-pm-sharp/   the next-best-action service (another service of the same team)
+#   everything else  the HCM APIs of the sandbox, so the console signs in and reads data as usual
+#   /console/globalConfigs.js   HCM's own console settings, read from HCM, with one value changed (see below)
+# ${PORT}, ${HCM_URL}, ${NEXT_BEST_ACTION_UPSTREAM}, ${CONSOLE_CONFIG_PATH} and ${ROLE_BASED_HOMECARD} are filled in when the container starts.
+server {
+    listen ${PORT};
+    underscores_in_headers on;
+    client_max_body_size 25m;
+
+    location = / { return 302 /console/employee; }
+
+    # The console's settings are not copied into this build: they are HCM's own file. One value is set here:
+    # whether the home page takes its cards only from HCM's access settings (true) or shows each module's card (false).
+    location = /console/globalConfigs.js {
+        proxy_pass ${HCM_URL}${CONSOLE_CONFIG_PATH};
+        proxy_ssl_server_name on;
+        proxy_set_header Accept-Encoding "";
+        sub_filter_types application/javascript text/javascript application/x-javascript;
+        sub_filter_once on;
+        sub_filter 'var getConfig = function (key) {' 'var getConfig = function (key) { if (key === "ROLE_BASED_HOMECARD") { return ${ROLE_BASED_HOMECARD}; }';
+    }
+
+    location /console/ {
+        root /var/web;
+        index index.html;
+        try_files $uri $uri/ /console/index.html;
+    }
+
+    location /six-pm-sharp/ {
+        proxy_pass ${NEXT_BEST_ACTION_UPSTREAM}/;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_read_timeout 300s;
+    }
+
+    location / {
+        proxy_pass ${HCM_URL};
+        proxy_ssl_server_name on;
+        proxy_read_timeout 120s;
+    }
+
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript text/javascript;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+}
