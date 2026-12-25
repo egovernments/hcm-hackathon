@@ -110,6 +110,18 @@ class Files(unittest.TestCase):
         spec["sections"][0]["query"]["measure"] = "records"
         self.assertTrue(self.text(spec, "pdf")[0]["answer"]["line"].startswith(f"SMC 2026, {ONE} and {TWO}: "))
 
+    def test_the_same_report_gives_the_same_rules_in_excel(self):
+        """The colours of the statuses were written in whatever order Python kept them, so two files of one report differed."""
+        import openpyxl
+        spec = report([[]])
+        spec["sections"][0].update(show="table", query={**spec["sections"][0]["query"], "kind": "breakdown", "dimension": "facility", "limit": 100})
+        doc = model.build(spec, "national", Lens("national", time.monotonic() + 60), "xlsx")
+        book = openpyxl.load_workbook(io.BytesIO(renderer("xlsx")(doc)[0]))
+        lists = [[r.formula[0] for rs in sheet.conditional_formatting for r in rs.rules if r.type == "cellIs" and r.formula[0].startswith('"')] for sheet in book]
+        self.assertGreater(max(map(len, lists)), 1)
+        for x in lists:
+            self.assertEqual(x, sorted(x))
+
     def test_the_whole_campaign_still_says_so(self):
         doc, text = self.text(report([[]]), "pdf")
         self.assertTrue(doc["answer"]["line"].startswith("SMC 2026: target achievement "), doc["answer"]["line"])

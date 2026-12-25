@@ -216,6 +216,15 @@ def cell(v, col, short=False):
     return number(v, col.get("format", "number"), col["key"] == "change")
 
 
+def scale_format(d):
+    """How Word, PowerPoint and Excel write the marks of a chart's scale. They pick the steps themselves, so a scale up to 5% needs a decimal: with
+    “0%” its marks read 0%, 1%, 1%, 2%."""
+    if d["format"] != "percent":
+        return "#,##0"
+    top = 1 if d["coverage"] else max((abs(v) for _, vs in d["series"] for v in vs if isinstance(v, (int, float))), default=1)
+    return "0.00%" if top <= .01 else "0.0%" if top <= .1 else "0%"
+
+
 def resolve_time(t, now):
     """A time range as (from, to) for words and for Superset. None when it can't be said exactly."""
     if not isinstance(t, dict):

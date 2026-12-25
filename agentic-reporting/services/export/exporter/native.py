@@ -6,6 +6,7 @@ from pptx.util import Pt
 
 from .axis import office_step
 from .charts import SERIES, bar_fill
+from .fmt import scale_format
 from .model import chart_data, chartable
 from .silent import SILENT
 
@@ -41,7 +42,7 @@ def style(chart, sec, d, size=11):
     va.major_gridlines.format.line.color.rgb = RGB("#DDE2E5")
     va.format.line.fill.background()
     va.tick_labels.font.color.rgb = RGB("#505A5F"); va.tick_labels.font.size = Pt(size - 1)
-    va.tick_labels.number_format, va.tick_labels.number_format_is_linked = ("0%" if d["format"] == "percent" else "#,##0"), False
+    va.tick_labels.number_format, va.tick_labels.number_format_is_linked = scale_format(d), False
     if step := office_step(d, ck == "bar" and multi):
         va.major_unit = step
     ca.format.line.color.rgb = RGB("#B9C1C9")

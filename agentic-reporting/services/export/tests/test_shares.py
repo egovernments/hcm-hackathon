@@ -105,6 +105,13 @@ class Scale(unittest.TestCase):
         self.assertEqual([charts.tick(v, "percent") for v in charts.nice(0, 0.01)], ["0%", "0.25%", "0.5%", "0.75%", "1%"])
         self.assertEqual([charts.tick(v, "percent") for v in (0.9, 0.3, -0.05, -1e-17)], ["90%", "30%", "-5%", "0%"])
 
+    def test_marks_that_office_draws(self):
+        """Word, PowerPoint and Excel pick the steps. Up to 10% those can be parts of a point, and “0%” would write 1%, 1%, 2%."""
+        chart = lambda *v, coverage=False, form="percent": {"format": form, "coverage": coverage, "series": [("x", list(v))]}
+        for d, want in ((chart(.3, .8), "0%"), (chart(.02, .101), "0%"), (chart(.02, None, .1), "0.0%"), (chart(-.03, .01), "0.0%"), (chart(.004, .01), "0.00%"), (chart(.004, coverage=True), "0%"), (chart(None), "0%"), (chart(3, 9, form="number"), "#,##0")):
+            with self.subTest(want=want, d=d):
+                self.assertEqual(fmt.scale_format(d), want)
+
     def test_a_mark_says_where_it_stands(self):
         for top in (0.0007, 0.004, 0.0083, 0.03, 0.3166, 0.6996, 0.9, 1.0312, 2.4):
             for v in charts.nice(0, top):
@@ -119,8 +126,8 @@ class OneRule(unittest.TestCase):
         ("charts.py", 'f"{name} {v:.0%}"', "the lines for Low and High: limits somebody set"),
         ("model.py", 'rule = f"Low is under {lo:.0%}', "the same limits, in the sentence that explains the status"),
         ("fmt.py", 'exact = Decimal(f"{v:.12f}") * 100', "the shared rule itself"),
-        ("native.py", 'va.tick_labels.number_format', "the scale of a chart that Word or PowerPoint draws"),
-        ("xlsx_out.py", 'axis = {"major_gridlines"', "the scale of a chart that Excel draws"),
+        ("fmt.py", 'return "0.00%" if top', "scale_format: the scale of a chart that Word, PowerPoint or Excel draws"),
+        ("sentences.py", 'point = lambda v: int(v * 100 + .5)', "compares two shares by the point, as the page does, and writes none"),
         ("finished_out.py", 'form = (\'0"', "the scale of a chart in a finished document"),
     ]
 

@@ -8,7 +8,7 @@ from xlsxwriter.utility import xl_col_to_name
 from . import charts, nothing
 from .axis import office_step
 from .charts import BLUE, NAVY, PALE, SERIES, TONE, bar_fill, TONE_FILL
-from .fmt import cell, held, local, number, plain, status_cell, status_word, verdict
+from .fmt import cell, held, local, number, plain, scale_format, status_cell, status_word, verdict
 from .model import below, chart_data, chartable, footline, meta, table_of, tone, totals
 
 NUM = {"number": "#,##0", "percent": "0.0%", "duration": "#,##0.0", "geo": "0.00000"}
@@ -133,7 +133,7 @@ def render(doc):
         fixed = next((i for i, c in enumerate(cols) if c["kind"] == "measure"), 1)
         ws.freeze_panes(2, 1 + min(max(fixed, 1), 4))
         if band is not None and rows:
-            for word in {status_word(r[band]) for r in rows}:
+            for word in sorted({status_word(r[band]) for r in rows}):  # always in one order, so the same report gives the same file
                 fg, bg = TONE[tone(word) or "none"]
                 ws.conditional_format(2, band + 1, last, band + 1, {"type": "cell", "criteria": "==", "value": '"' + word.replace('"', '""') + '"', "format": wb.add_format({"font_color": fg, "bg_color": bg, "bold": True})})
             if sec["band"]["derived"]:
@@ -205,7 +205,7 @@ def render(doc):
                 ch.add_series(o)
             ch.set_title({"name": sec["title"] + (f" (first {n})" if d["left_out_groups"] else ""), "name_font": {"size": 12, "color": NAVY}, "overlay": False})
             ch.set_legend({"position": "top"} if multi else {"none": True})
-            axis = {"major_gridlines": {"visible": True, "line": {"color": "#DDE2E5"}}, "num_format": "0%" if d["format"] == "percent" else "#,##0", "line": {"none": True}, "num_font": {"color": "#505A5F"}, **({"major_unit": step} if (step := office_step(d, stack)) else {})}
+            axis = {"major_gridlines": {"visible": True, "line": {"color": "#DDE2E5"}}, "num_format": scale_format(d), "line": {"none": True}, "num_font": {"color": "#505A5F"}, **({"major_unit": step} if (step := office_step(d, stack)) else {})}
             cat = {"line": {"color": "#B9C1C9"}, "num_font": {"size": 9}, **({"reverse": True} if bar else {})}
             if q["kind"] == "series":
                 g = q.get("grain", "day")

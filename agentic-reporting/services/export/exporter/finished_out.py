@@ -70,7 +70,7 @@ def chart(d, b, n, lang, width):
     lo, hi, step = scale(vals, b["target"], kind == "line")
     form = ('0"\u00a0"%' if lang == "fr" else "0%") if pct else "#,##0"
     if pct and step < .01 or not pct and step < 1:
-        form = form.replace("0", "0.0", 1) if pct else "#,##0.0"
+        form = form.replace("0", "0.00" if step < .001 else "0.0", 1) if pct else "#,##0.0"
     cd = CategoryChartData(number_format="0.0%" if pct else "#,##0" if all(v.is_integer() for v in vals) else "#,##0.0")
     cd.categories = [plain(r["name"]) for r in rows]
     cd.add_series(plain(b["about"] or b["title"]), [r["value"] for r in rows])
